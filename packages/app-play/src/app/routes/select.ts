@@ -34,6 +34,7 @@ import {
 import { describeChartUnavailability } from '@be-music/player-skin-sdk';
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import { lookupCourseBestRecord } from '../../course-result.ts';
+import { optionDefault } from '../../option-defaults.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import { mergeFavoriteEdits, storedFavorites } from '../../services/favorites-storage.ts';
 import { afterListsStored } from '../../services/stored-list.ts';
@@ -58,6 +59,11 @@ import type { LR2ThemeService } from '../../services/themes/lr2.ts';
 import type { PlayerGUIState, PlayerNavigation, PlayerRouter, PlayAppElements } from '../../types.ts';
 import type { BeatorajaSkinOptionsPanel } from '../../ui/beatoraja-skin-options.ts';
 import type { OptionsDialog } from '../../ui/options/index.ts';
+import {
+  offeredPlayOptionChoices,
+  rulesetItems,
+  type OfferedOptionsState,
+} from '../../ui/options/play-option-items.ts';
 import type { SceneSettings } from '../../services/scene-settings.ts';
 import type { FamilyKits } from '../family-kits.ts';
 import type { CourseRoute } from './course.ts';
@@ -115,7 +121,7 @@ export interface SelectRouteDeps {
   /** The play options in force: every select screen starts from them, and its own edits go back to them. */
   readonly playOptions: Pick<PlayOptionsService, 'current' | 'update'>;
   /** The Options dialog's state: its play options, which mirror the screen's, and the NONSTOP placement. */
-  readonly guiState: GUIPlayOptions & Pick<PlayerGUIState, 'nonstopPlacement'>;
+  readonly guiState: GUIPlayOptions & OfferedOptionsState & Pick<PlayerGUIState, 'nonstopPlacement'>;
   readonly audio: AudioService;
   /** The search field, which a skin's search box opens. */
   readonly search: Pick<InlineSearch, 'openFromPointer'>;
@@ -299,6 +305,33 @@ export class SelectRoute {
     else await this.showSelect(navigation);
   }
 
+  /** What the screen's own controls offer, by the Options dialog's rules for what a list leaves out. */
+  private offeredOptions(): Required<Pick<SelectSceneOptions, 'playOptionChoices' | 'judgeRuleset'>> {
+    const { guiState } = this;
+    return {
+      playOptionChoices: () => offeredPlayOptionChoices(guiState),
+      judgeRuleset: {
+        read: () => ({
+          selected: guiState.judgeRuleset,
+          choices: rulesetItems(guiState.judgeRuleset, guiState.showAllOptions).map((item) => item.value),
+          default: optionDefault('judgeRuleset'),
+        }),
+        set: (ruleset) => {
+          this.optionsDialog.setJudgeRuleset(ruleset);
+          this.showRecordConsequence();
+        },
+      },
+    };
+  }
+
+  /** Says on the status line what a play now would do to the record, when an option just changed it. */
+  private showRecordConsequence(): void {
+    const record = this.optionsDialog.refreshRecordConsequence();
+    if (record === this.recordConsequenceShown) return;
+    this.setStatus(record);
+    this.recordConsequenceShown = record;
+  }
+
   /** Sends the favourites just marked, and says so when they stay on this browser. */
   private async syncFavorites(): Promise<void> {
     if (!optionSettingsSync.favoritesPending) return;
@@ -417,6 +450,7 @@ export class SelectRoute {
       volumes: this.sceneSettings.volumes,
       replayAutoSave: this.sceneSettings.replayAutoSave,
       savesScore: () => this.sceneSettings.savesScore(),
+      ...this.offeredOptions(),
       on: withoutUndefined<SelectSceneEvents>({
         // A beatoraja skin's KEY CONFIG button: the Options dialog where the lane keys are set.
         keyConfig: () => this.optionsDialog.openKeyConfig(),
@@ -499,11 +533,7 @@ export class SelectRoute {
           if (options.hiSpeed !== this.guiState.hiSpeed) this.rememberHiSpeed(options.hiSpeed, 'select');
           this.optionsDialog.refreshPlayOptionControllers();
           // An option that changes what a play keeps of its record says so on the status line, before the play.
-          const record = this.optionsDialog.refreshRecordConsequence();
-          if (record !== this.recordConsequenceShown) {
-            this.setStatus(record);
-            this.recordConsequenceShown = record;
-          }
+          this.showRecordConsequence();
         },
         search: () => this.search.openFromPointer(),
         // An LR2 skin's course name (text 170) and delete button (233): the panel names the course or confirms first.

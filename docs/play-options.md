@@ -51,9 +51,9 @@ The Options dialog and Music Select share the same play settings. Settings that 
 
 ## Options and judge rules
 
-Choose a ruleset with **Judgment windows** at the top of Play options in the Options dialog. It determines judgment windows, gauges, note selection, long-note behavior, mine triggers, and scoring. Options that only modify the chart or display are available under every ruleset. Changing rulesets preserves your selections. Each uses its source’s algorithm and chart-type limits.
+Choose a ruleset with **Judgment windows** at the top of Play options in the Options dialog, or with **RULESET** at the left end of the Synesthesia skin's option strip on the select screen. It determines judgment windows, gauges, note selection, long-note behavior, mine triggers, and scoring. Options that only modify the chart or display are available under every ruleset. Changing rulesets preserves your selections. Each uses its source’s algorithm and chart-type limits.
 
-The dialog shows the common options, and the common choices of the ruleset, gauge, lane and battle lists. An option or choice you changed from its default shows as well. plugout is not among the common choices. Hiding an option changes neither its value nor what it does, and the sections below describe every option, hidden or not.
+The dialog shows the common options, and the common choices of the ruleset, gauge, lane and battle lists. An option or choice you changed from its default shows as well. plugout is not among the common choices. The built-in skins' own controls on the select screen offer the same choices as the dialog. The select screen's keys, and LR2 and beatoraja skins, step through every choice. Hiding an option changes neither its value nor what it does, and the sections below describe every option, hidden or not.
 
 These options are available under every ruleset.
 

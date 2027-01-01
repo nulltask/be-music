@@ -14,9 +14,11 @@ import {
 } from '@be-music/player-engine/ruleset';
 import {
   formatGaugeLabel,
+  isDuplicatedBattleChoice,
   laneCoversFromPlayOptions,
   resolveRandomModes,
   type LaneCoverState,
+  type PlayOptionChoices,
   type PlayOptions,
   type PracticeGaugePick,
   type PracticeGaugeType,
@@ -42,6 +44,68 @@ export function offeredItems<T>(
   showAll: boolean,
 ): PlayOptionItem<T>[] {
   return items.filter((item) => showAll || common(item.value) || selected.includes(item.value));
+}
+
+/** The options {@link offeredPlayOptionItems} reads. */
+export interface OfferedOptionsState {
+  readonly judgeRuleset: RulesetId;
+  readonly showAllOptions: boolean;
+  readonly battleMode: PlayOptions['battleMode'];
+  readonly practiceGauge: PracticeGaugePick;
+  readonly gauge: GaugePick;
+  readonly gauge2P: GaugePick;
+  readonly random1P: RandomMode;
+  readonly random2P: RandomMode;
+}
+
+/** The play options whose lists leave some choices out. */
+type NarrowedOption = 'battleMode' | 'practiceGauge' | 'random1P' | 'random2P' | 'gauge1P' | 'gauge2P';
+
+/**
+ * The choices offered of each play option that leaves some out: the common ones and the one picked, or all of them with
+ * "Show all options". The Options dialog and the select screen's own controls both offer these.
+ */
+export function offeredPlayOptionItems(state: OfferedOptionsState): {
+  readonly [K in NarrowedOption]: PlayOptionItem<PlayOptions[K]>[];
+} {
+  const { judgeRuleset: ruleset, showAllOptions: showAll, battleMode, practiceGauge, gauge, gauge2P } = state;
+  const lanes = (selected: RandomMode, duplicatedBattle1P: boolean): PlayOptionItem<RandomMode>[] =>
+    offeredItems(
+      laneOptionItems(ruleset, duplicatedBattle1P),
+      (mode) => isCommonLaneOption(mode, ruleset),
+      [selected],
+      showAll,
+    );
+  const gauges = gaugeItems(ruleset, [gauge, gauge2P]);
+  return {
+    battleMode: offeredItems(
+      battleModeItems(ruleset),
+      (mode) => isCommonBattleMode(mode, ruleset),
+      [battleMode],
+      showAll,
+    ),
+    practiceGauge: offeredItems(practiceGaugeItems(ruleset, practiceGauge), isCommonGauge, [practiceGauge], showAll),
+    random1P: lanes(state.random1P, isDuplicatedBattleChoice(battleMode)),
+    random2P: lanes(state.random2P, false),
+    gauge1P: offeredItems(gauges, isCommonGauge, [gauge], showAll),
+    gauge2P: offeredItems(gauges, isCommonGauge, [gauge2P], showAll),
+  };
+}
+
+/** {@link offeredPlayOptionItems} as the values alone, for the select screen's own controls. */
+export function offeredPlayOptionChoices(
+  state: OfferedOptionsState,
+): Required<Pick<PlayOptionChoices, NarrowedOption>> {
+  const items = offeredPlayOptionItems(state);
+  const values = <T>(list: readonly PlayOptionItem<T>[]): T[] => list.map((item) => item.value);
+  return {
+    battleMode: values(items.battleMode),
+    practiceGauge: values(items.practiceGauge),
+    random1P: values(items.random1P),
+    random2P: values(items.random2P),
+    gauge1P: values(items.gauge1P),
+    gauge2P: values(items.gauge2P),
+  };
 }
 
 /** Whether a lane option is offered without `showAll`: S-RANDOM is the judge ruleset's own. */

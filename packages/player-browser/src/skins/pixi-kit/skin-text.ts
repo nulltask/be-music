@@ -23,6 +23,11 @@ export interface SkinTextOptions {
   marquee?: boolean;
   /** Squeezes further when at most the final two characters would scroll. */
   squeezeShortOverflow?: boolean;
+  /**
+   * Whether a skin that lays figures out in tabular cells does so here (the default). `false` keeps a name that holds a
+   * digit as plain text, which scrolls when it is too long.
+   */
+  tabular?: boolean;
   skewX?: number;
   alpha?: number;
   stroke?: { color: number; width: number; alignment?: number; join?: 'round' | 'bevel' | 'miter' };

@@ -73,12 +73,7 @@ function buildJudgeRulesetRows(this: OptionsDialog): void {
     label: 'Judgment windows',
     options: rulesetItems(this.guiState.judgeRuleset, this.guiState.showAllOptions),
   });
-  this.trackPlayOption(
-    this.judgeRulesetController.on('change', () => {
-      this.refreshRulesetChoices();
-      this.deps.refreshSelectRecords();
-    }),
-  );
+  this.trackPlayOption(this.judgeRulesetController.on('change', () => this.judgeRulesetChanged()));
   // What the options picked do to a play's record, from the resolver a finished play's record goes through.
   this.recordConsequenceController = this.place('recordConsequence').addBinding(this.recordConsequence, 'text', {
     label: 'Record kept',

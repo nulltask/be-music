@@ -79,14 +79,9 @@ import {
   battleModeItems,
   crazyNotesItems,
   bottomShiftableGaugeItems,
-  gaugeItems,
-  isCommonBattleMode,
-  isCommonGauge,
-  isCommonLaneOption,
   laneOptionItems,
   menuLaneCovers,
-  offeredItems,
-  practiceGaugeItems,
+  offeredPlayOptionItems,
   rulesetItems,
 } from './play-option-items.ts';
 import { buildPlayOptionsFolder, buildReplayViewFolder } from './play-options.ts';
@@ -587,6 +582,8 @@ export class OptionsDialog {
         this.guiState.showAllOptions = !this.guiState.showAllOptions;
         layout.refreshHidden(this.guiState.showAllOptions);
         this.refreshOfferedChoices();
+        // The select screen's own controls offer the same choices: it draws them again.
+        this.selectView?.setPlayOptions({});
         this.scheduleSettingsSave();
         return true;
       },
@@ -966,41 +963,30 @@ export class OptionsDialog {
    * all options". It changes no value.
    */
   public refreshOfferedChoices(): void {
-    const { judgeRuleset: ruleset, showAllOptions: showAll, battleMode, practiceGauge, gauge, gauge2P } = this.guiState;
-    if (this.judgeRulesetController) this.judgeRulesetController.options = rulesetItems(ruleset, showAll);
-    if (this.battleModeController)
-      this.battleModeController.options = offeredItems(
-        battleModeItems(ruleset),
-        (mode) => isCommonBattleMode(mode, ruleset),
-        [battleMode],
-        showAll,
-      );
-    if (this.practiceGaugeController)
-      this.practiceGaugeController.options = offeredItems(
-        practiceGaugeItems(ruleset, practiceGauge),
-        isCommonGauge,
-        [practiceGauge],
-        showAll,
-      );
-    for (const side of ['1P', '2P'] as const) {
-      const items = offeredItems(
-        laneOptionItems(ruleset, side === '1P' && isDuplicatedBattleChoice(battleMode)),
-        (mode) => isCommonLaneOption(mode, ruleset),
-        [this.guiState[`random${side}`]],
-        showAll,
-      );
-      const controllers =
-        side === '1P' ? [this.random1PController, this.quickRandom1PController] : [this.random2PController];
-      for (const controller of controllers) if (controller) controller.options = items;
-    }
-    const gauges = gaugeItems(ruleset, [gauge, gauge2P]);
-    for (const [controller, selected] of [
-      [this.gaugeController, gauge],
-      [this.quickGaugeController, gauge],
-      [this.gauge2PController, gauge2P],
-    ] as const) {
-      if (controller) controller.options = offeredItems(gauges, isCommonGauge, [selected], showAll);
-    }
+    const { judgeRuleset, showAllOptions } = this.guiState;
+    if (this.judgeRulesetController) this.judgeRulesetController.options = rulesetItems(judgeRuleset, showAllOptions);
+    const offered = offeredPlayOptionItems(this.guiState);
+    if (this.battleModeController) this.battleModeController.options = offered.battleMode;
+    if (this.practiceGaugeController) this.practiceGaugeController.options = offered.practiceGauge;
+    for (const controller of [this.random1PController, this.quickRandom1PController])
+      if (controller) controller.options = offered.random1P;
+    if (this.random2PController) this.random2PController.options = offered.random2P;
+    for (const controller of [this.gaugeController, this.quickGaugeController])
+      if (controller) controller.options = offered.gauge1P;
+    if (this.gauge2PController) this.gauge2PController.options = offered.gauge2P;
+  }
+  /** Picks the judge ruleset as "Judgment windows" does, for a select screen's own control. A play locks it. */
+  public setJudgeRuleset(ruleset: PlayerGUIState['judgeRuleset']): void {
+    if (this.judgeRulesetController?.disabled === true || this.guiState.judgeRuleset === ruleset) return;
+    this.guiState.judgeRuleset = ruleset;
+    this.judgeRulesetChanged();
+    this.scheduleSettingsSave();
+  }
+  /** What follows a pick of the judge ruleset: the choices under it, the records shown and what a play keeps. */
+  public judgeRulesetChanged(): void {
+    this.refreshRulesetChoices();
+    this.deps.refreshSelectRecords();
+    this.refreshRecordConsequence();
   }
   public refreshPlayOptionControllers(): void {
     this.refreshSortChoices();

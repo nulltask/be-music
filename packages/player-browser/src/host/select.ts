@@ -12,6 +12,7 @@ import type {
   BrowseSort,
   LibraryEntry,
   LibraryFolderOrder,
+  PlayOptionChoices,
   PlayOptions,
   SystemSoundSet,
 } from '@be-music/player-scene-model';
@@ -25,7 +26,7 @@ import {
   type SelectSessionEvents,
   type SelectSessionOptions,
 } from '../session/select/select-session.ts';
-import type { ReplayAutoSaveSettings } from '../session/select/select-settings.ts';
+import type { JudgeRulesetSetting, ReplayAutoSaveSettings } from '../session/select/select-settings.ts';
 import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { BeatorajaSelectView } from '../view/beatoraja/select-view.ts';
@@ -96,6 +97,13 @@ export interface SelectSceneOptions extends SessionSceneOptions {
    * (321-324), the first slot's on an LR2 skin (83).
    */
   readonly replayAutoSave?: ReplayAutoSaveSettings;
+  /** The judge ruleset, which a built-in skin's own control changes. Without it, the skin shows none. */
+  readonly judgeRuleset?: JudgeRulesetSetting;
+  /**
+   * The choices of the play options a built-in skin offers only some of, read as the screen is drawn again; an option
+   * it leaves out offers every choice. The keys and the classic skins' buttons are not narrowed by it.
+   */
+  readonly playOptionChoices?: () => Partial<PlayOptionChoices>;
   /** What the screen tells the host: a chart or a course started, the play options changed, and the rest. */
   readonly on: SelectSceneEvents;
 }
@@ -329,6 +337,8 @@ export function createSelectScene(kit: SelectSceneKit, options: SelectSceneOptio
       volumes: options.volumes,
       savesScore: options.savesScore,
       replayAutoSave: options.replayAutoSave,
+      judgeRuleset: options.judgeRuleset,
+      playOptionChoices: options.playOptionChoices,
       policy: resolveSelectPolicy(kit.family, resolveControlScheme(kit.family, options.controls?.builtInScheme)),
       actions: resolveFamilyControlActions(kit.family, options.controls),
       launchOutroMs: () => familyView?.view.launchOutroMs ?? 0,

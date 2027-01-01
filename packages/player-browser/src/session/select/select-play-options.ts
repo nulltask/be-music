@@ -8,6 +8,7 @@ import {
   SORT_CYCLE,
   stepClassicHiSpeed,
   type BrowseListOptions,
+  type PlayOptionChoices,
   type PlayOptions,
 } from '@be-music/player-scene-model';
 import type { SelectPolicy } from './select-policy.ts';
@@ -39,12 +40,13 @@ export function steppedListOption(
 
 /**
  * A play option's value one step on: beatoraja's panel 3 steps the visible time and the judge timing by 1 ms, the
- * hi-speed goes by its step, and any other option through its choices.
+ * hi-speed goes by its step, and any other option through its choices, or through those `offered` names for it.
  */
 export function steppedPlayOption<K extends keyof PlayOptions>(
   options: PlayOptions,
   key: K,
   step: number,
+  offered?: Partial<PlayOptionChoices>,
 ): PlayOptions[K] | undefined {
   if (key === 'noteDurationMs' || key === 'judgeTimingMs')
     return resolvePlayOptionValue(key, options[key as 'noteDurationMs' | 'judgeTimingMs'] + step) as
@@ -56,5 +58,8 @@ export function steppedPlayOption<K extends keyof PlayOptions>(
       classicHiSpeed ? stepClassicHiSpeed(hiSpeed, step) : clampHiSpeed(hiSpeed + (step < 0 ? -1 : 1) * HISPEED_STEP)
     ) as PlayOptions[K];
   }
-  return cyclePlayOptionValue(key, options[key], step);
+  const choices: readonly PlayOptions[K][] | undefined = offered?.[key];
+  return choices !== undefined && choices.length > 0
+    ? nextChoice(choices, options[key], step)
+    : cyclePlayOptionValue(key, options[key], step);
 }

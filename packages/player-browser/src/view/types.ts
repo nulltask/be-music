@@ -20,7 +20,9 @@ import type {
   BeMusicCourseBestRecord,
   BeMusicChartBestRecord,
   BeMusicDanRank,
+  BeMusicJudgeRuleset,
 } from '@be-music/player-skin-sdk';
+import type { RulesetId } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import type {
   ChartRanking,
@@ -36,6 +38,7 @@ import type {
   LibraryChart,
   LibraryCourse,
   LibraryEntry,
+  PlayOptionChoices,
   PlayOptions,
   PlayResult,
   PlaySide,
@@ -233,6 +236,13 @@ export interface SelectFrame {
   readonly playOptions: PlayOptions;
   /** The sorts the player can pick here (`PlayOptions.sort`). */
   readonly sortChoices: readonly BrowseSort[];
+  /**
+   * The choices of the play options a built-in skin offers only some of; without it, or for an option it leaves out,
+   * every choice (`PLAY_OPTION_CHOICES`). Read as a view builds the screen.
+   */
+  readonly playOptionChoices?: () => Partial<PlayOptionChoices>;
+  /** The judge ruleset, when the host lets a built-in skin change it. Read as a view builds the screen. */
+  readonly judgeRuleset?: () => BeMusicJudgeRuleset;
   /** The option panel open (LR2's panels 1-9), or none. */
   readonly panel?: number;
   readonly records: SelectRecords;
@@ -282,10 +292,17 @@ export type SelectIntent =
   | { readonly type: 'replay'; readonly slot?: number }
   /** Pick the next (`step` 1) or previous (−1) replay slot holding a replay (beatoraja's NEXT / PREV_REPLAY). */
   | { readonly type: 'replay-slot'; readonly step: 1 | -1 }
-  /** Step a play option through its choices (`cyclePlayOptionValue`), or the hi-speed by its step. */
-  | { readonly type: 'play-option'; readonly key: keyof PlayOptions; readonly step: number }
+  /**
+   * Step a play option from its value as the intent is handled through its choices (`cyclePlayOptionValue`), or the
+   * hi-speed by its step. With `offered`, a built-in skin's, through only the choices the host offers.
+   */
+  | { readonly type: 'play-option'; readonly key: keyof PlayOptions; readonly step: number; readonly offered?: true }
   /** Set a play option; a value outside its choices (or range) is ignored (`resolvePlayOptionValue`). */
   | { readonly type: 'set-play-option'; readonly key: keyof PlayOptions; readonly value: unknown }
+  /** Pick the judge ruleset; one the host does not offer is ignored. */
+  | { readonly type: 'judge-ruleset'; readonly ruleset: RulesetId }
+  /** Step the judge ruleset from the one in force as the intent is handled, through those the host offers. */
+  | { readonly type: 'judge-ruleset'; readonly step: 1 | -1 }
   /** Open an option panel, closing the one open, or close it when it is the one open; `undefined` closes it. */
   | { readonly type: 'panel'; readonly panel: number | undefined }
   /** Edit the search: the host lays its text field over the skin's search box. */

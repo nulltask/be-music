@@ -4,6 +4,7 @@ import {
   DEFAULT_PLAY_OPTIONS,
   formatGaugeLabel,
   formatPlayVariantLabel,
+  formatRulesetLabel,
   HISPEED_MAX,
   HISPEED_MIN,
   HISPEED_STEP,
@@ -12,9 +13,11 @@ import {
 import { addHitArea, type PixiSelectFrame, type SkinTextOptions } from '../pixi-kit/index.ts';
 import { SYN_DIM, SYN_DISPLAY_FONT, SYN_TEXT_FONT, SYN_VOID, SYN_WHITE } from './style.ts';
 
-interface QuickOption {
+export interface QuickOption {
   label: string;
   value: string;
+  /** The value is a figure, which keeps its place as it changes; any other value is a name, which may scroll. */
+  numeric?: true;
   step?: (direction: -1 | 1) => void;
   reset?: () => void;
 }
@@ -23,13 +26,29 @@ const DOUBLE_MODES = new Set(['10 KEYS', '14 KEYS', '24d KEYS']);
 const ROW_HEIGHT = 29;
 export const LANDSCAPE_QUICK_OPTIONS_INSET = 39;
 
-export function drawQuickPlayOptions(
-  graphics: Graphics,
-  addText: (text: string, x: number, y: number, options: SkinTextOptions) => void,
-  frame: PixiSelectFrame,
-  accent: number,
-  portrait: boolean,
-): void {
+/** The columns of the strip: one row in landscape, two in portrait. */
+export function quickOptionColumns(count: number, portrait: boolean): number {
+  return portrait ? Math.max(4, Math.ceil(count / 2)) : count;
+}
+
+/** The judge ruleset's item, or none when the host gives no way to change it. */
+function rulesetOption({ judgeRuleset, actions }: Pick<PixiSelectFrame, 'judgeRuleset' | 'actions'>): QuickOption[] {
+  if (judgeRuleset === undefined || actions.setJudgeRuleset === undefined) return [];
+  const { selected, default: initial } = judgeRuleset;
+  return [
+    {
+      label: 'RULESET',
+      value: formatRulesetLabel(selected),
+      step: (direction) => actions.cycleJudgeRuleset?.(direction),
+      reset: () => actions.setJudgeRuleset?.(initial),
+    },
+  ];
+}
+
+/** The strip's items from the left, for the chart under the cursor. */
+export function quickPlayOptions(
+  frame: Pick<PixiSelectFrame, 'playOptions' | 'actions' | 'focusedChart' | 'judgeRuleset'>,
+): QuickOption[] {
   const { playOptions: options, actions, focusedChart } = frame;
   const double = focusedChart !== undefined && DOUBLE_MODES.has(formatPlayVariantLabel(focusedChart));
   const coverMode = options.hiddenSudden1P;
@@ -60,6 +79,7 @@ export function drawQuickPlayOptions(
     actions.setPlayOption('hiddenSudden1P', enabled ? (hidden ? 'HID+SUD' : 'SUDDEN') : hidden ? 'HIDDEN' : 'OFF');
   };
   const items: QuickOption[] = [
+    ...rulesetOption(frame),
     {
       label: double ? 'NOTES 1P' : 'NOTES',
       value: options.random1P === 'OFF' ? 'NORMAL' : options.random1P,
@@ -77,6 +97,7 @@ export function drawQuickPlayOptions(
         options.normalHiSpeedLevel > 0 && !options.floatingHiSpeed
           ? `LV ${options.normalHiSpeedLevel}`
           : String(options.hiSpeed),
+      numeric: true,
       step: stepHiSpeed,
       reset: () => {
         if (options.normalHiSpeedLevel > 0 && !options.floatingHiSpeed)
@@ -88,6 +109,7 @@ export function drawQuickPlayOptions(
     {
       label: 'COVER HEIGHT',
       value: `${Math.round(options.shutter * 100)}%`,
+      numeric: true,
       step: (direction) => actions.setPlayOption('shutter', stepNumber(options.shutter, direction * 0.05, 0.05, 0.95)),
       reset: () => actions.setPlayOption('shutter', DEFAULT_PLAY_OPTIONS.shutter),
     },
@@ -101,7 +123,18 @@ export function drawQuickPlayOptions(
       },
       { label: 'DP FLIP', value: options.dpFlip ? 'ON' : 'OFF', ...cycle('dpFlip') },
     );
-  const columns = portrait ? 4 : items.length;
+  return items;
+}
+
+export function drawQuickPlayOptions(
+  graphics: Graphics,
+  addText: (text: string, x: number, y: number, options: SkinTextOptions) => void,
+  frame: PixiSelectFrame,
+  accent: number,
+  portrait: boolean,
+): void {
+  const items = quickPlayOptions(frame);
+  const columns = quickOptionColumns(items.length, portrait);
   const width = (frame.designWidth - 32 - 6 * (columns - 1)) / columns;
   const top = frame.designHeight - (portrait ? 94 : LANDSCAPE_QUICK_OPTIONS_INSET);
   for (const [index, item] of items.entries()) {
@@ -118,9 +151,10 @@ export function drawQuickPlayOptions(
       .stroke({ color: accent, width: 1, alpha: 0.32 });
     graphics.rect(resetX, y + 5, 1, ROW_HEIGHT - 10).fill({ color: accent, alpha: 0.23 });
 
-    const textStyle: SkinTextOptions = { fontFamily: SYN_DISPLAY_FONT, anchorX: 0.5, anchorY: 0.5, marquee: false };
+    const textStyle: SkinTextOptions = { fontFamily: SYN_DISPLAY_FONT, anchorX: 0.5, anchorY: 0.5 };
     addText(item.label, valueX, y + 8, {
       ...textStyle,
+      tabular: false,
       size: 7,
       letterSpacing: 0.8,
       fill: SYN_DIM,
@@ -128,9 +162,11 @@ export function drawQuickPlayOptions(
     });
     addText(item.value, valueX, valueY, {
       ...textStyle,
+      tabular: item.numeric === true,
       size: 10,
       fill: item.step ? SYN_WHITE : SYN_DIM,
-      maxWidth: nextX - x - controlWidth - 4,
+      // Up to the arrows' glyphs, which stand in the middle of their wider click areas.
+      maxWidth: nextX - x - controlWidth + 8,
     });
 
     if (item.step !== undefined && item.reset !== undefined) {
