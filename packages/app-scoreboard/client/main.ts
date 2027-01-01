@@ -1,4 +1,5 @@
 import { normalizeDisplayName, normalizeHandle } from '@be-music/service-avatar';
+import { parseProfileLinks } from '../src/pages/profile-links.ts';
 import { html, render } from 'lit';
 import './references.ts';
 import {
@@ -369,6 +370,12 @@ function profileError(input: HTMLInputElement, message?: string) {
 }
 
 document.addEventListener('input', ({ target }) => {
+  if (target instanceof HTMLTextAreaElement && target.id === 'player-links') {
+    const links = parseProfileLinks(target.value);
+    target.setCustomValidity(
+      links === 'invalid' ? target.dataset.invalidLink! : links === 'tooMany' ? target.dataset.tooManyLinks! : '',
+    );
+  }
   if (target instanceof HTMLInputElement && target.matches('[data-profile-form] input[aria-invalid]'))
     profileError(target);
 });

@@ -1,4 +1,8 @@
 import { html, renderHTML } from '@be-music/service-web-theme/server';
+import type { Messages } from './i18n/index.ts';
+import { ExternalLink } from 'lucide-static';
+import { Icon } from './components/icon.ts';
+import { parseProfileLinks } from './profile-links.ts';
 import { eq } from 'drizzle-orm';
 import { profile } from '../db/schema.ts';
 import { HelpTip } from './components/help-tip.ts';
@@ -38,8 +42,88 @@ export async function savePlayerBio(c: PageContext<'/players/:handle/bio'>) {
   if (typeof body.bio !== 'string') return c.body(null, 400);
   const bio = body.bio.replace(/\r\n?/g, '\n').trim();
   if (bio.length > MAX_BIO_LENGTH) return c.text(pageMessages(c).player.bioTooLong, 400);
-  await openDatabase(c.env.DB).update(profile).set({ bio }).where(eq(profile.userId, viewer.userId));
+  // Older tabs post only the bio. An explicit blank links field clears all links.
+  if (body.links !== undefined && typeof body.links !== 'string') return c.body(null, 400);
+  const links = body.links === undefined ? undefined : parseProfileLinks(body.links);
+  if (typeof links === 'string') {
+    const t = pageMessages(c).player;
+    return c.text(links === 'tooMany' ? t.tooManyLinks : t.invalidLink, 400);
+  }
+  await openDatabase(c.env.DB).update(profile).set({ bio, links }).where(eq(profile.userId, viewer.userId));
   return c.redirect(playerHref(viewer.handle), 303);
+}
+
+function playerProfile(
+  player: { handle: string; bio: string; links: string[] },
+  owner: boolean,
+  t: Messages['player'],
+) {
+  const hasContent = player.bio !== '' || player.links.length > 0;
+  return html`${
+    hasContent
+      ? html`<div class="grid min-w-0 max-w-prose gap-3 has-[+details[open]]:hidden">
+          ${player.bio ? html`<p class="whitespace-pre-wrap [overflow-wrap:anywhere]" dir="auto">${player.bio}</p>` : null}
+          ${
+            player.links.length
+              ? html`<ul class="grid min-w-0 gap-2 text-sm" aria-label=${t.links}>
+                  ${player.links.map(
+                    (link) =>
+                      html`<li class="min-w-0">
+                        <a
+                          class="inline-flex max-w-full items-start gap-2"
+                          href=${link}
+                          target="_blank"
+                          rel="nofollow ugc noopener noreferrer"
+                        >
+                          ${Icon({ svg: ExternalLink, class: 'mt-0.5' })}<span dir="ltr" class="break-all"
+                            >${link.slice('https://'.length)}</span
+                          >
+                        </a>
+                      </li>`,
+                  )}
+                </ul>`
+              : null
+          }
+        </div>`
+      : null
+  }
+  ${
+    owner
+      ? html`<details class="min-w-0 max-w-prose">
+          <summary class="cursor-pointer text-sm font-medium">${hasContent ? t.editBio : t.addBio}</summary>
+          <form method="post" action=${playerHref(player.handle) + '/bio'} hx-boost="false" class="mt-3 grid gap-3">
+            <label class="label" for="player-bio">${t.bio}</label>
+            <textarea
+              id="player-bio"
+              class="textarea w-full"
+              name="bio"
+              rows="4"
+              maxlength=${MAX_BIO_LENGTH}
+              aria-describedby="bio-hint"
+            >
+${player.bio}</textarea>
+            <p id="bio-hint" class="text-muted-foreground text-sm">${t.bioHint}</p>
+            <label class="label" for="player-links">${t.links}</label>
+            <textarea
+              id="player-links"
+              class="textarea w-full"
+              name="links"
+              rows="3"
+              dir="ltr"
+              inputmode="url"
+              spellcheck="false"
+              placeholder="https://example.com"
+              aria-describedby="links-hint"
+              data-invalid-link=${t.invalidLink}
+              data-too-many-links=${t.tooManyLinks}
+            >
+${player.links.join('\n')}</textarea>
+            <p id="links-hint" class="text-muted-foreground text-sm">${t.linksHint}</p>
+            <button class="btn justify-self-start" data-size="sm" type="submit">${t.saveBio}</button>
+          </form>
+        </details>`
+      : null
+  }`;
 }
 
 /** A player's figures and newest plays. */
@@ -91,35 +175,7 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
             >`,
             children: html`@${player.handle}${player.anonymous ? Tag({ children: html`${t.lists.anonymous}` }) : null}`,
           })}
-          ${player.bio ? html`<p class="max-w-prose whitespace-pre-wrap [overflow-wrap:anywhere] has-[+details[open]]:hidden" dir="auto">${player.bio}</p>` : null}
-          ${
-            viewer?.userId === player.userId
-              ? html`<details class="max-w-prose">
-                  <summary class="cursor-pointer text-sm font-medium">
-                    ${player.bio ? t.player.editBio : t.player.addBio}
-                  </summary>
-                  <form
-                    method="post"
-                    action=${playerHref(player.handle) + '/bio'}
-                    hx-boost="false"
-                    class="mt-3 grid gap-3"
-                  >
-                    <label class="label" for="player-bio">${t.player.bio}</label>
-                    <textarea
-                      id="player-bio"
-                      class="textarea w-full"
-                      name="bio"
-                      rows="4"
-                      maxlength=${MAX_BIO_LENGTH}
-                      aria-describedby="bio-hint"
-                    >
-${player.bio}</textarea>
-                    <p id="bio-hint" class="text-muted-foreground text-sm">${t.player.bioHint}</p>
-                    <button class="btn justify-self-start" data-size="sm" type="submit">${t.player.saveBio}</button>
-                  </form>
-                </details>`
-              : null
-          }
+          ${playerProfile(player, viewer?.userId === player.userId, t.player)}
           ${
             relation === undefined
               ? null

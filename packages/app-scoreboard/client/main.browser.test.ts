@@ -500,3 +500,20 @@ test('a failed guest sign-out is explained inside its dialog', async () => {
   expect(line.hidden).toBe(false);
   expect(line.message).toBe('The service is temporarily unavailable. Please try again later.');
 });
+
+test('shows the localized link error until the player fixes the entry', () => {
+  const field = document.createElement('textarea');
+  field.id = 'player-links';
+  field.dataset.invalidLink = 'Invalid URL';
+  field.dataset.tooManyLinks = 'Too many links';
+  document.body.append(field);
+  for (const [value, error] of [
+    ['http://example.com', 'Invalid URL'],
+    ['https://example.com\n'.repeat(9), 'Too many links'],
+    ['https://example.com', ''],
+  ] as const) {
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(field.validationMessage).toBe(error);
+  }
+});

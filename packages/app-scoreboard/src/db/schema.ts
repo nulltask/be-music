@@ -117,6 +117,7 @@ export const profile = sqliteTable('profile', {
   avatarKey: text('avatar_key'),
   /** The player's public Scoreboard bio. Accounts updates leave it alone. */
   bio: text('bio').notNull().default(''),
+  links: text('links', { mode: 'json' }).$type<string[]>().notNull().default([]),
   /** Whether other players may add this one as a rival (docs/scoreboard.md section 9). On by default. */
   allowRivals: integer('allow_rivals', { mode: 'boolean' }).notNull().default(true),
   ...timestamps,

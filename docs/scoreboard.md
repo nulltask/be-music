@@ -514,6 +514,8 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 
 Players, including guests, can edit their public bio on their own player page. The form posts to `/players/:handle/bio` on the same origin. Scoreboard normalizes line breaks, trims surrounding whitespace and accepts up to 2,000 UTF-16 code units of plain text. Saving a blank bio removes it. The bio belongs to the local player profile and stays separate from Accounts and Registry.
 
+The same form accepts up to eight public HTTPS links, one per line, each up to 2,048 UTF-16 code units. URLs cannot include credentials. Blank lines are ignored. Links appear in the order entered and open in new tabs. Clearing the links field removes them all. A submission without the field preserves existing links. Scoreboard stores the bio and links together, independently of Registry.
+
 The initial release hides events and difficulty table progress. Set `SHOW_EVENTS=true` to show the account menu link and event pages, or `SHOW_TABLE_PROGRESS=true` to show the profile links and progress pages. Hidden pages return HTTP 404. These settings leave the APIs and stored data unchanged.
 
 The initial release also hides course runs on the home and player pages. Set `SHOW_COURSE_RUNS=true` to list them. Direct links to courses and runs remain available.

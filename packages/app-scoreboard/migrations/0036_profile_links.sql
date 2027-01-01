@@ -1,0 +1,1 @@
+ALTER TABLE `profile` ADD `links` text DEFAULT '[]' NOT NULL;
