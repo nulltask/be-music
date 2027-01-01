@@ -999,6 +999,11 @@ export interface BeMusicSelectActions {
    * Absent from hosts that predate it.
    */
   setJudgeRuleset?(ruleset: RulesetId): void;
+  /**
+   * Steps the judge ruleset through its choices, wrapping, from the one in force at the click. Two clicks before the next
+   * frame move two on. Absent from hosts that predate it.
+   */
+  cycleJudgeRuleset?(step?: 1 | -1): void;
   /** Opens or closes the focused song's readme (the `.txt` beside the chart), when it has one. */
   toggleReadme: () => void;
 }

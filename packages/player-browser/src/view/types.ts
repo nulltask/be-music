@@ -292,12 +292,17 @@ export type SelectIntent =
   | { readonly type: 'replay'; readonly slot?: number }
   /** Pick the next (`step` 1) or previous (−1) replay slot holding a replay (beatoraja's NEXT / PREV_REPLAY). */
   | { readonly type: 'replay-slot'; readonly step: 1 | -1 }
-  /** Step a play option through its choices (`cyclePlayOptionValue`), or the hi-speed by its step. */
-  | { readonly type: 'play-option'; readonly key: keyof PlayOptions; readonly step: number }
+  /**
+   * Step a play option from its value as the intent is handled through its choices (`cyclePlayOptionValue`), or the
+   * hi-speed by its step. With `offered`, a built-in skin's, through only the choices the host offers.
+   */
+  | { readonly type: 'play-option'; readonly key: keyof PlayOptions; readonly step: number; readonly offered?: true }
   /** Set a play option; a value outside its choices (or range) is ignored (`resolvePlayOptionValue`). */
   | { readonly type: 'set-play-option'; readonly key: keyof PlayOptions; readonly value: unknown }
   /** Pick the judge ruleset; one the host does not offer is ignored. */
-  | { readonly type: 'set-judge-ruleset'; readonly ruleset: RulesetId }
+  | { readonly type: 'judge-ruleset'; readonly ruleset: RulesetId }
+  /** Step the judge ruleset from the one in force as the intent is handled, through those the host offers. */
+  | { readonly type: 'judge-ruleset'; readonly step: 1 | -1 }
   /** Open an option panel, closing the one open, or close it when it is the one open; `undefined` closes it. */
   | { readonly type: 'panel'; readonly panel: number | undefined }
   /** Edit the search: the host lays its text field over the skin's search box. */

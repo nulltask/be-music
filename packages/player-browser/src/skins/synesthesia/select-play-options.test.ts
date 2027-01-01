@@ -12,25 +12,27 @@ const DOUBLE = {
 
 function strip(judgeRuleset?: BeMusicJudgeRuleset, focusedChart?: Frame['focusedChart']) {
   const setJudgeRuleset = vi.fn();
-  const actions = { setPlayOption: vi.fn(), cyclePlayOption: vi.fn(), setJudgeRuleset };
+  const cycleJudgeRuleset = vi.fn();
+  const actions = { setPlayOption: vi.fn(), cyclePlayOption: vi.fn(), setJudgeRuleset, cycleJudgeRuleset };
   const items = quickPlayOptions({
     playOptions: { ...DEFAULT_PLAY_OPTIONS },
     actions: actions as unknown as BeMusicSelectActions,
     focusedChart,
     judgeRuleset,
   });
-  return { items, setJudgeRuleset };
+  return { items, setJudgeRuleset, cycleJudgeRuleset };
 }
 
 const LR2: BeMusicJudgeRuleset = { selected: 'lr2', choices: ['lr2', 'beatoraja', 'dx'], default: 'lr2' };
 
 describe('quickPlayOptions', () => {
-  it('starts with the judge ruleset, which steps through the choices and wraps', () => {
-    const { items, setJudgeRuleset } = strip(LR2);
+  it('starts with the judge ruleset, which steps from the one in force', () => {
+    const { items, setJudgeRuleset, cycleJudgeRuleset } = strip(LR2);
     expect(items[0]).toMatchObject({ label: 'RULESET', value: 'LR2' });
     items[0]!.step!(1);
     items[0]!.step!(-1);
-    expect(setJudgeRuleset.mock.calls).toEqual([['beatoraja'], ['dx']]);
+    expect(cycleJudgeRuleset.mock.calls).toEqual([[1], [-1]]);
+    expect(setJudgeRuleset).not.toHaveBeenCalled();
   });
 
   it('resets the judge ruleset to the host’s default', () => {

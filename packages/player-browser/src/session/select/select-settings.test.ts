@@ -64,7 +64,7 @@ describe('runSettingIntent', () => {
       set,
     };
     const pick = (ruleset: RulesetId, kept: SelectSettings) =>
-      runSettingIntent({ type: 'set-judge-ruleset', ruleset }, kept);
+      runSettingIntent({ type: 'judge-ruleset', ruleset }, kept);
     expect(pick('beatoraja', { on: {}, judgeRuleset })).toBe(true);
     expect(set.mock.calls).toEqual([['beatoraja']]);
     // The one in force, one the host leaves out, and a host that keeps none.
@@ -73,5 +73,22 @@ describe('runSettingIntent', () => {
     expect(pick('dx', { on: {} })).toBe(false);
     expect(set).toHaveBeenCalledOnce();
     expect(readSelectSettings({ on: {}, judgeRuleset }).judgeRuleset?.()).toEqual(judgeRuleset.read());
+  });
+
+  it('steps the judge ruleset from the one in force, twice for two clicks before the next frame', () => {
+    const choices = ['lr2', 'beatoraja', 'dx'] as const;
+    let selected: RulesetId = 'lr2';
+    const judgeRuleset = {
+      read: () => ({ selected, choices, default: 'lr2' as const }),
+      set: (ruleset: RulesetId) => void (selected = ruleset),
+    };
+    const step = (by: 1 | -1) => runSettingIntent({ type: 'judge-ruleset', step: by }, { on: {}, judgeRuleset });
+    expect([step(1), step(1)]).toEqual([true, true]);
+    expect(selected).toBe('dx');
+    step(1);
+    expect(selected).toBe('lr2');
+    step(-1);
+    expect(selected).toBe('dx');
+    expect(runSettingIntent({ type: 'judge-ruleset', step: 1 }, { on: {} })).toBe(false);
   });
 });

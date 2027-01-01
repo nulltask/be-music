@@ -34,7 +34,7 @@ import { ChartImageCache } from '../../skin/be-music/chart-images.ts';
 import type { BeMusicSelectActions } from '../../skin/be-music/types.ts';
 import { logger } from '../../logger.ts';
 import type { IntentSink, SelectFrame, SelectIntent, SelectView } from '../types.ts';
-import { canCyclePlayOption, cycledOfferedChoice, offeredPlayOptionChoices } from './offered-options.ts';
+import { canCyclePlayOption, offeredPlayOptionChoices } from './offered-options.ts';
 
 const log = logger('select');
 
@@ -337,10 +337,11 @@ export class BuiltInSelectView implements SelectView {
     setPlayOption: (key, value): void => this.emit?.({ type: 'set-play-option', key, value }),
     cyclePlayOption: (key, step = 1): void => {
       if (this.frame === undefined || !canCyclePlayOption(this.frame.playOptions, key)) return;
-      const value = cycledOfferedChoice(this.frame, key, step);
-      this.emit?.(value === undefined ? { type: 'play-option', key, step } : { type: 'set-play-option', key, value });
+      // The session works out the value: this frame is out of date for a second click before the next one.
+      this.emit?.({ type: 'play-option', key, step, offered: true });
     },
-    setJudgeRuleset: (ruleset): void => this.emit?.({ type: 'set-judge-ruleset', ruleset }),
+    setJudgeRuleset: (ruleset): void => this.emit?.({ type: 'judge-ruleset', ruleset }),
+    cycleJudgeRuleset: (step = 1): void => this.emit?.({ type: 'judge-ruleset', step }),
     toggleReadme: (): void => this.emit?.({ type: 'readtext' }),
   };
 

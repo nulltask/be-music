@@ -1,5 +1,5 @@
 import type { RulesetId } from '@be-music/player-engine/ruleset';
-import type { PlayOptionChoices, ReplayAutoSaveRule } from '@be-music/player-scene-model';
+import { nextChoice, type PlayOptionChoices, type ReplayAutoSaveRule } from '@be-music/player-scene-model';
 import type { BeMusicJudgeRuleset } from '@be-music/player-skin-sdk';
 import type { SelectFrame, SelectIntent } from '../../view/types.ts';
 import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
@@ -62,7 +62,7 @@ export function readSelectSettings({
 /** The intents {@link runSettingIntent} answers. */
 export type SelectSettingIntent = Extract<
   SelectIntent,
-  { type: 'skin-config' | 'key-config' | 'replay-auto-save' | 'set-volume' | 'set-judge-ruleset' }
+  { type: 'skin-config' | 'key-config' | 'replay-auto-save' | 'set-volume' | 'judge-ruleset' }
 >;
 
 /** Changes or opens the setting a view asked for. Returns whether the option-change cue plays. */
@@ -82,11 +82,13 @@ export function runSettingIntent(intent: SelectSettingIntent, settings: SelectSe
       settings.replayAutoSave.set(intent.slot, intent.rule);
       return true;
     }
-    case 'set-judge-ruleset': {
+    case 'judge-ruleset': {
       const current = settings.judgeRuleset?.read();
-      if (current === undefined || current.selected === intent.ruleset || !current.choices.includes(intent.ruleset))
-        return false;
-      settings.judgeRuleset?.set(intent.ruleset);
+      if (current === undefined) return false;
+      const { selected, choices } = current;
+      const ruleset = 'step' in intent ? nextChoice(choices, selected, intent.step) : intent.ruleset;
+      if (ruleset === selected || !choices.includes(ruleset)) return false;
+      settings.judgeRuleset?.set(ruleset);
       return true;
     }
   }

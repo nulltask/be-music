@@ -34,15 +34,12 @@ export function quickOptionColumns(count: number, portrait: boolean): number {
 /** The judge ruleset's item, or none when the host gives no way to change it. */
 function rulesetOption({ judgeRuleset, actions }: Pick<PixiSelectFrame, 'judgeRuleset' | 'actions'>): QuickOption[] {
   if (judgeRuleset === undefined || actions.setJudgeRuleset === undefined) return [];
-  const { selected, choices, default: initial } = judgeRuleset;
+  const { selected, default: initial } = judgeRuleset;
   return [
     {
       label: 'RULESET',
       value: formatRulesetLabel(selected),
-      step: (direction) => {
-        const next = choices[(choices.indexOf(selected) + direction + choices.length) % choices.length];
-        if (next !== undefined) actions.setJudgeRuleset?.(next);
-      },
+      step: (direction) => actions.cycleJudgeRuleset?.(direction),
       reset: () => actions.setJudgeRuleset?.(initial),
     },
   ];
