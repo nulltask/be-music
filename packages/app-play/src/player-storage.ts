@@ -137,7 +137,7 @@ export const DATA_STORAGE_KEYS = {
     document: 'none',
   },
   'be-music.course-table-removed-defaults': {
-    holds: 'The well-known difficulty tables you removed',
+    holds: 'The former default difficulty tables your list lacks',
     scope: 'account',
     guest: 'settings',
     document: 'none',

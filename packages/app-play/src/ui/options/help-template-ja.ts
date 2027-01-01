@@ -534,7 +534,7 @@ export const OPTIONS_HELP_JA = html`
         <dt data-for="Difficulty tables">難易度表</dt>
         <dd>
           コースを並べる難易度表の一覧。プレイヤーを開くたびに取り込み直します。表のページかヘッダー JSON の URL
-          で追加し、削除するとその表のコースが選曲画面から消えます。外した有名な表は「既定の表を追加」で戻せます。
+          で追加し、削除するとその表のコースが選曲画面から消えます。
         </dd>
       </dl>
     </section>

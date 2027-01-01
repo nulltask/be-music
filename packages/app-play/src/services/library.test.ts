@@ -6,7 +6,7 @@ import type { BrowseSnapshot, LibraryChart, LibraryCourse, LibraryFolder } from 
 import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-import { COURSE_TABLE_URLS_STORAGE_KEY, DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
+import { COURSE_TABLE_URLS_STORAGE_KEY } from '../course-table-import.ts';
 import { LibraryService } from './library.ts';
 import type { LibraryServiceOptions } from './library-options.ts';
 import { ScoreboardCaches } from './scoreboard-caches.ts';
@@ -238,8 +238,7 @@ describe('LibraryService difficulty tables', () => {
     // A new library, so the select screen takes it as one rather than redrawing the old one.
     expect(library.collection).not.toBe(before);
     expect(shown).toEqual([library.collection]);
-    // The first remembered table joins the well-known ones, which were the list until then.
-    expect(JSON.parse(stored.get(COURSE_TABLE_URLS_STORAGE_KEY)!)).toEqual([...DEFAULT_COURSE_TABLE_URLS, TABLE_PAGE]);
+    expect(JSON.parse(stored.get(COURSE_TABLE_URLS_STORAGE_KEY)!)).toEqual([TABLE_PAGE]);
 
     // The same table imported again replaces its folder.
     await library.importCourseTables([TABLE_PAGE], false);
@@ -409,23 +408,26 @@ describe('LibraryService missing course stages', () => {
   });
 });
 
-describe('LibraryService well-known difficulty tables', () => {
-  // A stored empty list is what earlier builds left with every Options save (and synced to the account).
+describe('LibraryService remembered difficulty tables', () => {
   test.each([
-    ['a first visit', {}],
-    ['a visit with an empty list stored', { [COURSE_TABLE_URLS_STORAGE_KEY]: '[]' }],
-  ])('imports the well-known tables on %s, through the same-origin proxy', async (_visit, stored) => {
-    // No Bemuse servers: their defaults would load first.
+    ['none on a first visit', {}, []],
+    ['none with an empty list stored', { [COURSE_TABLE_URLS_STORAGE_KEY]: '[]' }, []],
+    [
+      'the stored ones, through the same-origin proxy',
+      { [COURSE_TABLE_URLS_STORAGE_KEY]: JSON.stringify([TABLE_HEADER]) },
+      [TABLE_HEADER],
+    ],
+  ])('imports %s', async (_case, stored, tables) => {
+    // No Bemuse servers: the default would load first.
     stubStorage({ ...stored, [BEMUSE_SERVER_URLS_STORAGE_KEY]: '[]' });
     vi.stubGlobal('location', { href: 'https://play.example/' });
-    const fetch = stubFetch({ [DEFAULT_COURSE_TABLE_URLS[0]!]: tableHeader() });
+    const fetch = stubFetch({ [TABLE_HEADER]: tableHeader() });
     const { library, folders } = harness();
     await library.autoLoad('https://play.example/', Promise.resolve());
     const requested = requestedURLs(fetch);
-    expect(requested.map(proxiedURL)).toEqual(DEFAULT_COURSE_TABLE_URLS);
+    expect(requested.map(proxiedURL)).toEqual(tables);
     expect(requested.every((url) => url.startsWith('https://play.example/__url-load-proxy?url='))).toBe(true);
-    // The tables that could not be fetched are skipped; the one that answered lists its courses.
-    expect(folders()).toContain('Insane');
+    expect(folders().includes('Insane')).toBe(tables.length > 0);
   });
 });
 
