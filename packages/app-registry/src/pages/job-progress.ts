@@ -3,21 +3,23 @@ import type { JobView } from '../drafts/inventory.ts';
 import type { AutoPublication, DraftPageInput } from './draft-pages.ts';
 import type { PageText } from './text.ts';
 import { JOB_STAGES, jobProgressOf, type JobStage } from '../jobs/progress.ts';
+import type { JobKind } from '../jobs/runner.ts';
+
 /**
  * How far a running job is: its stage among the stages of its kind, and a bar of the stage's items. Preparation shows an
  * indeterminate bar until the first count arrives. The scan omits single-item stages from its bars.
  */
 export function jobProgressView(t: PageText, job: JobView) {
   const progress = jobProgressOf(job.progress);
-  const stages: readonly JobStage[] = JOB_STAGES[job.kind === 'scan' ? 'scan' : 'prepare'];
+  const stages: readonly JobStage[] = JOB_STAGES[job.kind as JobKind] ?? [];
   const step = progress === undefined ? -1 : stages.indexOf(progress.stage);
   if (progress === undefined || step < 0 || progress.total === 0)
-    return job.kind === 'prepare'
+    return job.kind !== 'scan'
       ? html`<div role="progressbar" aria-label=${t.prepare.running} class="bg-muted h-2 overflow-hidden rounded-full">
           <div class="bg-primary/40 h-full motion-safe:animate-pulse"></div>
         </div>`
       : nothing;
-  const counted = progress.total > 1 || job.kind === 'prepare';
+  const counted = progress.total > 1 || job.kind !== 'scan';
   return html`<div class="grid gap-1" data-job-progress=${progress.stage} data-job-id=${job.id}>
     <p class="text-sm">
       ${t.jobStep(step + 1, stages.length, t.jobStage[progress.stage])}${

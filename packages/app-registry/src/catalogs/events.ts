@@ -14,6 +14,7 @@ export const OUTBOX_EVENTS = {
   'release.restored': 'release',
   'release.grants-changed': 'release',
   'release.visibility-changed': 'release',
+  'release.permissions-changed': 'release',
   'release.catalog-metadata-refreshed': 'native-release',
   'package.published': 'package',
   'package.yanked': 'package',

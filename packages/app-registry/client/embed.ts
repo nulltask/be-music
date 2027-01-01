@@ -1,7 +1,8 @@
-import { html, nothing, render } from 'lit';
+import { html, nothing } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { Check, Copy, TriangleAlert } from 'lucide-static';
 import { COPIED_MS, copyEmbedCode, mountCopyButtons } from './copy.ts';
+import { renderOwned } from './owned.ts';
 
 // A fresh element mounts on navigation too. The read-only code remains usable without JavaScript.
 class EmbedCopy extends HTMLElement {
@@ -15,7 +16,7 @@ class EmbedCopy extends HTMLElement {
       const copied = state === 'copied';
       const label = copied ? this.dataset.copied : this.dataset.label;
       const feedback = state === 'failed' ? this.dataset.failed : copied ? this.dataset.copied : '';
-      render(
+      renderOwned(
         html`<button
             type="button"
             class="btn"

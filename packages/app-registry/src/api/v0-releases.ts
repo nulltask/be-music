@@ -84,13 +84,17 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
   });
 
   // A Release by its ID alone, so a link or an embed (`/embed/?release=<id>` on Be-Music Play) needs no Distribution.
-  // The manifest's URLs are absolute (section 4.4), so serving it here reads the same as from its canonical URL.
+  // The manifest's URLs are absolute (section 4.4), so serving it here reads the same as from its canonical URL. It is
+  // the current one: a reader that names no digest is to see the uses allowed now.
   publicRead(v0, '/releases/:id/manifest', async (c) => {
-    const row = await c.env.DB.prepare('select distribution_id, revision from releases where id = ?')
+    const row = await c.env.DB.prepare(
+      'select distribution_id, revision, metadata_manifest_digest from releases where id = ?',
+    )
       .bind(uuidParam(c, 'id'))
-      .first<Row<'releases', 'distribution_id' | 'revision'>>();
+      .first<Row<'releases', 'distribution_id' | 'revision' | 'metadata_manifest_digest'>>();
     if (row === null) throw new Problem(404, 'not-found', 'No such release.');
-    return serveReleaseManifest(c, row.distribution_id, row.revision);
+    const digest = c.req.query('metadata') ?? row.metadata_manifest_digest ?? undefined;
+    return serveReleaseManifest(c, row.distribution_id, row.revision, digest);
   });
 
   publicRead(v0, '/charts/resolve', async (c) => {

@@ -75,6 +75,7 @@ export async function retryJob(c: AppContext, actor: Actor, jobId: string): Prom
   // A retry is new work, and the page starts it at once: a paused intake refuses it like any other job (section 9.3).
   await assertIntakeOpen(c);
   const now = c.get('deps').now();
+  const running = RUNNING_DRAFT_STATE[job.kind];
   const queued = await runChange(c.env.DB, {
     change: c.env.DB.prepare(
       `update jobs set state = 'queued', attempts = 0, lease_until = null, progress_json = '{}', updated_at = ?2
@@ -91,12 +92,16 @@ export async function retryJob(c: AppContext, actor: Actor, jobId: string): Prom
         detail: { draftId: draft.id, kind: job.kind },
       }),
     ],
-    next: new NextChange(
-      c.env.DB,
-      `update drafts set state = ?4, updated_at = ?3
-       where id = ?1 and generation = ?2 and state in ('FAILED', 'CANCELLED')`,
-      [draft.id, job.generation, now, RUNNING_DRAFT_STATE[job.kind]],
-    ),
+    ...(running === null
+      ? {}
+      : {
+          next: new NextChange(
+            c.env.DB,
+            `update drafts set state = ?4, updated_at = ?3
+             where id = ?1 and generation = ?2 and state in ('FAILED', 'CANCELLED')`,
+            [draft.id, job.generation, now, running],
+          ),
+        }),
   });
   if (!queued) {
     if (job.kind === 'prepare') await assertPrepareSlotFree(c, draft.publisherId);

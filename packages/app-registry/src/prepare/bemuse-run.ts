@@ -103,7 +103,10 @@ export async function exportBemuse(
   runner: JobRunner,
   job: ClaimedJob,
   input: {
-    report: ScanReport;
+    report: {
+      files: readonly Pick<ScanReport['files'][number], 'path' | 'size' | 'sha256'>[];
+      charts: readonly { path: string; format: string; md5: string; sha256: string }[];
+    };
     chartIds: ReadonlyMap<string, string>;
     rights: Rights;
     track: { title: string; artist: string; genre?: string };

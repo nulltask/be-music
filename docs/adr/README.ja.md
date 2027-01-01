@@ -115,3 +115,4 @@
 - [0076: リプレイでは、プレイの 1 つの事実を 1 か所だけに置く](./0076-replay-one-place.ja.md)
 - [0077: フィンガープリントで、bmson の判定ランクを区別する](./0077-bmson-judge-rank-in-fingerprints.ja.md)
 - [0078: リプレイを、プレイと同じ判定で判定する](./0078-one-judge-for-plays-and-replays.ja.md)
+- [0079: 許可する利用方法を、リビジョンを変えずに変更できるようにする](./0079-uses-change-within-a-revision.ja.md)
