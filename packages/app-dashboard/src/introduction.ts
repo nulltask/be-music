@@ -26,6 +26,7 @@ import {
 import { dashboardAccountMenu, type DashboardAccount } from './page.ts';
 
 const SOURCE_URL = 'https://github.com/nulltask/be-music';
+const ISSUES_URL = `${SOURCE_URL}/issues`;
 
 /** The host search engines may index. Previews and other deployments show the same page. */
 const PUBLIC_HOSTNAME = 'be-music.app';
@@ -122,6 +123,34 @@ function pageHead(copy: IntroductionCopy, locale: Locale, page: URL) {
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href=${IMAGES.favicon.path} />
     <link rel="stylesheet" href=${SERVICE_STYLESHEET_PATH} />`;
+}
+
+/** What a reader can do without an account and with one. */
+function accountTable(account: IntroductionCopy['account']) {
+  const cell = (available: boolean) =>
+    html`<td class="py-3 text-center">
+      <span class=${available ? nothing : 'text-muted-foreground'} aria-hidden="true">${available ? '○' : '–'}</span>
+      <span class="sr-only">${available ? account.available : account.unavailable}</span>
+    </td>`;
+  const [feature, without, withAccount] = account.columns;
+  return html`<table class="w-full border-b text-sm">
+    <thead>
+      <tr class="border-b">
+        <th class="py-3 pe-4 text-start font-medium" scope="col">${feature}</th>
+        <th class="w-24 py-3 text-center text-xs font-medium sm:w-32 sm:text-sm" scope="col">${without}</th>
+        <th class="w-24 py-3 text-center text-xs font-medium sm:w-32 sm:text-sm" scope="col">${withAccount}</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y">
+      ${account.features.map(
+        ({ label, withoutAccount }) =>
+          html`<tr>
+            <th class="py-3 pe-4 text-start font-normal" scope="row">${label}</th>
+            ${cell(withoutAccount)}${cell(true)}
+          </tr>`,
+      )}
+    </tbody>
+  </table>`;
 }
 
 function questions(copy: IntroductionCopy) {
@@ -348,9 +377,7 @@ export function renderIntroduction(input: {
               <section class=${`${SECTION_CLASS} ${SECTION_SPACE_CLASS} gap-3`} aria-labelledby="account-heading">
                 ${sectionHead(html`<h2 id="account-heading" class="text-xl font-semibold tracking-tight text-balance">${copy.account.title}</h2>`)}
                 <div class="max-w-2xl space-y-4 leading-relaxed lg:pt-0.5">
-                  <ul class="list-disc space-y-1 ps-5">
-                    ${copy.account.benefits.map((benefit) => html`<li>${benefit}</li>`)}
-                  </ul>
+                  ${accountTable(copy.account)}
                   <p>${copy.account.text}</p>
                   ${accountAction}
                 </div>
@@ -359,7 +386,10 @@ export function renderIntroduction(input: {
                 ${sectionHead(html`<h2 id="source-heading" class="text-xl font-semibold tracking-tight text-balance">${copy.source.title}</h2>`)}
                 <div class="max-w-2xl leading-relaxed lg:pt-0.5">
                   <p>${copy.source.text}</p>
-                  <p class="mt-3"><a class="underline underline-offset-4" href=${SOURCE_URL}>${copy.sourceLink}</a></p>
+                  <p class="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+                    <a class="underline underline-offset-4" href=${ISSUES_URL}>${copy.feedbackLink}</a>
+                    <a class="underline underline-offset-4" href=${SOURCE_URL}>${copy.sourceLink}</a>
+                  </p>
                 </div>
               </section>
               ${questions(copy)}
