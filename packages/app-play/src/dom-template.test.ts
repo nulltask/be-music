@@ -62,10 +62,10 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   expect(footer).not.toContain('data-public-beta-notice');
   const dropCard = pageHTML.slice(pageHTML.indexOf('class="card drop-card'), pageHTML.indexOf('id="skin-drop"'));
   expect(dropCard).toContain(
-    '<p data-public-beta-notice="en" lang="en">During the Public Beta, unavoidable circumstances may require us to delete scores and account data.</p>',
+    '<p data-public-beta-notice="en" lang="en">Because Be-Music is in Public Beta, unavoidable circumstances may require us to delete scores and account data.</p>',
   );
   expect(dropCard).toContain(
-    '<p data-public-beta-notice="ja" lang="ja" hidden>パブリックベータ期間中は、やむを得ない事情により、スコアや登録データを削除する場合があります。</p>',
+    '<p data-public-beta-notice="ja" lang="ja" hidden>パブリックベータのため、やむを得ない事情により、スコアや登録データを削除する場合があります。</p>',
   );
   // The card's content scrolls on a short screen, and the close button stays out of the scrolling part.
   const dropCardBody = dropCard.indexOf('class="drop-card-body');
@@ -120,10 +120,11 @@ test('uses chart and replay vocabulary in bilingual help', TEMPLATE_IMPORT_TIMEO
   expect(pageHTML).toContain('リプレイ（単曲は <code>*.bmplay.json</code>、コースは <code>*.bmcourse.json</code>）');
   expect(pageHTML).not.toContain('チャート');
   expect(pageHTML).not.toContain('Loading songs');
-  expect(pageHTML).toContain('is a Public Beta.');
-  expect(pageHTML).toContain('Unavoidable circumstances may require us to reset rankings or delete data.');
   expect(pageHTML).toContain(
-    'はパブリックベータです。やむを得ない事情により、ランキングをリセットしたり、データを削除したりする場合があります。',
+    'is a Public Beta, unavoidable circumstances may require us to reset rankings or delete data.',
+  );
+  expect(pageHTML).toContain(
+    'はパブリックベータのため、やむを得ない事情により、ランキングをリセットしたり、データを削除したりする場合があります。',
   );
   expect(pageHTML).not.toContain('is a beta:');
   expect(pageHTML).not.toContain('ベータ版');
