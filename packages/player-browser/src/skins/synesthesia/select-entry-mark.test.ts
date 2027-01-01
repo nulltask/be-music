@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test';
-import { Container, Graphics } from 'pixi.js';
-import { SelectEntryIcons } from './select-entry-mark.ts';
+import type { LibraryChart, LibraryCourse, LibraryEntry } from '@be-music/player-skin-sdk';
+import { Container, Graphics, type Text } from 'pixi.js';
+import { drawSelectEntryMark, SelectEntryIcons } from './select-entry-mark.ts';
 
 test('turns only the loading ring around its center until the list is rebuilt', () => {
   const layer = new Container();
@@ -22,4 +23,29 @@ test('turns only the loading ring around its center until the list is rebuilt', 
   icons.tick(500, 'full');
   expect(ring.rotation).toBe(0);
   layer.destroy({ children: true });
+});
+
+function markOf(entry: LibraryEntry): string[] {
+  const layer = new Container();
+  const row = new Graphics();
+  drawSelectEntryMark(row, layer, entry, 0, 0, 1);
+  const texts = layer.children.map((child) => (child as Text).text);
+  row.destroy();
+  layer.destroy({ children: true });
+  return texts;
+}
+
+test('marks a chart that is not a file at hand, one tried as one of the library’s', () => {
+  const chart = (availability?: LibraryChart['availability']) =>
+    markOf({ kind: 'chart', chart: { availability } as LibraryChart });
+  expect(chart()).toEqual([]);
+  expect(chart('online')).toEqual(['ONLINE']);
+  expect(chart('trial')).toEqual(['ONLINE']);
+  expect(chart('candidates')).toEqual(['PICK']);
+});
+
+test('marks a course with its kind', () => {
+  const course = (kind: string) =>
+    markOf({ kind: 'course', course: { definition: { kind } } as unknown as LibraryCourse });
+  expect(['expert', 'nonstop', 'grade'].map(course)).toEqual([['EXPERT'], ['NONSTOP'], ['DAN']]);
 });
