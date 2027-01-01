@@ -590,7 +590,6 @@
           "folder": "advanced",
           "title": "Advanced",
           "items": [
-            { "option": "showAllOptions", "kind": "toggle", "default": false },
             { "option": "workers", "kind": "slider", "default": { "use": "workers" } },
             { "option": "autoPauseOnBlur", "kind": "toggle", "default": false },
             { "option": "showFPS", "kind": "toggle", "default": false },

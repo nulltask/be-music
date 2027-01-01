@@ -111,6 +111,12 @@ import {
 } from '../../services/output-latency-monitor.ts';
 import type { PlayOutputLatency } from '@be-music/player-browser/host';
 import { releaseFocusOnClose } from '../dialog-focus.ts';
+/**
+ * Typed in the dialog's search, shows every option and choice, and hides the less common ones again: the word HyperCard's
+ * message box took to unlock its higher user levels.
+ */
+const SHOW_ALL_COMMAND = 'magic';
+
 /** The options of `options-layout.json` only some browsers or builds have, which the code may leave unbuilt. */
 const OPTIONAL_OPTIONS: ReadonlySet<string> = new Set([
   'playInSilentMode',
@@ -576,6 +582,14 @@ export class OptionsDialog {
       body,
       (row) => help.text(row),
       () => playerText().shell.optionsSearchEmpty,
+      (text) => {
+        if (text !== SHOW_ALL_COMMAND) return false;
+        this.guiState.showAllOptions = !this.guiState.showAllOptions;
+        layout.refreshHidden(this.guiState.showAllOptions);
+        this.refreshOfferedChoices();
+        this.scheduleSettingsSave();
+        return true;
+      },
     );
     gui.on('fold', (event) => {
       if (event.expanded) {
