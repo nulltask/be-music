@@ -216,6 +216,7 @@ function everyOption() {
     autoPlay: true,
     autoPauseOnBlur: true,
     showFPS: true,
+    showAllOptions: true,
     loudnessNormalization: true,
     loudnessOffsetDb: 6,
     outputBuffer: 'small',

@@ -25,11 +25,16 @@ export type RuntimeOptionDefault = (typeof RUNTIME_DEFAULTS)[number];
 export type OptionDefault = OptionDefaultValue | { readonly use: RuntimeOptionDefault };
 export type RuntimeDefaultResolver = (policy: RuntimeOptionDefault) => OptionDefaultValue | undefined;
 
-/** One row the code builds, named by its id. */
+/**
+ * One row the code builds, named by its id. A `hidden` one is left off the dialog until every option is shown or its
+ * value differs from its default, so nothing that changes a play goes unseen.
+ */
 export interface OptionLayoutOption {
   readonly option: string;
   readonly kind: OptionRowKind;
   readonly hidden: boolean;
+  /** The option a hidden one belongs to (`scrollRate` to `scrollModifier`): it shows whenever that one does. */
+  readonly with?: string;
   readonly default?: OptionDefault;
 }
 
@@ -93,6 +98,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 export function parseOptionsLayout(json: unknown): OptionsLayout {
   const ids = new Set<string>();
+  const owners: { readonly id: string; readonly path: string }[] = [];
   const fail = (path: string, message: string): never => {
     throw new OptionsLayoutError(path, message);
   };
@@ -159,14 +165,20 @@ export function parseOptionsLayout(json: unknown): OptionsLayout {
     if (kinds.length !== 1) return fail(path, 'expected exactly one of "option", "group", "folder" or "tabs"');
     switch (kinds[0]) {
       case 'option': {
-        const entry = object(value, path, ['option', 'kind', 'hidden', 'default']);
+        const entry = object(value, path, ['option', 'kind', 'hidden', 'with', 'default']);
         const kind = entry.kind;
         if (typeof kind !== 'string' || !(OPTION_ROW_KINDS as readonly string[]).includes(kind))
           fail(`${path}.kind`, `expected one of ${OPTION_ROW_KINDS.join(', ')}`);
+        if (entry.with !== undefined) {
+          if (typeof entry.with !== 'string') return fail(`${path}.with`, 'expected an option id');
+          if (entry.hidden !== true) fail(`${path}.with`, 'only a hidden option can show with another');
+          owners.push({ id: entry.with, path: `${path}.with` });
+        }
         return {
           option: id(entry.option, `${path}.option`),
           kind: kind as OptionRowKind,
           hidden: hidden(entry.hidden, `${path}.hidden`),
+          ...(entry.with === undefined ? {} : { with: entry.with as string }),
           ...(entry.default === undefined
             ? {}
             : { default: defaultValue(entry.default, kind as OptionRowKind, `${path}.default`) }),
@@ -203,7 +215,15 @@ export function parseOptionsLayout(json: unknown): OptionsLayout {
   const root = object(json, '', ['version', 'tabs', 'hidden', 'pages']);
   if (root.version !== 0) fail('version', 'expected 0');
   if (root.hidden !== undefined) fail('hidden', 'the dialog itself cannot be hidden');
-  return { version: 0, tabs: id(root.tabs, 'tabs'), hidden: false, pages: pages(root.pages, 'pages') };
+  const layout: OptionsLayout = {
+    version: 0,
+    tabs: id(root.tabs, 'tabs'),
+    hidden: false,
+    pages: pages(root.pages, 'pages'),
+  };
+  const options = new Set(optionLayoutItems(layout).flatMap((entry) => ('option' in entry ? [entry.option] : [])));
+  for (const owner of owners) if (!options.has(owner.id)) fail(owner.path, `no option "${owner.id}"`);
+  return layout;
 }
 
 /** Each item of `items`, and every item inside them, depth first. */

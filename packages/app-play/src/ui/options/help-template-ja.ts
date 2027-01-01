@@ -29,8 +29,7 @@ export const OPTIONS_HELP_JA = html`
       <dl class="help-menu-items">
         <dt>Judgment windows</dt>
         <dd>
-          LR2、beatoraja、DX Mode、plugout
-          から選びます。判定幅、ゲージの既定のルール、選曲画面に表示する自己ベストが変わります。
+          LR2、beatoraja、DX Mode から選びます。判定幅、ゲージの既定のルール、選曲画面に表示する自己ベストが変わります。
         </dd>
         <dt>Record kept</dt>
         <dd>

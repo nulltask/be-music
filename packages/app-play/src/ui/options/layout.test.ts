@@ -190,6 +190,16 @@ describe('parseOptionsLayout', () => {
       'pages[0].items[0].hidden',
     ],
     [
+      'an option shown with one the layout does not have',
+      { ...SMALL_LAYOUT, pages: [{ title: 'A', items: [{ option: 'a', kind: 'select', hidden: true, with: 'b' }] }] },
+      'pages[0].items[0].with',
+    ],
+    [
+      'a shown option that names another to show with',
+      { ...SMALL_LAYOUT, pages: [{ title: 'A', items: [{ option: 'a', kind: 'select', with: 'a' }] }] },
+      'pages[0].items[0].with',
+    ],
+    [
       'an option with a title',
       { ...SMALL_LAYOUT, pages: [{ title: 'A', items: [{ option: 'a', kind: 'select', title: 'A' }] }] },
       'pages[0].items[0]',
@@ -249,6 +259,69 @@ describe('OptionLayout', () => {
     const row = layout.place('autoPlay').addBinding(state, 'autoPlay');
     expect(row.omitted).toBe(true);
     expect(layout.place('judgeRuleset').addBinding(state, 'judgeRuleset', { options: [] }).omitted).toBe(false);
+  });
+
+  test('shows a hidden option while its value is not its default, with what belongs to it and the page holding it', () => {
+    const root = new FakeContainer();
+    const layout = new OptionLayout(
+      parseOptionsLayout({
+        version: 0,
+        tabs: 'options',
+        pages: [
+          { title: 'Play', items: [{ option: 'gauge', kind: 'toggle' }] },
+          {
+            title: 'Modifiers',
+            hidden: true,
+            items: [
+              { option: 'scroll', kind: 'toggle', hidden: true, default: false },
+              { option: 'rate', kind: 'toggle', hidden: true, with: 'scroll', default: false },
+              { option: 'mines', kind: 'toggle', hidden: true, default: false },
+              {
+                folder: 'mania',
+                title: 'Mania',
+                hidden: true,
+                items: [{ option: 'wave', kind: 'toggle', hidden: true, default: false }],
+              },
+            ],
+          },
+        ],
+      }),
+      root,
+      vi.fn(),
+    );
+    const values: Record<string, boolean> = { scroll: false, rate: false, mines: false, wave: false };
+    const rows = Object.keys(values).map((id) =>
+      Object.assign(layout.place(id).addBinding(values, id) as unknown as FakeRow, {
+        unavailable: false,
+        holds: (value: unknown) => values[id] === value,
+      }),
+    );
+    const tabs = layout.tabs('options') as unknown as FakeTabs;
+    const mania = layout.folder('mania') as unknown as FakeContainer;
+    const shown = () => [
+      ...rows.filter((row) => !row.omitted).map((row) => row.name),
+      ...(mania.omitted ? [] : ['Mania']),
+      ...(tabs.omittedPages.has(1) ? [] : ['Modifiers']),
+    ];
+    layout.refreshHidden(false);
+    expect(shown()).toEqual([]);
+
+    values.scroll = true;
+    layout.refreshHidden(false);
+    expect(shown()).toEqual(['scroll', 'rate', 'Modifiers']);
+    // A value that does nothing now is not shown for it.
+    rows[0]!.unavailable = true;
+    layout.refreshHidden(false);
+    expect(shown()).toEqual([]);
+
+    layout.refreshHidden(true);
+    expect(shown()).toEqual(['scroll', 'rate', 'mines', 'wave', 'Mania', 'Modifiers']);
+    layout.refreshHidden(false);
+    layout.reveal('mania');
+    expect(shown()).toEqual(['wave', 'Mania', 'Modifiers']);
+    layout.endReveal();
+    layout.refreshHidden(false);
+    expect(shown()).toEqual([]);
   });
 
   test('reports an option built as another kind than the layout says', () => {
@@ -320,7 +393,14 @@ describe('options-layout.json', () => {
     }
   });
 
-  test('hides no option by default', () => {
-    expect(optionLayoutItems(OPTIONS_LAYOUT).filter((item) => item.hidden)).toEqual([]);
+  test('hides options only in Play options and View, none of them with a runtime default', () => {
+    const hidden = optionLayoutItems(OPTIONS_LAYOUT).filter((item) => item.hidden && 'option' in item);
+    expect(hidden).toHaveLength(90);
+    const playAndView = new Set(optionLayoutItems({ ...OPTIONS_LAYOUT, pages: OPTIONS_LAYOUT.pages.slice(0, 2) }));
+    for (const item of hidden) {
+      expect(playAndView.has(item)).toBe(true);
+      // `OptionLayout.refreshHidden` compares a hidden option with its default, so it has to be a plain value.
+      if ('option' in item) expect(typeof item.default, item.option).not.toBe('object');
+    }
   });
 });

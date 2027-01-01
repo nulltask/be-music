@@ -6,10 +6,15 @@ import {
   crazyNotesItems,
   gaugeChoices,
   gaugeItems,
+  isCommonBattleMode,
+  isCommonGauge,
+  isCommonLaneOption,
   laneOptionItems,
   laneOptionSource,
   menuLaneCovers,
+  offeredItems,
   practiceGaugeItems,
+  rulesetItems,
 } from './play-option-items.ts';
 
 test('PRACTICE lists the judge ruleset’s own gauges first, named as it names them (#933)', () => {
@@ -254,4 +259,38 @@ test('a course bar dims NOTES COPY and DBLCOPY, which a course stage leaves out,
     { text: 'COPY', value: 'COPY', disabled: true },
     { text: 'DBLCOPY', value: 'DBLCOPY', disabled: true },
   ]);
+});
+
+test('the lists offer the common choices and the one picked, and every choice with `showAll`', () => {
+  const lanes = (ruleset: 'lr2' | 'beatoraja' | 'dx', selected: 'OFF' | 'SPIRAL' = 'OFF') =>
+    offeredItems(laneOptionItems(ruleset), (mode) => isCommonLaneOption(mode, ruleset), [selected], false).map(
+      (item) => item.value,
+    );
+  expect(new Set(lanes('lr2'))).toEqual(new Set(['OFF', 'MIRROR', 'RANDOM', 'R-RANDOM', 'lr2:S-RANDOM']));
+  expect(lanes('beatoraja')).toContain('beatoraja:S-RANDOM');
+  expect(lanes('beatoraja')).not.toContain('lr2:S-RANDOM');
+  expect(lanes('dx')).toContain('lr2:S-RANDOM');
+  expect(lanes('lr2', 'SPIRAL')).toContain('SPIRAL');
+
+  const battles = (ruleset: 'lr2' | 'beatoraja' | 'dx') =>
+    new Set(
+      battleModeItems(ruleset)
+        .map((item) => item.value)
+        .filter((mode) => isCommonBattleMode(mode, ruleset)),
+    );
+  expect(battles('lr2')).toEqual(new Set(['OFF', 'TWO-PLAYER', 'D-BATTLE']));
+  expect(battles('beatoraja')).toEqual(new Set(['OFF', 'beatoraja:BATTLE', 'D-BATTLE']));
+  expect(battles('dx')).toEqual(new Set(['OFF', 'dx:BATTLE', 'D-BATTLE']));
+
+  const all = gaugeItems('lr2');
+  expect(offeredItems(all, isCommonGauge, ['GROOVE'], false)).toHaveLength(7);
+  expect(offeredItems(all, isCommonGauge, ['plugout:EX-HARD'], false)).toHaveLength(8);
+  expect(offeredItems(all, isCommonGauge, ['GROOVE'], true)).toEqual(all);
+});
+
+test('"Judgment windows" offers plugout only while it is picked or with `showAll`', () => {
+  const values = (...args: Parameters<typeof rulesetItems>) => rulesetItems(...args).map((item) => item.value);
+  expect(values('lr2', false)).toEqual(['lr2', 'beatoraja', 'dx']);
+  expect(values('plugout', false)).toEqual(['lr2', 'beatoraja', 'dx', 'plugout']);
+  expect(values('lr2', true)).toEqual(['lr2', 'beatoraja', 'dx', 'plugout']);
 });

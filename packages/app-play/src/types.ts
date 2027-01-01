@@ -98,6 +98,11 @@ export interface PlayerGUIState extends PlayTempoSettings {
    */
   autoPauseOnBlur: boolean;
   showFPS: boolean;
+  /**
+   * Show every option and choice in the Options dialog, not only the common ones and those changed from their default.
+   * It has no row: typing `magic` in the dialog's search turns it on and off.
+   */
+  showAllOptions: boolean;
   /** Master volume in percent (0..100) over every sound the player makes, applied live and remembered across reloads. */
   masterVolume: number;
   /** Silence every sound while retaining the master volume setting. Persisted in localStorage. */

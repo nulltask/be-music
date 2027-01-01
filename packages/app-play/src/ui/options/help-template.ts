@@ -35,8 +35,8 @@ export const OPTIONS_HELP_TEMPLATE = html`
         <dl class="help-menu-items">
           <dt>Judgment windows</dt>
           <dd>
-            Choose LR2, beatoraja, DX Mode or plugout. This sets the judgment windows, default gauge rules and personal
-            bests shown on the select screen.
+            Choose LR2, beatoraja or DX Mode. This sets the judgment windows, default gauge rules and personal bests
+            shown on the select screen.
           </dd>
           <dt>Record kept</dt>
           <dd>
