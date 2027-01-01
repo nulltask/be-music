@@ -2,7 +2,7 @@
 '@be-music/player-engine': minor
 ---
 
-`verifyReplayChart` compares a NONSTOP play too when it is given the rebuilt stitched chart as its third argument, `StitchedChart`. The document of a stitched chart leaves a note some milliseconds of play, so the judged notes must also be at the exact times of the rebuilt chart.
+`verifyReplayChart` compares a NONSTOP play too when it is given the rebuilt stitched chart as its third argument, `StitchedChart`. The document of a stitched chart leaves a note some milliseconds of play, so the judged notes must also be at the exact times of the rebuilt chart. The mines and the potions of KaleidBeat are compared too.
 
 It refused plays that were genuine:
 
