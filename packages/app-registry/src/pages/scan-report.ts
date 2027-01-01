@@ -6,7 +6,7 @@ import { missingNames } from './file-problems.ts';
 import { pageText, type PageText } from './text.ts';
 import { actionIcon } from './action-icon.ts';
 import { scoreboardChartURL, scoreboardChartsetURL } from '../http/scoreboard-origin.ts';
-import { modeKeys } from '../browse/chart-summary.ts';
+import { chartsInOrder, modeKeys } from '../browse/chart-summary.ts';
 
 /** A play mode as its key count (`7` → `7KEY`, `9-pms` → `9KEY`, `generic-6` → `6KEY`); a mode without one stays. */
 export function keysLabel(mode: string): string {
@@ -115,7 +115,7 @@ export function reportBody(
         ? nothing
         : html`<h3 class="font-medium">${t.charts}</h3>
             <ul data-chart-list class="divide-y rounded-xl border px-4 text-sm" aria-label=${t.charts}>
-              ${report.charts.map(
+              ${chartsInOrder(report.charts, ({ path }) => path).map(
                 (chart) =>
                   html`<li class="grid min-w-0 grid-cols-1 gap-1 py-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
