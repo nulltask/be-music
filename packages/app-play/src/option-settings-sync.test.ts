@@ -1,4 +1,4 @@
-import { DEFAULT_COURSE_TABLE_URLS, readStoredCourseTableURLs } from './course-table-import.ts';
+import { FORMER_DEFAULT_COURSE_TABLE_URLS, readStoredCourseTableURLs } from './course-table-import.ts';
 import { LOCAL_OWNER, setLibraryOwner } from './services/library-owner.ts';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import {
@@ -373,7 +373,7 @@ test('retries a table removal once on reconnect and keeps the merged empty list 
   setLibraryOwner('account-a');
   try {
     const storage = memory();
-    const [a, b] = DEFAULT_COURSE_TABLE_URLS;
+    const [a, b] = FORMER_DEFAULT_COURSE_TABLE_URLS;
     const doFetch = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(result({ ...doc(10), settings: { courseTableURLs: [a, b] } }))
@@ -389,7 +389,7 @@ test('retries a table removal once on reconnect and keeps the merged empty list 
     await sync.retryPendingEdits();
     expect(readStoredCourseTableURLs(storage)).toEqual([]);
     expect(readStoredOptionSettings(storage)?.settings.removedDefaultCourseTableURLs).toEqual(
-      DEFAULT_COURSE_TABLE_URLS,
+      FORMER_DEFAULT_COURSE_TABLE_URLS,
     );
     await sync.retryPendingEdits();
     expect(doFetch).toHaveBeenCalledTimes(5);

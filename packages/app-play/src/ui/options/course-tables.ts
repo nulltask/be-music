@@ -2,7 +2,7 @@
 // button, and a field that adds one. A table added here imports at once; every remembered table imports again each time
 // the player opens (`LibraryService.autoLoad`). Removing one takes its courses off the select screen at once.
 import { html, render } from 'lit';
-import { courseTableList, DEFAULT_COURSE_TABLE_URLS, normalizeCourseTableURL } from '../../course-table-import.ts';
+import { courseTableList, normalizeCourseTableURL } from '../../course-table-import.ts';
 import { registryOrigin } from '../../service-links.ts';
 import { playerText } from '../../player-copy.ts';
 import type { LibraryService } from '../../services/library.ts';
@@ -69,12 +69,6 @@ export function mountCourseTableManager(
     }
     void importTables([url]);
   };
-  /** Adds the well-known tables the list lacks (removed, or added to the defaults later) and imports them. */
-  const restoreDefaults = () => {
-    const listed = courseTableList.current();
-    const missing = DEFAULT_COURSE_TABLE_URLS.filter((url) => !listed.includes(url));
-    if (missing.length > 0) void importTables(missing);
-  };
   const remove = (url: string) => {
     courseTableList.change((tables) => tables.filter((table) => table !== url));
     saveSettings();
@@ -122,13 +116,6 @@ export function mountCourseTableManager(
             />
             <button type="submit" class="btn" ?disabled=${importing}>${localized('addCourseTable')}</button>
           </form>
-          ${
-            DEFAULT_COURSE_TABLE_URLS.some((url) => !tables.includes(url))
-              ? html`<button type="button" class="btn" ?disabled=${importing} @click=${restoreDefaults}>
-                  ${localized('restoreCourseTables')}
-                </button>`
-              : null
-          }
           ${localOnly ? null : html`<a class="underline" href=${registryOrigin(location.hostname) + '/studio/courses'} target="_blank" rel="noopener noreferrer">${localized('publishCourse')}</a>`}
         </section>
       `,

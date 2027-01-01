@@ -49,9 +49,6 @@ test('starts the default Bemuse library when the saved server list is malformed'
   const official = 'https://music4.bemuse.ninja/server/';
   await page.route('**/api/player-settings', (route) => route.fulfill({ status: 204 }));
   await page.route('**/__url-load-proxy?**', (route) => route.fulfill({ status: 404 }));
-  await page.route(/^https:\/\/(?:flicknote\.bemuse\.ninja|yuinore\.net)\//, (route) =>
-    route.fulfill({ headers: { 'access-control-allow-origin': '*' }, status: 404 }),
-  );
   await page.route(`${official}**`, (route) => {
     const headers = { 'access-control-allow-origin': '*' };
     return route.request().url() === `${official}index.json`
