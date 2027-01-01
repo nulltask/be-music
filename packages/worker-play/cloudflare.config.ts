@@ -36,7 +36,8 @@ export default defineConfig(({ mode }) => {
       // preview URLs would bypass it (docs/services.md section 2). Without one, workers.dev is the only way in.
       ...(customDomains ? (preview ? { workersDev: false } : {}) : { workersDev: true }),
       ...(preview ? { previewUrls: false } : {}),
-      observability: { enabled: true },
+      // Errors and 5xx responses become Workers Issues (docs/services.md section 7).
+      observability: { enabled: true, issues: { enabled: true } },
       // Static Assets host the built SPA. They answer a path they do not have with a 404, and the Worker answers the
       // pages among those with the player's one page (src/static-files.ts), so a missing file stays a 404.
       // All requests pass through the Worker for automatic Accounts SSO. The FFmpeg and URL proxy routes ensure

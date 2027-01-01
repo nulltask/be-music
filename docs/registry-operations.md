@@ -278,7 +278,7 @@ If the catalogs still list it a few minutes later, check the outbox: `select id,
 
 ### 6.5 The Registry is down
 
-The player keeps the releases it loaded and skips catalogs it cannot read. The Dashboard shows the Registry card without figures ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)). Check the Workers dashboard for errors and D1 for its status, roll back if a deploy caused it (§3), and say what happened in the service status channel.
+The player keeps the releases it loaded and skips catalogs it cannot read. The Dashboard shows the Registry card without figures ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)). Check the Issues of the `registry` Worker ([services.md, section 7](./services.md#7-monitoring)) and D1 for its status, roll back if a deploy caused it (§3), and say what happened in the service status channel.
 
 ## 7. Not measured yet
 

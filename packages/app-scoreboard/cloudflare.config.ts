@@ -31,7 +31,8 @@ export default defineConfig(({ mode }) => {
       domains: customDomains ? [hosts.scoreboard] : [],
       workersDev: !customDomains,
       previewUrls: false,
-      observability: { enabled: true },
+      // Errors and 5xx responses become Workers Issues (docs/services.md section 7).
+      observability: { enabled: true, issues: { enabled: true } },
       // Run next to D1 rather than next to the visitor: a page makes several queries, each a round trip to the
       // database, while the other Workers reach this one once per request through a Service Binding. Pin it to the cloud
       // region of the databases' primaries with `WORKER_PLACEMENT_REGION` (`served_by_colo` in D1's query metadata

@@ -278,7 +278,7 @@ where held.id = '<リリース ID>' and r.id <> held.id and r.state = 'published
 
 ### 6.5 Registry が落ちている
 
-プレイヤーは読み込んだリリースを保持し、読めないカタログは飛ばします。Dashboard は数字なしで Registry のカードを表示します（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）。Workers のダッシュボードでエラーを、D1 の状態を確認し、デプロイが原因ならロールバックして（§3）、サービスの状況チャンネルで経緯を伝えます。
+プレイヤーは読み込んだリリースを保持し、読めないカタログは飛ばします。Dashboard は数字なしで Registry のカードを表示します（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）。`registry` Worker の Issues（[services.ja.md の 7 章](./services.ja.md#7-監視)）と D1 の状態を確認し、デプロイが原因ならロールバックして（§3）、サービスの状況チャンネルで経緯を伝えます。
 
 ## 7. 未計測のもの
 
