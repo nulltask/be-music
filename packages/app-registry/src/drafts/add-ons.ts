@@ -6,14 +6,14 @@ import type { AddOnPolicy } from '../db/schema.ts';
 import { mayPublishFor, publisherAllows } from './access.ts';
 import { notFound } from '../http/problem.ts';
 
-export type AddOnBase = Row<'releases', 'revision' | 'manifest_key'> &
+export type AddOnBase = Row<'releases', 'revision' | 'manifest_key' | 'metadata_manifest_digest'> &
   Row<'tracks', 'title' | 'artist' | 'genre' | 'publisher_id' | 'add_on_policy'> & {
     release_id: Cell<'releases', 'id'>;
     distribution_id: Cell<'distributions', 'id'>;
     track_id: Cell<'tracks', 'id'>;
   };
 
-const BASE_SELECT = `select r.id as release_id, d.id as distribution_id, r.revision, r.manifest_key,
+const BASE_SELECT = `select r.id as release_id, d.id as distribution_id, r.revision, r.manifest_key, r.metadata_manifest_digest,
   t.id as track_id, t.title, t.artist, t.genre, t.publisher_id, t.add_on_policy
   from tracks t join distributions d on d.track_id = t.id and d.publisher_id = t.publisher_id
   join releases r on r.distribution_id = d.id join drafts root on root.id = r.draft_id

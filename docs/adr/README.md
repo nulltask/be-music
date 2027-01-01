@@ -115,3 +115,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0076: Keep each fact of a play in one place in a replay](./0076-replay-one-place.md)
 - [0077: Keep the judge rank of a bmson chart apart in fingerprints](./0077-bmson-judge-rank-in-fingerprints.md)
 - [0078: Judge a replay with the judge of the play](./0078-one-judge-for-plays-and-replays.md)
+- [0079: Change the permitted uses of a release within its revision](./0079-uses-change-within-a-revision.md)

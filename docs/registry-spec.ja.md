@@ -514,7 +514,7 @@ interface BMSReleaseManifestV0 {
 - `resolutionComplete=false` の譜面は公開用profileの対象にしない。任意のRANDOM分岐を無視して公開してはならない。解析できない場合は理由を表示する。
 - サイズ、時間、オフセットは非負の安全整数、BPMは有限正数、loudness の値は有限数。NaN/Infinity禁止。JSON重複キー拒否。最大manifest 8 MiB（初期設定）。文字列や配列の個別上限をJSON Schemaへ記述する。
 - `requiredCapabilities` は実装が意味を定義した文字列のみ生成する。v0初期候補: `bms`, `bmson`, `lrx`, `audio-ogg-vorbis`, `audio-opus`, `event-bga`, `video-mp4`, `video-webm`, `dp`, `random`。capability辞書を仕様リポジトリで公開し、未知の必須値を拒否する。プレイヤーは対応profileを選び、非対応理由を表示する。
-- `rights`は配信者申告の公開用要約であり権利保有の証明ではない。権利確認資料・個人情報はmanifestへ出さない。権利はリリース単位で記録し、現在の停止状態とPackage収録許諾（可変）はRegistry APIで解決する。収録許諾は不変manifestの権利スナップショットと分離する。
+- `rights`は配信者申告の公開用要約であり権利保有の証明ではない。権利確認資料・個人情報はmanifestへ出さない。権利はリリース単位で記録し、現在の停止状態とPackage収録許諾（可変）はRegistry APIで解決する。公開後に`originalDownload`か`bemuseDistribution`を変更したリリースは、新しい`rights`を書いたマニフェストのコピーで配信する（§10.1）。収録許諾は不変manifestの権利スナップショットと分離する。
 
 ### 4.5 配信プロファイルとバンドル
 
@@ -556,7 +556,7 @@ https://{USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/bemuse-song.json
 
 `{USER_CONTENT_ORIGIN}` は公式の環境では `usercontent.be-music.app`（preview は `usercontent.preview.be-music.app`）。セルフホストでは設定で変えられる（[サービスと環境](./services.ja.md) §5）。公開ポインタ（latest）は可変、revision manifestは不変。ただし公開停止時はアクセス拒否。永続的にアクセス可能という意味でのimmutableではない。
 
-再解析した譜面情報がある場合、カタログとリリース詳細は `?metadata={digest}` 付きのマニフェスト URL と、それに対応するダイジェストを返す。この URL では、同じリリースの補完版マニフェストを取得できる。クエリのない URL は、公開時のマニフェストとダイジェストを引き続き返す。どちらにもリリースの公開範囲と公開停止が適用される。クライアントは Registry が返す `manifestURL` をそのまま使う。
+譜面情報を再解析したか、許可する利用方法を公開後に変更した（§10.1）場合、カタログとリリース詳細は `?metadata={digest}` 付きのマニフェスト URL と、それに対応するダイジェストを返す。この URL では、同じリリースの新しいマニフェストを取得できる。`GET /v0/releases/:id/manifest` も同じものを返す。クエリのない URL は、公開時のマニフェストとダイジェストを引き続き返す。どちらにもリリースの公開範囲と公開停止が適用される。クライアントは Registry が返す `manifestURL` をそのまま使う。
 
 フィンガープリントの計算方法を変えたあとは、モデレーターが `POST /v0/admin/fingerprints/recompute` で保存済みの値を計算し直せる。既定は読み取り専用。各リリースの譜面ファイルから計算して上記の写しを作り、続いて各コースの最新の revision を更新する。[運用手順 §5.3](./registry-operations.ja.md#53-フィンガープリントの再計算)を参照。
 
@@ -1030,7 +1030,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | GET            | `/v0/me/summary`                                                                                      | Dashboard の要約（glance）向けの、サインイン中のアカウントの集計                                                                                                          |
 | GET            | `/v0/distributions/:distributionId`                                                                   | 最新公開版・公開履歴                                                                                                                                                      |
 | GET            | `/v0/distributions/:distributionId/releases/:revision/manifest`                                       | 不変のnative manifest                                                                                                                                                     |
-| GET            | `/v0/releases/:releaseId/manifest`                                                                    | リリース IDだけで同じmanifestを返す（リンクとBe-Music Playの埋め込み用）                                                                                                  |
+| GET            | `/v0/releases/:releaseId/manifest`                                                                    | リリース IDだけで現在のmanifestを返す（リンクとBe-Music Playの埋め込み用）                                                                                                |
 | GET            | `/v0/charts/resolve?fingerprint=...`                                                                  | chart fingerprint から配信候補を検索（コース・Scoreboard からの参照）                                                                                                     |
 | GET            | `/v0/charts/resolve?sha256=...`                                                                       | 譜面原本ハッシュから配信候補を検索                                                                                                                                        |
 | GET            | `/v0/charts/resolve?md5=...`                                                                          | LR2等との互換検索                                                                                                                                                         |
@@ -1259,7 +1259,7 @@ stateDiagram-v2
   PUBLISHED --> YANKED: takedown
 ```
 
-編集でgenerationを進め、古いジョブがREADYやPUBLISHEDに変更できないようにする。ファイルを変えると、ジョブが使っていない下書きは UPLOADING に、ファイルがなくなれば DRAFT に戻る。CANCELLED はジョブの中止を表し、下書きと既存の成果物は残す。公開後の変更は新しいdraft/releaseで行い、公開版は上書きしない。停止時は明示的な再公開審査なしに同一リリースを復活させない。最新公開版が停止された場合のlatestは空または明示的に選択された別版とする。
+編集でgenerationを進め、古いジョブがREADYやPUBLISHEDに変更できないようにする。ファイルを変えると、ジョブが使っていない下書きは UPLOADING に、ファイルがなくなれば DRAFT に戻る。CANCELLED はジョブの中止を表し、下書きと既存の成果物は残す。公開後の変更は新しいdraft/releaseで行い、公開版は上書きしない。例外は、公開範囲（§3.3）と、ダウンロードおよびBemuseでの配信の許可（§10.1）。停止時は明示的な再公開審査なしに同一リリースを復活させない。最新公開版が停止された場合のlatestは空または明示的に選択された別版とする。
 
 ## 9. Cloudflare 配信・運用
 
@@ -1380,6 +1380,14 @@ flowchart TD
 | プライバシー     | 収集する情報（Accounts が持つ情報、アップロード・操作のログ、通報内容）、IP アドレス等の保存期間、第三者への開示条件を定める。アカウント削除時、チームが所有する公開物は残し、個人アーティストの公開物は停止する                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 権利侵害の通報でリリースが保留になっている間は、同じ作品を出し直せない。その配布には新しいリビジョンを公開できず、保留中のリリースと同じ譜面ファイル（SHA-256 が一致するもの。音声や画像の一致は問わない）を含む登録は、どの Publisher も公開できない。同じ配布の別のリリースや、同じ譜面ファイルを含むリリースを、非公開から限定公開へ、限定公開から公開へ広げることもできない。それ以外は止めない。ほかの作品は公開でき、対象のファイルもアップロード、スキャン、配信準備、試し再生まではできる。保留は通報の判断が出るまで続き、作者がリリースを取り下げても終わらない。API は `409 release-held` を返し、応答にもページにも、誰が何を通報したかは出さない。公開待ちの登録はそのまま待ち、通報が却下されると自動で公開される。取り下げになったときは、作者がもう一度送信する。
+
+公開したリリースでも、原本の配布（`originalDownload`）と Bemuse での配信（`bemuseDistribution`）の許可は、リビジョンを変えずに変更できる（[ADR 0079](./adr/0079-uses-change-within-a-revision.ja.md)）。変更できるのは公開できる人で、下書きのページで行う（それ以外の人には 404 を返す）。
+
+- 許可をやめると、その保存で ZIP、原本の音声・画像、Bemuse 用データの配信を止める。差分譜面が使っている原本は配信を続ける。入手済みのファイルは回収できないことを画面に示す。
+- 許可を加えると、`permissions` ジョブが ZIP または Bemuse 用データを作り、すべて保存してから反映する。それまでと、ジョブが失敗したときは、変更前のまま配信する。元のファイルが残っていなければ再試行せず、楽曲の更新を案内する。保留中のリリースと、受付の停止中は、許可を加えられない（409 または 503）。
+- マニフェストのコピーと `releases.rights_json` は同じバッチで切り替える。読んだあとにリリースが変わっていれば何も変更しない。準備中に別の変更を保存すると、前のジョブを中止する。
+- 変更のたびに権利の申告を 1 件追加し、以前の申告は残す。反映すると outbox イベント `release.permissions-changed` を発行し、収録先のカタログを作り直す。
+- Web 再生（`webPlayback`）と変換（`derivatives`）は変更できない。Web 再生をやめるには非公開にし、変換の許可を変えるには新しいリビジョンを公開する。
 
 未実装: 公開前の審査、作者への通知、異議申立て、公開権限の停止、180 日後の削除。現在は、権利侵害の通報でリリースが保留になり、モデレーターが保留を解くか取り下げる（[運用ガイド](./registry-operations.ja.md)）。
 
