@@ -58,6 +58,7 @@ const HIT_MARK_MS = 1800;
 /**
  * Wires the Options dialog's search field (`#options-search`) and result list (`#options-search-results`). The list
  * takes the place of the tabs while there is a query. `describe` gives a row's help as text, in the language shown.
+ * Enter offers the text typed to `command` first, which answers whether it took it.
  */
 export class OptionSearch {
   private readonly dialog: HTMLDialogElement;
@@ -66,6 +67,7 @@ export class OptionSearch {
   private readonly results: HTMLElement;
   private readonly describe: (row: HTMLElement) => string;
   private readonly emptyText: () => string;
+  private readonly command: (text: string) => boolean;
   private found: OptionSearchRow[] = [];
 
   public constructor(
@@ -73,17 +75,26 @@ export class OptionSearch {
     body: HTMLElement,
     describe: (row: HTMLElement) => string,
     emptyText: () => string,
+    command: (text: string) => boolean = () => false,
   ) {
     this.dialog = dialog;
     this.body = body;
     this.describe = describe;
     this.emptyText = emptyText;
+    this.command = command;
     this.field = dialog.querySelector<HTMLInputElement>('#options-search') ?? document.createElement('input');
     this.results = dialog.querySelector<HTMLElement>('#options-search-results') ?? document.createElement('div');
     this.field.addEventListener('input', () => this.update());
     this.field.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.field.value !== '') {
         // The first Esc clears the search; the dialog closes on the next.
+        event.preventDefault();
+        this.clear();
+      } else if (
+        event.key === 'Enter' &&
+        !event.isComposing &&
+        this.command(normalizeSearchText(this.field.value).trim())
+      ) {
         event.preventDefault();
         this.clear();
       } else if (event.key === 'Enter' && this.found[0]) {

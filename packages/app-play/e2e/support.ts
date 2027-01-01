@@ -433,7 +433,17 @@ export class Player {
           if (button === null) throw new Error(`${name} is not a button`);
           button.click();
         } else if (value !== undefined && select !== null) {
-          const index = [...select.options].findIndex((option) => option.textContent?.trim() === value);
+          const find = (): number => [...select.options].findIndex((option) => option.textContent?.trim() === value);
+          let index = find();
+          if (index < 0) {
+            // The lists leave the less common choices out until `magic` is typed in the search.
+            const search = root.querySelector<HTMLInputElement>('#options-search');
+            if (search === null) throw new Error('no Options search');
+            search.value = 'magic';
+            search.dispatchEvent(new Event('input'));
+            search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+            index = find();
+          }
           if (index < 0) throw new Error(`${name} has no option ${String(value)}`);
           select.selectedIndex = index;
           select.dispatchEvent(new Event('change'));

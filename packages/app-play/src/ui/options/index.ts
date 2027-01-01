@@ -80,9 +80,14 @@ import {
   crazyNotesItems,
   bottomShiftableGaugeItems,
   gaugeItems,
+  isCommonBattleMode,
+  isCommonGauge,
+  isCommonLaneOption,
   laneOptionItems,
   menuLaneCovers,
+  offeredItems,
   practiceGaugeItems,
+  rulesetItems,
 } from './play-option-items.ts';
 import { buildPlayOptionsFolder, buildReplayViewFolder } from './play-options.ts';
 import { buildQuickOptionsPanel, QUICK_OPTIONS_ENABLED } from './quick-options.ts';
@@ -106,6 +111,12 @@ import {
 } from '../../services/output-latency-monitor.ts';
 import type { PlayOutputLatency } from '@be-music/player-browser/host';
 import { releaseFocusOnClose } from '../dialog-focus.ts';
+/**
+ * Typed in the dialog's search, shows every option and choice, and hides the less common ones again: the word HyperCard's
+ * message box took to unlock its higher user levels.
+ */
+const SHOW_ALL_COMMAND = 'magic';
+
 /** The options of `options-layout.json` only some browsers or builds have, which the code may leave unbuilt. */
 const OPTIONAL_OPTIONS: ReadonlySet<string> = new Set([
   'playInSilentMode',
@@ -230,7 +241,8 @@ function openOptionsAt({ gui, layout }: Pick<OptionsDialog, 'gui' | 'layout'>, i
   const path = layout.path(id);
   if (path.length === 0) return false;
   const folder = layout.folder(id).element;
-  if (folder.closest('[data-option-omitted]') !== null) return false;
+  // The folder is asked for by name, so it shows even where the layout hides it.
+  layout.reveal(id);
   gui.expanded = true;
   for (const step of path) layout.tabs(step.tabs).select(step.page);
   folder.scrollIntoView({ block: 'start' });
@@ -341,6 +353,7 @@ export class OptionsDialog {
   public randomSeed2PController: PaneBinding | undefined;
   public random1PController: OptionBinding<PlayOptions['random1P']> | undefined;
   public random2PController: OptionBinding<PlayOptions['random2P']> | undefined;
+  public judgeRulesetController: OptionBinding<PlayerGUIState['judgeRuleset']> | undefined;
   public gaugeController: OptionBinding<GaugePick> | undefined;
   /** The quick options panel (`quick-options.ts`), and the controls on it whose choices or visibility follow others. */
   public quickOptionsPanel: OptionFolder | undefined;
@@ -569,9 +582,20 @@ export class OptionsDialog {
       body,
       (row) => help.text(row),
       () => playerText().shell.optionsSearchEmpty,
+      (text) => {
+        if (text !== SHOW_ALL_COMMAND) return false;
+        this.guiState.showAllOptions = !this.guiState.showAllOptions;
+        layout.refreshHidden(this.guiState.showAllOptions);
+        this.refreshOfferedChoices();
+        this.scheduleSettingsSave();
+        return true;
+      },
     );
     gui.on('fold', (event) => {
       if (event.expanded) {
+        // A screen's own controls change options too, which shows the hidden ones they set.
+        layout.refreshHidden(this.guiState.showAllOptions);
+        this.refreshOfferedChoices();
         help.attach();
         relabelOptions(gui, playerLang());
         // The search field is the dialog's first control, so opening focuses it: type to find an option. A touch
@@ -581,6 +605,7 @@ export class OptionsDialog {
         }
       } else {
         search.clear();
+        layout.endReveal();
       }
       // The select screen's keys change options too, so the row is read again as the dialog opens.
       if (event.expanded) this.refreshRecordConsequence();
@@ -622,6 +647,7 @@ export class OptionsDialog {
     // An option of the layout no code made is one this browser lacks (Play in silent mode), or a mistake.
     const unclaimed = layout.unclaimed().filter((id) => !OPTIONAL_OPTIONS.has(id));
     if (unclaimed.length > 0) console.error(`Options layout: no code builds ${unclaimed.join(', ')}`);
+    layout.refreshHidden(this.guiState.showAllOptions);
     this.refreshCompressorStageVisibility();
     this.refreshLoudnessOffsetVisibility();
     gui.on('change', () => {
@@ -837,10 +863,6 @@ export class OptionsDialog {
       this.guiState.battleMode = battleMode;
       this.setPlayOptions({ battleMode });
     }
-    if (this.battleModeController) {
-      this.battleModeController.options = battleChoices;
-      this.battleModeController.refresh();
-    }
     if (this.dBattleScratchController) this.dBattleScratchController.hidden = this.guiState.battleMode !== 'D-BATTLE';
     const twoPlayer = ['TWO-PLAYER', 'COUPLE', 'AUTO'].includes(this.guiState.battleMode);
     if (this.gauge2PController) this.gauge2PController.hidden = !twoPlayer;
@@ -858,10 +880,6 @@ export class OptionsDialog {
     if (practiceGauge !== this.guiState.practiceGauge) {
       this.guiState.practiceGauge = practiceGauge;
       this.setPlayOptions({ practiceGauge });
-    }
-    if (this.practiceGaugeController) {
-      this.practiceGaugeController.options = practiceGaugeItems(ruleset, this.guiState.practiceGauge);
-      this.practiceGaugeController.refresh();
     }
     if (this.practiceGaugeCategoryController)
       this.practiceGaugeCategoryController.hidden =
@@ -928,13 +946,6 @@ export class OptionsDialog {
         this.guiState[key] = mode;
         this.setPlayOptions({ [key]: mode });
       }
-      const controllers =
-        side === '1P' ? [this.random1PController, this.quickRandom1PController] : [this.random2PController];
-      for (const controller of controllers) {
-        if (!controller) continue;
-        controller.options = items;
-        controller.refresh();
-      }
     }
     // The judge ruleset's own gauges, then the other sources' as qualified picks (ADR 0019, #1171). A qualified pick
     // survives a ruleset change; a bare one the new ruleset does not offer falls back to GROOVE (keepGaugePick).
@@ -948,15 +959,52 @@ export class OptionsDialog {
       this.guiState.gauge2P = gauge2P;
       this.setPlayOptions({ gauge2P });
     }
+    this.refreshOfferedChoices();
+  }
+  /**
+   * Offers the choices of the lists that leave some out: the common ones and the one picked, or all of them with "Show
+   * all options". It changes no value.
+   */
+  public refreshOfferedChoices(): void {
+    const { judgeRuleset: ruleset, showAllOptions: showAll, battleMode, practiceGauge, gauge, gauge2P } = this.guiState;
+    if (this.judgeRulesetController) this.judgeRulesetController.options = rulesetItems(ruleset, showAll);
+    if (this.battleModeController)
+      this.battleModeController.options = offeredItems(
+        battleModeItems(ruleset),
+        (mode) => isCommonBattleMode(mode, ruleset),
+        [battleMode],
+        showAll,
+      );
+    if (this.practiceGaugeController)
+      this.practiceGaugeController.options = offeredItems(
+        practiceGaugeItems(ruleset, practiceGauge),
+        isCommonGauge,
+        [practiceGauge],
+        showAll,
+      );
+    for (const side of ['1P', '2P'] as const) {
+      const items = offeredItems(
+        laneOptionItems(ruleset, side === '1P' && isDuplicatedBattleChoice(battleMode)),
+        (mode) => isCommonLaneOption(mode, ruleset),
+        [this.guiState[`random${side}`]],
+        showAll,
+      );
+      const controllers =
+        side === '1P' ? [this.random1PController, this.quickRandom1PController] : [this.random2PController];
+      for (const controller of controllers) if (controller) controller.options = items;
+    }
     const gauges = gaugeItems(ruleset, [gauge, gauge2P]);
-    for (const controller of [this.gaugeController, this.gauge2PController, this.quickGaugeController]) {
-      if (!controller) continue;
-      controller.options = gauges;
-      controller.refresh();
+    for (const [controller, selected] of [
+      [this.gaugeController, gauge],
+      [this.quickGaugeController, gauge],
+      [this.gauge2PController, gauge2P],
+    ] as const) {
+      if (controller) controller.options = offeredItems(gauges, isCommonGauge, [selected], showAll);
     }
   }
   public refreshPlayOptionControllers(): void {
     this.refreshSortChoices();
+    this.refreshOfferedChoices();
     for (const controller of this.playOptionControllers) {
       controller.refresh?.();
     }

@@ -24,7 +24,7 @@ function mount(pages: unknown[]) {
   return { dialog, gui, layout, tabs: layout.tabs('options'), place: layout.place.bind(layout) };
 }
 
-test('keyboard navigation and the LR2 shortcut respect a page omitted by the layout', async () => {
+test('keyboard navigation skips a page omitted by the layout, and the LR2 shortcut shows its folder', async () => {
   const mounted = mount([
     { title: 'Play', items: [] },
     {
@@ -38,8 +38,6 @@ test('keyboard navigation and the LR2 shortcut respect a page omitted by the lay
   const setting = place('glow').addBinding({ glow: true }, 'glow', { label: 'Glow' });
   const menu = mounted as unknown as OptionsDialog;
 
-  OptionsDialog.prototype.openLR2ManiaOptions.call(menu);
-  expect(dialog.open).toBe(false);
   expect(tabs.pages[1]!.element.hidden).toBe(true);
   tabs.select(1);
   expect(tabs.pages[1]!.element.hidden).toBe(true);
@@ -51,8 +49,9 @@ test('keyboard navigation and the LR2 shortcut respect a page omitted by the lay
   expect(document.activeElement?.textContent?.trim()).toBe('Audio');
   expect(setting.element.getClientRects().length).toBe(0);
 
-  tabs.omitPage(1, false);
+  gui.expanded = false;
   OptionsDialog.prototype.openLR2ManiaOptions.call(menu);
+  expect(dialog.open).toBe(true);
   expect(tabs.pages[1]!.element.hidden).toBe(false);
   expect(setting.element.getClientRects().length).toBeGreaterThan(0);
 });

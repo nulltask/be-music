@@ -53,6 +53,8 @@ The Options dialog and Music Select share the same play settings. Settings that 
 
 Choose a ruleset with **Judgment windows** at the top of Play options in the Options dialog. It determines judgment windows, gauges, note selection, long-note behavior, mine triggers, and scoring. Options that only modify the chart or display are available under every ruleset. Changing rulesets preserves your selections. Each uses its source’s algorithm and chart-type limits.
 
+The dialog shows the common options, and the common choices of the ruleset, gauge, lane and battle lists. An option or choice you changed from its default shows as well. plugout is not among the common choices. Hiding an option changes neither its value nor what it does, and the sections below describe every option, hidden or not.
+
 These options are available under every ruleset.
 
 - Display and timing settings include HS-FIX CONSTANT, CLASSIC and normal HI-SPEED, FLOATING HI-SPEED and the fixed display area, the BPM-change warning, and automatic judge timing adjustment.
