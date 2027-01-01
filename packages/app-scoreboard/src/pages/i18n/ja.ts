@@ -111,13 +111,13 @@ export const ja: Messages = {
     menuAria: (name) => `判定ルール：${name}`,
     notes: {
       lr2: 'LR2 に準拠した判定とゲージ',
-      beatoraja: 'PERFECT・MAX のクリアランプに対応',
-      dx: 'チャージノートに対応した判定ルール',
+      beatoraja: 'beatoraja に準拠した判定とゲージ',
+      dx: '判定幅が譜面の判定ランクで変わらない',
     },
     menuDescription:
-      'すべてのプレイを3つのルールで採点しています。ルールを切り替えると、スコアや順位、クリアランプを比較できます。',
+      'プレイを3つのルールで採点しています。ルールを切り替えると、スコアや順位、クリアランプを比較できます。',
     meaning:
-      'すべてのプレイを各ルールで採点しています。LR2・beatoraja・DX Mode の判定幅、ゲージ、クリアランプを、Be-Music のエンジンがリプレイに当てはめたものです。スコアの計算方法を表すもので、プレイしたソフトとは関係ありません。',
+      'プレイを各ルールで採点しています。LR2・beatoraja・DX Mode の判定幅、ゲージ、クリアランプを、Be-Music のエンジンがリプレイに当てはめたものです。スコアの計算方法を表すもので、プレイしたソフトとは関係ありません。',
     playedWith: (name) => `${name}でプレイ`,
     playedWithTitle: 'プレイヤーが実際に遊んだルール',
   },
@@ -340,7 +340,7 @@ export const ja: Messages = {
   },
   cards: {
     lampsHelp: 'クリアランプを高い順に表示します。最上位のランプはルールごとに異なります。',
-    djHelp: 'EX スコアの達成率を AAA から F までの9段階で表します。AAA の目安は約88.89%以上、AA は約77.78%以上です。',
+    djHelp: 'EX スコアの達成率を AAA から F までの8段階で表します。AAA の目安は約88.89%以上、AA は約77.78%以上です。',
     elsewhere: '関連リンク',
     search: (site) => `${site} で検索`,
     opensAnotherSite: (name) => `${name}（別のサイトが開きます）`,
@@ -560,6 +560,14 @@ export const ja: Messages = {
     crumb: (name) => `${name} のプレイ`,
     playedBy: 'プレイヤー:',
     scoredWith: '判定ルール別のスコア',
+    truncated: '途中まで採点・ランキング対象外',
+    truncatedHelp: (ruleset) =>
+      `ゲージが空になってプレイが終了しましたが、${ruleset} では続いていたプレイです。終了した時点までのスコアを表示しています。`,
+    unscored: {
+      gauge: (ruleset) => `このゲージは ${ruleset} にないため、採点できません。`,
+      'custom-judge': (ruleset) => `CUSTOM JUDGE は ${ruleset} にないため、採点できません。`,
+      unknown: (ruleset) => `${ruleset} でのスコアはありません。`,
+    },
     rulesLabel: '判定ルール',
     rulesHelp:
       '「プレイ時」は実際にプレイしたときの判定ルール、「表示中」は現在 Scoreboard で選択している判定ルールです。',
@@ -581,7 +589,7 @@ export const ja: Messages = {
     replay: 'リプレイ',
     downloadReplay: 'リプレイをダウンロード',
     watchReplay: 'リプレイを見る',
-    calculatedFrom: 'このプレイのリプレイをもとに、3つの判定ルールで採点しました。',
+    calculatedFrom: 'このプレイのリプレイをもとに、判定ルールごとに採点しました。',
     whatWeCheck: '何を検証しているか',
     share: 'プレイ結果をシェア',
     shareShown: 'スコアカードと一緒に、プレイの記録を友達やライバルにシェアしましょう。',
@@ -601,7 +609,7 @@ export const ja: Messages = {
       'course-stage':
         'コースの 1 ステージとして保存しました。コースの成績にのみ反映し、単曲のランキング・自己ベスト・一覧には載りません。',
       'no-save':
-        '元のゲームではデータが保存されないオプション（BATTLE (DX Mode) や PRACTICE など）を使ったプレイです。保存されていますが、ランキング・自己ベスト・すべてのリストには載りません。',
+        '記録を残さないオプション（BATTLE (DX Mode) や ANY KEY、ロングノーツの種類を変える Long Note Override など）を使ったプレイです。保存されていますが、ランキング・自己ベスト・すべてのリストには載りません。',
     },
     visibility: 'プレイ記録の表示設定',
     visibilityShownLead:
@@ -649,13 +657,13 @@ export const ja: Messages = {
   },
   lampMeanings: {
     1: 'クリア条件を満たせなかった場合。',
-    2: 'ASSIST オプション（beatoraja）または ASSISTED EASY ゲージ（DX Mode）でクリア。',
+    2: 'ASSIST オプション（beatoraja）、アシストオプションまたは ASSISTED EASY ゲージ（DX Mode）でクリア。',
     10: 'ASSIST EASY ゲージまたは LIGHT ASSIST オプションでクリア（beatoraja）。',
     3: 'EASY ゲージでクリア。',
     4: 'GROOVE / NORMAL ゲージでクリア。',
     5: 'HARD ゲージでクリア。',
     6: 'EX-HARD ゲージでクリア。',
-    7: 'BAD と見逃し POOR がなく、コンボを切らずにクリア。',
+    7: 'BAD と見逃し POOR がなく、コンボを切らずにクリア。LR2 では、ゲージがクリア条件に届かなくても獲得できます。',
     8: 'GOOD が一度も発生せずにフルコンボ（beatoraja）。',
     9: 'すべてのノーツを PGREAT で判定（beatoraja）。',
     none: '未プレイ。',

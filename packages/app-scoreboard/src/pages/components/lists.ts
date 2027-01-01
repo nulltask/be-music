@@ -10,6 +10,7 @@ import { UserCheck, UserPlus } from 'lucide-static';
  * where it is narrow (a phone), the details line runs on under the score too, so it keeps most of the row's width.
  */
 import type { RankingEntry } from '../../ranking.ts';
+import type { UnscoredRuleset } from '../../unscored.ts';
 import { byRulesetOrder } from '../../rulesets.ts';
 import type { ChartsetChart, PlayInfo, RecentScore } from '../data.ts';
 import {
@@ -532,7 +533,10 @@ export function ResultCards(
       /** A course run's: the stages it reached and its trophy. */
       stagesPlayed?: number;
       trophy?: string | null;
+      outcome?: string | null;
     }>;
+    /** The rulesets with no figures for the play, and why: each keeps its card. */
+    unscored: readonly UnscoredRuleset[];
     /** A course run's stage count, beside the stages each ruleset's run reached. */
     stageCount?: number;
     playedRuleset: string;
@@ -543,7 +547,62 @@ export function ResultCards(
 ) {
   const t = messages;
   const name = (ruleset: string) => RULESET_LABELS[ruleset] ?? ruleset;
-  const results = [...props.results].sort(byRulesetOrder);
+  const cards = [...props.results, ...props.unscored].sort(byRulesetOrder);
+  const Figures = (result: (typeof props.results)[number]) =>
+    html`${
+        result.outcome === 'truncated'
+          ? html`<div class="space-y-1">
+              ${Tag({ children: html`${t.score.truncated}` })}
+              <p class="text-muted-foreground text-xs">${t.score.truncatedHelp(name(result.ruleset))}</p>
+            </div>`
+          : null
+      }
+      <div class="flex items-end justify-between gap-3">
+        ${LampLabel({ lamp: result.clearLamp }, messages)}
+        <div class="text-end tabular-nums">
+          <div class="text-2xl leading-none font-semibold">${result.exScore}</div>
+          <div class="text-muted-foreground mt-1 text-xs">
+            <span class="text-foreground/80 font-medium">${djLevel(result.exScore, result.noteCount)}</span
+            >${' '}${formatScoreRate(result.exScore, result.noteCount)}
+          </div>
+        </div>
+      </div>
+      <dl class="text-muted-foreground grid grid-cols-3 gap-x-3 gap-y-1 text-xs tabular-nums">
+        ${JUDGE_LABELS.map(
+          ([key, label]) =>
+            html`<div class="flex justify-between gap-2">
+              <dt>${label}</dt>
+              <dd class="text-foreground">${result.judges[key] ?? 0}</dd>
+            </div>`,
+        )}
+        <div class="flex justify-between gap-2">
+          <dt>BP</dt>
+          <dd class="text-foreground">${result.missCount}</dd>
+        </div>
+        <div class="flex justify-between gap-2">
+          <dt>${t.score.combo}</dt>
+          <dd class="text-foreground">${result.maxCombo}</dd>
+        </div>
+        <div class="col-span-3 flex justify-between gap-2">
+          <dt>${t.score.gauge}</dt>
+          <dd class="text-foreground">${formatGauge(result.gaugeType, result.gaugeFinal)}</dd>
+        </div>
+        ${
+          result.stagesPlayed !== undefined && props.stageCount !== undefined
+            ? html`<div class="col-span-3 flex justify-between gap-2">
+                <dt>${t.courseRun.stagesReached}</dt>
+                <dd class="text-foreground">${t.courseRun.stagesOf(result.stagesPlayed, props.stageCount)}</dd>
+              </div>`
+            : null
+        }${
+          result.trophy !== undefined
+            ? html`<div class="col-span-3 flex justify-between gap-2">
+                <dt>${t.courseRun.trophy}</dt>
+                <dd class="text-foreground">${result.trophy ?? t.courseRun.noTrophy}</dd>
+              </div>`
+            : null
+        }
+      </dl>`;
   return html`<section class="space-y-2" aria-labelledby="scored-with">
     <h2 id="scored-with" class="text-muted-foreground text-sm">
       <span class="inline-flex items-center gap-0.5"
@@ -554,7 +613,7 @@ export function ResultCards(
       >
     </h2>
     <div class="grid gap-3 sm:grid-cols-3">
-      ${results.map((result) => {
+      ${cards.map((result) => {
         const shown = result.ruleset === props.displayRuleset;
         return html`<section
           class=${`card gap-3 px-4 py-4 [&>div]:px-0 ${shown ? 'ring-primary ring-2' : ''}`}
@@ -564,52 +623,7 @@ export function ResultCards(
           <div class="flex flex-wrap items-center gap-1.5 text-sm font-medium">
             ${name(result.ruleset)}${shown ? Tag({ children: html`${t.score.selected}` }) : null}${result.ruleset === props.playedRuleset ? Tag({ children: html`${t.score.playedWith}` }) : null}
           </div>
-          <div class="flex items-end justify-between gap-3">
-            ${LampLabel({ lamp: result.clearLamp }, messages)}
-            <div class="text-end tabular-nums">
-              <div class="text-2xl leading-none font-semibold">${result.exScore}</div>
-              <div class="text-muted-foreground mt-1 text-xs">
-                <span class="text-foreground/80 font-medium">${djLevel(result.exScore, result.noteCount)}</span
-                >${' '}${formatScoreRate(result.exScore, result.noteCount)}
-              </div>
-            </div>
-          </div>
-          <dl class="text-muted-foreground grid grid-cols-3 gap-x-3 gap-y-1 text-xs tabular-nums">
-            ${JUDGE_LABELS.map(
-              ([key, label]) =>
-                html`<div class="flex justify-between gap-2">
-                  <dt>${label}</dt>
-                  <dd class="text-foreground">${result.judges[key] ?? 0}</dd>
-                </div>`,
-            )}
-            <div class="flex justify-between gap-2">
-              <dt>BP</dt>
-              <dd class="text-foreground">${result.missCount}</dd>
-            </div>
-            <div class="flex justify-between gap-2">
-              <dt>${t.score.combo}</dt>
-              <dd class="text-foreground">${result.maxCombo}</dd>
-            </div>
-            <div class="col-span-3 flex justify-between gap-2">
-              <dt>${t.score.gauge}</dt>
-              <dd class="text-foreground">${formatGauge(result.gaugeType, result.gaugeFinal)}</dd>
-            </div>
-            ${
-              result.stagesPlayed !== undefined && props.stageCount !== undefined
-                ? html`<div class="col-span-3 flex justify-between gap-2">
-                    <dt>${t.courseRun.stagesReached}</dt>
-                    <dd class="text-foreground">${t.courseRun.stagesOf(result.stagesPlayed, props.stageCount)}</dd>
-                  </div>`
-                : null
-            }${
-              result.trophy !== undefined
-                ? html`<div class="col-span-3 flex justify-between gap-2">
-                    <dt>${t.courseRun.trophy}</dt>
-                    <dd class="text-foreground">${result.trophy ?? t.courseRun.noTrophy}</dd>
-                  </div>`
-                : null
-            }
-          </dl>
+          ${'reason' in result ? html`<p class="text-muted-foreground text-sm">${t.score.unscored[result.reason](name(result.ruleset))}</p>` : Figures(result)}
         </section>`;
       })}
     </div>

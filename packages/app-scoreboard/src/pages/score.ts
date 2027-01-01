@@ -4,6 +4,7 @@ import { hasReported, ReportForm } from './moderation.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { openDatabase } from '../db/client.ts';
 import { loadScoreDetail } from '../scores/detail.ts';
+import { listUnscoredRulesets } from '../unscored.ts';
 import { readStoredJSON } from '../scores/stored-json.ts';
 import { ResultCards } from './components/lists.ts';
 import { Details } from './components/cards.ts';
@@ -110,6 +111,19 @@ async function loadCardExcerpt(c: PageContext, documentKey: string, laneMode: st
     console.warn('could not read the chart document for a score card', error);
     return null;
   }
+}
+
+/** The play's result under each ruleset, or why one has none. */
+function PlayResults({ score, results }: ScoreDetail, displayRuleset: string, messages: Messages) {
+  return ResultCards(
+    {
+      results,
+      unscored: listUnscoredRulesets({ ...score, course: false }, results),
+      playedRuleset: score.playedRuleset,
+      displayRuleset,
+    },
+    messages,
+  );
 }
 
 /** One play under every ruleset, with how it was played. */
@@ -234,10 +248,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
                   </section>
                 </div>`
               : null
-        }${ResultCards(
-          { results: detail.results, playedRuleset: detail.score.playedRuleset, displayRuleset: displayRuleset(c) },
-          messages,
-        )}${Details({
+        }${PlayResults(detail, displayRuleset(c), messages)}${Details({
           title: t.score.details,
           extra: {
             title: t.score.technical,

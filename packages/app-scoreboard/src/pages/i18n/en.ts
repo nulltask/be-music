@@ -113,12 +113,12 @@ export const en = {
     menuTitle: 'Scoring rules',
     menuAria: (name: string) => `Scoring rules: ${name}`,
     notes: {
-      lr2: 'Uses LR2 judgment windows and gauges',
-      beatoraja: 'Includes PERFECT and MAX clear lamps',
-      dx: 'Supports charge notes',
+      lr2: 'Follows LR2 judgment windows and gauges',
+      beatoraja: 'Follows beatoraja judgment windows and gauges',
+      dx: 'Same judgment windows whatever the chart’s judgment rank',
     },
     menuDescription:
-      'We score every play under all three rulesets. Switch between them to compare scores, ranks and clear lamps.',
+      'We score plays under three rulesets. Switch between them to compare scores, ranks and clear lamps.',
     meaning:
       'The Be-Music engine scores each replay under LR2, beatoraja and DX Mode rules. The ruleset determines how the score is calculated, regardless of which app you used.',
     playedWith: (name: string) => `played with ${name}`,
@@ -570,6 +570,15 @@ export const en = {
     crumb: (name: string) => `${name}’s play`,
     playedBy: 'played by',
     scoredWith: 'Scores by ruleset',
+    truncated: 'scored in part, unranked',
+    truncatedHelp: (ruleset: string) =>
+      `The gauge ran out and the play ended, but it would have continued under ${ruleset}. This score covers the play up to that point.`,
+    /** Why a ruleset has no score for the play. */
+    unscored: {
+      gauge: (ruleset: string) => `${ruleset} doesn’t have this gauge, so it can’t score the play.`,
+      'custom-judge': (ruleset: string) => `${ruleset} doesn’t have CUSTOM JUDGE, so it can’t score the play.`,
+      unknown: (ruleset: string) => `There is no ${ruleset} score for this play.`,
+    },
     rulesLabel: 'each ruleset badge',
     rulesHelp:
       '“Played with” marks the ruleset used during play. “Viewing” marks the ruleset you’ve selected in Scoreboard.',
@@ -591,7 +600,7 @@ export const en = {
     replay: 'Replay',
     downloadReplay: 'Download replay',
     watchReplay: 'Watch the replay',
-    calculatedFrom: 'We scored this replay under three different rulesets.',
+    calculatedFrom: 'We scored this replay under each ruleset that supports its options.',
     whatWeCheck: 'What we check',
     share: 'Share your results',
     shareShown: 'Share this score card with friends and rivals.',
@@ -611,7 +620,7 @@ export const en = {
       'course-stage':
         'This stage counts toward the course result only. The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
       'no-save':
-        'It used an option whose original game saves no data from the play (such as BATTLE (DX Mode) or PRACTICE). The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
+        'It used an option that keeps no record (such as BATTLE (DX Mode), ANY KEY, or Long Note Override when it changes a long note). The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
     },
     visibility: 'Play visibility',
     visibilityShownLead:
@@ -659,13 +668,13 @@ export const en = {
   },
   lampMeanings: {
     1: 'The play did not meet the clear conditions.',
-    2: 'Cleared with an ASSIST option (beatoraja) or the ASSISTED EASY gauge (DX Mode).',
+    2: 'Cleared with an ASSIST option (beatoraja), or with an assist option or the ASSISTED EASY gauge (DX Mode).',
     10: 'Cleared with the ASSIST EASY gauge or a LIGHT ASSIST option (beatoraja).',
     3: 'Cleared with the EASY gauge.',
     4: 'Cleared with the GROOVE / NORMAL gauge.',
     5: 'Cleared with the HARD gauge.',
     6: 'Cleared with the EX-HARD gauge.',
-    7: 'Cleared without breaking the combo or receiving a BAD or missed POOR.',
+    7: 'Cleared without breaking the combo or receiving a BAD or missed POOR. Under LR2, you earn it even if the gauge misses the clear threshold.',
     8: 'A full combo without a GOOD (beatoraja).',
     9: 'Every note earned a PGREAT (beatoraja).',
     none: 'Not played.',

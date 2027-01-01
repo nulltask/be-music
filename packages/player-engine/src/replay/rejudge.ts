@@ -53,7 +53,7 @@ export type ReplayCourseRejudgeOutcome =
  * has one, as the engine reads it ({@link GaugeType}). A course stage plays the pick on the ruleset's course gauges,
  * which take the picks of its menu, and DEATH under every ruleset (`resolveCourseGaugeId`).
  */
-function definesGauge(ruleset: RulesetId, pick: GaugePick, courseStage: boolean): boolean {
+export function definesGauge(ruleset: RulesetId, pick: GaugePick, courseStage: boolean): boolean {
   // A bare pick on the ruleset's menu, the common case, needs no split.
   const menu = resolveGaugeTypes(ruleset);
   if (menu.includes(pick as GaugeType)) return true;

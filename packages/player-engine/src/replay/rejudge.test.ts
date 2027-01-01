@@ -11,6 +11,7 @@ import {
 import { rulesetChartFactsFromReplay } from './rulesets.ts';
 import {
   findCourseReplayNotSimulatedReason,
+  definesGauge,
   findReplayNotSimulatedReason,
   rejudgeCourseReplay,
   rejudgeReplay,
@@ -61,6 +62,17 @@ const NOTES_LOG = makeReplay({}, []);
 const FAILED_EARLY = makeReplay({ gauge: { p1: 'DEATH' }, rules: createReplayRules('lr2'), endOnFailure: true }, [
   { timeUs: 890_000, action: 'down', channels: ['11'], source: 0 },
 ]);
+
+describe('definesGauge', () => {
+  test('a bare gauge is the ruleset’s own, a qualified one its source’s, and a course plays DEATH everywhere', () => {
+    expect(definesGauge('lr2', 'EX-HARD', false)).toBe(false);
+    expect(definesGauge('beatoraja', 'EX-HARD', false)).toBe(true);
+    expect(definesGauge('beatoraja', 'DEATH-CORRECTED', false)).toBe(true);
+    expect(definesGauge('lr2', 'beatoraja:EX-HARD', false)).toBe(true);
+    expect(definesGauge('dx', 'DEATH', false)).toBe(false);
+    expect(definesGauge('dx', 'DEATH', true)).toBe(true);
+  });
+});
 
 describe('findReplayNotSimulatedReason', () => {
   test('a bare gauge the ruleset does not define is never mapped to a lookalike', () => {

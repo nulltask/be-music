@@ -104,8 +104,8 @@ describe('page language', () => {
     expect(japanese).toContain('ゲストのプレイを含める');
     expect(japanese).not.toContain('参考記録を読み込む');
     expect(japanese).toContain('aria-label="判定ルール：LR2"');
-    expect(japanese).toContain('すべてのプレイを3つのルールで採点しています。');
-    expect(japanese).toContain('チャージノートに対応した判定ルール');
+    expect(japanese).toContain('プレイを3つのルールで採点しています。');
+    expect(japanese).toContain('判定幅が譜面の判定ランクで変わらない');
     expect(english).toContain('Switch between them to compare scores, ranks and clear lamps.');
 
     expect(await html('/?lang=ja')).toContain('<html lang="ja"');
@@ -160,7 +160,7 @@ describe('page language', () => {
     );
     const scoring = about.split('id="scoring"')[1]!.split('id="charts"')[0]!;
     expect(scoring).toMatch(/<details(?![^>]* open)[^>]*>\s*<summary[^>]*>ランキングに反映されないプレイ/);
-    expect(scoring.match(/<li>/g)).toHaveLength(2);
+    expect(scoring.match(/<li>/g)).toHaveLength(5);
     expect(scoring).not.toContain('コース');
     for (const [id, label] of [
       ['scoring', '採点のしくみを見る'],
@@ -223,7 +223,7 @@ describe('page language', () => {
     expect(help).toContain('href="/about#scoring"');
     expect(help).toMatch(/>B<[^>]*>\s*64\.48%/);
     expect(help).not.toContain('plugout');
-    expect(help).toContain('チャージノートに対応した判定ルール');
+    expect(help).toContain('判定幅が譜面の判定ランクで変わらない判定ルール');
     expect(help).toContain('プレイの表示例');
     expect(help).toContain('LR2 ルールでプレイ');
     expect(help).toContain('popovertarget="info-example-details"');
@@ -266,7 +266,7 @@ describe('about and help pages', () => {
     );
     const scoring = about.html.split('id="scoring"')[1]!.split('id="charts"')[0]!;
     expect(scoring).toMatch(/<details(?![^>]* open)[^>]*>\s*<summary[^>]*>Which plays are excluded from rankings/);
-    expect(scoring.match(/<li>/g)).toHaveLength(2);
+    expect(scoring.match(/<li>/g)).toHaveLength(5);
     expect(scoring).not.toContain('course');
     expect(about.html).toContain('How Be-Music Scoreboard works');
     expect(about.html).toContain('One play, three rulesets');
@@ -335,7 +335,7 @@ describe('about and help pages', () => {
     expect(help.html).toContain('does not guarantee that a human played');
     expect(help.html).toMatch(/>B<[^>]*>\s*64\.48%/);
     expect(help.html).not.toContain('plugout');
-    expect(help.html).toContain('Supports charge notes');
+    expect(help.html).toContain('The judgment windows don’t change with the chart’s judgment rank.');
     expect(help.html).toContain('Example play');
     expect(help.html).toContain('played with LR2 rules');
     expect(help.html).toContain('popovertarget="info-example"');
@@ -704,10 +704,10 @@ describe('Scoreboard pages', () => {
     expect(score.html).toMatch(
       /<details(?![^>]* open)[^>]*><summary[^>]*>Technical information<\/summary>.*?Recorded by.*?Submitted by.*?Scoring engine.*?Chart ID.*?<\/details>/,
     );
-    expect(score.html).toContain('We scored this replay under three different rulesets.');
+    expect(score.html).toContain('We scored this replay under each ruleset that supports its options.');
     expect(score.html).toMatch(/href="\/help#verification"\s*>What we check</);
     const scoreInJapanese = await page(`/scores/${firstScore}?lang=ja`);
-    expect(scoreInJapanese.html).toContain('このプレイのリプレイをもとに、3つの判定ルールで採点しました。');
+    expect(scoreInJapanese.html).toContain('このプレイのリプレイをもとに、判定ルールごとに採点しました。');
     expect(scoreInJapanese.html).toContain('判定ルール別のスコア');
     expect(scoreInJapanese.html).toContain('>プレイ情報<');
     expect(scoreInJapanese.html).toContain('プレイ結果をシェア');
