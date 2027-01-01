@@ -111,17 +111,30 @@ describe('renderIntroduction', () => {
     }
   });
 
-  test.each(['ja', 'en'] as const)('lists the account benefits and sign-up options in %s', (locale) => {
+  test.each(['ja', 'en'] as const)('compares playing with and without an account in %s', (locale) => {
     const main = mainOf(renderIntroduction({ locale }));
     const start = main.indexOf('aria-labelledby="account-heading"');
     const section = main.slice(start, main.indexOf('</section>', start));
     const { account, signUp } = INTRODUCTION_COPY[locale];
     expect(section).toContain(account.title);
-    expect(section.match(/<li>/g)).toHaveLength(4);
-    for (const benefit of account.benefits) expect(section).toContain(`<li>${benefit}</li>`);
+    for (const column of account.columns) expect(section).toContain(`scope="col">${column}</th>`);
+    const rows = section.slice(section.indexOf('<tbody')).split('<tr').slice(1);
+    expect(rows).toHaveLength(account.features.length);
+    for (const [index, { label, withoutAccount }] of account.features.entries()) {
+      expect(rows[index]).toContain(`scope="row">${label}</th>`);
+      const cells = [...rows[index]!.matchAll(/class="sr-only">([^<]*)</g)].map((match) => match[1]);
+      expect(cells).toEqual([withoutAccount ? account.available : account.unavailable, account.available]);
+    }
     expect(section).toContain(account.text);
     expect(section).toContain('href="/sign-up"');
     expect(section).toContain(signUp);
+  });
+
+  test.each(['ja', 'en'] as const)('links to the issues and the source code in %s', (locale) => {
+    const main = mainOf(renderIntroduction({ locale }));
+    const { feedbackLink, sourceLink } = INTRODUCTION_COPY[locale];
+    expect(main).toContain(`href="https://github.com/nulltask/be-music/issues">${feedbackLink}</a>`);
+    expect(main).toContain(`href="https://github.com/nulltask/be-music">${sourceLink}</a>`);
   });
 
   test('offers sign-up to visitors and the Dashboard to a signed-in reader', () => {
