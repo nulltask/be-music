@@ -132,3 +132,21 @@ test.each(['default', 'auto', 'beatoraja'] as const)('a remembered LR2 folder le
   expect(h.selectRoute.dropSelect).not.toHaveBeenCalled();
   expect(h.guiState.skinFamilyOverride).toBe(family);
 });
+
+test('folders whose skins finish together restore in turn, so the select screen is never dropped for good', async () => {
+  const h = harness();
+  h.guiState.skinFamilyOverride = 'lr2';
+  const select = scene<SelectScene>('select');
+  await h.router.begin().show(select, { role: 'select' });
+  const steps: string[] = [];
+  h.selectRoute.dropSelect.mockImplementation(async () => {
+    steps.push('drop');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  h.selectRoute.showSelect.mockImplementation(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    steps.push('show');
+  });
+  await Promise.all([h.family.restore(new Set(['lr2'])), h.family.restore(new Set(['lr2']))]);
+  expect(steps).toEqual(['drop', 'show', 'drop', 'show']);
+});
