@@ -239,3 +239,17 @@ test('announces generic modes and distinguishes pending resolution from choosing
   expect(rows()[2]!.textContent).toContain('Searching');
   expect(rows()[2]!.textContent).not.toContain('KEYS');
 });
+
+test('names a course’s kind before its stages', async () => {
+  const course = (kind: string) =>
+    ({
+      kind: 'course',
+      course: { id: kind, definition: { name: kind, kind }, stages: [{ title: 'One' }], playable: false },
+    }) as unknown as LibraryEntry;
+  const { rows } = await mount(['expert', 'nonstop', 'grade'].map(course));
+  expect(rows().map((row) => row.querySelector('.muted')!.textContent)).toEqual([
+    'EXPERT · 1 stage · 1 missing',
+    'NONSTOP · 1 stage · 1 missing',
+    'DAN · 1 stage · 1 missing',
+  ]);
+});
