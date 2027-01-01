@@ -91,7 +91,7 @@ export interface BemuseProxiedOrigins {
 export const BEMUSE_PROXIED_ORIGINS_STORAGE_KEY = 'be-music.bemuse-proxied-origins';
 
 /**
- * Origins of the default servers that send no CORS header (`DEFAULT_BEMUSE_SERVER_URLS`): METTATUNES and The Forgetalia.
+ * Origins of well-known servers that send no CORS header (METTATUNES and The Forgetalia), which many lists still hold.
  * Their requests go to the proxy from the first visit, without a direct try the browser would log as a CORS error.
  */
 export const KNOWN_PROXIED_BEMUSE_ORIGINS: readonly string[] = ['https://bmson.nekokan.dyndns.info'];

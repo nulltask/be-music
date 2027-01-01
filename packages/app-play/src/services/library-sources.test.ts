@@ -5,7 +5,7 @@ import {
   readStoredCourseTableURLs,
   courseTableList,
   COURSE_TABLE_URLS_STORAGE_KEY,
-  DEFAULT_COURSE_TABLE_URLS,
+  FORMER_DEFAULT_COURSE_TABLE_URLS,
 } from '../course-table-import.ts';
 import {
   OPTION_SETTINGS_STORAGE_KEY,
@@ -128,12 +128,12 @@ test('a newer list from an older client restores tables previously removed on th
     {
       ...doc,
       updatedAt: 10,
-      settings: { courseTableURLs: [], removedDefaultCourseTableURLs: [...DEFAULT_COURSE_TABLE_URLS] },
+      settings: { courseTableURLs: [], removedDefaultCourseTableURLs: [...FORMER_DEFAULT_COURSE_TABLE_URLS] },
     },
     storage,
   );
   expect(readStoredCourseTableURLs(storage)).toEqual([]);
-  const restored = DEFAULT_COURSE_TABLE_URLS.slice(0, 1);
+  const restored = FORMER_DEFAULT_COURSE_TABLE_URLS.slice(0, 1);
   const sync = new OptionSettingsSync({
     storage,
     fetch: async () => Response.json({ ...doc, settings: { courseTableURLs: restored } }),
@@ -143,16 +143,16 @@ test('a newer list from an older client restores tables previously removed on th
   expect(readStoredCourseTableURLs(storage)).toEqual(restored);
 });
 
-test('only a replacement list supersedes the saved removal of all default tables', () => {
+test('an empty table list stays empty, with the removed tables stored or not', () => {
   const storage = memory();
   setLibraryOwner('account-a');
   writeOptionSettings(
-    { ...doc, settings: { courseTableURLs: [], removedDefaultCourseTableURLs: [...DEFAULT_COURSE_TABLE_URLS] } },
+    { ...doc, settings: { courseTableURLs: [], removedDefaultCourseTableURLs: [...FORMER_DEFAULT_COURSE_TABLE_URLS] } },
     storage,
   );
   expect(readStoredCourseTableURLs(storage)).toEqual([]);
   writeOptionSettings({ ...doc, settings: { externalSources: [] } }, storage);
   expect(readStoredCourseTableURLs(storage)).toEqual([]);
   writeOptionSettings({ ...doc, settings: { courseTableURLs: [] } }, storage);
-  expect(readStoredCourseTableURLs(storage)).toEqual(DEFAULT_COURSE_TABLE_URLS);
+  expect(readStoredCourseTableURLs(storage)).toEqual([]);
 });

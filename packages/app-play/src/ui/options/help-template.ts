@@ -561,8 +561,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dt>Difficulty tables</dt>
           <dd>
             The difficulty tables whose courses are listed, imported again each time you open the player. Add one by its
-            page or header JSON URL, remove one to take its courses off the select screen, and add the well-known tables
-            back with Add default tables.
+            page or header JSON URL, and remove one to take its courses off the select screen.
           </dd>
         </dl>
       </section>

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-import { DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
+import { DEFAULT_BEMUSE_SERVER_URLS, FORMER_DEFAULT_BEMUSE_SERVER_URLS } from '../bemuse-server.ts';
+import { FORMER_DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
 import type { OptionSettingsDocument, RawOptionSettings } from '../option-settings.ts';
 import { OptionSettingsSync } from '../option-settings-sync.ts';
 import type { PlayerStorage } from '../player-storage.ts';
@@ -120,7 +121,12 @@ describe('a guest merged into the account', () => {
       {
         [guests('be-music.option-settings')]: document({
           gauge: 'EASY',
-          courseTableURLs: [...DEFAULT_COURSE_TABLE_URLS, 'https://table.example/guest'],
+          courseTableURLs: [...FORMER_DEFAULT_COURSE_TABLE_URLS, 'https://table.example/guest'],
+          bemuseServerURLs: [
+            ...DEFAULT_BEMUSE_SERVER_URLS,
+            ...FORMER_DEFAULT_BEMUSE_SERVER_URLS,
+            'https://songs.example.com/index.json',
+          ],
         }),
         [guests('be-music.favorites')]: { music: [], charts: ['both', 'guest'] },
         [guests('be-music.settings-acknowledged')]: document({}),
@@ -129,7 +135,8 @@ describe('a guest merged into the account', () => {
         settings: document({
           gauge: 'HARD',
           courseTableURLs: [],
-          removedDefaultCourseTableURLs: [...DEFAULT_COURSE_TABLE_URLS],
+          removedDefaultCourseTableURLs: [...FORMER_DEFAULT_COURSE_TABLE_URLS],
+          bemuseServerURLs: [],
           favorites: { music: ['mine'], charts: ['own', 'both'] },
         }),
       },
@@ -139,9 +146,10 @@ describe('a guest merged into the account', () => {
     expect(visited.server.settings?.settings).toMatchObject({
       gauge: 'HARD',
       favorites: { music: ['mine'], charts: ['own', 'both', 'guest'] },
-      // The account removed the well-known tables, which every player starts with.
+      // The account lacks the tables and servers that players start with, or did in earlier versions.
+      bemuseServerURLs: ['https://songs.example.com/index.json'],
       courseTableURLs: ['https://table.example/guest'],
-      removedDefaultCourseTableURLs: [...DEFAULT_COURSE_TABLE_URLS],
+      removedDefaultCourseTableURLs: [...FORMER_DEFAULT_COURSE_TABLE_URLS],
     });
     expect(visited.json(account('be-music.favorites'))).toMatchObject({ charts: ['own', 'both', 'guest'] });
     expect(visited.left()).toEqual([]);

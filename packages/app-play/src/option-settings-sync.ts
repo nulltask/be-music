@@ -1,5 +1,5 @@
-import { DEFAULT_BEMUSE_SERVER_URLS } from './bemuse-server.ts';
-import { DEFAULT_COURSE_TABLE_URLS, removedDefaultCourseTableURLs } from './course-table-import.ts';
+import { DEFAULT_BEMUSE_SERVER_URLS, FORMER_DEFAULT_BEMUSE_SERVER_URLS } from './bemuse-server.ts';
+import { FORMER_DEFAULT_COURSE_TABLE_URLS, removedDefaultCourseTableURLs } from './course-table-import.ts';
 import { sourcesOfUnknownKind, type ExternalSource } from './services/external-sources.ts';
 import { mergeFavoriteEdits, unknownFavorites } from './services/favorites-storage.ts';
 import {
@@ -77,7 +77,7 @@ function sources(settings: Lists, fallback?: Lists) {
     folderOnlySourceURLs: settings.folderOnlySourceURLs ?? fallback?.folderOnlySourceURLs ?? [],
     externalSources: settings.externalSources ?? fallback?.externalSources ?? [],
     bemuseServerURLs: settings.bemuseServerURLs ?? fallback?.bemuseServerURLs ?? [...DEFAULT_BEMUSE_SERVER_URLS],
-    courseTableURLs: (tables?.length ? tables : DEFAULT_COURSE_TABLE_URLS).filter((url) => !removed?.includes(url)),
+    courseTableURLs: (tables ?? []).filter((url) => !removed?.includes(url)),
   };
 }
 
@@ -150,8 +150,8 @@ function withNew<T extends string | { url: string }>(
 
 /**
  * The lists to store for an account that Accounts has merged a guest into: its own, with what the guest added. A
- * well-known table or server that the account lacks was removed there, and the guest having it says nothing: every
- * player starts with them. Lists the guest adds nothing to are left out.
+ * default table or server, or a former one, that the account lacks does not join it: the guest may have started with it
+ * rather than chosen it. Lists the guest adds nothing to are left out.
  */
 function listsWithGuest(account: RawOptionSettings, guest: RawOptionSettings): RawOptionSettings {
   const [own, theirs] = [sources(checkLibraryLists(account)), sources(checkLibraryLists(guest))];
@@ -163,9 +163,12 @@ function listsWithGuest(account: RawOptionSettings, guest: RawOptionSettings): R
   ]);
   const externalSources = withNew(listed[0]!, listed[1]!);
   if (externalSources.length > listed[0]!.length) lists.externalSources = externalSources;
-  const bemuseServerURLs = withNew(own.bemuseServerURLs, theirs.bemuseServerURLs, DEFAULT_BEMUSE_SERVER_URLS);
+  const bemuseServerURLs = withNew(own.bemuseServerURLs, theirs.bemuseServerURLs, [
+    ...DEFAULT_BEMUSE_SERVER_URLS,
+    ...FORMER_DEFAULT_BEMUSE_SERVER_URLS,
+  ]);
   if (bemuseServerURLs.length > own.bemuseServerURLs.length) lists.bemuseServerURLs = bemuseServerURLs;
-  const courseTableURLs = withNew(own.courseTableURLs, theirs.courseTableURLs, DEFAULT_COURSE_TABLE_URLS);
+  const courseTableURLs = withNew(own.courseTableURLs, theirs.courseTableURLs, FORMER_DEFAULT_COURSE_TABLE_URLS);
   if (courseTableURLs.length > own.courseTableURLs.length) {
     lists.courseTableURLs = courseTableURLs;
     lists.removedDefaultCourseTableURLs = removedDefaultCourseTableURLs(courseTableURLs);
