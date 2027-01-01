@@ -3,7 +3,14 @@ import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 import { createApp } from './app.ts';
 import type { Env } from './env.ts';
 import { courseBody, courseRun, submitCourse, type CourseOutcome } from './test-support/courses.ts';
-import { EARLIER_ID, rowsUnderEarlierId, runMigration, undoDXModeMigration } from './test-support/migrations.ts';
+import {
+  EARLIER_ID,
+  FIRST_ID,
+  rowsUnderEarlierId,
+  runMigration,
+  undoDXModeMigration,
+  undoFirstIdMigration,
+} from './test-support/migrations.ts';
 import {
   makeChart,
   makeReplay,
@@ -141,5 +148,47 @@ test('takes in what the earlier Worker stored between the migration and the depl
 
   await runMigration(env.DB, '0029_dx_mode');
   expect(await rowsUnderEarlierId(env.DB)).toEqual([]);
+  expect(await rows()).toEqual(expected);
+});
+
+test('renames the results of the first plays and folds them into the bests made since', async () => {
+  const [me, other] = [await signInAnonymously(fetchApp), await signInAnonymously(fetchApp)];
+  const lr2: Partial<BeMusicReplay['play']> = { rules: createReplayRules('lr2'), gauge: { p1: 'GROOVE' } };
+  const first = [await submit(me, 9), await submit(me, 7, lr2), await submit(other, 8, lr2)];
+  const firstBests = (await env.DB.prepare(`select * from best_score where ruleset = 'dx'`).all()).results;
+  expect(firstBests).toHaveLength(2);
+  // Only one of the two players plays the chart again, and does worse.
+  await submit(me, 6, lr2);
+  const expected = await rows();
+
+  await undoFirstIdMigration(env.DB, first);
+  await env.DB.batch([
+    // The best of the later play alone, as the Scoreboard stored it while it did not see the first ones.
+    env.DB.prepare(
+      `update best_score set (best_ex, best_ex_score_id, play_count, played_here) =
+         (select ex_score, score_id, 1, 0 from score_result where ruleset = 'dx')
+       where ruleset = 'dx' and play_count = 3`,
+    ),
+    env.DB.prepare(`delete from best_score where ruleset = 'dx' and best_ex_score_id = ?`).bind(first[2]!),
+    ...firstBests.map((row) =>
+      env.DB.prepare(
+        `insert into best_score (${Object.keys(row).join()}) values (${Object.keys(row)
+          .map(() => '?')
+          .join()})`,
+      ).bind(...Object.values({ ...row, ruleset: FIRST_ID })),
+    ),
+  ]);
+  expect(await rowsUnderEarlierId(env.DB, FIRST_ID)).toEqual([
+    `score.played_ruleset ${FIRST_ID}`,
+    `score_result.ruleset ${FIRST_ID}`,
+    `score_result.ruleset_revision ${FIRST_ID}/0`,
+    `best_score.ruleset ${FIRST_ID}`,
+  ]);
+
+  await runMigration(env.DB, '0037_dx_mode_first_id');
+  expect(await rowsUnderEarlierId(env.DB, FIRST_ID)).toEqual([]);
+  expect(await rows()).toEqual(expected);
+  // A second run finds nothing to do.
+  await runMigration(env.DB, '0037_dx_mode_first_id');
   expect(await rows()).toEqual(expected);
 });
