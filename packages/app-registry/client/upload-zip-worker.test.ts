@@ -78,3 +78,16 @@ test('lists the files of a ZIP without its folders and resource forks, and repor
   expect(await ask(archive, true)).toEqual({ names: ['song/a.bms'] });
   expect(await ask(new Uint8Array([1, 2, 3]), true)).toHaveProperty('error');
 });
+
+test('leaves out the metadata macOS writes, in a folder of its own or beside the files', async () => {
+  const archive = zipSync({
+    'song/a.bms': strToU8(CHART),
+    'song/._a.bms': strToU8('x'),
+    'song/._QZX.wav': strToU8('x'),
+    'song/.DS_Store': strToU8('x'),
+    'song/__MACOSX/._a.bms': strToU8('x'),
+    'apart/._b.bms': strToU8('x'),
+  });
+  expect(await ask(archive, true)).toEqual({ names: ['song/a.bms'] });
+  expect((await unpack(archive)).map(([path]) => path)).toEqual(['song/a.bms']);
+});

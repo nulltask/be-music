@@ -1,4 +1,5 @@
 import { chartFolders, type BulkItem } from './bulk.ts';
+import { isMacOSMetadata } from '../src/scan/macos-metadata.ts';
 import { withoutArchives } from './skipped-archives.ts';
 
 /** How a ZIP among picked files is read: its file names first, and its files once they are to be sent. */
@@ -18,6 +19,10 @@ export interface PickedTracks<T> {
   zipped: boolean;
 }
 
+/** Leaves out the metadata macOS writes, which would pass for charts, sounds and ZIPs. */
+export const withoutMacOSMetadata = <T extends { path: string }>(files: readonly T[]): T[] =>
+  files.filter(({ path }) => !isMacOSMetadata(path));
+
 const isZIP = ({ path }: { path: string }) => /\.zip$/i.test(path);
 
 /** The ZIPs outside every chart's folder. A ZIP beside a chart or below it is one of that track's own files. */
@@ -28,14 +33,14 @@ function looseZIPs<T extends { path: string }>(files: readonly T[]): Set<T> {
 
 /** The tracks inside one ZIP, which is opened again only when a track is sent, so a large pick is never held unpacked. */
 function tracksInZIP<T extends { path: string }>(zip: T, names: readonly string[], open: ZIPReader<T>['open']) {
-  const sorted = withoutArchives(names.map((path) => ({ path })));
+  const sorted = withoutArchives(withoutMacOSMetadata(names.map((path) => ({ path }))));
   if ('refused' in sorted) return { tracks: [], skipped: [] };
   const folders = chartFolders(sorted.files).map(({ folder }) => folder);
   const tracks = folders.map((folder): BulkItem<T> => ({
     folder: folders.length === 1 || folder === '.' ? zip.path : `${zip.path}/${folder}`,
     files: [],
     open: async () => {
-      const opened = withoutArchives(await open(zip));
+      const opened = withoutArchives(withoutMacOSMetadata(await open(zip)));
       const files = 'refused' in opened ? [] : opened.files;
       // The only track of a ZIP keeps every file, as it does when the ZIP is picked on its own.
       return folders.length === 1 ? files : (chartFolders(files).find((group) => group.folder === folder)?.files ?? []);
@@ -46,12 +51,14 @@ function tracksInZIP<T extends { path: string }>(zip: T, names: readonly string[
 
 /**
  * Finds the tracks of a pick, in its folders and in the ZIPs that lie outside them. A ZIP that cannot be read does not
- * stop the others; `refused` names an archive when no track was found and one of them may hold it.
+ * stop the others, and the metadata macOS writes is left out unnamed. `refused` names an archive when no track was found
+ * and one of them may hold it.
  */
 export async function pickedTracks<T extends { path: string }>(
-  picked: readonly T[],
+  given: readonly T[],
   zip: ZIPReader<T>,
 ): Promise<PickedTracks<T> | { refused: string }> {
+  const picked = withoutMacOSMetadata(given);
   const loose = looseZIPs(picked);
   const rest: T[] = [];
   const unreadable: string[] = [];
