@@ -135,68 +135,71 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
           noindex: !listed,
         },
         children: html`${PageHeader({
-            kind: 'chart',
-            title: html`${title}${
-              found.subtitle !== null && found.subtitle.length > 0
-                ? html`<span class="text-muted-foreground ms-2 text-lg font-normal">${found.subtitle}</span>`
-                : null
-            }`,
-            children: html`${withArtist(blank(found.artist) ?? named?.artist ?? null)}${found.laneMode !== null ? `${formatLaneMode(found.laneMode)} · ` : ''}${
-              found.playLevel !== null
-                ? html`<span title=${difficultyName(found.difficulty) ?? nothing}
-                    >☆${found.playLevel}${difficultyName(found.difficulty) !== undefined ? ` ${difficultyName(found.difficulty)}` : ''}
-                    ·${' '}</span
-                  >`
-                : null
-            }${t.count.notes(found.noteCount)}${listed ? ` · ${t.count.players(everyone)}` : ''}`,
-          })}${
-            listed
-              ? null
-              : html`<div class="alert" role="note">
-                  <h2>${t.chart.notListedTitle}</h2>
-                  <section>${t.chart.notListedLead} ${viewer === null ? t.chart.notListedSignIn : ''}</section>
-                </div>`
-          }${
-            listed
-              ? Stats({
-                  items: [
-                    [t.chart.stats.players, stats.players],
-                    [t.chart.stats.plays, stats.plays],
-                    [t.chart.stats.firstPlayed, day(stats.firstPlayedAt)],
-                    [t.chart.stats.lastPlayed, day(stats.lastPlayedAt)],
-                  ],
-                })
+          kind: 'chart',
+          title: html`${title}${
+            found.subtitle !== null && found.subtitle.length > 0
+              ? html`<span class="text-muted-foreground ms-2 text-lg font-normal">${found.subtitle}</span>`
               : null
-          }
-          ${ChartRankingSection({ c, rules, device, listed, everyPlay, ranking, assisted, includeAnonymous, viewer, rivalsOnly, files, fileSha256, infos, rivals }, t, messages)}
-          ${
-            listed
-              ? DistributionCard(
-                  {
-                    title: t.chart.clearLamps,
-                    description: t.chart.clearLampsLead(rules),
-                    distribution: stats.lamps,
-                    kind: 'lamp',
-                  },
-                  messages,
-                )
+          }`,
+          children: html`${withArtist(blank(found.artist) ?? named?.artist ?? null)}${found.laneMode !== null ? `${formatLaneMode(found.laneMode)} · ` : ''}${
+            found.playLevel !== null
+              ? html`<span title=${difficultyName(found.difficulty) ?? nothing}
+                  >☆${found.playLevel}${difficultyName(found.difficulty) !== undefined ? ` ${difficultyName(found.difficulty)}` : ''}
+                  ·${' '}</span
+                >`
               : null
-          }<be-music-references hashes=${aliases.map((alias) => alias.hash).join(',')}></be-music-references
-          >${replayStats ? ReplayStatsCard(replayStats.get(chartFingerprint) ?? [], messages) : null}${
-            listed
-              ? RankingEmbed(
-                  embedURL,
-                  c.env.ENABLE_PUBLIC_API === 'true'
-                    ? PUBLIC_API_PATH + '/charts/' + encodeURIComponent(chartFingerprint) + '?ruleset=' + ruleset
-                    : undefined,
-                  rules,
-                  t.widget,
-                )
-              : null
-          }${ChartDetails({ found, filed, chartFingerprint, files, aliases }, t, messages)}${RegistryCard({ links: registryLinks, lead: messages.cards.registryChartLead }, messages)}${Elsewhere(
-            { links: elsewhere },
-            messages,
-          )}`,
+          }${t.count.notes(found.noteCount)}${listed ? ` · ${t.count.players(everyone)}` : ''}`,
+        })}${
+          listed
+            ? null
+            : html`<div class="alert" role="note">
+                <h2>${t.chart.notListedTitle}</h2>
+                <section>${t.chart.notListedLead} ${viewer === null ? t.chart.notListedSignIn : ''}</section>
+              </div>`
+        }${
+          listed
+            ? Stats({
+                items: [
+                  [t.chart.stats.players, stats.players],
+                  [t.chart.stats.plays, stats.plays],
+                  [t.chart.stats.firstPlayed, day(stats.firstPlayedAt)],
+                  [t.chart.stats.lastPlayed, day(stats.lastPlayedAt)],
+                ],
+              })
+            : null
+        }
+        ${ChartRankingSection({ c, rules, device, listed, everyPlay, ranking, assisted, includeAnonymous, viewer, rivalsOnly, files, fileSha256, infos, rivals }, t, messages)}
+        ${
+          listed
+            ? DistributionCard(
+                {
+                  title: t.chart.clearLamps,
+                  description: t.chart.clearLampsLead(rules),
+                  distribution: stats.lamps,
+                  kind: 'lamp',
+                },
+                messages,
+              )
+            : null
+        }${
+          c.env.SHOW_REFERENCE_SCORES === 'true'
+            ? html`<be-music-references hashes=${aliases.map((alias) => alias.hash).join(',')}></be-music-references>`
+            : null
+        }${replayStats ? ReplayStatsCard(replayStats.get(chartFingerprint) ?? [], messages) : null}${
+          listed
+            ? RankingEmbed(
+                embedURL,
+                c.env.ENABLE_PUBLIC_API === 'true'
+                  ? PUBLIC_API_PATH + '/charts/' + encodeURIComponent(chartFingerprint) + '?ruleset=' + ruleset
+                  : undefined,
+                rules,
+                t.widget,
+              )
+            : null
+        }${ChartDetails({ found, filed, chartFingerprint, files, aliases }, t, messages)}${RegistryCard({ links: registryLinks, lead: messages.cards.registryChartLead }, messages)}${Elsewhere(
+          { links: elsewhere },
+          messages,
+        )}`,
       }),
     ),
   );

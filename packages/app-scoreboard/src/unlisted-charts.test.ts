@@ -23,7 +23,13 @@ const { signIn, follow, addChart, addPlay } = playFixtures(() => env, fetchApp);
 beforeAll(async () => {
   const bindings = await startTestBindings();
   dispose = bindings.dispose;
-  env = { ...bindings.env, ENABLE_PUBLIC_API: 'true', SHOW_COURSE_RUNS: 'true', SHOW_TABLE_PROGRESS: 'true' };
+  env = {
+    ...bindings.env,
+    ENABLE_PUBLIC_API: 'true',
+    SHOW_COURSE_RUNS: 'true',
+    SHOW_REFERENCE_SCORES: 'true',
+    SHOW_TABLE_PROGRESS: 'true',
+  };
 });
 afterAll(async () => {
   await dispose();
