@@ -3,7 +3,8 @@
  * hand-over between the two keeps every particle and letter where it was.
  */
 
-import { Container, Graphics, Sprite, type ColorSource } from 'pixi.js';
+import { Container, type Graphics, Sprite, type ColorSource } from 'pixi.js';
+import { SkinGraphics } from '../pixi-kit/index.ts';
 import type { BeMusicEffectLevel, LibraryChart } from '@be-music/player-skin-sdk';
 import { drawReticle, sharedShapeBatch } from './draw.ts';
 import { addSynesthesiaText } from './figures.ts';
@@ -131,10 +132,10 @@ export function paintSpace(graphics: Graphics, width: number, height: number): v
  */
 export class WarpStarField {
   public readonly view = new Container();
-  private readonly ground = new Graphics();
+  private readonly ground = new SkinGraphics();
   /** Between the space and the stars: for an image glowing through the space. */
   public readonly imageLayer = new Container();
-  private readonly trails = new Graphics();
+  private readonly trails = new SkinGraphics();
   private readonly starLayer = new Container();
   private readonly stars: Sprite[] = [];
   private readonly basis = cameraBasis(REST_CAMERA);
@@ -236,7 +237,7 @@ export function drawLaunchTitle(
   }
   // Lock-on: brackets close from wide to tight around the title.
   const box = resolveTitleLockBox(title.width, designWidth, pose.lock);
-  const reticle = new Graphics();
+  const reticle = new SkinGraphics();
   reticle.label = 'synesthesia/launch-lock';
   drawReticle(
     reticle,
@@ -264,7 +265,7 @@ export function drawVeil(
   color: ColorSource = SYN_VOID,
 ): void {
   if (alpha <= 0) return;
-  const veil = new Graphics();
+  const veil = new SkinGraphics();
   veil.label = 'synesthesia/veil';
   veil.rect(0, 0, width, height).fill({ color, alpha });
   layer.addChild(veil);

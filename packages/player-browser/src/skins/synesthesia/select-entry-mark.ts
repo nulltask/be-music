@@ -1,11 +1,11 @@
-import type { PixiSelectFrame } from '../pixi-kit/index.ts';
+import { type PixiSelectFrame, SkinGraphics } from '../pixi-kit/index.ts';
 import {
   CHART_AVAILABILITY_LABELS,
   COURSE_KIND_LABELS,
   type ChartAvailability,
   type LibraryEntry,
 } from '@be-music/player-skin-sdk';
-import { type Container, Graphics } from 'pixi.js';
+import { type Container, type Graphics } from 'pixi.js';
 import { addSynesthesiaText } from './figures.ts';
 import { SYN_DISPLAY_FONT, SYN_MIST, SYN_WHITE } from './style.ts';
 
@@ -49,7 +49,7 @@ export class SelectEntryIcons {
   draw(layer: Container, row: Graphics, entry: Exclude<LibraryEntry, { kind: 'chart' }>, x: number, y: number): void {
     if (entry.kind === 'folder' && entry.folder.kind === 'loading') {
       // Only the ring turns. Keep its origin at the center so the row and its label stay still.
-      const loader = new Graphics()
+      const loader = new SkinGraphics()
         .moveTo(6, 0)
         .arc(0, 0, 6, 0, Math.PI * 1.6)
         .stroke(style);

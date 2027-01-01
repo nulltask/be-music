@@ -1,6 +1,6 @@
 import { drawQuickPlayOptions, LANDSCAPE_QUICK_OPTIONS_INSET } from './select-play-options.ts';
 import { formatSelectBreadcrumb } from './layout.ts';
-import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
 import { bindGlassSurface, drawGlassSurface, frostedGlassEnabled } from './glass.ts';
 import { createFlock, stepFlock } from './boids.ts';
 import { ChargeCloud } from './charge-cloud.ts';
@@ -74,6 +74,7 @@ import {
   type PixiSelectSkin,
   type SkinTextOptions,
   fadeChildrenFrom,
+  SkinGraphics,
 } from '../pixi-kit/index.ts';
 import { addSynesthesiaText } from './figures.ts';
 import { canStartFocusedEntry, drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
@@ -244,17 +245,17 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     frame.layer.addChild(sprite);
     if (height > maxHeight) {
       // Tall artwork still fills the card width; the card clips the excess evenly at the top and bottom.
-      const mask = new Graphics().rect(x, y, width, maxHeight).fill(SYN_WHITE);
+      const mask = new SkinGraphics().rect(x, y, width, maxHeight).fill(SYN_WHITE);
       frame.layer.addChild(mask);
       sprite.mask = mask;
     }
   }
   public readonly backLayer = new Container();
   public readonly frontLayer = new Container();
-  private readonly glass = new Graphics();
-  private readonly ground = new Graphics();
+  private readonly glass = new SkinGraphics();
+  private readonly ground = new SkinGraphics();
   /** Additive particle world: floor, pyramids, river, and the orb's tails. */
-  private readonly world = new Graphics();
+  private readonly world = new SkinGraphics();
   private readonly stars: Sprite[] = [];
   /** Holds {@link stars}; the one layer that stays lit through the launch warp. */
   private readonly starLayer = new Container();
@@ -263,8 +264,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   private readonly starScratch = createWarpStarScratch();
   private readonly riverOptions: RiverOptions = { length: 1800, speed: 120, amplitude: 36, width: 20, seed: 2 };
   /** Each star's trail during the launch warp, drawn behind the stars. */
-  private readonly trails = new Graphics();
-  private readonly lock = new Graphics();
+  private readonly trails = new SkinGraphics();
+  private readonly lock = new SkinGraphics();
   private readonly cursorGlow = new Sprite();
   private cursorChangedAt = Number.NEGATIVE_INFINITY;
   /** The foreground orb: a charge cloud, and the clock of its last simulation step. */
@@ -568,7 +569,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   private renderChrome(frame: PixiSelectFrame): boolean {
     const copy = synesthesiaText(frame.lang);
     const { layer, designWidth, designHeight, entries, focusedChart: chartEntry } = frame;
-    const chrome = new Graphics();
+    const chrome = new SkinGraphics();
     if (this.frosted) bindGlassSurface(chrome, this.glass);
     chrome.label = 'synesthesia-select/chrome';
     const hue = sceneHue(frame.nowMs / 1000);
@@ -604,7 +605,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       entries.length > 0 ? `${Math.min(frame.selectedIndex + 1, entries.length)} / ${entries.length}` : '0 / 0';
 
     // Header: title as light, a hairline, and the folder on the right.
-    const header = new Graphics();
+    const header = new SkinGraphics();
     header.label = 'synesthesia-select/header';
     layer.addChild(header);
     header.rect(0, 0, designWidth, 38).fill({ color: SYN_VOID, alpha: 0.5 });
@@ -789,7 +790,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   private renderPortraitChrome(frame: PixiSelectFrame): boolean {
     const copy = synesthesiaText(frame.lang);
     const { layer, designHeight, entries, focusedChart: chartEntry } = frame;
-    const chrome = new Graphics();
+    const chrome = new SkinGraphics();
     if (this.frosted) bindGlassSurface(chrome, this.glass);
     chrome.label = 'synesthesia-select/chrome';
     const accent = hsvToHex(sceneHue(frame.nowMs / 1000), 0.6, 1);
@@ -894,7 +895,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     const rowX = (active ? listX - 4 : listX) + slide * 18 + intro * 80;
     const rowW = listWidth + (active ? 4 : 0);
     const alpha = 1 - intro;
-    const row = new Graphics();
+    const row = new SkinGraphics();
     if (this.frosted) bindGlassSurface(row, this.glass);
     row.alpha = alpha;
     row.label = `fallback-row[idx=${entryIndex},kind=${entry.kind}${active ? ',active' : ''}]`;
@@ -1035,7 +1036,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     const rowX = (active ? listX - 8 : listX) + slide * 26 + intro * 120;
     const rowW = active ? listWidth + 8 : listWidth;
     const alpha = 1 - intro;
-    const row = new Graphics();
+    const row = new SkinGraphics();
     if (this.frosted) bindGlassSurface(row, this.glass);
     row.alpha = alpha;
     row.label = `fallback-row[idx=${entryIndex},kind=${entry.kind}${active ? ',active' : ''}]`;

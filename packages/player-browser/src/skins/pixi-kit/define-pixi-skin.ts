@@ -1,4 +1,4 @@
-import { ColorMatrixFilter, Container, Graphics, WebGLRenderer, type Renderer, type Texture } from 'pixi.js';
+import { ColorMatrixFilter, Container, WebGLRenderer, type Renderer, type Texture } from 'pixi.js';
 import { runGPUPasses } from './gpu-pass.ts';
 import { PIXI_HOST_RENDER, pixiHostTarget } from './host-render.ts';
 import {
@@ -16,12 +16,15 @@ import { fontGeneration } from './font-arrival.ts';
 import { drawFreeZoneBand } from './free-zone-band.ts';
 import { noteGraphicsAt } from './note-fade.ts';
 import { ChildPool, clearGraphics, LaggedDisposer } from './pools.ts';
-import { setTextResolution } from './resolution.ts';
+import { setTextResolution, textResolution } from './resolution.ts';
+import { SkinGraphics } from './skin-graphics.ts';
 import { collectHitAreas, type PixiHitArea } from './skin-text.ts';
 import type { PixiDecideSkin, PixiSelectFrame, PixiSelectRenderer, PixiSkinDefinition } from './types.ts';
 
 /** LR2's opacity for a dropped long note (`0x80` of `0xff`). */
 const DROPPED_LONG_NOTE_ALPHA = 0x80 / 0xff;
+
+const skinGraphics = (): SkinGraphics => new SkinGraphics();
 
 /**
  * Turns a {@link PixiSkinDefinition} into a Be-Music Skin. Each frame replays the player's plain frame data into the
@@ -196,30 +199,30 @@ class GameplayScreen {
   private readonly definition: PixiSkinDefinition;
   private readonly root = new Container();
   private readonly layer = new Container();
-  private readonly lanes = new Graphics();
+  private readonly lanes = new SkinGraphics();
   /** Every opaque note and long note this frame, drawn into one Graphics (they only add geometry, in draw order). */
-  private readonly notes = new Graphics();
+  private readonly notes = new SkinGraphics();
   /** The notes the player fades (`BeMusicNote.alpha`: CONSTANT, HIDDEN, a dummy), under the opaque ones. */
   private readonly fadedNotes = new Container();
   /**
    * Long notes missed at the head or let go early (`state: 'dropped'`), drawn under the rest at LR2's half alpha
    * (`0x80` of `0xff`) until they go.
    */
-  private readonly droppedLongNotes = new Graphics({ alpha: DROPPED_LONG_NOTE_ALPHA });
+  private readonly droppedLongNotes = new SkinGraphics({ alpha: DROPPED_LONG_NOTE_ALPHA });
   /**
    * KaleidBeat potions, drawn as mines and shown in inverted colours (alpha kept), as KaleidBeat draws a potion with no
    * image of its own. One filter over the layer inverts whatever look the skin gives its mines.
    */
   private readonly potionLayer = new Container();
   private readonly fadedPotions = new Container();
-  private readonly potions = new Graphics();
+  private readonly potions = new SkinGraphics();
   private readonly bombs = new Container();
   private readonly overlayLayer = new Container();
-  private readonly layerPool = new ChildPool(this.layer);
-  private readonly overlayLayerPool = new ChildPool(this.overlayLayer);
-  private readonly bombPool = new ChildPool(this.bombs);
-  private readonly fadedNotePool = new ChildPool(this.fadedNotes);
-  private readonly fadedPotionPool = new ChildPool(this.fadedPotions);
+  private readonly layerPool = new ChildPool(this.layer, skinGraphics);
+  private readonly overlayLayerPool = new ChildPool(this.overlayLayer, skinGraphics);
+  private readonly bombPool = new ChildPool(this.bombs, skinGraphics);
+  private readonly fadedNotePool = new ChildPool(this.fadedNotes, skinGraphics);
+  private readonly fadedPotionPool = new ChildPool(this.fadedPotions, skinGraphics);
 
   constructor(definition: PixiSkinDefinition) {
     this.definition = definition;
@@ -382,7 +385,7 @@ class GameplayScreen {
 
 /**
  * Select: the renderer's persistent back / front layers around a layer rebuilt whenever the select state changes, the
- * list is pulled (`frame.listScroll`), web fonts arrive, or while the renderer asks for it. Hit areas declared during the
+ * list is pulled (`frame.listScroll`), web fonts arrive, the display density changes, or while the renderer asks for it. Hit areas declared during the
  * rebuild are handed to the player on every frame.
  */
 class SelectScreen {
@@ -397,6 +400,8 @@ class SelectScreen {
   private needsFrame = false;
   /** `fontGeneration()` the layer was last built in: a face that arrived since is drawn in by a rebuild. */
   private fonts = 0;
+  /** The density the layer was last built at, which its text and hairlines are made for. */
+  private density = 0;
   private hits: PixiHitArea[] = [];
 
   constructor(renderer: PixiSelectRenderer) {
@@ -406,16 +411,19 @@ class SelectScreen {
 
   build(frame: BeMusicSelectFrame): Container {
     const fonts = fontGeneration();
+    const density = textResolution();
     if (
       frame.revision !== this.revision ||
       frame.listScroll !== this.listScroll ||
       this.needsFrame ||
       fonts !== this.fonts ||
+      density !== this.density ||
       frame.launchAt !== undefined
     ) {
       this.revision = frame.revision;
       this.listScroll = frame.listScroll;
       this.fonts = fonts;
+      this.density = density;
       this.disposer.cycle(this.layer);
       // The Pixi renderer declares its click targets through `addHitArea`; they are replayed into `frame.hit` below.
       const pixiFrame: PixiSelectFrame = { ...frame, layer: this.layer };
