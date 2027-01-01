@@ -1,11 +1,13 @@
 import { html, renderHTML } from '@be-music/service-web-theme/server';
+import { eq } from 'drizzle-orm';
+import { profile } from '../db/schema.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { openDatabase } from '../db/client.ts';
 import { RecentScoresList, RivalStatus } from './components/lists.ts';
 import { CourseRunsList } from './components/course-lists.ts';
 import { loadRecentCourseRuns } from '../courses/runs.ts';
 import { Details, DistributionCard, JudgeTotalsCard, Stats } from './components/cards.ts';
-import { Avatar, LocalTime, SectionHeading, Tag } from './components/basics.ts';
+import { Avatar, LocalTime, playerHref, SectionHeading, Tag } from './components/basics.ts';
 import { loadPlayer, loadRecentScores } from './data.ts';
 import { formatPercent, formatPlayTime, RULESET_LABELS } from './format.ts';
 import { Layout, PageHeader } from './layout.ts';
@@ -17,6 +19,7 @@ import {
   PAGE_CACHE,
   pageMessages,
   RECENT_LIMIT,
+  validOrigin,
   when,
   type PageContext,
 } from './page.ts';
@@ -25,6 +28,19 @@ import { redirectFormerHandle } from './former-handle.ts';
 import { loadRivalRelation } from '../rivals.ts';
 import { listDifficultyTables } from '../tables/progress.ts';
 import { PlayerTablesCard } from './tables.ts';
+
+const MAX_BIO_LENGTH = 2000;
+
+export async function savePlayerBio(c: PageContext<'/players/:handle/bio'>) {
+  const viewer = c.get('viewer');
+  if (!viewer || !validOrigin(c) || viewer.handle !== c.req.param('handle')) return c.body(null, 403);
+  const body = await c.req.parseBody();
+  if (typeof body.bio !== 'string') return c.body(null, 400);
+  const bio = body.bio.replace(/\r\n?/g, '\n').trim();
+  if (bio.length > MAX_BIO_LENGTH) return c.text(pageMessages(c).player.bioTooLong, 400);
+  await openDatabase(c.env.DB).update(profile).set({ bio }).where(eq(profile.userId, viewer.userId));
+  return c.redirect(playerHref(viewer.handle), 303);
+}
 
 /** A player's figures and newest plays. */
 export async function playerPage(c: PageContext<'/players/:handle'>) {
@@ -74,7 +90,37 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
               >${Avatar({ src: player.avatarUrl, size: 40 })}${player.displayName}</span
             >`,
             children: html`@${player.handle}${player.anonymous ? Tag({ children: html`${t.lists.anonymous}` }) : null}`,
-          })}${
+          })}
+          ${player.bio ? html`<p class="max-w-prose whitespace-pre-wrap [overflow-wrap:anywhere] has-[+details[open]]:hidden" dir="auto">${player.bio}</p>` : null}
+          ${
+            viewer?.userId === player.userId
+              ? html`<details class="max-w-prose">
+                  <summary class="cursor-pointer text-sm font-medium">
+                    ${player.bio ? t.player.editBio : t.player.addBio}
+                  </summary>
+                  <form
+                    method="post"
+                    action=${playerHref(player.handle) + '/bio'}
+                    hx-boost="false"
+                    class="mt-3 grid gap-3"
+                  >
+                    <label class="label" for="player-bio">${t.player.bio}</label>
+                    <textarea
+                      id="player-bio"
+                      class="textarea w-full"
+                      name="bio"
+                      rows="4"
+                      maxlength=${MAX_BIO_LENGTH}
+                      aria-describedby="bio-hint"
+                    >
+${player.bio}</textarea>
+                    <p id="bio-hint" class="text-muted-foreground text-sm">${t.player.bioHint}</p>
+                    <button class="btn justify-self-start" data-size="sm" type="submit">${t.player.saveBio}</button>
+                  </form>
+                </details>`
+              : null
+          }
+          ${
             relation === undefined
               ? null
               : html`<div data-rival-scope class="flex flex-wrap items-center gap-2">

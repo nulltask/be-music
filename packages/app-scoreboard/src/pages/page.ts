@@ -15,6 +15,10 @@ import { LOCALE_COOKIE, messagesFor, resolveLocale, type Locale, type Messages }
 /** A page handler's context; `Path` types its route parameters. */
 export type PageContext<Path extends string = string> = Context<AppEnv, Path>;
 
+export function validOrigin(c: PageContext) {
+  return c.req.header('origin') === new URL(c.env.PUBLIC_ORIGIN ?? c.req.url).origin;
+}
+
 /** Rows per list page. */
 export const RECENT_LIMIT = 50;
 export const RANKING_LIMIT = 100;
