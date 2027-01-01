@@ -50,6 +50,7 @@ import { fileText } from './file-text.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { publicTrackSettings, visibilityControl } from './visibility-control.ts';
 import type { PreviousRole } from '../drafts/rights-model.ts';
+import { OUTCOME_GROUP, registerLabel, registerNote } from './register-outcome.ts';
 import { roleChoice } from './rights-role.ts';
 import { SETTINGS_DIALOG_ID, settingsOpener } from './settings-opener.ts';
 import { permissionsForm, permissionsStatus } from './release-permissions.ts';
@@ -133,7 +134,11 @@ export function draftsBody(
         : uploadDialog(locale, {
             id: 'new-track-dialog',
             title: t.newTrack,
-            target: { publisherId: context.current.id, termsVersion: input.termsVersion },
+            target: {
+              publisherId: context.current.id,
+              termsVersion: input.termsVersion,
+              mayPublish: context.current.role !== 'editor',
+            },
           })
     }
     <div data-bulk-progress hidden></div>
@@ -368,6 +373,8 @@ export interface NewUploadTarget {
   packageId?: string;
   /** The release visibilities the Package lists, which its bulk settings offer alone. */
   releaseVisibilities?: readonly ReleaseVisibility[];
+  /** Whether the uploads are published with the visibility chosen; a Team editor's wait for an owner or admin. */
+  mayPublish?: boolean;
   addOnTrackId?: string;
 }
 
@@ -436,7 +443,7 @@ export function uploadControls(t: PageText, target: { draftId: string; lead?: st
     </div>
     ${
       'locale' in target && target.locale !== undefined
-        ? bulkForm(t, target.locale, target.termsVersion, target.releaseVisibilities)
+        ? bulkForm(t, target.locale, target.termsVersion, target.releaseVisibilities, target.mayPublish)
         : nothing
     }
     <div class="min-h-0 [[data-bulk-form]:not([hidden])~&]:hidden" data-upload-status></div>
@@ -857,8 +864,9 @@ function bulkForm(
   locale: Locale,
   termsVersion: string,
   visibilities: readonly ReleaseVisibility[] = RELEASE_VISIBILITIES,
+  publishes = false,
 ) {
-  return html`<form hidden data-bulk-form class="min-h-0">
+  return html`<form hidden data-bulk-form data-publishes=${publishes ? '' : nothing} class="min-h-0">
     <div class="flex h-full min-h-0 flex-col gap-2 sm:gap-3">
       <div class="grid min-h-0 content-start gap-1.5 overflow-y-auto sm:gap-3" data-bulk-content>
         <div data-bulk-folders></div>
@@ -904,7 +912,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
         >
           ${problems?.kind === 'partial' ? fileProblemLine(locale, problems) : nothing}
           ${termsNote(t, publishes ? t.termsRegister : t.termsSaveNote)}
-          ${publishes || process ? html`<p>${publishes ? t.settings.background : t.settings.backgroundEditor}</p>` : nothing}
+          ${publishes ? registerNote(t, input.addOn) : process ? html`<p>${t.settings.backgroundEditor}</p>` : nothing}
         </div>
         <div class="min-w-fit flex-1" data-registration-actions></div>
         <button
@@ -917,7 +925,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
         >
           <span class="inline-flex items-center gap-2 group-aria-busy/submit:hidden"
             >${actionIcon(publishes ? 'Upload' : process ? 'Play' : 'Save')}
-            ${publishes ? t.settings.start : process ? t.settings.prepare : t.save}</span
+            ${publishes ? registerLabel(t, input.addOn) : process ? t.settings.prepare : t.save}</span
           >
           <span class="hidden items-center gap-2 group-aria-busy/submit:inline-flex"
             ><span class=${WAITING_RING_CLASS} aria-hidden="true"></span
@@ -1039,7 +1047,7 @@ const registrationDeclared = (draft: DraftView) =>
  */
 function settingsDialog(t: PageText, open: boolean, submit: TemplateResult | typeof nothing, body: TemplateResult) {
   return html`<dialog
-    class="dialog"
+    class=${`dialog ${OUTCOME_GROUP}`}
     id=${SETTINGS_DIALOG_ID}
     aria-labelledby="settings-heading"
     data-open-on-load=${open ? '' : nothing}

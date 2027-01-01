@@ -25,6 +25,17 @@ const MESSAGES = {
     customized: 'Edited',
     useCommon: 'Use shared settings',
     bulkStart: (n: number) => `Upload ${n} tracks`,
+    bulkRegister: {
+      public: (n: number) => `Register and publish ${n} tracks`,
+      unlisted: (n: number) => `Register ${n} tracks as unlisted`,
+      private: (n: number) => `Register ${n} tracks as private`,
+      mixed: (n: number) => `Register ${n} tracks`,
+    },
+    visibilityCounts: {
+      public: (n: number) => `${n} public`,
+      unlisted: (n: number) => `${n} unlisted`,
+      private: (n: number) => `${n} private`,
+    },
     progress: (done: number, files: number, sent: number, total: number) =>
       `${done} of ${files} files, ${formatBytes(sent)} of ${formatBytes(total)}`,
     reused: (files: number, bytes: number) =>
@@ -110,6 +121,17 @@ const MESSAGES = {
     customized: '変更済み',
     useCommon: '共通設定に戻す',
     bulkStart: (n: number) => `${n}曲をアップロード`,
+    bulkRegister: {
+      public: (n: number) => `${n}曲を登録して公開`,
+      unlisted: (n: number) => `${n}曲を登録して限定公開`,
+      private: (n: number) => `${n}曲を非公開で登録`,
+      mixed: (n: number) => `${n}曲を登録`,
+    },
+    visibilityCounts: {
+      public: (n: number) => `公開 ${n}曲`,
+      unlisted: (n: number) => `限定公開 ${n}曲`,
+      private: (n: number) => `非公開 ${n}曲`,
+    },
     progress: (done: number, files: number, sent: number, total: number) =>
       `${files} ファイル中 ${done} 完了、${formatBytes(total)} 中 ${formatBytes(sent)}`,
     reused: (files: number, bytes: number) =>

@@ -134,6 +134,8 @@ const TEXT = {
         'Creating an add-on chart does not give you the right to redistribute the original audio or BGA. Downloads include only the files you uploaded. Bemuse Server export is unavailable for add-ons.',
       addOnClosed: 'The main BMS is unavailable or no longer accepting add-ons.',
       start: 'Register track',
+      register: { public: 'Register and publish', unlisted: 'Register as unlisted', private: 'Register as private' },
+      requestApproval: 'Register and request approval',
       registering: 'Registering…',
       saving: 'Saving…',
       prepare: 'Save and start processing',
@@ -151,6 +153,13 @@ const TEXT = {
         'Your visibility settings will take effect when a team owner or admin completes the registration.',
       sendToPublish: 'Review and submit your registration to apply your visibility settings.',
       background: 'After registration, preparation continues even if you close this page.',
+      afterRegister: {
+        public: 'The track is published automatically once it is ready. You can close this page in the meantime.',
+        unlisted: 'Anyone with the link can play the track once it is ready. You can close this page in the meantime.',
+        private: 'Other players won’t be able to access the track. You can change its visibility later.',
+      },
+      afterApproval:
+        'Your visibility settings take effect once the original track’s creator approves the add-on. You can close this page in the meantime.',
       backgroundEditor:
         'You can close this tab after submitting. The Registry checks and prepares the files for an owner or admin to publish.',
     },
@@ -503,6 +512,8 @@ const TEXT = {
         '差分譜面を作成しても、本体の音声や BGA を再配布する権利は自動的には得られません。ダウンロードの対象は、ここでアップロードしたファイルだけです。差分譜面は Bemuse Server では配信できません。',
       addOnClosed: '本体の BMS を利用できないか、差分譜面の受付が停止されています。',
       start: 'この内容で登録',
+      register: { public: '登録して公開', unlisted: '登録して限定公開', private: '非公開で登録' },
+      requestApproval: '登録して承認を依頼',
       registering: '登録中…',
       saving: '保存中…',
       prepare: '保存して処理を開始',
@@ -518,6 +529,12 @@ const TEXT = {
       awaitingPublisher: 'チームのオーナーまたは管理者が登録を完了すると、公開範囲が反映されます。',
       sendToPublish: '登録内容を確認して送信すると、設定した公開範囲が反映されます。',
       background: '登録後はページを閉じても、配信準備が進みます。',
+      afterRegister: {
+        public: '配信準備が終わると、自動で公開されます。ページを閉じても処理は続きます。',
+        unlisted: '配信準備が終わると、リンクを知っている人が遊べるようになります。ページを閉じても処理は続きます。',
+        private: '登録しても、ほかのプレイヤーには公開されません。公開範囲は後から変更できます。',
+      },
+      afterApproval: '本体のクリエイターが承認すると、選んだ公開範囲が反映されます。ページを閉じても処理は続きます。',
       backgroundEditor:
         '送信後はタブを閉じても、Registry が解析と配信準備を進めます。公開範囲の確定はチームのオーナーまたは管理者が行います。',
     },
