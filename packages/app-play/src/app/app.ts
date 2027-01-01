@@ -2,6 +2,7 @@ import { localOnly } from '../local-only.ts';
 import { reviewCourse } from '../ui/course-start-dialog.ts';
 import { parseRegistryChartRowId, registryChartRowId } from '../services/registry-catalog-charts.ts';
 import { createLibraryAddPanel } from '../ui/library-add-panel.ts';
+import { createFolderReconnectPanel } from '../ui/folder-reconnect-panel.ts';
 import { createRegistryCoursePanel } from '../ui/registry-course-panel.ts';
 import { pickedTableOf, resolveChartHostFacts } from '../services/chart-host-facts.ts';
 import { ChartSummaries } from '../services/chart-summaries.ts';
@@ -157,6 +158,8 @@ export class PlayApp {
     document.querySelector<HTMLElement>('#fps-overlay') ?? document.createElement('div'),
   );
   private readonly chartDiagnostics = createChartDiagnosticsPanel();
+  /** The select screen's offer to read again the saved folders the browser asks permission for. */
+  private readonly folderReconnectPanel = createFolderReconnectPanel();
   /** The select screen's offer to add a Registry chart outside the library (`ui/library-add-panel.ts`). */
   private readonly libraryAddPanel = createLibraryAddPanel((ref) =>
     this.openLibraryAdd({ type: 'chart', id: ref.chartId }),
@@ -508,6 +511,8 @@ export class PlayApp {
       setStatus: (text) => this.status.set(text),
       loadPickedFiles: (files) => this.library.loadPickedFiles(files),
       recordLoad: () => this.testHook?.recordLoad(),
+      trackStartupLoad: (load) => this.library.startupSkins.track(load),
+      offerReconnect: (folders, reconnect) => this.folderReconnectPanel.show(folders, reconnect),
     });
     this.settlement = new PlaySettlement(this.settlementDeps());
     this.nonstopRoute = new NonstopRoute({
@@ -627,6 +632,7 @@ export class PlayApp {
       selectSkin: () => this.lr2.selectSkin,
       resultSkin: () => this.lr2.resultSkin,
       beatorajaTheme: () => this.beatoraja.beatorajaTheme,
+      skinFamily: () => this.guiState.skinFamilyOverride,
       restoreSkin: (families) => this.skinFamily.restore(families),
       confirmSkinDrop: (families) => {
         const preferred = this.pendingSkinSystem;
@@ -1072,7 +1078,9 @@ export class PlayApp {
         .catch((error: unknown) => console.warn('Library cache setup failed', error));
       // The first screen opens where the last visit left, over the library the caches listed.
       this.lastSelectNavigation ??= readStoredSelectPosition();
-      await this.openSelect();
+      // A play link opens the first screen itself, once the skin in use is loaded.
+      const link = parsePlayLink(window.location.href, registryOrigin(window.location.hostname));
+      if (localOnly || link === undefined || !this.library.startupSkins.pending) await this.openSelect();
       startRefresh();
     });
     // A page put away (closed, or into the back/forward cache) keeps no decoded samples for a retry.

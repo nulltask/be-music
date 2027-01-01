@@ -347,6 +347,30 @@ describe('remembered folders', () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  test('offers that folder on the select screen, and loads it as a reconnected one', async () => {
+    const folder = grantedFolder('Pack');
+    Object.assign(folder, { queryPermission: async () => 'prompt', requestPermission: async () => 'granted' });
+    remembered.saved = [folder];
+    const { options, origins } = folderHarness([listingOf('Pack', { 'a.bms': 10 })]);
+    const offerReconnect = vi.fn<NonNullable<DropTargetOptions['offerReconnect']>>();
+    const target = new DropTarget({ ...options, offerReconnect });
+    await target.restoreFolder();
+    const [folders, reconnect] = offerReconnect.mock.lastCall!;
+    expect(folders).toEqual([folder]);
+    reconnect(folder);
+    await vi.waitFor(() => expect(offerReconnect.mock.lastCall![0]).toEqual([]));
+    expect(origins).toMatchObject([{ startup: false, reconnect: true }]);
+  });
+
+  test('counts a folder walked after the first screen among the loads that may bring the skin', async () => {
+    remembered.saved = [grantedFolder('Pack')];
+    const { options, loaded } = folderHarness([listingOf('Pack', { 'a.bms': 10 })]);
+    const trackStartupLoad = vi.fn((load: Promise<void>) => load);
+    await new DropTarget({ ...options, trackStartupLoad }).restoreFolder(Promise.resolve());
+    await trackStartupLoad.mock.lastCall![0];
+    expect(loaded).toEqual([['Pack/a.bms']]);
+  });
+
   test('restores the other folders when the browser never answers one permission query', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => {});

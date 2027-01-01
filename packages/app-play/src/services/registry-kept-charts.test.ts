@@ -11,6 +11,7 @@ import {
   parseKeptRegistryCharts,
   RegistryKeptCharts,
   releaseChartRowIds,
+  withLinkedChartKey,
   resolveRegistryChart,
   WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY,
 } from './registry-kept-charts.ts';
@@ -469,4 +470,13 @@ describe('resolveRegistryChart', () => {
     await expect(resolveRegistryChart(rowId(1), { fetch: doFetch })).resolves.toBeUndefined();
     await expect(resolveRegistryChart('local-a', { fetch: doFetch })).resolves.toBeUndefined();
   });
+});
+
+test('a linked chart keeps the other key a screen may list it by, whichever the cursor is on', () => {
+  const ids = new Map([['loaded', 'registry:row']]);
+  const at = (focusKey: string) => ({ folderPath: ['Recent'], cursors: [0, 0], focusKey });
+  expect(withLinkedChartKey(at('chart:loaded'), ids).otherFocusKey).toBe('chart:registry:row');
+  expect(withLinkedChartKey(at('chart:registry:row'), ids).otherFocusKey).toBe('chart:loaded');
+  const other = at('chart:another');
+  expect(withLinkedChartKey(other, ids)).toBe(other);
 });

@@ -164,6 +164,7 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     selectSkin: () => undefined,
     resultSkin: () => undefined,
     beatorajaTheme: () => undefined,
+    skinFamily: () => 'default',
     restoreSkin: vi.fn(),
     confirmSkinDrop: vi.fn(async (families) => [...families][0]),
     applyDroppedSkin: vi.fn(),
@@ -454,6 +455,46 @@ describe('LibraryService drops', () => {
     expect(options.loadTheme).toHaveBeenCalledOnce();
     expect(options.restoreSkin).toHaveBeenCalledWith(new Set(['lr2']));
     expect(options.applyDroppedSkin).not.toHaveBeenCalled();
+  });
+
+  test('reconnects a folder without a prompt, a jump or a replay started', async () => {
+    const { library, options, shown } = harness();
+    await library.processIncomingFiles(
+      [
+        dropped('pack/a.bms', '#TITLE A\n#BPM 120\n#00111:01\n'),
+        dropped('theme/select.lr2skin', '#INFORMATION,5,Example'),
+        dropped('pack/old.bmplay.json', '{}'),
+      ],
+      { reconnect: true },
+    );
+    expect(library.collection.charts).toHaveLength(1);
+    expect(options.confirmSkinDrop).not.toHaveBeenCalled();
+    expect(options.restoreSkin).toHaveBeenCalledWith(new Set(['lr2']));
+    expect(options.browseTo).not.toHaveBeenCalled();
+    expect(options.startReplayReplayFromFile).not.toHaveBeenCalled();
+    expect(shown).toHaveLength(1);
+  });
+
+  test('leaves a play on the stage when a folder is reconnected during it', async () => {
+    const { library, options, shown } = harness({ showing: () => 'play' });
+    await library.processIncomingFiles([dropped('theme/select.lr2skin', '#INFORMATION,5,Example')], {
+      reconnect: true,
+    });
+    expect(options.restoreSkin).toHaveBeenCalledOnce();
+    expect(shown).toEqual([]);
+  });
+
+  test('counts the skins of a folder listed from its snapshot as loading until they are restored', async () => {
+    const { library, options } = harness({ skinFamily: () => 'lr2' });
+    let after!: () => void;
+    await library.processIncomingFiles([dropped('theme/select.lr2skin', '#INFORMATION,5,Example')], {
+      startup: true,
+      readAuxiliaryAfter: new Promise((resolve) => (after = resolve)),
+    });
+    expect(library.startupSkins.pending).toBe(true);
+    after();
+    await library.startupSkins.loaded();
+    expect(options.restoreSkin).toHaveBeenCalledOnce();
   });
 
   test('offers a standalone JSON theme by its skin header instead of requiring a skin/ ancestor', async () => {

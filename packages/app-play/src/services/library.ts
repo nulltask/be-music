@@ -24,9 +24,8 @@ import {
 } from '@be-music/player-browser/collection';
 import { applyChartLevelEdits, storedChartLevelEdits } from '../chart-level-edits.ts';
 import { createIndexedDBParsedChartCache, currentParsedChartBuildStamp } from './parsed-chart-database.ts';
-import { skinFamilyRegistry, summarizeBeatorajaPlaySkins, type SkinFamilyId } from '@be-music/player-browser/skin';
+import { summarizeBeatorajaPlaySkins } from '@be-music/player-browser/skin';
 import { summarizeLR2PlaySkins } from '@be-music/skin-lr2';
-import { discoverBeatorajaTheme } from '@be-music/skin-beatoraja';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import {
   courseTableList,
@@ -58,6 +57,7 @@ import {
 } from './bemuse-servers.ts';
 import { registryReleaseFolder, type RegistryReleaseFiles } from './registry-releases.ts';
 import { dateLibraryCharts } from './chart-additions.ts';
+import { detectDroppedSkinFamilies, StartupSkins } from './startup-skins.ts';
 import { LibraryMembership } from './library-membership.ts';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import {
@@ -80,7 +80,7 @@ import {
   waitForLibrary,
   type RegistryLoad,
 } from './registry-load.ts';
-import { RegistryKeptCharts, releaseChartRowIds } from './registry-kept-charts.ts';
+import { RegistryKeptCharts, releaseChartRowIds, withLinkedChartKey } from './registry-kept-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
 import { DrawnCourses } from './drawn-courses.ts';
 import { RecentCourses } from './recent-courses.ts';
@@ -120,6 +120,8 @@ type LibraryChartLoad = LibraryLoadOrigin & { files: BrowserDroppedFile[]; sourc
 
 /** The charts and courses the select screen lists, and the loads that add to them. */
 export class LibraryService {
+  /** The remembered folders' skins still loading, which a play link waits for. */
+  public readonly startupSkins: StartupSkins;
   private folderRevision = 0;
   private listedFolderRevision = 0; // The last one listed: a refresh overtaken by a newer one lists nothing.
   /** Replace the collection on each change so selection can distinguish updates from redraws. */
@@ -228,7 +230,6 @@ export class LibraryService {
   private readonly selectSkin: LibraryServiceOptions['selectSkin'];
   private readonly resultSkin: LibraryServiceOptions['resultSkin'];
   private readonly beatorajaTheme: LibraryServiceOptions['beatorajaTheme'];
-  private readonly restoreSkin: LibraryServiceOptions['restoreSkin'];
   private readonly confirmSkinDrop: LibraryServiceOptions['confirmSkinDrop'];
   private readonly applyDroppedSkin: LibraryServiceOptions['applyDroppedSkin'];
 
@@ -266,7 +267,7 @@ export class LibraryService {
     this.selectSkin = options.selectSkin;
     this.resultSkin = options.resultSkin;
     this.beatorajaTheme = options.beatorajaTheme;
-    this.restoreSkin = options.restoreSkin;
+    this.startupSkins = new StartupSkins(options.skinFamily, options.restoreSkin);
     this.confirmSkinDrop = options.confirmSkinDrop;
     this.applyDroppedSkin = options.applyDroppedSkin;
   }
@@ -335,10 +336,18 @@ export class LibraryService {
     });
   }
 
-  /** Opens the link the page started with once the library is `listed`, showing that it loads from the start. */
+  /**
+   * Opens the link the page started with once the library is `listed` and the skin in use is loaded, showing that it
+   * loads from the start. The first select screen may have been left to it ({@link StartupSkins.pending}).
+   */
   private async openStartupLink(link: PlayLink, listed: Promise<void>): Promise<ReleaseLoadFailure | undefined> {
-    const waited = await this.runRegistryLoad('courseId' in link ? 'Course' : 'Release', () => waitForLibrary(listed));
-    return waited === true ? this.openPlayLink(link) : waited;
+    try {
+      const what = 'courseId' in link ? 'Course' : 'Release';
+      const waited = await this.runRegistryLoad(what, () => waitForLibrary(listed, this.startupSkins.loaded()));
+      return waited === true ? await this.openPlayLink(link) : waited;
+    } finally {
+      if (this.showing() === undefined) await this.showSelect();
+    }
   }
 
   private async loadBemuseServersInBackground(urls: readonly string[], refreshedSince?: number): Promise<void> {
@@ -441,9 +450,11 @@ export class LibraryService {
       await this.loadCharts(chartFiles, origin, signal);
       const auxiliary = [...themeFiles, ...files.filter(courseOrTable)];
       if (auxiliary.length > 0) {
-        void origin.readAuxiliaryAfter
-          .then(() =>
-            this.runBackgroundRefresh((signal) => this.processIncomingFiles(auxiliary, { startup: true }, signal)),
+        void this.startupSkins
+          .track(
+            origin.readAuxiliaryAfter.then(() =>
+              this.runBackgroundRefresh((signal) => this.processIncomingFiles(auxiliary, { startup: true }, signal)),
+            ),
           )
           .catch((error: unknown) => dropLog.warn('Remembered folder course or skin load failed', error));
       }
@@ -454,8 +465,9 @@ export class LibraryService {
       if (origin.readFiles !== undefined) await this.loadCharts(files, origin, signal);
       return;
     }
+    const restoring = origin.startup === true || origin.reconnect === true;
     const showLibrary = () =>
-      origin.onChartCacheMiss !== undefined
+      origin.onChartCacheMiss !== undefined || (origin.reconnect && this.showing() === 'play')
         ? Promise.resolve()
         : origin.startup
           ? this.showStartupLibrary()
@@ -487,7 +499,7 @@ export class LibraryService {
     // BEFORE the song/theme split so a stray `.bmplay.json` (or a course's `.bmcourse.json`) never classifies as a
     // theme candidate — and handled AFTER the split's loaders ran, so dropping a song folder together with its replay
     // loads the song first and then starts the replay in one gesture.
-    const replayFiles = origin.startup ? [] : files.filter(isReplayFile);
+    const replayFiles = restoring ? [] : files.filter(isReplayFile);
     files = files.filter((file) => !isReplayFile(file));
     if (files.length === 0 && replayFiles.length > 0) {
       await this.startReplayReplayFromFile(replayFiles[0]!);
@@ -524,8 +536,8 @@ export class LibraryService {
     });
     // Loose artwork and readmes also land in themeFiles. Only skin entries identify a family.
     signal?.throwIfAborted();
-    const themeFamilies = await this.detectDroppedSkinFamilies(themeFiles, signal);
-    const confirmation = origin.startup ? undefined : this.confirmSkinDrop(themeFamilies);
+    const themeFamilies = await detectDroppedSkinFamilies(themeFiles, signal);
+    const confirmation = restoring ? undefined : this.confirmSkinDrop(themeFamilies);
     const carriesLR2Theme = themeFamilies.has('lr2');
     const carriesBeatorajaTheme = themeFamilies.has('beatoraja');
     const themeMarkers = [...themeFamilies];
@@ -591,12 +603,12 @@ export class LibraryService {
     }
     // Open what was dropped: its folder, or the folder list when the drop carried several.
     const dropped = navigationAfterDrop(this.collection.charts, previousChartIds, origin.showLibraryRoot);
-    if (dropped !== undefined && !origin.startup) this.browseTo(dropped);
+    if (dropped !== undefined && !restoring) this.browseTo(dropped);
     // Commit the confirmed family before mounting the next select scene. A skin dropped onto a play swaps that play's
     // family (`applyDroppedSkin`) and leaves the chart running; the select screen takes the family when the play returns.
     const confirmedFamily = await confirmation;
     signal?.throwIfAborted();
-    if (origin.startup && themeFamilies.size > 0) await this.restoreSkin(themeFamilies);
+    if (restoring && themeFamilies.size > 0) await this.startupSkins.restore(themeFamilies);
     if (confirmedFamily !== undefined) await this.applyDroppedSkin(confirmedFamily);
     if (droppedFolder !== undefined) {
       const isInDroppedFolder = (path: string): boolean => {
@@ -614,7 +626,7 @@ export class LibraryService {
       const hasFolderSkin =
         folderThemeFiles.length > 0 &&
         (folderThemeFiles.length === themeFiles.length ||
-          (await this.detectDroppedSkinFamilies(folderThemeFiles, signal)).size > 0);
+          (await detectDroppedSkinFamilies(folderThemeFiles, signal)).size > 0);
       if (hasFolderChart || hasFolderSkin) droppedFolder.onContent();
     }
     if (!(playContinues && chartFiles.length === 0 && confirmedFamily !== undefined)) await showLibrary();
@@ -624,25 +636,6 @@ export class LibraryService {
     if (replayFiles.length > 0) {
       await this.startReplayReplayFromFile(replayFiles[0]!);
     }
-  }
-
-  private async detectDroppedSkinFamilies(files: File[], signal?: AbortSignal): Promise<Set<SkinFamilyId>> {
-    const themeFamilies = skinFamilyRegistry.detectThemeFamilies(
-      files.map((file) => file.webkitRelativePath || file.name),
-    );
-    // A standalone JSON theme has neither a .luaskin marker nor a skin/ ancestor. Probe its headers before
-    // offering the family switch, using the same content checks as theme discovery rather than filename guesses.
-    if (!themeFamilies.has('beatoraja')) {
-      const jsonFiles = files.filter((file) => file.name.toLowerCase().endsWith('.json'));
-      const entries = await Promise.all(
-        jsonFiles.map(
-          async (file) => [file.webkitRelativePath || file.name, new Uint8Array(await file.arrayBuffer())] as const,
-        ),
-      );
-      signal?.throwIfAborted();
-      if (discoverBeatorajaTheme(new Map(entries)).theme.entries.length > 0) themeFamilies.add('beatoraja');
-    }
-    return themeFamilies;
   }
 
   /**
@@ -1081,6 +1074,11 @@ export class LibraryService {
     for (const [id, rowId] of releaseChartRowIds(release, own)) this.recentIds.set(id, rowId);
     logFingerprintMismatches(release, own);
     return { release, sourceIds };
+  }
+
+  /** `position` with the key another screen may list the linked chart under its cursor by. */
+  public acrossScreens(position: BrowseSnapshot): BrowseSnapshot {
+    return withLinkedChartKey(position, this.recentIds);
   }
 
   /** Notes `chart` as played or opened now, for the built-in screen's Recent category. */

@@ -94,13 +94,18 @@ export async function runRegistryLoad<T>(
 export const LIBRARY_WAIT_MS = 10_000;
 
 /**
- * Waits for `listed`, the library being read, before a play link opens: a chart in the library opens on its own row. A
- * library that cannot be read, or takes longer than `waitMs`, does not keep the link from opening.
+ * Waits for `listed`, the library being read, and `skins`, the skin in use, before a play link opens: a chart in the
+ * library opens on its own row, and the screen with the player's skin. What cannot be read, or takes longer than
+ * `waitMs`, does not keep the link from opening.
  */
-export async function waitForLibrary(listed: Promise<unknown>, waitMs = LIBRARY_WAIT_MS): Promise<true> {
+export async function waitForLibrary(
+  listed: Promise<unknown>,
+  skins: Promise<void>,
+  waitMs = LIBRARY_WAIT_MS,
+): Promise<true> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waited = new Promise((resolve) => (timer = setTimeout(resolve, waitMs)));
-  await Promise.race([listed.catch(() => undefined), waited]);
+  await Promise.race([Promise.allSettled([listed, skins]), waited]);
   clearTimeout(timer);
   return true;
 }
