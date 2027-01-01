@@ -1,5 +1,16 @@
 # @be-music/app-play
 
+## 0.21.0
+
+### Minor Changes
+
+- 8321a4e: The option strip at the bottom of the select screen no longer steps to gauges and lane options the Options dialog hides, and it now starts with RULESET, which changes the judge ruleset without opening the dialog. The strip and the dialog take their choices from the same rule, so a hidden choice you already picked stays available in both.
+
+### Patch Changes
+
+- 938f977: The start screen and Help say that unavoidable circumstances during the Public Beta may lead us to reset Scoreboard rankings or delete data, instead of saying that data may be deleted without notice.
+- Updated dependencies: `@be-music/service-web-theme@0.8.1`, `@be-music/player-browser@0.26.0`, `@be-music/player-engine@0.22.1`, `@be-music/player-skin-sdk@0.19.0`, `@be-music/player-scene-model@0.14.1`, `@be-music/skin-beatoraja@0.10.1`, `@be-music/skin-lr2@0.9.1`, `@be-music/player-ui@0.12.1`
+
 ## 0.20.0
 
 ### Minor Changes

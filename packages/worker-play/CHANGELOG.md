@@ -1,5 +1,12 @@
 # @be-music/worker-play
 
+## 0.3.2
+
+### Patch Changes
+
+- 4c12516: Errors and `5xx` responses are now grouped in Workers Issues, and the log says why Accounts did not name the linked guests.
+- Updated dependencies: `@be-music/app-play@0.21.0`, `@be-music/service-auth-client@0.5.0`
+
 ## 0.3.1
 
 ### Patch Changes

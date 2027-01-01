@@ -1,5 +1,15 @@
 # @be-music/app-registry
 
+## 0.2.1
+
+### Patch Changes
+
+- 938f977: The footer and the publishing guide say that unavoidable circumstances during the Public Beta may lead us to delete registered data, instead of saying that we may do so without notice. The guide still asks publishers to keep their original files.
+- 69cbaab: Errors and `5xx` responses are now grouped in Workers Issues. Failures that were hidden are logged: a job that fails for good, an unreadable intake setting, and a page header that could not be read. Expected failures, such as Accounts not answering or a job attempt that runs again, are logged as one line of text.
+  
+  A job whose draft could not be read because of a fault now answers `500` instead of `404`.
+- Updated dependencies: `@be-music/service-web-theme@0.8.1`, `@be-music/player-engine@0.22.1`, `@be-music/service-auth-client@0.5.0`
+
 ## 0.2.0
 
 ### Minor Changes

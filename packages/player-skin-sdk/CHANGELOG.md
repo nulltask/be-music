@@ -1,5 +1,15 @@
 # @be-music/player-skin-sdk
 
+## 0.19.0
+
+### Minor Changes
+
+- 2fb5635: A select skin can show and change the judge ruleset: `frame.judgeRuleset` (`BeMusicJudgeRuleset`) holds the one in force, the choices and the default, `actions.setJudgeRuleset` picks one and `actions.cycleJudgeRuleset` steps through them. All are absent from hosts that predate them.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-engine@0.22.1`, `@be-music/player-scene-model@0.14.1`
+
 ## 0.18.0
 
 ### Minor Changes

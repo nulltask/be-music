@@ -1,5 +1,15 @@
 # @be-music/app-dashboard
 
+## 0.5.2
+
+### Patch Changes
+
+- 938f977: The footer and the answer to "What is the public beta?" say that unavoidable circumstances during the Public Beta may lead us to delete scores and account data, instead of saying that we may do so without notice.
+- 3494c9b: Errors and `5xx` responses are now grouped in Workers Issues, and the top page and the Dashboard log why an account could not be read instead of hiding it.
+  
+  Failed queries, including those Better Auth logs, no longer write their parameters, such as session tokens and email addresses, to the logs.
+- Updated dependencies: `@be-music/service-web-theme@0.8.1`, `@be-music/service-auth-client@0.5.0`
+
 ## 0.5.1
 
 ### Patch Changes

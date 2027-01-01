@@ -1,5 +1,15 @@
 # @be-music/player-browser
 
+## 0.26.0
+
+### Minor Changes
+
+- 6a7dcd3: The select scene takes `playOptionChoices`, the choices a built-in skin offers of an option, and `judgeRuleset`, the ruleset its own control shows and changes. The Synesthesia skin's option strip starts with RULESET when the host provides it, and an option name too long for its box now scrolls instead of being cut off.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-engine@0.22.1`, `@be-music/player-skin-sdk@0.19.0`, `@be-music/player-scene-model@0.14.1`, `@be-music/skin-beatoraja@0.10.1`, `@be-music/skin-lr2@0.9.1`, `@be-music/player-ui@0.12.1`
+
 ## 0.25.0
 
 ### Minor Changes
