@@ -33,6 +33,17 @@ import { entityLabel } from './entity-icon.ts';
 import { listHref, listPagination } from './list-pagination.ts';
 import { draftMoves, draftRing, earlierRevisionsView, myTrackRow, stateBadge } from './my-track-rows.ts';
 import { visibilityIcons } from './studio-row.ts';
+import {
+  excludedCharts,
+  FILES_DIALOG_ID,
+  fileProblemLine,
+  fileProblemNote,
+  fileProblems,
+  fileProblemSection,
+  replaceFilesButton,
+  type FileProblems,
+} from './file-problems.ts';
+import { fileText } from './file-text.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { publicTrackSettings, visibilityControl } from './visibility-control.ts';
 import { playEmbedFrame } from './play-embed.ts';
@@ -47,8 +58,12 @@ import { WAITING_RING_CLASS, waitingStatusClass } from './waiting-status.ts';
  */
 const FILE_SECTION_STATES: ReadonlySet<DraftState> = new Set(['DRAFT', 'UPLOADING', 'NEEDS_FIX']);
 
-/** Whether the draft page shows its files section. */
-export const showsFileSection = (state: DraftState) => FILE_SECTION_STATES.has(state);
+/**
+ * Whether the draft page shows its files section. The problems at the top of the page take its place, with a dialog
+ * that adds or replaces files.
+ */
+export const showsFileSection = (state: DraftState, problems?: FileProblems) =>
+  problems === undefined && FILE_SECTION_STATES.has(state);
 
 /** A live status with a visual indicator. Its text describes what the Registry is doing. */
 function waitingStatus(message: string | TemplateResult, muted = false) {
@@ -343,7 +358,7 @@ export interface NewUploadTarget {
  * The upload's buttons, drop zone and progress, which the client script drives (client/upload.ts). With a draft it
  * uploads into that draft; with a Publisher it starts a registration with the first files chosen.
  */
-export function uploadControls(t: PageText, target: { draftId: string } | NewUploadTarget) {
+export function uploadControls(t: PageText, target: { draftId: string; lead?: string } | NewUploadTarget) {
   return html`<div
     class="grid min-h-0 gap-3 has-[[data-batch-list]]:grid-rows-[minmax(0,1fr)]"
     data-upload
@@ -355,7 +370,9 @@ export function uploadControls(t: PageText, target: { draftId: string } | NewUpl
   >
     <div data-upload-picker>
       <div class="grid gap-3">
-        <p class="text-muted-foreground text-sm">${'locale' in target ? t.newTrackLead : t.uploadLead}</p>
+        <p class="text-muted-foreground text-sm">
+          ${'locale' in target ? t.newTrackLead : 'lead' in target ? target.lead : t.uploadLead}
+        </p>
         <div
           class="bg-muted/30 data-dragging:border-primary data-dragging:bg-primary/10 grid min-h-48 justify-items-center gap-3 rounded-md border border-dashed p-5 text-center text-sm transition-colors"
           data-drop-zone
@@ -418,6 +435,22 @@ function uploadSection(t: PageText, input: DraftPageInput) {
       <p class="text-sm">${t.uploadedFiles(completed)}</p>
       ${uploadNext(t, input)} ${fileList(t, input)}`,
   );
+}
+
+/** The dialog that adds or replaces files of a draft whose files were checked. */
+function filesDialog(t: PageText, locale: Locale, input: DraftPageInput) {
+  const words = fileText(locale);
+  return registrationDialog(locale, {
+    id: FILES_DIALOG_ID,
+    title: words.replace,
+    wide: true,
+    opener: null,
+    closeLabel: t.close,
+    body: html`<div class="grid gap-3">
+      ${uploadControls(t, { draftId: input.draft.id, lead: words.replaceLead })} ${termsNote(t, t.termsNote)}
+      ${fileList(t, input)}
+    </div>`,
+  });
 }
 
 /** The files sent so far, folded away, with a way to remove the ones sent by mistake. */
@@ -559,7 +592,13 @@ function waitingForPreparation(draft: DraftView) {
   return draft.state === 'SCANNED' && registrationDeclared(draft) && draft.config.releaseVisibility !== undefined;
 }
 
+/** Whether the last preparation failed, after which the author may try again or change the files. */
+const preparationFailed = (input: DraftPageInput) =>
+  input.draft.state === 'FAILED' && currentJob(input, 'prepare')?.state === 'failed';
+
 function jobStatus(t: PageText, locale: Locale, input: DraftPageInput) {
+  // The problems at the top of the page say what to do; trying again with the same files would fail again.
+  if (problemsOf(input)?.kind === 'blocked') return nothing;
   const job = currentJob(input, 'prepare') ?? currentJob(input, 'scan');
   if ((!job || job.state === 'succeeded') && waitingForPreparation(input.draft))
     return html`<div class="grid gap-2 text-sm">
@@ -610,7 +649,14 @@ function jobStatus(t: PageText, locale: Locale, input: DraftPageInput) {
             </details>`
           : nothing
       }
-      ${control('retry')}
+      ${
+        preparationFailed(input)
+          ? html`<p class="text-muted-foreground">${fileText(locale).failedHint}</p>
+              <div class="flex flex-wrap items-center gap-2">
+                ${control('retry')} ${replaceFilesButton(locale, 'outline')}
+              </div>`
+          : control('retry')
+      }
     </div>`;
   const deferred = job.state === 'queued' && job.retryAt !== null;
   return html`<div class="grid gap-2 text-sm">
@@ -629,6 +675,12 @@ function jobStatus(t: PageText, locale: Locale, input: DraftPageInput) {
     <div class="flex flex-wrap gap-2">${deferred ? control('retry') : nothing}${control('cancel')}</div>
   </div>`;
 }
+
+const problemsOf = (input: Pick<DraftPageInput, 'draft' | 'report'>) =>
+  fileProblems(input.draft.state, input.report ?? null);
+
+/** Whether a scanned draft waits for its author to review the registration, rather than for its preparation. */
+const waitsForReview = (draft: DraftView) => draft.state === 'SCANNED' && !registrationDeclared(draft);
 
 /** States the registration can be sent in: before the files are scanned, so the scan goes on to the rest. */
 const REGISTERING_STATES: ReadonlySet<DraftState> = new Set(['DRAFT', 'UPLOADING', 'UPLOADED', 'SCANNING']);
@@ -847,6 +899,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
   const { draft, form } = input;
   if (!registrationShown(input)) return nothing;
   const finalized = FINAL_DRAFT_STATES.has(draft.state);
+  const problems = problemsOf(input);
   // Sent before the scan finishes, the registration carries the draft on to its release without another step.
   const process = REGISTERING_STATES.has(draft.state) && !settingsWaitForJob(draft);
   // Someone who may publish sends the registration again to apply its visibility; the page has no other way to publish.
@@ -883,6 +936,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
           data-registration-notes
           class="text-muted-foreground grid w-full gap-1 border-t pt-2 text-xs [&>p]:text-xs"
         >
+          ${problems?.kind === 'partial' ? fileProblemLine(locale, problems) : nothing}
           ${termsNote(t, publishes ? t.termsRegister : t.termsSaveNote)}
           ${publishes || process ? html`<p>${publishes ? t.settings.background : t.settings.backgroundEditor}</p>` : nothing}
         </div>
@@ -949,6 +1003,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
         ${settingsWaitForJob(draft) ? html`<p class="text-muted-foreground text-sm">${t.settingsWait}</p>` : nothing}
         <fieldset class="grid min-w-0 gap-3" ?disabled=${settingsLocked(draft)}>
           <fieldset class="grid min-w-0 gap-3" data-information-panel>
+            ${problems?.kind === 'partial' ? fileProblemNote(locale, problems) : nothing}
             <legend class="font-medium">${t.information}</legend>
             ${input.report && !finalized ? html`<p class="text-muted-foreground text-sm">${t.settings.trackLead}</p>` : nothing}
             ${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
@@ -978,6 +1033,7 @@ export function registrationNeeded(input: DraftPageInput): boolean {
   const { draft } = input;
   if (!registrationShown(input)) return false;
   if (input.form !== undefined) return true;
+  if (problemsOf(input)?.kind === 'blocked') return false;
   // While a job runs the page polls itself; the registration opens once the job is done.
   if (draftPageRefreshes(input)) return false;
   if ((draft.state === 'SCANNED' || draft.state === 'READY') && !registrationDeclared(draft)) return true;
@@ -1077,10 +1133,18 @@ function prepareSection(t: PageText, input: DraftPageInput) {
   const { draft, prepared } = input;
   // The progress section shows any running or failed job. This section holds the actions after a scan.
   if (draft.state !== 'SCANNED' && draft.state !== 'READY') return nothing;
+  if (problemsOf(input)?.kind === 'blocked') return nothing;
   const declared = registrationDeclared(draft);
   // A sent registration is prepared by the Registry in its turn (one draft per Publisher at a time): a button would only
   // be refused while another draft prepares.
   if (waitingForPreparation(draft)) return nothing;
+  if (waitsForReview(draft) && draft.rights.declaration === null)
+    return section(
+      'prepare',
+      t.prepare.reviewHeading,
+      html`<p class="text-sm">${t.prepare.reviewLead}</p>
+        ${settingsOpener(t, t.settings.review)}`,
+    );
   const start = !declared
     ? html`<p class="text-muted-foreground text-sm">${t.prepare.needsRights}</p>
         ${settingsOpener(t)}`
@@ -1108,18 +1172,6 @@ function prepareSection(t: PageText, input: DraftPageInput) {
         ${t.prepare.lead}
       </p>
       <p class="font-medium">${t.prepare.summary(prepared.charts, prepared.blobs)}</p>
-      ${
-        prepared.excludedCharts.length === 0
-          ? nothing
-          : html`<div class="grid gap-1">
-              <p class="flex items-start gap-2 text-destructive">
-                ${actionIcon('TriangleAlert')} ${t.prepare.excluded}
-              </p>
-              <ul class="list-disc ps-6 break-all">
-                ${prepared.excludedCharts.map((chart) => html`<li><code>${chart.path}</code></li>`)}
-              </ul>
-            </div>`
-      }
       ${bemuseExportView(t, prepared)} ${playEmbedFrame(`/drafts/${draft.id}/preview-embed`, t.prepare.previewTitle)}
       <div class="flex flex-col items-start gap-2 sm:flex-row sm:gap-4">
         <form
@@ -1176,7 +1228,8 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
       ${
         release.state === 'yanked'
           ? nothing
-          : html`${release.held ? nothing : shareView(locale, input.share)} ${bemuseExportView(t, input.prepared)}
+          : html`${excludedCharts(locale, input.prepared?.excludedCharts ?? [], input.report)}
+              ${release.held ? nothing : shareView(locale, input.share)} ${bemuseExportView(t, input.prepared)}
               ${input.embedURL === undefined ? nothing : playEmbedFrame(input.embedURL, t.publish.previewTitle)}
               <details class="min-w-0 text-sm">
                 <summary class="cursor-pointer font-medium">${t.publish.technical}</summary>
@@ -1272,6 +1325,11 @@ function progressSection(t: PageText, locale: Locale, input: DraftPageInput) {
     steps.upload = steps.scan = 'done';
     steps.prepare = preparation.state === 'failed' ? 'failed' : 'waiting';
   }
+  if (waitsForReview(draft)) steps.prepare = 'waiting';
+  if (problemsOf(input)?.kind === 'blocked') {
+    steps.scan = 'failed';
+    steps.prepare = 'waiting';
+  }
   const names = ['upload', 'scan', 'prepare', 'ready'] as const;
   return section(
     'progress',
@@ -1304,6 +1362,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
   const t = pageText(locale);
   const { draft } = input;
   const report = input.report;
+  const problems = problemsOf(input);
   const crumbs: PageContent['crumbs'] = [
     { label: t.drafts, href: STUDIO_TRACKS_PATH },
     ...(draft.package === null
@@ -1321,7 +1380,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
       <h1 class="text-2xl font-semibold tracking-tight">${draft.config.track?.title ?? t.untitled}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, input.issuer)}
-        ${stateBadge(t, draft.state)}
+        ${stateBadge(t, problems?.kind === 'blocked' ? 'NEEDS_FIX' : draft.state, waitsForReview(draft) && problems?.kind !== 'blocked' ? t.myTracks.review : undefined)}
       </p>
       ${
         !input.showArchive || draft.archivedAt === null
@@ -1353,11 +1412,12 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
             </p>`
       }
     </div>
-    ${progressSection(t, locale, input)} ${showsFileSection(draft.state) ? uploadSection(t, input) : nothing}
-    ${prepareSection(t, input)} ${publishSection(t, locale, input)} ${updateSection(t, input)}
-    ${registrationSettings(t, locale, input)}
-    ${report === null ? nothing : section('scan', t.scanHeading, reportBody(t, report, input.scoreboardOrigin, input.sameWork, draft.state === 'PUBLISHED'))}
+    ${problems === undefined ? nothing : fileProblemSection(locale, problems)} ${progressSection(t, locale, input)}
+    ${showsFileSection(draft.state, problems) ? uploadSection(t, input) : nothing} ${prepareSection(t, input)}
+    ${publishSection(t, locale, input)} ${updateSection(t, input)} ${registrationSettings(t, locale, input)}
+    ${report === null ? nothing : section('scan', t.scanHeading, reportBody(locale, report, input.scoreboardOrigin, input.sameWork, draft.state === 'PUBLISHED'))}
     ${input.showArchive ? archiveSection(t, draft) : nothing} ${deleteSection(t, input)} ${takeDownSection(t, input)}
+    ${problems !== undefined || preparationFailed(input) ? filesDialog(t, locale, input) : nothing}
     ${draftPageRefreshes(input) ? draftPoll(draft.id) : nothing}`;
   return { crumbs, body };
 }

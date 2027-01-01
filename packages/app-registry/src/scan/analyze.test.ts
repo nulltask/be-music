@@ -131,8 +131,12 @@ describe('analyzeDraftFiles', () => {
         resolutionComplete: false,
       },
     ]);
-    expect(report.issues).toEqual([expect.objectContaining({ severity: 'warning', code: 'missing-audio' })]);
-    expect(report.summary).toEqual({ files: 5, bytes: chart.file.size + 16, charts: 1, errors: 0, warnings: 1 });
+    // The only chart misses a sound, so nothing is left to deliver.
+    expect(report.issues).toEqual([
+      expect.objectContaining({ severity: 'warning', code: 'missing-audio' }),
+      expect.objectContaining({ severity: 'error', code: 'no-playable-charts' }),
+    ]);
+    expect(report.summary).toEqual({ files: 5, bytes: chart.file.size + 16, charts: 1, errors: 1, warnings: 1 });
     expect(report.generation).toBe(3);
   });
 

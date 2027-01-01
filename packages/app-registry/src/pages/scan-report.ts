@@ -1,7 +1,9 @@
 import { html, nothing } from '@be-music/service-web-theme/server';
-import type { ScanChart, ScanReport } from '../scan/analyze.ts';
+import type { Locale } from '@be-music/service-web-theme';
+import type { ScanChart, ScanIssue, ScanReport } from '../scan/analyze.ts';
 import type { SameWork } from '../scoreboard/chartsets.ts';
-import type { PageText } from './text.ts';
+import { missingNames } from './file-problems.ts';
+import { pageText, type PageText } from './text.ts';
 import { actionIcon } from './action-icon.ts';
 import { scoreboardChartURL, scoreboardChartsetURL } from '../http/scoreboard-origin.ts';
 import { modeKeys } from '../browse/chart-summary.ts';
@@ -63,13 +65,20 @@ function sameWorkNote(t: PageText, work: SameWork, scoreboardOrigin: string | un
 }
 
 export function reportBody(
-  t: PageText,
+  locale: Locale,
   report: ScanReport,
   scoreboardOrigin: string | undefined,
   work: SameWork | undefined,
   published: boolean,
 ) {
+  const t = pageText(locale);
   const { files, charts, errors, warnings } = report.summary;
+  const missing = (issue: ScanIssue) => {
+    const chart = report.charts.find(({ path }) => path === issue.path);
+    if (chart === undefined) return nothing;
+    if (issue.code === 'missing-audio') return missingNames(locale, chart.missingAudio);
+    return issue.code === 'missing-image' ? missingNames(locale, chart.missingImages) : nothing;
+  };
   return html`<p class="flex items-center gap-2 text-sm font-medium">
       <span
         class=${errors ? 'text-destructive' : warnings ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}
@@ -92,6 +101,7 @@ export function reportBody(
                     >${t.severity[issue.severity]}</strong
                   >
                   ${t.issueCodes[issue.code]} ${issue.path ? html`<code>${issue.path}</code>` : nothing}
+                  ${missing(issue)}
                   <details class="text-muted-foreground text-xs">
                     <summary class="cursor-pointer">${t.publish.technical}</summary>
                     ${issue.message}
