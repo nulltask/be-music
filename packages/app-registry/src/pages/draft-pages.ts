@@ -13,6 +13,7 @@ import type { EarlierRevision, MyTrackPage } from '../drafts/tracks.ts';
 import { jobProgressView, preparationHint, publicationStopped } from './job-progress.ts';
 import { RIGHTS_USES, type RightsUse } from '../drafts/rights-model.ts';
 import { UPLOAD_RIGHTS_USES } from '../drafts/start.ts';
+import type { UpdateChanges } from '../drafts/update-files.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
 import { RELEASE_VISIBILITIES, RIGHTS_ROLES, type ReleaseVisibility } from '../db/schema.ts';
 import type { PublisherContext } from '../publishers/context.ts';
@@ -25,7 +26,7 @@ export { keysLabel, bpmLabel, lengthLabel } from './scan-report.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import type { SameWork } from '../scoreboard/chartsets.ts';
 import { browseText } from './browse-text.ts';
-import { formatBytes, formatDate, formatRecent, withValue } from './format.ts';
+import { formatDate, formatRecent, withValue } from './format.ts';
 import { termsVersionLabel } from './terms-pages.ts';
 import { shareView } from './share-view.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
@@ -49,6 +50,9 @@ import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { publicTrackSettings, visibilityControl } from './visibility-control.ts';
 import { permissionsForm, permissionsStatus } from './release-permissions.ts';
 import { playEmbedFrame } from './play-embed.ts';
+import { carryForm, changesNote, updateFilesSection } from './update-changes.ts';
+import { fileList } from './file-list.ts';
+import { updateText } from './update-text.ts';
 import { registrationConfirmation } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
 import { WAITING_RING_CLASS, waitingStatusClass } from './waiting-status.ts';
@@ -322,6 +326,8 @@ export interface DraftPageInput {
   /** What the published Release allows, and a change of it under way. */
   permissions?: ReleasePermissions;
   updateId?: string;
+  /** For an update under way: what it changes in the files of the published Release. */
+  changes?: UpdateChanges;
   /** Whether every public Package may list the Release; `undefined` when the actor cannot manage that. */
   publicGranted?: boolean;
   /** Where others reach the published Release: its public track page and Be-Music Play, when its visibility allows. */
@@ -430,20 +436,24 @@ export function uploadControls(t: PageText, target: { draftId: string; lead?: st
   </div>`;
 }
 
-function uploadSection(t: PageText, input: DraftPageInput) {
-  const completed = input.uploads.filter((upload) => upload.state === 'completed').length;
+function uploadSection(t: PageText, locale: Locale, input: DraftPageInput) {
+  const { draft, uploads, changes } = input;
+  const completed = uploads.filter((upload) => upload.state === 'completed').length;
+  const target = { draftId: draft.id, ...(changes === undefined ? {} : { lead: updateText(locale).pickLead }) };
   return section(
     'files',
     t.upload,
-    html`${uploadControls(t, { draftId: input.draft.id })} ${termsNote(t, t.termsNote)}
-      <p class="text-sm">${t.uploadedFiles(completed)}</p>
-      ${uploadNext(t, input)} ${fileList(t, input)}`,
+    html`${changes !== undefined && uploads.length === 0 ? carryForm(locale, draft.id, changes.revision) : nothing}
+    ${uploadControls(t, target)} ${termsNote(t, t.termsNote)}
+    ${changes === undefined ? html`<p class="text-sm">${t.uploadedFiles(completed)}</p>` : nothing}
+    ${uploadNext(t, input)} ${fileList(t, draft.id, uploads)}`,
   );
 }
 
 /** The dialog that adds or replaces files of a draft whose files were checked. */
 function filesDialog(t: PageText, locale: Locale, input: DraftPageInput) {
   const words = fileText(locale);
+  const lead = input.changes === undefined ? words.replaceLead : updateText(locale).pickLead;
   return registrationDialog(locale, {
     id: FILES_DIALOG_ID,
     title: words.replace,
@@ -451,45 +461,10 @@ function filesDialog(t: PageText, locale: Locale, input: DraftPageInput) {
     opener: null,
     closeLabel: t.close,
     body: html`<div class="grid gap-3">
-      ${uploadControls(t, { draftId: input.draft.id, lead: words.replaceLead })} ${termsNote(t, t.termsNote)}
-      ${fileList(t, input)}
+      ${uploadControls(t, { draftId: input.draft.id, lead })} ${termsNote(t, t.termsNote)}
+      ${fileList(t, input.draft.id, input.uploads)}
     </div>`,
   });
-}
-
-/** The files sent so far, folded away, with a way to remove the ones sent by mistake. */
-function fileList(t: PageText, input: DraftPageInput) {
-  const { draft, uploads } = input;
-  if (uploads.length === 0) return nothing;
-  return html`<details data-file-list>
-    <summary class="cursor-pointer text-sm font-medium">${t.fileList(uploads.length)}</summary>
-    <form
-      class="mt-3 grid gap-3"
-      method="post"
-      action=${`/drafts/${draft.id}/files/remove`}
-      hx-post=${`/drafts/${draft.id}/files/remove`}
-      hx-target=${IN_PLACE_TARGET}
-      hx-select=${IN_PLACE_TARGET}
-      hx-swap=${IN_PLACE_SWAP}
-    >
-      <p class="text-muted-foreground text-sm">${t.fileListLead}</p>
-      <ul class="grid max-h-96 gap-1 overflow-y-auto text-sm">
-        ${uploads.map(
-          (upload) =>
-            html`<li>
-              <label class="flex items-center gap-2"
-                ><input class="input" type="checkbox" name="upload" value=${upload.id} />
-                <code class="break-all">${upload.path}</code>
-                <span class="text-muted-foreground shrink-0">${formatBytes(upload.expectedSize)}</span></label
-              >
-            </li>`,
-        )}
-      </ul>
-      <div>
-        <button class="btn" data-variant="outline" type="submit">${actionIcon('Trash2')} ${t.removeFiles}</button>
-      </div>
-    </form>
-  </details>`;
 }
 
 /** Whether the draft can be deleted: never published, and no job holds it. */
@@ -1028,6 +1003,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
         ${settingsWaitForJob(draft) ? html`<p class="text-muted-foreground text-sm">${t.settingsWait}</p>` : nothing}
         <fieldset class="grid min-w-0 gap-3" ?disabled=${settingsLocked(draft)}>
           <fieldset class="grid min-w-0 gap-3" data-information-panel>
+            ${input.changes === undefined || finalized ? nothing : changesNote(locale, input.changes)}
             ${problems?.kind === 'partial' ? fileProblemNote(locale, problems) : nothing}
             <legend class="font-medium">${t.information}</legend>
             ${input.report && !finalized ? html`<p class="text-muted-foreground text-sm">${t.settings.trackLead}</p>` : nothing}
@@ -1388,6 +1364,26 @@ function progressSection(t: PageText, locale: Locale, input: DraftPageInput) {
   );
 }
 
+/** Whether the page has the dialog that adds or replaces files: where its files section is not shown. */
+const filesDialogShown = (input: DraftPageInput, problems: FileProblems | undefined) =>
+  problems !== undefined ||
+  preparationFailed(input) ||
+  (input.changes !== undefined && !showsFileSection(input.draft.state, problems));
+
+/** What an update changes in the track's files, once it has files. */
+function changesSection(locale: Locale, input: DraftPageInput, problems: FileProblems | undefined) {
+  const { draft, uploads, changes } = input;
+  if (changes === undefined || uploads.length === 0) return nothing;
+  return updateFilesSection(locale, {
+    draftId: draft.id,
+    generation: draft.generation,
+    changes,
+    // The files wait for their check only while they are collected, and only once each has arrived.
+    check: draft.state === 'UPLOADING' && uploads.every((upload) => upload.state === 'completed'),
+    replace: filesDialogShown(input, problems),
+  });
+}
+
 /** One draft: its files and upload, the scan's results, its information, its rights and its preparation (section 3.1). */
 export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
   const t = pageText(locale);
@@ -1444,11 +1440,12 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
       }
     </div>
     ${problems === undefined ? nothing : fileProblemSection(locale, problems)} ${progressSection(t, locale, input)}
-    ${showsFileSection(draft.state, problems) ? uploadSection(t, input) : nothing} ${prepareSection(t, input)}
+    ${changesSection(locale, input, problems)}
+    ${showsFileSection(draft.state, problems) ? uploadSection(t, locale, input) : nothing} ${prepareSection(t, input)}
     ${publishSection(t, locale, input)} ${updateSection(t, input)} ${registrationSettings(t, locale, input)}
     ${report === null ? nothing : section('scan', t.scanHeading, reportBody(locale, report, input.scoreboardOrigin, input.sameWork, draft.state === 'PUBLISHED'))}
     ${input.showArchive ? archiveSection(t, draft) : nothing} ${deleteSection(t, input)} ${takeDownSection(t, input)}
-    ${problems !== undefined || preparationFailed(input) ? filesDialog(t, locale, input) : nothing}
+    ${filesDialogShown(input, problems) ? filesDialog(t, locale, input) : nothing}
     ${draftPageRefreshes(input) ? draftPoll(draft.id) : nothing}`;
   return { crumbs, body };
 }
