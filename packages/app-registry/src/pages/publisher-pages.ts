@@ -78,7 +78,7 @@ ${artist.bio}</textarea
 
 export interface TeamsInput {
   publishers: MyPublishers;
-  notice?: 'joined' | 'left';
+  notice?: 'left';
 }
 
 /** The Account's Teams, each row opening its settings, and the button that makes one (docs/registry-spec.md section 3.4). */
@@ -91,7 +91,7 @@ export function teamsBody(locale: Locale, input: TeamsInput): TemplateResult {
         ${teams.length === 0 ? nothing : newTeamButton(t)}
       </div>
       <p class="text-muted-foreground text-sm">${t.teamsLead}</p>
-      ${status(input.notice === 'joined' ? t.joinedNotice : input.notice === 'left' ? t.left : undefined)}
+      ${status(input.notice === 'left' ? t.left : undefined)}
     </div>
     ${
       teams.length === 0
@@ -123,17 +123,4 @@ export function teamsBody(locale: Locale, input: TeamsInput): TemplateResult {
             )}
           </section>`
     }`;
-}
-
-/** The page an invitation link opens: one button to accept it as the signed-in Account. */
-export function invitationBody(locale: Locale, input: { id: string; token: string }): TemplateResult {
-  const t = publisherText(locale);
-  return html`<div class="grid max-w-prose gap-4">
-    <h1 class="text-2xl font-semibold tracking-tight">${t.acceptHeading}</h1>
-    <p class="text-muted-foreground">${t.acceptLead}</p>
-    <form method="post" action=${`/invitations/${input.id}/accept`}>
-      <input type="hidden" name="token" value=${input.token} />
-      <button class="btn" type="submit">${actionIcon('Check')} ${t.accept}</button>
-    </form>
-  </div>`;
 }

@@ -107,6 +107,6 @@ describe('Studio’s Packages', () => {
     expect(await read('/studio/packages?cursor=0.00000000-0000-4000-8000-000000000000', as)).toContain('Page 1 of 3');
     expect((await registry.request('/studio/packages?cursor=nope', { as })).status).toBe(400);
     // Studio's overview counts them all.
-    expect(await read('/studio', as)).toMatch(/data-studio-count="packages"[^]*?data-count-value>401</);
+    expect(await read('/studio', as)).toMatch(/data-studio-list="packages"[^]*?data-studio-total>401 packages</);
   });
 });

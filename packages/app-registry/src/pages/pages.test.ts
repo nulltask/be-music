@@ -147,12 +147,12 @@ describe('author pages', () => {
     expect(studio).toContain('data-author-nav');
     expect(studio).not.toContain('data-landing');
     expect(studio).not.toContain('data-home-search');
-    // Each kind's tile counts what the Publisher has and starts a new one.
+    // Each kind has its list, which offers to make the first one while it has none.
     for (const kind of ['tracks', 'packages', 'courses', 'tables'])
-      expect(studio).toContain(`data-studio-count="${kind}"`);
-    expect(studio).toContain('href="/studio/tracks#new-track-dialog"');
+      expect(studio).toContain(`data-studio-list="${kind}"`);
+    expect(studio).toMatch(/No packages yet\.[^]*?href="\/studio\/packages#new-package-dialog"/);
     expect(studio).toContain(`href="/drafts/${id}"`);
-    expect(studio).not.toContain('data-studio-attention');
+    expect(studio).not.toContain('data-studio-list="attention"');
     // The Studio scope link leads here from a page outside the categories.
     expect(studio).toMatch(/data-registry-scope[\s\S]*href="\/studio"[\s\S]*aria-current="true"/);
     const asked = await registry.request('/studio', { redirect: 'manual' });

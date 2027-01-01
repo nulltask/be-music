@@ -183,7 +183,8 @@ const TEXT = {
     } satisfies Record<RightsUse, string>,
     sourceURL: 'Main BMS URL (add-on charts)',
     declare: 'Save',
-    declared: (role: string, at: string, version: string) => `Declared as ${role} on ${at} under terms ${version}.`,
+    declared: (role: string, at: string, version: string) =>
+      `Declared as ${role} on ${at} under the terms of ${version}.`,
     missingUses: 'Turned on but not declared:',
     prepare: {
       heading: 'Prepare for distribution',
@@ -562,7 +563,7 @@ const TEXT = {
     sourceURL: '本体の BMS の URL（差分譜面）',
     declare: '保存',
     declared: (role: string, at: string, version: string) =>
-      `${at} に「${role}」として、規約 ${version} のもとで宣言しました。`,
+      `${at} に「${role}」として、規約（${version}）のもとで宣言しました。`,
     missingUses: '有効にしたのに宣言していない用途:',
     prepare: {
       heading: '配信準備',

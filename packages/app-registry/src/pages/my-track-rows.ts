@@ -3,7 +3,7 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import type { DraftState } from '../db/schema.ts';
 import { JOB_HELD_DRAFT_STATES } from '../drafts/drafts.ts';
 import type { DraftSummary } from '../drafts/list.ts';
-import type { EarlierRevision, MyTrack } from '../drafts/tracks.ts';
+import { draftStopped, type EarlierRevision, type MyTrack } from '../drafts/tracks.ts';
 import { actionIcon } from './action-icon.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { formatRecent } from './format.ts';
@@ -21,9 +21,6 @@ export const draftRing = (draft: Pick<DraftSummary, 'state' | 'publishing'>) =>
   draft.state === 'UPLOADING' || draftMoves(draft)
     ? html`<span class=${WAITING_RING_CLASS} aria-hidden="true"></span>`
     : nothing;
-
-/** Whether a draft stopped and waits for the author to fix or retry it. */
-const draftStopped = (state: DraftState) => state === 'NEEDS_FIX' || state === 'FAILED';
 
 /** A draft's state, with a warning where it stopped and waits for the author. */
 export function stateBadge(t: PageText, state: DraftState, label: string = t.states[state]): TemplateResult {
@@ -52,13 +49,6 @@ function releaseBadge(locale: Locale, t: PageText, latest: NonNullable<MyTrack['
 
 /** What a track is called: as its latest Release says, or its draft before the first one. */
 const mainDraft = (track: MyTrack) => track.latest?.draft ?? track.drafts[0]!;
-
-/** When a track or a draft of it last changed. */
-export const trackUpdatedAt = (track: MyTrack) =>
-  [track.latest?.draft, ...track.drafts].reduce(
-    (at, draft) => (draft && draft.updatedAt > at ? draft.updatedAt : at),
-    '',
-  );
 
 /**
  * A track's row in its author's lists: its latest revision and who can play it, or the registration in progress, then
