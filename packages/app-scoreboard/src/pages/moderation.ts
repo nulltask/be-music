@@ -12,7 +12,7 @@ import { holdReportedScore } from '../scores/hold.ts';
 import { scoreHref } from './components/basics.ts';
 import type { Messages } from './i18n/index.ts';
 import { Layout, PageHeader } from './layout.ts';
-import { accountsUnavailablePage, meta, notFound, pageMessages, withQuery, type PageContext } from './page.ts';
+import { accountsUnavailablePage, meta, notFound, pageMessages, withQuery, validOrigin } from './page.ts';
 
 /** Whether the viewer has reported the play. A play takes one report from each viewer, so they get no second form. */
 export async function hasReported(db: Database, scoreId: string, reporterId: string): Promise<boolean> {
@@ -64,10 +64,6 @@ export function ReportForm(id: string, messages: Messages, sent: boolean) {
     </details>
     <div hidden data-report-receipt>${receipt}</div>
   </div>`;
-}
-
-function validOrigin(c: PageContext) {
-  return c.req.header('origin') === new URL(c.env.PUBLIC_ORIGIN ?? c.req.url).origin;
 }
 
 export function mountModeration(app: Hono<AppEnv>) {

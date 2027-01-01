@@ -398,6 +398,12 @@ export const ja: Messages = {
     lead: 'Be-Music Accounts から応答がありません。公開ページは引き続き閲覧できます。しばらくしてから、もう一度お試しください。',
   },
   player: {
+    bio: '自己紹介',
+    addBio: '自己紹介を追加',
+    editBio: '自己紹介を編集',
+    saveBio: '保存する',
+    bioHint: '自己紹介は Scoreboard で公開されます。2,000文字以内で入力してください。空欄で保存すると削除できます。',
+    bioTooLong: '自己紹介は2,000文字以内で入力してください。',
     description: (name, handle) => `Be-Music Scoreboard の ${name}（@${handle}）。`,
     stats: {
       plays: 'プレイ数',

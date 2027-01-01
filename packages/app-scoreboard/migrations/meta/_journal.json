@@ -239,6 +239,13 @@
       "when": 1798698491772,
       "tag": "0034_chartset_asked_at",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1798785113405,
+      "tag": "0035_player_bio",
+      "breakpoints": true
     }
   ]
 }
