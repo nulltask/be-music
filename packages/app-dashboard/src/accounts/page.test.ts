@@ -112,7 +112,7 @@ describe('Accounts page', () => {
     // The footer links the configured Play; the rest follow the request's host.
     const footer = page.slice(page.lastIndexOf('<footer'));
     expect(footer).toContain(
-      '<p lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
+      '<p lang="en">During the Public Beta, unavoidable circumstances may require us to delete scores and account data.</p>',
     );
     expect(footer).toContain('<nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Services">');
     expect(footer).toContain(
@@ -138,7 +138,7 @@ describe('Accounts page', () => {
     const japanese = renderAccountPage({ ...input, locale: 'ja' });
     expect(japanese).toContain('>Be-Music Accounts</a><span class="badge" data-variant="outline">Beta</span>');
     expect(japanese).toContain(
-      '<p lang="ja">パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。</p>',
+      '<p lang="ja">パブリックベータ期間中は、やむを得ない事情により、スコアや登録データを削除する場合があります。</p>',
     );
     expect(japanese).toContain('lang="ja"');
     expect(japanese).not.toContain('Public Beta');

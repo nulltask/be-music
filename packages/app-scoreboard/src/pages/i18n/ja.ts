@@ -147,7 +147,7 @@ export const ja: Messages = {
     apiTitle: '新しいタブで開きます',
     github: 'GitHub',
     githubTitle: 'GitHub を開きます',
-    beta: '現在はパブリックベータ期間中です。スコアの計算方法が変更されたり、ランキングや登録データが予告なくリセットされたりする場合があります。',
+    beta: '現在はパブリックベータ期間中です。スコアの計算方法の変更など、やむを得ない事情により、ランキングや登録データをリセットする場合があります。',
     copyright: '© 2026 Be-Music Dev Team · MIT License',
   },
   help: {

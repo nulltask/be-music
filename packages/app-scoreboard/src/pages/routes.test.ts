@@ -171,8 +171,8 @@ describe('page language', () => {
       expect(about).toContain(`id="${id}"`);
     }
     expect(about).toContain('パブリックベータ');
-    expect(about).toContain('譜面の識別方法や採点ルールの変更に伴い');
-    expect(about).toContain('スコアや登録データを予告なく削除する場合があります。');
+    expect(about).toContain('譜面の識別方法や採点ルールの変更など、やむを得ない事情により');
+    expect(about).toContain('スコアや登録データを削除したりする場合があります。');
     expect(about).toMatch(
       /Be-Music Scoreboard\s*<\/a\s*>\s*<span class="badge" data-variant="outline">\s*Beta\s*<\/span\s*>/,
     );
@@ -231,7 +231,7 @@ describe('page language', () => {
     expect(help).toContain('クリア条件を満たせなかった場合。');
     const footer = help.slice(help.lastIndexOf('<footer'));
     expect(footer).toContain(
-      '現在はパブリックベータ期間中です。スコアの計算方法が変更されたり、ランキングや登録データが予告なくリセットされたりする場合があります。',
+      '現在はパブリックベータ期間中です。スコアの計算方法の変更など、やむを得ない事情により、ランキングや登録データをリセットする場合があります。',
     );
     expect(footer.match(/パブリックベータ/g)).toHaveLength(1);
     expect(help).toContain('id="lamps"');
@@ -274,10 +274,12 @@ describe('about and help pages', () => {
     expect(about.html).toContain('id="replays"');
     expect(about.html).toContain('href="#replays"');
     expect(about.html).toContain('Public Beta');
-    expect(about.html).toContain('if we change how we identify charts or score plays');
-    expect(about.html).toContain('we may also delete scores and account data without notice.');
     expect(about.html).toContain(
-      'Scoreboard is currently in public beta. We may change how scores are calculated or reset rankings and account data without notice.',
+      'Unavoidable circumstances, such as a change in how we identify charts or score plays',
+    );
+    expect(about.html).toContain('rankings or delete scores and account data.');
+    expect(about.html).toContain(
+      'Scoreboard is currently in public beta. Unavoidable circumstances, such as a change in how scores are calculated, may require us to reset rankings and account data.',
     );
     expect(about.html).not.toContain('パブリックベータ');
     expect(about.html).toMatch(
@@ -892,7 +894,7 @@ test('renders deployment metadata in the shared page footer', async () => {
   expect(footer).toContain('href="/about"');
   expect(footer).toContain('© 2026 Be-Music Dev Team · MIT License');
   const notice =
-    'Scoreboard is currently in public beta. We may change how scores are calculated or reset rankings and account data without notice.';
+    'Scoreboard is currently in public beta. Unavoidable circumstances, such as a change in how scores are calculated, may require us to reset rankings and account data.';
   expect(footer).toContain(notice);
   expect(footer.match(/public beta/gi)).toHaveLength(1);
   expect(footer.indexOf(notice)).toBeGreaterThan(footer.lastIndexOf('</nav>'));
