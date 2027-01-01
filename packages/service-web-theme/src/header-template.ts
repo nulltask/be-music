@@ -65,11 +65,12 @@ function accountMenuTemplate(
   account: ServiceHeaderView['account'],
 ): TemplateResult {
   const { links, signOut } = account.menu;
+  const accountStart = links.findIndex((link) => link.key === 'dashboard' || link.key === 'account-settings');
   return popoverTemplate({
     id: 'account-menu',
     label: account.ariaLabel ?? account.label,
     tooltip: account.tooltip,
-    width: 'w-56',
+    width: 'w-64',
     trigger: html`${accountIdentityTemplate({ account: identity, locale, variant: 'compact' })}${icon(account.iconHTML, 'text-muted-foreground')}`,
     content: html`<div class="border-b px-2 py-2">
         ${accountIdentityTemplate({ account: identity, locale, showAvatar: false })}
@@ -78,15 +79,15 @@ function accountMenuTemplate(
         ${repeat(
           links,
           (link) => link.key,
-          (link) =>
-            html`<a
-              class=${MENU_ITEM_CLASS}
-              href=${link.href}
-              data-account-menu=${link.key}
-              target=${ifDefined(link.newTab ? '_blank' : undefined)}
-              rel=${ifDefined(link.newTab ? 'noopener' : undefined)}
-              >${icon(link.iconHTML)}${link.label}</a
-            >`,
+          (link, index) =>
+            html`${index === accountStart && index > 0 ? html`<hr class="my-1" />` : nothing}<a
+                class=${MENU_ITEM_CLASS}
+                href=${link.href}
+                data-account-menu=${link.key}
+                target=${ifDefined(link.newTab ? '_blank' : undefined)}
+                rel=${ifDefined(link.newTab ? 'noopener' : undefined)}
+                >${icon(link.iconHTML)}${link.label}</a
+              >`,
         )}
         ${
           signOut === undefined

@@ -182,10 +182,11 @@ describe('author pages', () => {
     // The avatar opens the author's menu rather than going straight to the Account.
     const menu = front.slice(front.indexOf('id="account-menu"'), front.indexOf('</header>')).replace(/\s+/g, ' ');
     const entries = [
-      'href="/studio" data-account-menu="registrations"',
       'href="/artists/page-front" data-account-menu="player"',
-      'href="/settings" data-account-menu="settings"',
+      'href="/studio" data-account-menu="registrations"',
       'href="/teams" data-account-menu="teams"',
+      'href="/settings" data-account-menu="settings"',
+      'data-account-menu="dashboard"',
       'href="/api/auth/manage" data-account-menu="account-settings"',
       'action="/api/auth/sign-out?returnTo=%2F"',
     ].map((entry) => menu.indexOf(entry));

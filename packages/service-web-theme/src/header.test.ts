@@ -323,6 +323,7 @@ test('opens a menu for a signed-in account: service links, Account settings, the
   const order = [
     'href="/studio/tracks"',
     'href="/settings"',
+    '<hr',
     'href="/api/auth/manage"',
     'data-service-header="sign-out"',
   ];
@@ -362,6 +363,7 @@ test('opens a menu for a signed-in account: service links, Account settings, the
     account,
     requestURL: '/',
   });
+  expect(plain).not.toContain('<hr');
   expect(plain).toContain('data-account-menu="account-settings"');
   expect(plain).not.toContain('data-service-header="sign-out"');
 });

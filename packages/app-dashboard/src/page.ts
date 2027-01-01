@@ -113,26 +113,38 @@ function dashboardActivity(input: {
   </div>`;
 }
 
-/**
- * The account menu on this host: the Dashboard when the page is another one (`dashboard`), the player's Scoreboard
- * page, then Account settings and the sign-out form.
- */
+function profileLinks(
+  locale: Locale,
+  account: DashboardAccount | undefined,
+  origins: { scoreboard: string; registry: string },
+): ServiceAccountMenuLink[] {
+  if (!account?.handle) return [];
+  const handle = encodeURIComponent(account.handle);
+  const links: ServiceAccountMenuLink[] = [
+    {
+      kind: 'player',
+      label: locale === 'ja' ? 'Scoreboard のプロフィール' : 'Scoreboard profile',
+      href: new URL(`/players/${handle}`, origins.scoreboard).href,
+    },
+  ];
+  if (!account.anonymous)
+    links.push({
+      kind: 'artist',
+      label: locale === 'ja' ? 'Registry のプロフィール' : 'Registry profile',
+      href: new URL(`/artists/${handle}`, origins.registry).href,
+    });
+  return links;
+}
+
 export function dashboardAccountMenu(
   locale: Locale,
   account: DashboardAccount | undefined,
-  scoreboard: string,
+  origins: { scoreboard: string; registry: string },
   options: { dashboard?: boolean } = {},
 ): ServiceAccountMenu {
-  const ja = locale === 'ja';
-  const links: ServiceAccountMenuLink[] = [];
+  const links = profileLinks(locale, account, origins);
   if (options.dashboard === true)
-    links.push({ kind: 'dashboard', label: ja ? 'ダッシュボード' : 'Dashboard', href: '/dashboard' });
-  if (account !== undefined && account.handle !== '')
-    links.push({
-      kind: 'player',
-      label: ja ? 'Scoreboard の自分のページ' : 'Your Scoreboard page',
-      href: new URL(`/players/${encodeURIComponent(account.handle)}`, scoreboard).href,
-    });
+    links.push({ kind: 'dashboard', label: locale === 'ja' ? 'ダッシュボード' : 'Dashboard', href: '/dashboard' });
   return { links, signOut: { formAction: '/sign-out' } };
 }
 
@@ -179,6 +191,8 @@ export function renderDashboard(input: {
   const account = input.account;
   const accountHref = account === undefined ? '/sign-in' : '/account';
   const destinations = { play: links.play, scoreboard: links.scoreboard, registry };
+  const accountMenu = dashboardAccountMenu(input.locale, account, destinations);
+  const profiles = accountMenu.links ?? [];
   return renderHTML(
     html`<!doctype html>
       <html lang=${input.locale}>
@@ -202,7 +216,7 @@ export function renderDashboard(input: {
             playHref: links.play,
             accountHref,
             account: input.account,
-            accountMenu: dashboardAccountMenu(input.locale, input.account, links.scoreboard),
+            accountMenu,
             requestURL: input.requestURL ?? '/dashboard',
           })}
           <main class="mx-auto max-w-5xl px-4 pt-8 pb-12" id="main">
@@ -221,7 +235,14 @@ export function renderDashboard(input: {
                             <bdi class="text-xl font-semibold">${account.displayName}</bdi>
                             ${account.anonymous ? html`<span class="badge" data-variant="outline">${t.guest}</span>` : nothing}
                           </div>
-                          <p class="text-muted-foreground text-sm">@${account.handle}</p>
+                          ${account.handle ? html`<p class="text-muted-foreground text-sm">@${account.handle}</p>` : nothing}
+                          ${
+                            profiles.length
+                              ? html`<div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                                  ${profiles.map((link) => html`<a class="underline underline-offset-4" href=${link.href}>${link.label}</a>`)}
+                                </div>`
+                              : nothing
+                          }
                           ${account.anonymous ? html`<p class="text-muted-foreground mt-1 text-sm">${t.guestHint}</p>` : nothing}
                         </div>
                       </div>

@@ -10,7 +10,12 @@ import {
 import type { PageContent } from './template.ts';
 import { html, nothing, unsafeHTML, renderHTML } from '@be-music/service-web-theme/server';
 import { serviceFooterTemplate } from '@be-music/service-web-theme/server';
-import { SERVICE_FOOTER_NAV_CLASS, type BuildInfo, type ServiceName } from '@be-music/service-web-theme';
+import {
+  serviceOrigins,
+  SERVICE_FOOTER_NAV_CLASS,
+  type BuildInfo,
+  type ServiceName,
+} from '@be-music/service-web-theme';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { RULESET_LABELS } from './format.ts';
 import { LOCALE_NAMES, LOCALES, messagesFor, type Locale, type Messages } from './i18n/index.ts';
@@ -20,7 +25,19 @@ import { CLIENT_SCRIPT_PATH } from './client-script.ts';
 import { playerAppHref, playerHref } from './components/basics.ts';
 import { EntityIcon, type EntityKind } from './components/entity-icon.ts';
 import { Icon } from './components/icon.ts';
-import { Check, ChevronDown, ExternalLink, LogOut, Menu, Play, Scale, UserPlus } from 'lucide-static';
+import {
+  Check,
+  ChevronDown,
+  ExternalLink,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Play,
+  Scale,
+  Shield,
+  UserCog,
+  UserPlus,
+} from 'lucide-static';
 import { CARD_HEIGHT, CARD_WIDTH } from '../cards.ts';
 import { ICON_LINKS } from './icons.ts';
 import { ICONS } from './icons.generated.ts';
@@ -179,7 +196,7 @@ export interface PageMeta {
  * player's icon, opening a menu with their page, Settings and Sign out. The buttons are wired by the client script
  * (client/main.ts); `data-account-status` shows what went wrong.
  */
-function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents'>, messages: Messages) {
+function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents' | 'url' | 'services'>, messages: Messages) {
   const t = messages;
   const viewer = props.viewer;
   if (viewer === null) {
@@ -204,16 +221,19 @@ function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents'>, messages: M
     avatarURL: viewer.avatarUrl,
   };
   const locale = t.locale === 'ja' ? 'ja' : 'en';
+  const dashboard = new URL(
+    '/dashboard',
+    props.services?.dashboard ?? serviceOrigins(new URL(props.url).hostname).dashboard,
+  ).href;
   const menu = popoverTemplate({
     id: 'account-menu',
     label: t.account.accountOf(viewer.handle),
     tooltip: resolveAccountIdentity(identity, locale).tooltip,
-    width: 'w-56',
+    width: 'w-64',
     className: 'relative',
     trigger: html`${accountIdentityTemplate({ account: identity, locale, variant: 'compact' })}${Icon({ svg: ChevronDown, class: 'text-muted-foreground' })}`,
     content: html`
       <div class="border-b px-2 py-2">${accountIdentityTemplate({ account: identity, locale, showAvatar: false })}</div>
-      ${viewer.moderator ? html`<a class="block px-2 py-1.5" href="/moderation">${t.moderation.title}</a>` : null}
       <a
         class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5"
         href=${playerHref(viewer.handle) ?? nothing}
@@ -228,8 +248,13 @@ function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents'>, messages: M
             >`
           : nothing
       }
+      ${viewer.moderator ? html`<a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/moderation">${Icon({ svg: Shield })}${t.moderation.title}</a>` : nothing}
+      <hr class="my-1" />
+      <a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href=${dashboard} hx-boost="false"
+        >${Icon({ svg: LayoutDashboard })}${t.account.dashboard}</a
+      >
       <a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/settings"
-        >${EntityIcon({ kind: 'settings', size: 'md', class: 'text-current' })}${t.account.settings}</a
+        >${Icon({ svg: UserCog })}${t.account.settings}</a
       ><button
         type="button"
         class="hover:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start"

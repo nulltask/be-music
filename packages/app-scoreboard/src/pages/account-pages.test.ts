@@ -121,6 +121,9 @@ describe('signing in on the site', () => {
     const regular = await html('/', cookie);
     expect(regular).toContain('data-account-action="sign-out"');
     expect(regular).not.toContain('guest-sign-out');
+    expect(regular).toMatch(
+      /id="account-menu".*?href="\/rivals".*?<hr.*?\/dashboard".*?Dashboard.*?href="\/settings".*?Account settings.*?data-account-action="sign-out"/s,
+    );
     expect(await html('/settings', cookie)).toContain('Register a passkey');
     expect(await html('/settings?lang=ja', cookie)).toContain('パスキーを登録');
     await setCount(2);
