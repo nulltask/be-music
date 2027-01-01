@@ -65,6 +65,7 @@ import {
   hashCharts,
   linkContextPath,
   linkedReleaseChart,
+  linkedReleaseRecentCharts,
   REGISTRY_COURSE_LABELS,
 } from './library-folders.ts';
 import type { PlayLink, ReleasePlayLink } from '../play-link.ts';
@@ -982,7 +983,7 @@ export class LibraryService {
       // The screen opens on the link's chart, which a catalog may list, in the folder of the page it came from.
       const chart = linkedReleaseChart(this.collection.charts, loaded, this.catalogCharts, link.chartId);
       if (chart === undefined) return { kind: link.chartId === undefined ? 'unsupported' : 'invalid' };
-      this.noteRecentChart(chart);
+      this.noteRecentCharts(linkedReleaseRecentCharts(chart, this.collection.charts, loaded, this.catalogCharts));
       await this.settleCourseFolders();
       const context = linkContextPath(link.from, this.linkContextNames, playerText().selectCategories);
       const { artist } = loaded.release.manifest.track;
@@ -1080,7 +1081,11 @@ export class LibraryService {
 
   /** Notes `chart` as played or opened now, for the built-in screen's Recent category. */
   public noteRecentChart(chart: LibraryChart): void {
-    this.kept.noteRecent(chart, this.recentIds.get(chart.id));
+    this.noteRecentCharts([chart]);
+  }
+
+  private noteRecentCharts(charts: readonly LibraryChart[]): void {
+    this.kept.noteRecentCharts(charts.map((chart) => ({ chart, id: this.recentIds.get(chart.id) ?? chart.id })));
     this.listRecent();
   }
 

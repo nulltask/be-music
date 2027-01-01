@@ -173,6 +173,9 @@ test(
     await player.open({}, { release: RELEASE_ID });
     const opened = await player.waitFor((state) => state.cursor?.bar?.title === FIRST.title, 'the linked chart');
     expect(opened.cursor?.folderPath).toEqual(['Recent', 'Recently played']);
+    // The release's other chart is listed beside it.
+    await player.key('ArrowDown');
+    await player.waitFor((state) => state.cursor?.bar?.title === SECOND.title, "the release's second chart");
   },
 );
 

@@ -28,42 +28,68 @@ export const REGISTRY_COURSE_LABELS = {
   nonstop: REGISTRY_FOLDER_LABELS.nonstop,
 } as const;
 
+/** A release opened by its link, as loaded. */
+interface LinkedRelease {
+  readonly release: {
+    readonly folder: string;
+    readonly manifest: {
+      issuer?: string;
+      releaseId?: string;
+      readonly charts: readonly { readonly chartId?: string; readonly sourcePath: string }[];
+    };
+  };
+  readonly sourceIds: ReadonlySet<string>;
+}
+
+/** The charts of `loaded` this player read, in the manifest's order: as loaded, or the row of a catalog that lists it. */
+function releaseCharts(
+  charts: readonly LibraryChart[],
+  { release, sourceIds }: LinkedRelease,
+  catalog: Pick<RegistryCatalogCharts, 'listedRowOf'>,
+): { chartId: string | undefined; chart: LibraryChart; listed: boolean }[] {
+  const { issuer, releaseId } = release.manifest;
+  const own = new Map(
+    charts.filter(({ sourceId }) => sourceIds.has(sourceId)).map((chart) => [chart.chartPath, chart]),
+  );
+  return release.manifest.charts.flatMap(({ sourcePath, chartId }) => {
+    const chartPath = `${release.folder}/${sourcePath}`;
+    const row = catalog.listedRowOf(
+      { chartPath },
+      issuer && releaseId && chartId ? registryChartRowId(issuer, releaseId, chartId) : undefined,
+    );
+    const chart = row ?? own.get(chartPath);
+    return chart === undefined ? [] : [{ chartId, chart, listed: row !== undefined }];
+  });
+}
+
 /**
  * The chart a release opened by its own link puts the cursor on: the chart `chartId` names (`?chart=`), else its first
  * chart; as loaded, or the row of a catalog that lists it, which takes the loaded chart's place.
  */
 export function linkedReleaseChart(
   charts: readonly LibraryChart[],
-  loaded: {
-    readonly release: {
-      readonly folder: string;
-      readonly manifest: {
-        issuer?: string;
-        releaseId?: string;
-        readonly charts: readonly { readonly chartId?: string; readonly sourcePath: string }[];
-      };
-    };
-    readonly sourceIds: ReadonlySet<string>;
-  },
+  loaded: LinkedRelease,
   catalog: Pick<RegistryCatalogCharts, 'listedRowOf'>,
   chartId?: string,
 ): LibraryChart | undefined {
-  const named = loaded.release.manifest.charts.find((chart) => chart.chartId === chartId);
-  const own = charts.filter((chart) => loaded.sourceIds.has(chart.sourceId));
-  if (chartId !== undefined && !named) return undefined;
-  const { issuer, releaseId } = loaded.release.manifest;
-  const sources = named === undefined ? loaded.release.manifest.charts : [named];
-  for (const { sourcePath, chartId: id } of sources) {
-    const chartPath = `${loaded.release.folder}/${sourcePath}`;
-    const row = catalog.listedRowOf(
-      { chartPath },
-      issuer && releaseId && id ? registryChartRowId(issuer, releaseId, id) : undefined,
-    );
-    if (row !== undefined) return row;
-    const found = own.find((chart) => chart.chartPath === chartPath);
-    if (found !== undefined) return found;
-  }
-  return named ? undefined : own[0];
+  const delivered = releaseCharts(charts, loaded, catalog);
+  if (chartId !== undefined) return delivered.find((chart) => chart.chartId === chartId)?.chart;
+  return delivered[0]?.chart ?? charts.find((chart) => loaded.sourceIds.has(chart.sourceId));
+}
+
+/**
+ * The charts Recent notes for a release opened on `opened`, that one first: every chart of the release, since Recent is
+ * the only place the built-in screen lists a release only tried. Just `opened` when the library lists them all.
+ */
+export function linkedReleaseRecentCharts(
+  opened: LibraryChart,
+  charts: readonly LibraryChart[],
+  loaded: LinkedRelease,
+  catalog: Pick<RegistryCatalogCharts, 'listedRowOf'>,
+): LibraryChart[] {
+  const delivered = releaseCharts(charts, loaded, catalog);
+  if (delivered.every(({ listed }) => listed)) return [opened];
+  return [...new Set([opened, ...delivered.map(({ chart }) => chart)])];
 }
 
 /**
