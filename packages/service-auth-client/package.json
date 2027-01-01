@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./error-log": "./src/error-log.ts",
     "./claims": "./src/claims.ts",
     "./scopes": "./src/scopes.ts",
     "./social-sign-in": "./src/social-sign-in.ts",
