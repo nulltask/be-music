@@ -52,13 +52,14 @@ const TEXT = {
     uploadLead:
       'Select a ZIP file, a folder or individual files, or drop them here. To resume an interrupted upload, reload the page and select the same files.',
     bulkHint:
-      'Put each track in its own folder and upload the folders together. Each folder containing charts counts as one track.',
+      'Put each track in its own folder or ZIP and upload them together. Each folder or ZIP containing charts counts as one track.',
     bulkExample: 'In this example, select “My Collection” to register all three tracks.',
     chooseFiles: 'Choose files',
     chooseFolder: 'Choose a folder',
     dropHere: 'Drop a ZIP or folder here',
     mobilePick: 'Choose files to upload',
-    zipHint: 'You can upload a ZIP without extracting it. Extract RAR, 7z or LZH files and choose the folder.',
+    zipHint:
+      'You can upload a ZIP of up to 512 MiB without extracting it. Extract RAR, 7z or LZH files and choose the folder.',
     uploadedFiles: (count: number) => `${count} ${count === 1 ? 'file' : 'files'} uploaded.`,
     unfinishedUploads: (count: number) =>
       `${count} ${count === 1 ? 'file is' : 'files are'} partially uploaded. Select the same files to resume.`,
@@ -436,13 +437,14 @@ const TEXT = {
     uploadLead:
       'ZIP、フォルダー、ファイルを選ぶか、ここにドロップしてください。中断したアップロードは再開できます。再読み込みしたあとは、同じファイルをもう一度選んでください。',
     bulkHint:
-      '楽曲ごとにフォルダーを分けて、まとめてアップロードできます。譜面を含むフォルダーごとに、1曲として登録します。',
+      '楽曲ごとにフォルダーか ZIP を分けて、まとめてアップロードできます。譜面を含むフォルダーや ZIP ごとに、1曲として登録します。',
     bulkExample: 'この場合は「My Collection」を選択すると、3曲をまとめて登録できます。',
     chooseFiles: 'ファイルを選ぶ',
     chooseFolder: 'フォルダーを選ぶ',
     dropHere: 'ZIP やフォルダーをここにドロップ',
     mobilePick: 'ファイルを選んでアップロード',
-    zipHint: 'ZIP は展開せずにアップロードできます。RAR・7z・LZH は、展開してからフォルダーを選んでください。',
+    zipHint:
+      'ZIP は 512 MiB まで、展開せずにアップロードできます。RAR・7z・LZH は、展開してからフォルダーを選んでください。',
     uploadedFiles: (count: number) => `${count} ファイルをアップロード済みです。`,
     unfinishedUploads: (count: number) =>
       `${count} 件のファイルのアップロードが完了していません。同じファイルを選び直すと再開できます。`,

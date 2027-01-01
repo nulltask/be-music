@@ -10,19 +10,22 @@ const UNSUPPORTED_ARCHIVES = /\.(rar|7z|lzh|lha|tar|gz|tgz)$/i;
 
 /**
  * Leaves the archives nobody can play out of a BMS, as an older version kept beside it. Without a chart outside them
- * the BMS itself is likely in one, so `refused` names the first and nothing is uploaded.
+ * the BMS itself is likely in one, so `refused` names the first and nothing is uploaded, unless `chartElsewhere` says
+ * that the pick has a track besides these files.
  */
 export function withoutArchives<T extends { path: string }>(
   files: readonly T[],
+  chartElsewhere = false,
 ): { files: T[]; skipped: string[] } | { refused: string } {
   const isArchive = ({ path }: T) => UNSUPPORTED_ARCHIVES.test(path);
   const [first, ...others] = files.filter(isArchive);
   if (first === undefined) return { files: [...files], skipped: [] };
-  if (!files.some(({ path }) => chartFormatOf(path) !== undefined)) return { refused: first.path };
+  if (!chartElsewhere && !files.some(({ path }) => chartFormatOf(path) !== undefined)) return { refused: first.path };
   return { files: files.filter((file) => !isArchive(file)), skipped: [first, ...others].map(({ path }) => path) };
 }
 
 const SHOWN = 5;
+const isZIP = (path: string) => /\.zip$/i.test(path);
 
 /** Names the archives an upload leaves out, or left out once it is over (`uploaded`). */
 export function skippedArchivesNote(paths: readonly string[], uploaded = false) {
@@ -36,7 +39,8 @@ export function skippedArchivesNote(paths: readonly string[], uploaded = false) 
         ${paths.slice(0, SHOWN).map((path) => html`<li class="break-all">${path}</li>`)}
         ${paths.length > SHOWN ? html`<li>${t.restMore(paths.length - SHOWN)}</li>` : nothing}
       </ul>
-      <p>${t.archivesHint}</p>
+      ${paths.some((path) => !isZIP(path)) ? html`<p>${t.archivesHint}</p>` : nothing}
+      ${paths.some(isZIP) ? html`<p>${t.zipsHint}</p>` : nothing}
     </div>
   </div>`;
 }
