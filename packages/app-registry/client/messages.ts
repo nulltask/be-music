@@ -18,7 +18,8 @@ const MESSAGES = {
     bulkLead: 'We read the title, artist and genre from each track’s charts.',
     commonSettings: 'All tracks',
     individualSettings: 'Per track',
-    commonHint: (n: number) => `These rights and visibility settings apply to all ${n} tracks.`,
+    commonHint: (n: number) =>
+      `These rights and visibility settings apply to all ${n} tracks. Use individual settings for tracks that differ.`,
     individualHint:
       'Select a track to edit its rights and visibility. Other tracks keep the shared settings unless you edit them.',
     customized: 'Edited',
@@ -102,7 +103,8 @@ const MESSAGES = {
     bulkLead: '曲名、アーティスト、ジャンルは、各曲の譜面から自動で読み取ります。',
     commonSettings: '全曲共通の設定',
     individualSettings: '曲ごとに設定',
-    commonHint: (n: number) => `以下の権利と公開範囲の設定は、${n}曲すべてに適用されます。`,
+    commonHint: (n: number) =>
+      `以下の権利と公開範囲の設定は、${n}曲すべてに適用されます。異なる楽曲は個別設定で変更してください。`,
     individualHint:
       '一覧から楽曲を選んで、権利と公開範囲を設定してください。変更していない曲には共通設定が適用されます。',
     customized: '変更済み',

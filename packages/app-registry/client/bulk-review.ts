@@ -2,6 +2,7 @@ import { html, nothing } from 'lit';
 import { Check, Folder, Upload } from 'lucide-static';
 import { messages } from './messages.ts';
 import { renderOwned } from './owned.ts';
+import { askForRole, clearRoleRequest, roleMissing, takesRole } from './rights-role.ts';
 import { uploadIcon } from './upload-icon.ts';
 
 export function syncPublicSettings(form: HTMLFormElement) {
@@ -48,6 +49,27 @@ export function reviewTracks(form: HTMLFormElement, items: { folder: string }[])
       }
     }
     syncPublicSettings(form);
+    clearRoleRequest(form);
+  }
+  /** A track's settings: its own, with the shared role when it was set apart before a role was chosen. */
+  function settingsOf(index: number): FormData {
+    const own = edits.get(index);
+    const role = common.get('role');
+    if (own !== undefined && !own.has('role') && role !== null) own.set('role', role);
+    return own ?? common;
+  }
+  /** Goes to the first track without a role and asks for it. Returns false when every track has one. */
+  function asksForRole(): boolean {
+    if (!takesRole(form)) return false;
+    save();
+    const open = (index: number) => !settingsOf(index).has('role');
+    const missing = items.findIndex((_, index) => open(index));
+    if (missing < 0) return false;
+    if (selected >= 0 && !open(selected)) select(missing);
+    step = 1;
+    draw();
+    askForRole(form);
+    return true;
   }
   function save() {
     const current = readSettings();
@@ -60,7 +82,7 @@ export function reviewTracks(form: HTMLFormElement, items: { folder: string }[])
     save();
     if (selected >= 0) previous = selected;
     selected = index;
-    restore(edits.get(index) ?? common);
+    restore(index < 0 ? common : settingsOf(index));
     draw();
   }
   function resetTrack() {
@@ -69,6 +91,7 @@ export function reviewTracks(form: HTMLFormElement, items: { folder: string }[])
     draw();
   }
   function move(next: number) {
+    if (next === 2 && asksForRole()) return;
     step = next;
     draw();
     panel.querySelector<HTMLElement>('[aria-current="step"]')?.focus();
@@ -146,9 +169,10 @@ export function reviewTracks(form: HTMLFormElement, items: { folder: string }[])
   }
   draw();
   return {
-    ready: () => step === 2,
+    ready: () => step === 2 && !asksForRole(),
     changed() {
       syncPublicSettings(form);
+      if (!roleMissing(form)) clearRoleRequest(form);
       if (selected < 0) return;
       save();
       draw();
@@ -157,7 +181,7 @@ export function reviewTracks(form: HTMLFormElement, items: { folder: string }[])
       save();
       return new Map(
         items.map(({ folder }, index) => {
-          const values = selected < 0 ? common : (edits.get(index) ?? common);
+          const values = selected < 0 ? common : settingsOf(index);
           if (values.get('releaseVisibility') !== 'public') {
             values.delete('publicPackageAllowed');
             values.delete('addOnPolicy');
