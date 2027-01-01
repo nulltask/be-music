@@ -90,3 +90,18 @@ test('the lane options and seeds "Reuse previous arrangement" selects show in th
     randomSeed1P: '1234567',
   });
 });
+
+test('a select screen’s ruleset control does what "Judgment windows" does, and nothing while a play locks it', () => {
+  const { menu, guiState } = build({ judgeRuleset: 'lr2' });
+  const { refreshSelectRecords } = (menu as unknown as { deps: OptionsDialogDeps }).deps;
+  menu.setJudgeRuleset('beatoraja');
+  expect(guiState.judgeRuleset).toBe('beatoraja');
+  expect(menu.judgeRulesetController!.element.querySelector('select')!.selectedOptions[0]!.textContent).toBe(
+    'beatoraja',
+  );
+  expect(refreshSelectRecords).toHaveBeenCalledOnce();
+  expect(menu.scheduleSettingsSave).toHaveBeenCalled();
+  menu.judgeRulesetController!.disabled = true;
+  menu.setJudgeRuleset('lr2');
+  expect(guiState.judgeRuleset).toBe('beatoraja');
+});

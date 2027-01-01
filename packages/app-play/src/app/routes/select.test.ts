@@ -237,6 +237,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
       scheduleFirstRunResolutionDetect: vi.fn(),
       setGhostAvailability: vi.fn(),
       openKeyConfig: vi.fn(),
+      setJudgeRuleset: vi.fn(),
     },
     beatorajaSkinOptions: {
       refreshBeatorajaSelectSkinOptions: vi.fn(),
@@ -776,6 +777,24 @@ describe('SelectRoute: what the screen tells the app', () => {
     expect(options.savesScore!()).toBe(false);
     options.on.keyConfig!();
     expect(h.deps.optionsDialog.openKeyConfig).toHaveBeenCalledOnce();
+  });
+
+  test('a skin’s own option controls offer what the Options dialog does, and its ruleset goes through the dialog', async () => {
+    const h = harness();
+    Object.assign(h.deps.guiState, { judgeRuleset: 'lr2', showAllOptions: false });
+    await h.route.showSelect(h.router.begin());
+    const { options } = lastMade(h);
+    const ruleset = options.judgeRuleset!;
+    expect(ruleset.read()).toEqual({ selected: 'lr2', choices: ['lr2', 'beatoraja', 'dx'], default: 'lr2' });
+    const common = options.playOptionChoices!().gauge1P!;
+    Object.assign(h.deps.guiState, { showAllOptions: true });
+    expect(ruleset.read().choices).toContain('plugout');
+    expect(options.playOptionChoices!().gauge1P!.length).toBeGreaterThan(common.length);
+
+    vi.mocked(h.deps.optionsDialog.refreshRecordConsequence).mockReturnValue('NOT SAVED');
+    ruleset.set('beatoraja');
+    expect(h.deps.optionsDialog.setJudgeRuleset).toHaveBeenCalledWith('beatoraja');
+    expect(h.deps.setStatus).toHaveBeenLastCalledWith('NOT SAVED');
   });
 
   test('Escape at the root asks first, and staying keeps the screen', async () => {

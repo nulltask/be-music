@@ -13,6 +13,8 @@ import {
   laneOptionSource,
   menuLaneCovers,
   offeredItems,
+  offeredPlayOptionChoices,
+  offeredPlayOptionItems,
   practiceGaugeItems,
   rulesetItems,
 } from './play-option-items.ts';
@@ -293,4 +295,38 @@ test('"Judgment windows" offers plugout only while it is picked or with `showAll
   expect(values('lr2', false)).toEqual(['lr2', 'beatoraja', 'dx']);
   expect(values('plugout', false)).toEqual(['lr2', 'beatoraja', 'dx', 'plugout']);
   expect(values('lr2', true)).toEqual(['lr2', 'beatoraja', 'dx', 'plugout']);
+});
+
+const PICKS = {
+  judgeRuleset: 'lr2',
+  showAllOptions: false,
+  battleMode: 'OFF',
+  practiceGauge: 'GROOVE',
+  gauge: 'GROOVE',
+  gauge2P: 'GROOVE',
+  random1P: 'OFF',
+  random2P: 'OFF',
+} as const;
+
+test('the dialog and the select screen offer the same choices, without the less common ones', () => {
+  const choices = offeredPlayOptionChoices(PICKS);
+  const items = offeredPlayOptionItems(PICKS);
+  for (const key of ['battleMode', 'practiceGauge', 'random1P', 'random2P', 'gauge1P', 'gauge2P'] as const)
+    expect(choices[key]).toEqual(items[key].map((item) => item.value));
+  expect(choices.gauge1P.every(isCommonGauge)).toBe(true);
+  expect(choices.random1P.every((mode) => isCommonLaneOption(mode, 'lr2'))).toBe(true);
+  const all = offeredPlayOptionChoices({ ...PICKS, showAllOptions: true });
+  expect(all.gauge1P.length).toBeGreaterThan(choices.gauge1P.length);
+  expect(all.random1P.length).toBeGreaterThan(choices.random1P.length);
+});
+
+test('a less common choice stays offered on the side it is picked on', () => {
+  const all = offeredPlayOptionChoices({ ...PICKS, showAllOptions: true });
+  const gauge = all.gauge1P.find((value) => !isCommonGauge(value))!;
+  const random = all.random2P.find((value) => !isCommonLaneOption(value, 'lr2'))!;
+  const choices = offeredPlayOptionChoices({ ...PICKS, gauge, random2P: random });
+  expect(choices.gauge1P).toContain(gauge);
+  expect(choices.gauge2P).not.toContain(gauge);
+  expect(choices.random2P).toContain(random);
+  expect(choices.random1P).not.toContain(random);
 });
