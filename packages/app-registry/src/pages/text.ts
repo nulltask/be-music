@@ -18,11 +18,8 @@ const TEXT = {
       update: (step: string) => `Update draft: ${step}`,
       earlier: (count: number) => `Earlier revisions (${count})`,
     },
-    signInLead: 'Sign in to register and manage your BMS.',
-    signIn: 'Sign in',
     sessionRenewed: 'Signed in again',
     sessionRenewedLead: 'Close this tab and resume the upload on the draft page.',
-    guestLead: 'Guest accounts cannot register a BMS. First add a passkey or link Google or Discord to your account.',
     newTrack: 'Upload a BMS',
     newTrackLead:
       'Upload your charts and audio files together. You can review the track details and visibility settings after the upload.',
@@ -49,7 +46,6 @@ const TEXT = {
     genre: 'Genre',
     state: 'State',
     updated: 'Updated',
-    back: 'All registrations',
     upload: 'Files',
     uploadLead:
       'Select a ZIP file, a folder or individual files, or drop them here. To resume an interrupted upload, reload the page and select the same files.',
@@ -404,12 +400,8 @@ const TEXT = {
       update: (step: string) => `更新の下書きあり：${step}`,
       earlier: (count: number) => `過去のリビジョン（${count}件）`,
     },
-    signInLead: 'BMS の登録と管理にはログインが必要です。',
-    signIn: 'ログイン',
     sessionRenewed: 'ログインし直しました',
     sessionRenewedLead: 'このタブを閉じて、下書きのページでアップロードを再開してください。',
-    guestLead:
-      'ゲストアカウントでは登録できません。先にパスキーを追加するか、Google または Discord と連携してください。',
     newTrack: 'BMS をアップロード',
     newTrackLead:
       '譜面や音声ファイルをまとめてアップロードします。楽曲情報や公開範囲は、アップロード後に確認できます。',
@@ -435,7 +427,6 @@ const TEXT = {
     genre: 'ジャンル',
     state: '状態',
     updated: '更新',
-    back: '登録の一覧',
     upload: 'ファイル',
     uploadLead:
       'ZIP、フォルダー、ファイルを選ぶか、ここにドロップしてください。中断したアップロードは再開できます。再読み込みしたあとは、同じファイルをもう一度選んでください。',
@@ -563,8 +554,8 @@ const TEXT = {
     sourceURL: '本体の BMS の URL（差分譜面）',
     declare: '保存',
     declared: (role: string, at: string, version: string) =>
-      `${at} に「${role}」として、規約（${version}）のもとで宣言しました。`,
-    missingUses: '有効にしたのに宣言していない用途:',
+      `${at} に「${role}」として、規約（${version}）のもとで申告しました。`,
+    missingUses: '有効にしたのに申告していない用途:',
     prepare: {
       heading: '配信準備',
       readyHeading: 'テストプレイで楽曲を確認',
@@ -692,7 +683,7 @@ const TEXT = {
       update: '現在配信中の楽曲には影響しません。',
       title: 'この下書きを削除しますか？',
       warning:
-        '下書き、アップロードしたファイル、ファイルの確認結果、権利の宣言を削除します。元に戻すことはできません。',
+        '下書き、アップロードしたファイル、ファイルの確認結果、権利の申告を削除します。元に戻すことはできません。',
       confirm: 'この操作を取り消せないことを理解しました。',
       cancel: 'キャンセル',
       submit: '削除する',
