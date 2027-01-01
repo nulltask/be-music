@@ -149,6 +149,7 @@ const TEXT: Record<Locale, GuideText> = {
     files: [
       'Only files you made yourself, or whose rights holders allow redistribution. Ripped BMS is not allowed.',
       'Charts: BMS, BME, BML, PMS, bmson and others',
+      'How to choose them: a ZIP file or a folder. Extract RAR, 7z or LZH files and choose the folder.',
       `Size: up to ${gigabytes(UPLOAD_LIMITS.totalBytes)} per track, and ${megabytes(UPLOAD_LIMITS.fileBytes)} per file or ZIP file`,
       `Number: up to ${UPLOAD_LIMITS.files.toLocaleString('en')} files and ${MAX_CHARTS} charts per track`,
       'Be-Music is in public beta, and registered data may be deleted without notice. Keep your original files.',
@@ -265,6 +266,7 @@ const TEXT: Record<Locale, GuideText> = {
     files: [
       '自分で制作したものか、権利者が再配布を許可しているものに限ります。解析系 BMS は禁止です。',
       '譜面の形式：BMS、BME、BML、PMS、bmson など',
+      '選び方：ZIP かフォルダーを選びます。RAR・7z・LZH は、展開してからフォルダーを選んでください。',
       `容量：1 曲あたり合計 ${gigabytes(UPLOAD_LIMITS.totalBytes)} まで。ZIP を含め、1 ファイル ${megabytes(UPLOAD_LIMITS.fileBytes)} まで`,
       `数：1 曲あたりファイル ${UPLOAD_LIMITS.files.toLocaleString('ja')} 個、譜面 ${MAX_CHARTS} 個まで`,
       'Be-Music はパブリックベータのため、登録したデータを予告なく削除する場合があります。元のファイルは手元にも保管してください。',
