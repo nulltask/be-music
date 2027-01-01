@@ -152,7 +152,7 @@ const en: AboutContent = {
           </p>
           <p class="mt-2">Scoreboard records each file’s SHA-256 and MD5 hashes for two purposes.</p>
           <ul class="mt-2 list-disc ps-5">
-            <li>Linking to LR2IR Archive, Mocha-Repository, MinIR and BMS Search</li>
+            <li>Linking to LR2IR Archive, BMS-IR, Mocha-Repository, MinIR and BMS Search</li>
             <li>Filtering rankings by chart file</li>
           </ul>
         </details>`,
@@ -349,7 +349,7 @@ const ja: AboutContent = {
           </p>
           <p class="mt-2">また、ファイルごとに SHA-256 と MD5 を記録し、以下の用途に使用します。</p>
           <ul class="mt-2 list-disc ps-5">
-            <li>LR2IR Archive、Mocha-Repository、MinIR、BMS Search へのリンク</li>
+            <li>LR2IR Archive、BMS-IR、Mocha-Repository、MinIR、BMS Search へのリンク</li>
             <li>特定の譜面ファイルに絞り込んだランキングの表示</li>
           </ul>
         </details>`,
