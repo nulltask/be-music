@@ -174,15 +174,55 @@ test('a bulk upload keeps its progress and its Retry button through an in-place 
   expect(list().querySelector('details')?.textContent).toContain('Refused for the test.');
 });
 
-test('the picker highlights drops and rejects multiple ZIPs before creating a draft', async () => {
-  open(packagePage('0'));
+/** Drops files on the picker; a ZIP's `size` is what the picker sees, without the bytes. */
+function dropFiles(files: File[]) {
+  document
+    .querySelector('[data-drop-zone]')!
+    .dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { items: [], files } }));
+}
+
+/** Stands in for the ZIP worker: every ZIP holds `names`, and can be listed but not unpacked. */
+function stubZIPWorker(names: string[]) {
+  const Stub = class extends EventTarget {
+    postMessage({ listOnly }: { listOnly?: boolean }) {
+      const data = listOnly ? { names } : { error: 'Broken for the test.' };
+      queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data })));
+    }
+    terminate() {}
+  };
+  vi.stubGlobal('Worker', Stub);
+}
+
+test('the picker highlights drops and rejects multiple ZIPs for a draft', async () => {
+  open(packagePage('0', UPLOAD.replace('data-upload ', `data-upload data-draft-id="${ID}" `)));
   const zone = document.querySelector('[data-drop-zone]')!;
   zone.dispatchEvent(new DragEvent('dragover'));
   expect(zone.hasAttribute('data-dragging')).toBe(true);
-  const files = ['first.zip', 'second.ZIP'].map((name) => new File([], name));
-  zone.dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { items: [], files } }));
+  dropFiles(['first.zip', 'second.ZIP'].map((name) => new File([], name)));
   expect(zone.hasAttribute('data-dragging')).toBe(false);
   await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('one ZIP at a time'));
+});
+
+test('several ZIPs are reviewed as tracks, the one too large is named, and one that cannot be unpacked fails alone', async () => {
+  stubZIPWorker(['song/a.bms', 'song/a.wav']);
+  open(packagePage('0'));
+  const large = Object.defineProperty(new File([], 'huge.zip'), 'size', { value: 512 * 1024 * 1024 + 1 });
+  dropFiles([new File([], 'first.zip'), new File([], 'second.ZIP'), large]);
+  const form = document.querySelector<HTMLFormElement>('[data-bulk-form]')!;
+  await vi.waitFor(() => expect(form.hidden).toBe(false));
+  expect(form.textContent).toContain('2 tracks found');
+  expect([...form.querySelectorAll('ol li')].map((item) => item.textContent?.trim())).toEqual(
+    expect.arrayContaining(['first.zip', 'second.ZIP']),
+  );
+  const note = form.querySelector('[data-skipped-archives]')!;
+  expect(note.querySelector('li')?.textContent).toBe('huge.zip');
+  expect(note.textContent).toContain('over 512 MiB');
+  expect(note.textContent).not.toContain('other than ZIP');
+  form.querySelector<HTMLButtonElement>('[data-bulk-folders] button:nth-child(3)')!.click();
+  form.requestSubmit();
+  const list = document.querySelector<HTMLElement>('[data-bulk-progress]')!;
+  await vi.waitFor(() => expect(list.querySelectorAll('[role=alert]')).toHaveLength(2));
+  expect(list.textContent).toContain('Broken for the test.');
 });
 
 const drop = (...files: File[]) =>
