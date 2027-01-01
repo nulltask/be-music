@@ -1,3 +1,4 @@
+import { renderHTML } from '@be-music/service-web-theme/server';
 import { catalogStatsPage } from '../library/chart-stats.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import {
@@ -5,6 +6,7 @@ import {
   browseArtists,
   browseTracks,
   metadataLabel,
+  type PublicTrack,
   publisherPath,
   trackPath,
 } from '../browse/browse.ts';
@@ -14,7 +16,7 @@ import type { Env } from '../env.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from '../test-support/drafts.ts';
 import { refusedReportFields } from '../releases/reports.ts';
 import { createTestRegistry, ORIGIN, startTestBindings } from '../test-support/support.ts';
-import { embedCode } from './browse-pages.ts';
+import { embedCode, trackBody } from './browse-pages.ts';
 import { listHref } from './list-pagination.ts';
 import { authorSectionOf, sectionOf } from './layout.ts';
 
@@ -876,4 +878,50 @@ test('creator search suggests partial names and pages only matching creators', a
   const third = await read(second.nextCursor!);
   expect(third).toMatchObject({ page: 3, total: 3, nextCursor: null, previousCursor: first.nextCursor });
   expect((await read(third.previousCursor!)).items).toEqual(second.items);
+});
+
+test('a track’s page lists its charts by key mode and level, not by file name', () => {
+  const chart = (
+    sourcePath: string,
+    mode: string,
+    level: string,
+  ): PublicTrack['releases'][number]['charts'][number] => ({
+    chartId: sourcePath,
+    md5: '',
+    chartFingerprint: '',
+    sourcePath,
+    title: 'Night Drive',
+    subtitle: null,
+    mode,
+    difficulty: null,
+    level,
+    bpm: '150',
+    playable: true,
+  });
+  const { body } = trackBody('en', {
+    track: {
+      id: 't',
+      title: 'Night Drive',
+      artist: 'Haru',
+      genre: null,
+      publisher: { id: 'p', kind: 'artist', name: 'Haru', slug: 'haru' },
+      releases: [
+        {
+          id: 'r',
+          distributionId: 'd',
+          revision: 1,
+          manifestURL: '',
+          publishedAt: '2027-01-01T00:00:00.000Z',
+          charts: [chart('a.bme', '7', '11'), chart('d.bme', '14', '3'), chart('h.bms', '7', '8')],
+          summary: { modes: ['7', '14'], level: { min: 3, max: 11 } },
+          bpm: '150',
+        },
+      ],
+    },
+    scoreboardOrigin: 'https://scoreboard.example/',
+    library: { addURL: '', reasons: [] },
+    playURL: () => '',
+  });
+  const files = [...renderHTML(body).matchAll(/<code class="break-all">(?:<!--.*?-->)*([a-z]\.bm[es])/g)];
+  expect(files.map(([, path]) => path)).toEqual(['h.bms', 'a.bme', 'd.bme']);
 });

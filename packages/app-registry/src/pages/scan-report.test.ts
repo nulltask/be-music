@@ -46,3 +46,21 @@ describe('the same work note', () => {
     expect(render('en', undefined, false, origin)).not.toContain('data-same-work');
   });
 });
+
+test('lists the charts by key mode and level, whatever order their files are in', () => {
+  const chart = (path: string, mode: string, level?: number) => ({ path, title: path, mode, level, bpm: 150, md5: '' });
+  const charts = [
+    chart('a.bme', '7', 11),
+    chart('b.bme', '14', 5),
+    chart('c.bms', '7'),
+    chart('h.bms', '7', 8),
+    chart('n.bms', '5', 9),
+  ];
+  const page = renderHTML(
+    reportBody('en', { ...report, charts } as unknown as ScanReport, undefined, undefined, false),
+  );
+  const list = page.slice(page.indexOf('data-chart-list'));
+  const places = ['n.bms', 'h.bms', 'a.bme', 'c.bms', 'b.bme'].map((path) => list.indexOf(path));
+  expect(places.every((place) => place >= 0)).toBe(true);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
+});
