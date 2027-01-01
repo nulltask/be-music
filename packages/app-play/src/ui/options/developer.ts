@@ -8,6 +8,12 @@ import { buildBGATranscodeFolder } from './library.ts';
  * remembered setting.
  */
 export function buildDeveloperFolder(this: OptionsDialog): void {
+  this.place('showAllOptions')
+    .addBinding(this.guiState, 'showAllOptions', { label: 'Show all options' })
+    .on('change', ({ value }) => {
+      this.layout?.refreshHidden(value);
+      this.refreshOfferedChoices();
+    });
   const compute = { workers: getBrowserWorkerCount() };
   this.place('workers')
     .addBinding(compute, 'workers', {

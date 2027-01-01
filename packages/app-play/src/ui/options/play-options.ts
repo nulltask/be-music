@@ -29,6 +29,7 @@ import {
   gaugeChoices,
   laneOptionItems,
   practiceGaugeItems,
+  rulesetItems,
 } from './play-option-items.ts';
 /**
  * How the player plays: auto play, hi-speed, gauge, lane options and assists.
@@ -68,13 +69,12 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
 function buildJudgeRulesetRows(this: OptionsDialog): void {
   // The judge ruleset, above the pages: every judge rule (windows, note selection, empty POOR, long notes, gauge, score —
   // see docs/replay.md) and the choices of several options on the pages follow it. No skin has a counterpart.
+  this.judgeRulesetController = this.place('judgeRuleset').addBinding(this.guiState, 'judgeRuleset', {
+    label: 'Judgment windows',
+    options: rulesetItems(this.guiState.judgeRuleset, this.guiState.showAllOptions),
+  });
   this.trackPlayOption(
-    selectBinding(this.place('judgeRuleset'), this.guiState, 'judgeRuleset', 'Judgment windows', {
-      LR2: 'lr2',
-      beatoraja: 'beatoraja',
-      'DX Mode': 'dx',
-      plugout: 'plugout',
-    }).on('change', () => {
+    this.judgeRulesetController.on('change', () => {
       this.refreshRulesetChoices();
       this.deps.refreshSelectRecords();
     }),

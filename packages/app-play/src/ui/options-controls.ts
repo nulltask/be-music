@@ -100,8 +100,8 @@ export class OptionRow {
   }
 
   /**
-   * Left off the dialog by its layout (`"hidden": true` in `options-layout.json`): never shown, whatever {@link hidden}
-   * says, and never found by the search. Its value and its handlers stay.
+   * Left off the dialog by its layout (`"hidden": true` in `options-layout.json`, `OptionLayout.refreshHidden`): not
+   * shown, whatever {@link hidden} says, and not found by the search. Its value and its handlers stay.
    */
   public get omitted(): boolean {
     return this.omittedState;
@@ -279,6 +279,11 @@ export class OptionBinding<T = unknown> extends OptionRow {
     this.timer = undefined;
     render(nothing, this.element);
     super.dispose();
+  }
+
+  /** Whether its value is `value`. */
+  public holds(value: OptionDefaultValue): boolean {
+    return Object.is(this.object[this.key], value);
   }
 
   /** Applies a section reset through the same change handlers as a manual edit. */

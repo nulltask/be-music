@@ -152,7 +152,7 @@ The Status and Account rows use read-only multiline monitors. The separate **Ski
 
 #### Options dialog layout
 
-The dialog's structure comes from [`options-layout.json`](../packages/app-play/src/ui/options/options-layout.json): its tabs, the folders (sections) on them, the pages of tabs inside a folder, and the order of every option. Each option has an `id`, its `kind`, and an optional `"hidden"`.
+The dialog's structure comes from [`options-layout.json`](../packages/app-play/src/ui/options/options-layout.json): its tabs, the folders (sections) on them, the pages of tabs inside a folder, and the order of every option. Each option has an `id`, its `kind`, and an optional `"hidden"`; a hidden option can also name the option it shows `"with"`.
 
 ```mermaid
 flowchart LR
@@ -170,7 +170,7 @@ The JSON declares the layout and defaults. These stay in code:
 - Whether a play locks the option (`trackPlayOption`), and the visibility that follows other options, such as the rows that only a judge ruleset or a two-player BATTLE uses.
 - Rows built from what is loaded or configured. A `group` item marks where they go: the key config pages, the compressor tuning folders, a Be-Music Skin's settings and the beatoraja skin pickers.
 
-An item with `"hidden": true` is left off the dialog: a hidden option, folder or page does not show and the search skips it. A hidden page's tab is left off the tab bar, and the arrow keys pass over it. The row is still built: its value, its handler, its play lock and the refreshes that follow the judge ruleset work as before. The layout's hiding (`OptionRow.omitted`) is apart from the code's (`OptionRow.hidden`), so neither undoes the other.
+An item with `"hidden": true` is left off the dialog: a hidden option, folder or page does not show and the search skips it. `OptionLayout.refreshHidden` shows it again with **Show all options** (Advanced), while its value is not its default, or while the option it names in `"with"` shows; a hidden folder or page shows while anything in it does. This is read as the dialog opens, so a row set back to its default stays until the next opening. The lists that leave choices out (`offeredItems`) follow the same switch. A hidden page's tab is left off the tab bar, and the arrow keys pass over it. The row is still built: its value, its handler, its play lock and the refreshes that follow the judge ruleset work as before. The layout's hiding (`OptionRow.omitted`) is apart from the code's (`OptionRow.hidden`), so neither undoes the other.
 
 Each editable option declares its default in `options-layout.json`. Use a literal when the value is fixed, or `{ "use": "..." }` when the browser, device, or available themes determine it. **Reset section to defaults** applies the defaults of the settings placed directly in its folder or tab page through their regular change handlers. A folder or tab page inside it keeps its settings and has its own reset, and a folder made up only of other folders and tabs has none. The reset skips controls locked by a play or capture and controls currently unavailable. Keys, skin settings, and compressor tuning restore the defaults of their respective schemas. Resetting settings leaves imported charts, courses, replay history, and registered library sources in place.
 
