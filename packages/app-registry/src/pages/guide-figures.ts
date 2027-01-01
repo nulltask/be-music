@@ -38,7 +38,7 @@ export const pictureOf = (content: unknown): string =>
  */
 const figure = (name: string, caption: string, content: unknown): TemplateResult =>
   html`<figure class="mt-2 grid min-w-0 gap-2" data-guide-figure=${name}>
-    <div class="bg-muted min-w-0 rounded-md border p-4 sm:px-10 sm:py-6">
+    <div class="bg-muted min-w-0 rounded-md border p-4 sm:p-6">
       <div
         class="bg-background grid min-w-0 gap-4 rounded-md border p-4 shadow-md select-none [zoom:0.8] [&_div:empty]:hidden"
         inert
