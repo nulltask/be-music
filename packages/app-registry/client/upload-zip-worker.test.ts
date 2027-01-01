@@ -3,7 +3,7 @@ import { resolveChartAudioKey } from '@be-music/chart-model';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { caseInsensitiveLookup, parseChartBytes } from '../src/scan/analyze.ts';
 import { distributionPathOf, prepareUploadPaths } from './upload-plan.ts';
-import type { UnpackedZIP } from './upload-zip-worker.ts';
+import type { ListedZIP, UnpackedZIP, ZIPRequest } from './upload-zip-worker.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -18,17 +18,21 @@ function withRawName(archive: Uint8Array<ArrayBuffer>, from: string, to: readonl
 }
 
 /** What the upload page makes of a ZIP: the worker's own message handler, run in place. */
-async function unpack(archive: Uint8Array<ArrayBuffer>): Promise<[path: string, modifiedAt: string | undefined][]> {
-  let handle: ((event: MessageEvent<File>) => void) | undefined;
+async function ask(archive: Uint8Array<ArrayBuffer>, listOnly: boolean): Promise<UnpackedZIP | ListedZIP> {
+  let handle: ((event: MessageEvent<ZIPRequest>) => void) | undefined;
   vi.resetModules();
-  vi.stubGlobal('addEventListener', (_type: string, listener: (event: MessageEvent<File>) => void) => {
+  vi.stubGlobal('addEventListener', (_type: string, listener: (event: MessageEvent<ZIPRequest>) => void) => {
     handle = listener;
   });
-  const answered = new Promise<UnpackedZIP>((resolve) => vi.stubGlobal('postMessage', resolve));
+  const answered = new Promise<UnpackedZIP | ListedZIP>((resolve) => vi.stubGlobal('postMessage', resolve));
   await import('./upload-zip-worker.ts');
-  handle!({ data: new File([archive], 'pack.zip') } as MessageEvent<File>);
-  const result = await answered;
-  if ('error' in result) throw new Error(result.error);
+  handle!({ data: { zip: new Blob([archive]), listOnly } } as MessageEvent<ZIPRequest>);
+  return answered;
+}
+
+async function unpack(archive: Uint8Array<ArrayBuffer>): Promise<[path: string, modifiedAt: string | undefined][]> {
+  const result = await ask(archive, false);
+  if (!('files' in result)) throw new Error('The ZIP was not unpacked.');
   return result.files.map(([path, , modifiedAt]) => [distributionPathOf(path, path), modifiedAt]);
 }
 
@@ -64,3 +68,13 @@ test.each([
     expect(files[1]![1]).toMatch(/^2010-01-02T03:04:06/);
   },
 );
+
+test('lists the files of a ZIP without its folders and resource forks, and reports one it cannot read', async () => {
+  const archive = zipSync({
+    'song/': new Uint8Array(),
+    'song/a.bms': strToU8(CHART),
+    '__MACOSX/song/._a.bms': strToU8('x'),
+  });
+  expect(await ask(archive, true)).toEqual({ names: ['song/a.bms'] });
+  expect(await ask(new Uint8Array([1, 2, 3]), true)).toHaveProperty('error');
+});

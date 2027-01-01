@@ -85,6 +85,9 @@ const MESSAGES = {
     openUploadPage: 'Open the upload page',
     zipReadFailed: 'Could not open the ZIP.',
     zipTooLarge: 'This ZIP is over 512 MiB. Extract it and choose the folder instead.',
+    fileTooLarge: (path: string) => `${path} is over 512 MiB, the limit for a single file.`,
+    zipsHint:
+      'These ZIPs are over 512 MiB, damaged or contain no charts. Extract a ZIP that is too large and choose its folder.',
     unsupportedArchive: (path: string) => `Could not open ${path}. Extract it and choose the folder instead.`,
     archivesLeftOut: 'These files will not be uploaded:',
     archivesSkipped: 'These files were not uploaded:',
@@ -183,6 +186,9 @@ const MESSAGES = {
     openUploadPage: 'アップロードしたページを開く',
     zipReadFailed: 'ZIP を開けませんでした。',
     zipTooLarge: 'この ZIP は 512 MiB を超えています。展開してフォルダーを選んでください。',
+    fileTooLarge: (path: string) => `${path} は、1ファイルの上限の 512 MiB を超えています。`,
+    zipsHint:
+      '512 MiB を超える ZIP、壊れている ZIP、譜面が入っていない ZIP は登録できません。大きすぎる ZIP は、展開してフォルダーを選んでください。',
     unsupportedArchive: (path: string) => `${path} は開けません。展開してから、フォルダーを選んでください。`,
     archivesLeftOut: '次のファイルはアップロードしません：',
     archivesSkipped: '次のファイルはアップロードしませんでした：',

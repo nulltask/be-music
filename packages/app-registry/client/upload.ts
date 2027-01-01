@@ -1,4 +1,4 @@
-import { chartFolders, runBatch, type BulkItem } from './bulk.ts';
+import { runBatch, type BulkItem } from './bulk.ts';
 import { Check, Clock, ExternalLink, LoaderCircle, TriangleAlert, Play, RotateCw, Upload } from 'lucide-static';
 import { zipSync, type Zippable } from 'fflate';
 import { progressTemplate } from '@be-music/service-web-theme/client';
@@ -10,7 +10,8 @@ import { claimProofPrefix } from '../src/drafts/claim-proof.ts';
 import { localModifiedAt } from '../src/drafts/modified-time.ts';
 import { zipDatingOf } from './upload-dating.ts';
 import type { HashRequest, HashResult } from './upload-hash-worker.ts';
-import type { UnpackedZIP } from './upload-zip-worker.ts';
+import type { ListedZIP, UnpackedZIP, ZIPRequest } from './upload-zip-worker.ts';
+import { pickedTracks, type ZIPReader } from './zip-tracks.ts';
 import { renderOwned } from './owned.ts';
 import { RATE_LIMITED_WAIT_MS, sendWithinLimit } from './rate-limit-wait.ts';
 import { protectUpload } from './upload-guard.ts';
@@ -36,9 +37,8 @@ import {
   type ExistingUpload,
   type UploadStep,
 } from './upload-plan.ts';
-import { keepSkippedArchives, skippedArchivesNote, withoutArchives } from './skipped-archives.ts';
+import { keepSkippedArchives, skippedArchivesNote } from './skipped-archives.ts';
 
-/** A ZIP is read whole in the page; a larger one is extracted by the author and picked as a folder. */
 /** A live status with a visual indicator, as the server pages draw it (src/pages/draft-pages.ts). */
 const waitingStatus = (message: string, muted = false) =>
   html`<p class=${waitingStatusClass(muted)} role="status">
@@ -46,7 +46,11 @@ const waitingStatus = (message: string, muted = false) =>
     ${message}
   </p>`;
 
-const MAX_ZIP_BYTES = 512 * 1024 * 1024;
+/**
+ * The Registry's limit for one file (`UPLOAD_LIMITS.fileBytes`). A ZIP is read whole in the page, so a larger one is
+ * extracted by the author and picked as a folder.
+ */
+const MAX_FILE_BYTES = 512 * 1024 * 1024;
 const SEND_ATTEMPTS = 4;
 /** Requests in flight at once: bundles of small files, and large files. */
 const CONCURRENT_SENDS = 8;
@@ -225,31 +229,44 @@ async function walkEntry(entry: FileSystemEntry, prefix: string, out: Distributi
   }
 }
 
-/** The files of a ZIP, without folders and the macOS resource forks archivers add. */
-async function unzipFile(file: File): Promise<DistributionFile[]> {
-  if (file.size > MAX_ZIP_BYTES) throw new Error(messages().zipTooLarge);
+/** Has the worker read a ZIP. */
+async function readZIP<T extends object>(request: ZIPRequest): Promise<T> {
+  if (request.zip.size > MAX_FILE_BYTES) throw new Error(messages().zipTooLarge);
   const worker = new Worker('/assets/upload-zip.js');
   try {
-    const result = await new Promise<UnpackedZIP>((resolve, reject) => {
-      worker.addEventListener('message', (event: MessageEvent<UnpackedZIP>) => resolve(event.data), { once: true });
+    const result = await new Promise<T | { error: string }>((resolve, reject) => {
+      worker.addEventListener('message', (event: MessageEvent<T | { error: string }>) => resolve(event.data), {
+        once: true,
+      });
       worker.addEventListener('error', (event) => reject(new Error(event.message || messages().zipReadFailed)), {
         once: true,
       });
       worker.addEventListener('messageerror', () => reject(new Error(messages().zipReadFailed)), { once: true });
-      worker.postMessage(file);
+      worker.postMessage(request);
     });
     if ('error' in result) throw new Error(result.error);
-    // An entry is no newer than its archive, so a ZIP changed since the upload sends its files again.
-    return result.files.map(([path, entry, modifiedAt]) => ({
-      path: distributionPathOf(path, path),
-      file: entry,
-      lastModified: file.lastModified,
-      ...(modifiedAt === undefined ? {} : { modifiedAt }),
-    }));
+    return result;
   } finally {
     worker.terminate();
   }
 }
+
+const zipReader: ZIPReader<DistributionFile> = {
+  async list({ file }) {
+    const { names } = await readZIP<Exclude<ListedZIP, { error: string }>>({ zip: file, listOnly: true });
+    return names.map((name) => distributionPathOf(name, name));
+  },
+  async open({ file, lastModified }) {
+    const { files } = await readZIP<Exclude<UnpackedZIP, { error: string }>>({ zip: file });
+    // An entry is no newer than its archive, so a ZIP changed since the upload sends its files again.
+    return files.map(([path, entry, modifiedAt]) => ({
+      path: distributionPathOf(path, path),
+      file: entry,
+      ...(lastModified === undefined ? {} : { lastModified }),
+      ...(modifiedAt === undefined ? {} : { modifiedAt }),
+    }));
+  },
+};
 
 /**
  * Removes the files in `removing`, then commits a draft's uploaded files at its current generation, which queues the scan. Returns why it failed, or
@@ -268,17 +285,22 @@ async function commitFiles(draftId: string, removing: readonly string[], state: 
   return undefined;
 }
 
-/** The files of a BMS from a pick or a drop, and the archives left out of it: only a single ZIP is opened. */
-async function distributionFiles(given: readonly DistributionFile[]) {
-  const sorted = withoutArchives(await openedFiles(given));
-  if ('refused' in sorted) throw new Error(messages().unsupportedArchive(sorted.refused));
-  return sorted;
-}
-
-async function openedFiles(files: readonly DistributionFile[]): Promise<DistributionFile[]> {
-  if (files.length > 1 && files.some(({ path }) => /^[^/]+\.zip$/i.test(path))) throw new Error(messages().oneZip);
-  if (files.length === 1 && /\.zip$/i.test(files[0]!.path)) return unzipFile(files[0]!.file as File);
-  return files.filter((entry) => !/(^|\/)\.DS_Store$/.test(entry.path));
+/** The tracks of a pick or a drop, and the archives left out of it. Only a new registration takes `several`. */
+async function distributionTracks(given: readonly DistributionFile[], several: boolean) {
+  const t = messages();
+  const topZIP = ({ path }: DistributionFile) => /^[^/]+\.zip$/i.test(path);
+  const single = given.length === 1 && topZIP(given[0]!);
+  if (!several && !single && given.some(topZIP)) throw new Error(t.oneZip);
+  const files = single ? await zipReader.open(given[0]!) : given;
+  const found = await pickedTracks(
+    files.filter(({ path }) => !/(^|\/)\.DS_Store$/.test(path)),
+    zipReader,
+  );
+  if ('refused' in found) throw new Error(t.unsupportedArchive(found.refused));
+  if (!several && found.zipped && found.tracks.length > 1) throw new Error(t.oneZip);
+  // A ZIP picked beside the files of one track would be sent unopened.
+  if (!single && found.tracks.length < 2 && found.files.some(topZIP)) throw new Error(t.oneZip);
+  return found;
 }
 
 /** Whether a pick is a folder or a ZIP, which holds a whole BMS more often than not. */
@@ -705,6 +727,8 @@ function sendableFiles(files: readonly DistributionFile[]): DistributionFile[] {
   const paths = prepareUploadPaths(files);
   if (paths.kind === 'invalid') throw new Error(messages().invalidPath(paths.path, paths.problem));
   if (paths.kind === 'collision') throw new Error(messages().pathCollision(paths.path, paths.previous));
+  const large = files.find(({ file }) => file.size > MAX_FILE_BYTES);
+  if (large) throw new Error(messages().fileTooLarge(large.path));
   return paths.entries;
 }
 
@@ -809,6 +833,28 @@ function clearBatchList(list: HTMLElement | null) {
   if (!list) return;
   renderOwned(html``, list);
   list.hidden = true;
+}
+
+/** Selects a track's files, unpacking them first when they are in a ZIP. Returns why it could not. */
+async function readItem(
+  item: BulkItem<DistributionFile>,
+  state: UploadState,
+  select: (files: DistributionFile[]) => void,
+  render: () => void,
+) {
+  select(item.files);
+  state.error = undefined;
+  if (!item.open) return undefined;
+  state.running = true;
+  render();
+  try {
+    select(await protectUpload(item.open));
+    return undefined;
+  } catch (error) {
+    return uploadFailure(error);
+  } finally {
+    state.running = false;
+  }
 }
 
 export function mountUpload(root: HTMLElement): void {
@@ -958,7 +1004,8 @@ export function mountUpload(root: HTMLElement): void {
     batch = await runBatch(items, async (item) => {
       active = item;
       draftId = item.draftId ?? '';
-      selectFiles(item.files);
+      const failure = await readItem(item, state, selectFiles, renderNow);
+      if (failure) return failure;
       await start();
       if (state.signedOut || controller?.signal.aborted) return 'paused';
       if (state.error !== undefined) return state.error;
@@ -1006,16 +1053,14 @@ export function mountUpload(root: HTMLElement): void {
       state.skipped = [];
       renderNow();
       const given = await protectUpload(async () => read());
-      const { files, skipped } = await protectUpload(() => distributionFiles(given));
+      const several = form !== null && draftId === '';
+      const { files, tracks, skipped } = await protectUpload(() => distributionTracks(given, several));
       state.skipped = skipped;
-      if (form && draftId === '') {
-        const groups = chartFolders(files);
-        if (groups.length > 1) {
-          items = groups;
-          review = reviewTracks(form, groups, skipped);
-          form.hidden = false;
-          return;
-        }
+      if (form && several && tracks.length > 1) {
+        items = tracks;
+        review = reviewTracks(form, tracks, skipped);
+        form.hidden = false;
+        return;
       }
       selectFiles(files, isPacked(given));
     } catch (error) {

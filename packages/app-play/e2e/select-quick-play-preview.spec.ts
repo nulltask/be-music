@@ -7,11 +7,13 @@ test('double clicking a quick option changes it twice without toggling fullscree
   await player.open({ 'be-music.built-in-skin': 'synesthesia' });
   await player.dropText('quick-options.bme', '#TITLE Quick options\n#BPM 120\n#00111:01\n');
   const fullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
-  const arrangement = () =>
+  const setting = (key: string) =>
     page.evaluate(
-      () =>
-        JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings') ?? '{}').settings?.random1P,
+      (name) =>
+        JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings') ?? '{}').settings?.[name],
+      key,
     );
+  const arrangement = () => setting('random1P');
   const replayDockGap = () =>
     page.locator('#auxiliary-panels[data-below-stage] .replay-slots-card').evaluate((card) => {
       const stage = document.querySelector('#stage')!;
@@ -21,6 +23,8 @@ test('double clicking a quick option changes it twice without toggling fullscree
   await expect.poll(replayDockGap).toBeGreaterThanOrEqual(0);
   await player.clickSkin(220, 455, 854, 480, 2);
   await expect.poll(arrangement).toBe('RANDOM');
+  await player.clickSkin(574, 455, 854, 480, 2);
+  await expect.poll(() => setting('hiSpeed')).toBeCloseTo(2.2);
   expect(await fullscreen()).toBe(false);
 
   await player.clickSkin(310, 60, 854, 480, 2);

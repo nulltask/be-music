@@ -299,6 +299,11 @@ export type SelectIntent =
   | { readonly type: 'play-option'; readonly key: keyof PlayOptions; readonly step: number; readonly offered?: true }
   /** Set a play option; a value outside its choices (or range) is ignored (`resolvePlayOptionValue`). */
   | { readonly type: 'set-play-option'; readonly key: keyof PlayOptions; readonly value: unknown }
+  /** Set the play options `update` works out from those in force as the intent is handled, each as `set-play-option`. */
+  | {
+      readonly type: 'update-play-options';
+      readonly update: (options: Readonly<PlayOptions>) => Partial<PlayOptions>;
+    }
   /** Pick the judge ruleset; one the host does not offer is ignored. */
   | { readonly type: 'judge-ruleset'; readonly ruleset: RulesetId }
   /** Step the judge ruleset from the one in force as the intent is handled, through those the host offers. */

@@ -290,7 +290,7 @@ The Registry's deployment, rollback and incident procedures are in [Registry ope
 
 ## 7. Monitoring
 
-The Dashboard, Play, Scoreboard and Registry Workers keep their logs in Workers Logs and group their errors into [Workers Issues](https://developers.cloudflare.com/workers/observability/issues/) (`observability` in each `cloudflare.config.ts`). Nothing watches errors in the browser, or checks from outside that the hosts answer. Nobody is notified of a new issue yet, so look at the list after each production deployment.
+The Dashboard, Play, Scoreboard and Registry Workers keep their logs in Workers Logs and group their errors into [Workers Issues](https://developers.cloudflare.com/workers/observability/issues/) (`observability` in each `cloudflare.config.ts`). Nothing watches errors in the browser, or checks from outside that the hosts answer. Cloudflare emails the operator about the issues of the four production Workers (section 7.2).
 
 ### 7.1 What becomes an issue
 
@@ -310,7 +310,8 @@ Stack traces point to the TypeScript source. The build writes source maps next t
 
 - In the Cloudflare dashboard, open Workers & Pages, the Worker, then **Issues**. An issue shows its stack trace, the requests and logs around it and the Worker version it happened in. Cloudflare keeps the details of an occurrence for 7 days.
 - From a terminal, `cf o11y issues list` lists the issues of the account. Run it outside the packages, with `CLOUDFLARE_ACCOUNT_ID` set.
-- The Workers whose names end in `-preview` are the preview. Their issues can wait, but look at them before a release.
+- The Workers whose names end in `-preview` are the preview. Their issues send no email and can wait, but look at them before a release.
+- An email comes when an issue first appears in a production Worker, and when one comes back after a day without it. Each Worker has an automation for both, and all of them use the notification policy `Workers Issues (production)`. They are set in the Cloudflare account, not in this repository: `cf o11y issues automations list` and `cf alerting policies list` show them. A new production Worker needs its own two.
 
 ### 7.3 When an issue appears
 

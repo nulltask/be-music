@@ -14,7 +14,7 @@ describe('the guide for authors', () => {
     const shape = (locale: 'en' | 'ja') =>
       [...guide(locale).matchAll(/<(h[1-3]|dt|dd|li)\b/g)].map((match) => match[1]);
     expect(shape('ja')).toEqual(shape('en'));
-    expect(shape('en').filter((tag) => tag === 'h2')).toHaveLength(5);
+    expect(shape('en').filter((tag) => tag === 'h2')).toHaveLength(6);
   });
 
   test('shows the screens as pictures that nothing can be done with', () => {
@@ -40,6 +40,11 @@ describe('the guide for authors', () => {
     expect(guide('en', true)).not.toContain('href="/studio"');
     expect(guide('en', true)).toContain('data-intake-paused');
     expect(guide('en', true)).toContain('href="/terms"');
+  });
+
+  test('says that an upload agrees to the terms, and links them', () => {
+    for (const locale of ['en', 'ja'] as const)
+      expect(guide(locale)).toMatch(/<p[^>]*data-guide-agreement[^]*?href="\/terms"[^]*?<\/p>/);
   });
 
   test('states the limits the uploads are held to', () => {

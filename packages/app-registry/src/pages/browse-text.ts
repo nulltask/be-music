@@ -14,6 +14,7 @@ const TEXT = {
       courses: 'Courses',
       tables: 'Difficulty tables',
       studio: 'Studio',
+      guide: 'Guide',
     },
     artists: 'Creators',
     creatorTotal: (n: number, filtered: boolean) =>
@@ -200,6 +201,7 @@ const TEXT = {
       courses: 'コース',
       tables: '難易度表',
       studio: 'Studio',
+      guide: 'ガイド',
     },
     artists: 'クリエイター',
     creatorTotal: (n: number, filtered: boolean) => `${filtered ? '検索結果 ' : '全'}${n.toLocaleString('ja')}件`,

@@ -1,5 +1,12 @@
 # @be-music/app-scoreboard
 
+## 0.9.2
+
+### Patch Changes
+
+- f64262e: Stop a button's tooltip from staying over the page after a tap on a touch screen.
+- Updated dependencies: `@be-music/service-web-theme@0.8.2`
+
 ## 0.9.1
 
 ### Patch Changes

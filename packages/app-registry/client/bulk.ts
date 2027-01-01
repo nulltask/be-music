@@ -26,6 +26,8 @@ export function chartFolders<T extends { path: string }>(files: readonly T[]) {
 export interface BulkItem<T> {
   folder: string;
   files: T[];
+  /** Reads the files of a track inside a ZIP when it is sent; `files` is empty then. */
+  open?: () => Promise<T[]>;
   draftId?: string;
   submitted?: boolean;
   error?: string;

@@ -1,5 +1,12 @@
 # @be-music/player-browser
 
+## 0.26.1
+
+### Patch Changes
+
+- 8f9864e: Two quick clicks on HI-SPEED, SUDDEN+ or COVER HEIGHT in the Synesthesia skin's option strip could count as one. Each click now changes the value the last one left.
+- Updated dependencies: `@be-music/player-skin-sdk@0.20.0`, `@be-music/player-ui@0.12.2`
+
 ## 0.26.0
 
 ### Minor Changes

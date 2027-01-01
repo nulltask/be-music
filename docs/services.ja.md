@@ -287,7 +287,7 @@ Registry のデプロイ、ロールバック、インシデント対応の手�
 
 ## 7. 監視
 
-Dashboard、Play、Scoreboard、Registry の各 Worker は、ログを Workers Logs に残し、エラーを [Workers Issues](https://developers.cloudflare.com/workers/observability/issues/) にまとめます（各 `cloudflare.config.ts` の `observability`）。ブラウザー側のエラーは集めておらず、各ホストが応答しているかを外から確かめる仕組みもありません。新しい Issue の通知先もまだないので、本番にデプロイしたら一覧を確認してください。
+Dashboard、Play、Scoreboard、Registry の各 Worker は、ログを Workers Logs に残し、エラーを [Workers Issues](https://developers.cloudflare.com/workers/observability/issues/) にまとめます（各 `cloudflare.config.ts` の `observability`）。ブラウザー側のエラーは集めておらず、各ホストが応答しているかを外から確かめる仕組みもありません。本番の 4 つの Worker で Issue が出ると、Cloudflare から運営者にメールが届きます（7.2）。
 
 ### 7.1 Issue になるもの
 
@@ -307,7 +307,8 @@ Workers Issues は、捕捉されなかった例外、失敗した実行、`5xx`
 
 - Cloudflare のダッシュボードで Workers & Pages から Worker を開き、**Issues** を選びます。Issue には、スタックトレース、前後のリクエストとログ、発生した Worker のバージョンが表示されます。発生ごとの詳細は 7 日間残ります。
 - 端末では、`cf o11y issues list` でアカウントの Issue を一覧できます。パッケージのフォルダの外で、`CLOUDFLARE_ACCOUNT_ID` を設定して実行します。
-- 名前が `-preview` で終わる Worker はプレビューです。プレビューの Issue は急ぎませんが、リリースの前に確認してください。
+- 名前が `-preview` で終わる Worker はプレビューです。プレビューの Issue はメールで通知されません。急ぎませんが、リリースの前に確認してください。
+- メールが届くのは、本番の Worker で Issue が初めて出たときと、1 日以上止まっていた Issue がまた起きたときです。Worker ごとに 2 つの自動化があり、どれも通知ポリシー `Workers Issues (production)` を使います。設定はこのリポジトリではなく Cloudflare のアカウントにあり、`cf o11y issues automations list` と `cf alerting policies list` で確認できます。本番の Worker を増やしたら、その Worker にも 2 つ作ってください。
 
 ### 7.3 Issue が出たとき
 

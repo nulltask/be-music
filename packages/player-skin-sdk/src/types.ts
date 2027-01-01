@@ -992,6 +992,12 @@ export interface BeMusicSelectActions {
   activateSearch: () => void;
   /** Sets one play option. Values outside the option's choices are ignored. */
   setPlayOption<K extends keyof BeMusicPlayOptions>(key: K, value: BeMusicPlayOptions[K]): void;
+  /**
+   * Sets the play options `update` returns, given those in force at the click. Use it for a value that depends on the
+   * current one: `frame.playOptions` is out of date for a second click before the next frame. Values outside an option's
+   * choices are ignored. Absent from hosts that predate it.
+   */
+  updatePlayOptions?(update: (options: Readonly<BeMusicPlayOptions>) => Partial<BeMusicPlayOptions>): void;
   /** Moves one play option to its next (`step` 1, the default) or previous (`-1`) choice, wrapping around. */
   cyclePlayOption(key: keyof BeMusicPlayOptions, step?: 1 | -1): void;
   /**

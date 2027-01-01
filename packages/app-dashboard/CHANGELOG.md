@@ -1,5 +1,11 @@
 # @be-music/app-dashboard
 
+## 0.5.3
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/service-web-theme@0.8.2`
+
 ## 0.5.2
 
 ### Patch Changes
