@@ -6,14 +6,15 @@ export const PUBLIC_BETA_LABEL: Readonly<Record<Locale, string>> = {
   ja: 'パブリックベータ',
 };
 
-/** Shown with the Public Beta label. Stored data may be removed without a prior warning. */
+/** Shown with the Public Beta label, where rankings are mentioned too. Promises neither to keep data nor to warn first. */
 export const PUBLIC_BETA_DELETION: Readonly<Record<Locale, string>> = {
-  en: 'Data may be deleted without notice.',
-  ja: 'データは予告なく削除されることがあります。',
+  en: 'Unavoidable circumstances may require us to reset rankings or delete data.',
+  ja: 'やむを得ない事情により、ランキングをリセットしたり、データを削除したりする場合があります。',
 };
 
 /** Standalone warning for service footers and the Play start screen. */
 export function publicBetaNotice(locale: Locale): string {
-  if (locale === 'ja') return 'パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。';
-  return 'During the Public Beta, we may delete scores and account data without notice.';
+  if (locale === 'ja')
+    return 'パブリックベータ期間中は、やむを得ない事情により、スコアや登録データを削除する場合があります。';
+  return 'During the Public Beta, unavoidable circumstances may require us to delete scores and account data.';
 }

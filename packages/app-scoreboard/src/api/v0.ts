@@ -62,8 +62,8 @@ export const OPENAPI_DOCUMENTATION = {
     title: 'Be-Music Scoreboard API',
     version: '0',
     description:
-      'Version 0 is a Public Beta: it may still change incompatibly (docs/scoreboard.md section 8). Data may be ' +
-      'deleted without notice. Requests are authenticated with a host-only OIDC app session or a resource-bound ' +
+      'Version 0 is a Public Beta: it may still change incompatibly (docs/scoreboard.md section 8). ' +
+      'Unavoidable circumstances may require us to delete data. Requests are authenticated with a host-only OIDC app session or a resource-bound ' +
       'Accounts access token; reads are public. While Accounts cannot confirm a session or token, public reads answer ' +
       'as they do signed out, and what needs a session answers 503 `accounts-unavailable` instead of 401.',
   },
@@ -72,7 +72,7 @@ export const OPENAPI_DOCUMENTATION = {
 
 /**
  * Version 0 of the Scoreboard API, mounted at `/api/v0` (docs/scoreboard.md section 8). Version 0 is a Public Beta:
- * it may still change incompatibly, and data may be deleted without notice. Once stable it becomes `/api/v1`, and
+ * it may still change incompatibly, and unavoidable circumstances may require us to delete data. Once stable it becomes `/api/v1`, and
  * breaking changes after that go into a new version mounted next to the old one.
  */
 export function createV0API(options: { now: () => number; newId: () => string; chartsetLookup: ChartsetLookup }) {

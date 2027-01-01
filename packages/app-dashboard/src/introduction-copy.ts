@@ -244,7 +244,7 @@ const ja: IntroductionCopy = {
       },
       {
         title: 'パブリックベータとは何ですか？',
-        text: '正式リリースに向けて、開発中のサービスを公開している期間です。機能や仕様の変更に伴い、スコアや登録データを予告なく削除する場合があります。',
+        text: '正式リリースに向けて、開発中のサービスを公開している期間です。機能や仕様の変更など、やむを得ない事情により、スコアや登録データを削除する場合があります。',
       },
     ],
   },
@@ -438,7 +438,7 @@ const en: IntroductionCopy = {
       },
       {
         title: 'What is the public beta?',
-        text: 'The public beta lets you try Be-Music while we prepare for the official release. As features and specifications change, we may delete scores and account data without notice.',
+        text: 'The public beta lets you try Be-Music while we prepare for the official release. Unavoidable circumstances, such as changes to features or specifications, may require us to delete scores and account data.',
       },
     ],
   },

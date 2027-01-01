@@ -72,7 +72,7 @@ Every signed-in request reads the player's profile from Accounts, and an access 
 
 The [Be-Music Fingerprint](./fingerprint-spec.md) `chartFingerprint` identifies the chart across all branches and keys its ranking. `playFingerprint` identifies the selected outcome. A chart file's SHA-256 and MD5 name the chart once they are confirmed (section 7, "Chart files").
 
-`bmfp0` and the result revisions `lr2/0`, `beatoraja/0` and `dx/0` are development definitions. They may change incompatibly, and beta rankings may be reset.
+`bmfp0` and the result revisions `lr2/0`, `beatoraja/0` and `dx/0` are development definitions. They may change incompatibly, and unavoidable circumstances may require us to reset beta rankings.
 
 ## 5. Score submission
 
