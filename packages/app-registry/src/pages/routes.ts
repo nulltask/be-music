@@ -30,6 +30,7 @@ import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
 import { earlierRevisions, listMyTracks } from '../drafts/tracks.ts';
+import { previousRoleOf } from '../drafts/rights-model.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES, termsVersionOf } from '../drafts/rights.ts';
 import { setDraftArchived } from '../drafts/archive.ts';
 import { deleteDraft } from '../drafts/delete.ts';
@@ -274,7 +275,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   const trackId = draft.addOnReleaseId === null ? await trackOfDistribution(c, draft.distributionId) : null;
   // Tracks of the same work, as the Scoreboard files the charts: only a main registration names its track. Asked
   // alongside the add-on policy, so a slow Scoreboard adds no wait of its own.
-  const [earlier, updateId, trackAddOnPolicy, permissions, work, changes] = await Promise.all([
+  const [earlier, updateId, trackAddOnPolicy, permissions, work, changes, previousRole] = await Promise.all([
     release && draft.distributionId ? earlierRevisions(c, draft.distributionId, release.revision) : [],
     release?.state === 'published' && draft.distributionId
       ? activeUpdateId(c, publisher.id, draft.distributionId)
@@ -291,6 +292,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) || JOB_HELD_DRAFT_STATES.has(draft.state)
       ? undefined
       : updateChanges(c, draft, report),
+    draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) ? undefined : previousRoleOf(c, draft),
   ]);
   return {
     draft: view,
@@ -314,6 +316,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     release,
     ...(permissions === undefined ? {} : { permissions }),
     ...(changes === undefined ? {} : { changes }),
+    ...(previousRole === undefined ? {} : { previousRole }),
     earlier,
     ...(share === undefined ? {} : { share }),
     ...(trackAddOnPolicy === null ? {} : { trackAddOnPolicy }),
