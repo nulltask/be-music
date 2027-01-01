@@ -60,6 +60,8 @@ import {
   EMBED_JS_HASH,
   CLIENT_JS,
   CLIENT_JS_HASH,
+  LINK_PREVIEW_BASE64,
+  LINK_PREVIEW_PATH,
   UPLOAD_HASH_JS,
   UPLOAD_ZIP_JS,
 } from './client.generated.ts';
@@ -86,6 +88,7 @@ import {
   idParam,
   page,
   parse,
+  publicFrame,
   seeOther,
   signInReturnPath,
   text,
@@ -544,6 +547,21 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
   });
 }
 
+/** The picture of every link preview, named after its content. */
+function mountLinkPreviewPicture(pages: Hono<AppEnv>) {
+  pages.get(LINK_PREVIEW_PATH, (c) =>
+    c.body(
+      Uint8Array.from(atob(LINK_PREVIEW_BASE64), (character) => character.charCodeAt(0)),
+      200,
+      {
+        'content-type': 'image/png',
+        'cache-control': 'public, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      },
+    ),
+  );
+}
+
 function mountPageAvailability(pages: Hono<AppEnv>) {
   for (const path of [ARCHIVED_REGISTRATIONS_PATH, '/drafts/:id/archive', '/drafts/:id/restore']) {
     pages.use(path, async (c, next) => (c.env.SHOW_REGISTRATION_ARCHIVE === 'true' ? next() : c.notFound()));
@@ -591,6 +609,7 @@ export function createPages() {
     }),
   );
 
+  mountLinkPreviewPicture(pages);
   pages.get('/assets/client.js', (c) =>
     c.body(CLIENT_JS, 200, {
       'content-type': 'text/javascript; charset=utf-8',
@@ -641,7 +660,12 @@ export function createPages() {
   // What an upload agrees to; public, so it can be read before signing in.
   pages.get(TERMS_PATH, async (c) => {
     const frame = await frameFor(c, await currentActor(c));
-    return page(c, frame, termsTitle(frame.locale), termsBody(frame.locale, termsVersionOf(c)));
+    return page(
+      c,
+      publicFrame(c, frame, { path: TERMS_PATH, description: '', listed: true }),
+      termsTitle(frame.locale),
+      termsBody(frame.locale, termsVersionOf(c)),
+    );
   });
 
   pages.get('/drafts/:id', async (c) => {

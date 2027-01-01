@@ -2,9 +2,9 @@ import type { Hono } from 'hono';
 import type { AppContext, AppEnv } from '../context.ts';
 import { notFound } from '../http/problem.ts';
 import { publicRead } from '../http/public-read.ts';
-import { frameFor } from '../pages/page-kit.ts';
+import { frameFor, publicFrame } from '../pages/page-kit.ts';
 import { pageHeaders, renderPage } from '../pages/layout.ts';
-import { tablePublicBody } from '../pages/table-pages.ts';
+import { tableMeta, tablePublicBody } from '../pages/table-pages.ts';
 import { serviceOrigins } from '@be-music/service-web-theme';
 import { servedEntries, type StoredTableEntry, type TableMetadata } from './format.ts';
 import { listedReleases, loadServedTable } from './tables.ts';
@@ -56,7 +56,9 @@ export function mountTableDelivery(app: Hono<AppEnv>): void {
   publicRead(app, '/tables/:slug{[a-z0-9-]+}/', async (c) => {
     const { table, levelOrder, entries } = await servedTablePage(c, c.req.param('slug'));
     // The same page for everyone, so a shared cache may keep it: no account in its header.
-    const frame = await frameFor(c, null, { bmstable: 'header.json' });
+    const plain = await frameFor(c, null, { bmstable: 'header.json' });
+    // The table's page for readers, `/difficulty-tables/{slug}`, is the one search engines list.
+    const frame = publicFrame(c, plain, tableMeta(plain.locale, { table, entries }, false));
     const body = renderPage(
       frame,
       table.name,

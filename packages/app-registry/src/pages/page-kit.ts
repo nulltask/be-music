@@ -7,6 +7,7 @@ import { ensureArtistWithAvatar } from '../publishers/artists.ts';
 import { publisherContextOf, type PublisherContext } from '../publishers/context.ts';
 import { CLIENT_JS_HASH } from './client.generated.ts';
 import { pageHeaders, renderPage, type PageFrame } from './layout.ts';
+import type { PublicPageMeta } from './link-preview.ts';
 import { signInBody, signInHeading, type SignInText } from './sign-in-page.ts';
 import { TAKE_DOWN_CONFIRMATION } from './take-down.ts';
 
@@ -75,6 +76,20 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
     ...extra,
   };
 }
+
+/** `frame` for a page anyone may open at `path`, with what search engines and link previews read of it. */
+export const publicFrame = (c: AppContext, frame: PageFrame, meta: Omit<PublicPageMeta, 'origin'>): PageFrame => ({
+  ...frame,
+  publicMeta: { origin: c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin, ...meta },
+});
+
+/** As `publicFrame`, for a list: its first page is for search engines, a search or a later page is not. */
+export const listFrame = (c: AppContext, frame: PageFrame, path: string, description: string): PageFrame =>
+  publicFrame(c, frame, {
+    path,
+    description,
+    listed: !c.req.query('q')?.trim() && c.req.query('cursor') === undefined,
+  });
 
 export const page = (
   c: AppContext,

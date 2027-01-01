@@ -2,7 +2,7 @@
 // Worker bundles and serves at /assets/client.js. `prepare` and the tests' global setup run it; on its own:
 //   pnpm --filter @be-music/app-registry run build:client
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { build } from 'esbuild';
 
@@ -33,6 +33,9 @@ const embedHash = createHash('sha256').update(embed).digest('hex').slice(0, 12);
 const zipWorker = result.outputFiles.find(({ path }) => basename(path) === 'upload-zip-worker.js')!.text;
 const hashWorker = result.outputFiles.find(({ path }) => basename(path) === 'upload-hash-worker.js')!.text;
 const hash = createHash('sha256').update(js).digest('hex').slice(0, 12);
+// The picture of link previews. The Worker has no static assets, so the module carries it too.
+const picture = readFileSync(join(packageDir, 'assets/link-preview.png'));
+const pictureHash = createHash('sha256').update(picture).digest('hex').slice(0, 12);
 writeFileSync(
   output,
   [
@@ -44,6 +47,8 @@ writeFileSync(
     `export const CLIENT_JS = ${JSON.stringify(js)};`,
     `export const UPLOAD_ZIP_JS = ${JSON.stringify(zipWorker)};`,
     `export const UPLOAD_HASH_JS = ${JSON.stringify(hashWorker)};`,
+    `export const LINK_PREVIEW_PATH = '/assets/link-preview.${pictureHash}.png';`,
+    `export const LINK_PREVIEW_BASE64 = '${picture.toString('base64')}';`,
     '',
   ].join('\n'),
 );
