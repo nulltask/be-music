@@ -1396,6 +1396,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
             </div>`
       }
       ${registrationShown(input) ? settingsOpener(t) : nothing}
+      ${FINAL_DRAFT_STATES.has(draft.state) ? nothing : html`<div hidden data-skipped-archives-of=${draft.id}></div>`}
       ${
         draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state)
           ? nothing

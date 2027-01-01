@@ -1,8 +1,9 @@
 import htmx from 'htmx.org';
-import { afterEach, beforeAll, expect, test, vi } from 'vite-plus/test';
+import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { setUpElements } from './elements.ts';
 import './embed.ts';
 import { mountInPlaceUpdates } from './in-place.ts';
+import { keepSkippedArchives } from './skipped-archives.ts';
 
 // The client's own templates and htmx's real morph, on the parts of the pages an in-place update meets.
 
@@ -182,6 +183,78 @@ test('the picker highlights drops and rejects multiple ZIPs before creating a dr
   zone.dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { items: [], files } }));
   expect(zone.hasAttribute('data-dragging')).toBe(false);
   await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('one ZIP at a time'));
+});
+
+const drop = (...files: File[]) =>
+  document
+    .querySelector('[data-drop-zone]')!
+    .dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { items: [], files } }));
+
+test('an archive the browser cannot open is refused with what to do instead', async () => {
+  open(packagePage('0'));
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  drop(new File([], 'night.rar'));
+  await vi.waitFor(() =>
+    expect(document.querySelector('[role=alert]')?.textContent).toBe(
+      'Could not open night.rar. Extract it and choose the folder instead.',
+    ),
+  );
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test('an archive beside a chart is left out, and the upload names it', async () => {
+  open(packagePage('0'));
+  serve('', { '/v0/registrations': () => Response.json({ code: 'other', detail: 'Refused.' }, { status: 403 }) });
+  drop(new File(['#00111:01'], 'a.bms'), new File([], 'old.rar'));
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('permission'));
+  const note = document.querySelector('[data-skipped-archives]')!;
+  expect(note.textContent).toContain('These files will not be uploaded:');
+  expect(note.textContent).toContain('old.rar');
+  expect(document.querySelector('[data-upload-status] [role=progressbar]')?.getAttribute('aria-label')).toContain(
+    'of 1',
+  );
+});
+
+test('the review of a bulk upload names the archives it leaves out', async () => {
+  open(packagePage('0'));
+  const items = ['one', 'two'].map((name) => ({ webkitGetAsEntry: () => droppedFolder(name) }));
+  const archive = {
+    isFile: true,
+    isDirectory: false,
+    name: 'old.7z',
+    file: (done: (file: File) => void) => done(new File([], 'old.7z')),
+  };
+  document.querySelector('[data-drop-zone]')!.dispatchEvent(
+    Object.assign(new Event('drop'), {
+      dataTransfer: { items: [...items, { webkitGetAsEntry: () => archive }], files: [] },
+    }),
+  );
+  const form = document.querySelector<HTMLFormElement>('[data-bulk-form]')!;
+  await vi.waitFor(() => expect(form.hidden).toBe(false));
+  expect(form.querySelector('[data-skipped-archives]')?.textContent).toContain('old.7z');
+});
+
+test('the draft’s page names the archives its upload left out, through in-place updates', async () => {
+  onTestFinished(() => sessionStorage.clear());
+  const draft = (id: string, now: string) =>
+    page(`<p data-now>${now}</p><div hidden data-skipped-archives-of="${id}"></div>${inPlaceForm('')}`);
+  keepSkippedArchives('d1', ['song/old.rar']);
+  open(draft('d2', '0'));
+  expect(document.querySelector('[data-skipped-archives]')).toBeNull();
+  open(draft('d1', '0'));
+  const note = () => document.querySelector<HTMLElement>('[data-skipped-archives-of]')!;
+  expect(note().hidden).toBe(false);
+  expect(note().textContent).toContain('These files were not uploaded:');
+  expect(note().textContent).toContain('song/old.rar');
+  serve(draft('d1', '1'));
+  await updateInPlace('1');
+  expect(note().hidden).toBe(false);
+  expect(note().textContent).toContain('song/old.rar');
+  // A later upload without an archive has nothing to name.
+  keepSkippedArchives('d1', []);
+  open(draft('d1', '2'));
+  expect(note().hidden).toBe(true);
 });
 
 test.each([401, 403])('the registration dialog unlocks after a %i response', async (status) => {

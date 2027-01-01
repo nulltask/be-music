@@ -3,6 +3,7 @@ import { Check, Folder, Upload } from 'lucide-static';
 import { messages } from './messages.ts';
 import { renderOwned } from './owned.ts';
 import { askForRole, clearRoleRequest, roleMissing, takesRole } from './rights-role.ts';
+import { skippedArchivesNote } from './skipped-archives.ts';
 import { uploadIcon } from './upload-icon.ts';
 
 export function syncPublicSettings(form: HTMLFormElement) {
@@ -13,7 +14,7 @@ export function syncPublicSettings(form: HTMLFormElement) {
 const VISIBILITIES = ['public', 'unlisted', 'private'] as const;
 
 /** Keep the server-rendered controls as a single editor. Only changed tracks override shared defaults. */
-export function reviewTracks(form: HTMLFormElement, items: { folder: string }[]) {
+export function reviewTracks(form: HTMLFormElement, items: { folder: string }[], skipped: readonly string[] = []) {
   const t = messages();
   const panel = form.querySelector<HTMLElement>('[data-bulk-folders]')!;
   const actions = form.querySelector<HTMLElement>('[data-bulk-actions]')!;
@@ -165,7 +166,8 @@ export function reviewTracks(form: HTMLFormElement, items: { folder: string }[])
                       </li>`,
                   )}
                 </ol>
-                <p class="text-muted-foreground">${individual ? t.individualHint : t.commonHint(items.length)}</p>`
+                <p class="text-muted-foreground">${individual ? t.individualHint : t.commonHint(items.length)}</p>
+                ${skippedArchivesNote(skipped)}`
             : individual
               ? html`<div class="flex flex-wrap items-center justify-between gap-2">
                   <select

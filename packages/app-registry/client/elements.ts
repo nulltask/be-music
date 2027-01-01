@@ -5,6 +5,7 @@ import { mountEditor } from './editor.ts';
 import { animateJobProgress } from './job-progress.ts';
 import { mountSuggest } from './suggest.ts';
 import { isLive } from './upload-dock.ts';
+import { showSkippedArchives } from './skipped-archives.ts';
 import { mountUpload } from './upload.ts';
 
 /**
@@ -14,6 +15,7 @@ import { mountUpload } from './upload.ts';
  */
 export function setUpElements(root: Document): void {
   // The upload sections; an upload that came back from the dock is running already.
+  showSkippedArchives(root);
   for (const upload of root.querySelectorAll<HTMLElement>('[data-upload]')) if (!isLive(upload)) mountUpload(upload);
   // The steps open at the one the author left, which takes the role they chose.
   restoreRegistration(root);
