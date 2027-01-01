@@ -1,5 +1,11 @@
 # @be-music/app-play
 
+## 0.21.3
+
+### Patch Changes
+
+- e526769: Fixed a Registry track reachable only by its link showing as unavailable in Recent and Favorites after a reload. The player looked its release up in the track's catalog, which lists public releases only; it now reads the release's manifest when the catalog leaves it out.
+
 ## 0.21.2
 
 ### Patch Changes

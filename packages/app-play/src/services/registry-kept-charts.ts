@@ -1,5 +1,5 @@
 import { storageKey, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
-import { validateCatalogEntries } from '@be-music/registry-schema';
+import { validateCatalogEntries, type CatalogEntry } from '@be-music/registry-schema';
 import type {
   BrowseFavorites,
   BrowseSnapshot,
@@ -24,10 +24,10 @@ import {
   type RegistryCatalogCharts,
   type RegistryChartObstacle,
 } from './registry-catalog-charts.ts';
-import { catalogURLOf, readCatalog } from './registry-library.ts';
+import { absoluteCatalogEntry, catalogURLOf, readCatalog } from './registry-library.ts';
 import { releaseLoadFailure } from './release-load-failure.ts';
 import { pageRegistryOrigin, type OfferedEntry } from './registry-offer.ts';
-import { readRegistryReleaseSummary } from './registry-releases.ts';
+import { readRegistryReleaseSummary, type RegistryReleaseSummary } from './registry-releases.ts';
 
 /*
  * The Registry charts the player keeps outside the library (the select list spec, §5.2 and §6.4): those they
@@ -121,8 +121,41 @@ function makeEdits<T>(stored: Map<string, T>, base: ReadonlyMap<string, T>, mine
 }
 
 /**
+ * The entry of the chart `chartId` as its release's manifest describes it, with the fields a catalog would give.
+ * `undefined` when no profile of the release delivers the chart.
+ */
+function manifestEntryOf(
+  { manifest, manifestDigest, manifestURL }: RegistryReleaseSummary,
+  chartId: string,
+): CatalogEntry | undefined {
+  const chart = manifest.charts.find((candidate) => candidate.chartId === chartId);
+  if (chart === undefined || !manifest.profiles.some(({ chartIds }) => chartIds.includes(chartId))) return undefined;
+  const preview = chart.presentation?.preview ?? manifest.presentation?.preview;
+  const banner = chart.presentation?.banner ?? manifest.presentation?.banner;
+  const { presentation: _own, ...facts } = chart;
+  // Validation leaves out what a catalog does not list, such as the chart's assets.
+  const result = validateCatalogEntries([
+    {
+      trackId: manifest.trackId,
+      distributionId: manifest.distributionId,
+      releaseId: manifest.releaseId,
+      manifestURL,
+      manifestDigest,
+      title: manifest.track.title,
+      artist: manifest.track.artist,
+      publisher: manifest.publisher,
+      charts: [
+        { ...facts, ...(preview === undefined && banner === undefined ? {} : { presentation: { preview, banner } }) },
+      ],
+    },
+  ]);
+  return result.ok ? absoluteCatalogEntry(result.entries[0]!, manifestURL) : undefined;
+}
+
+/**
  * The entry of the Registry chart whose row id is `id`, narrowed to it: its release's manifest names the track, whose
- * catalog lists the release. `undefined` when the track no longer lists that release.
+ * catalog lists the release. That catalog lists only the latest public releases, so one it leaves out, an unlisted one
+ * opened by its link above all, is described by its manifest: the Registry delivers that only while it may be played.
  */
 export async function resolveRegistryChart(
   id: string,
@@ -141,9 +174,12 @@ export async function resolveRegistryChart(
   const catalog = await readCatalog(catalogURLOf(ref.issuer, { type: 'track', id: trackId }), doFetch, options.signal);
   if (catalog.issuer !== ref.issuer) return undefined;
   const entry = catalog.entries.find(({ releaseId }) => releaseId === ref.releaseId);
+  if (entry === undefined) {
+    const described = manifestEntryOf(manifest, ref.chartId);
+    return described === undefined ? undefined : { issuer: ref.issuer, entry: described };
+  }
   const summary = entry?.charts?.find(({ chartId }) => chartId === ref.chartId);
   if (
-    !entry ||
     !summary ||
     entry.trackId !== trackId ||
     entry.distributionId !== manifest.distributionId ||

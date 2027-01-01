@@ -308,6 +308,8 @@ export interface RegistryReleaseSummary {
   trackId: string;
   title: string;
   artist: string;
+  manifest: BMSReleaseManifestV0;
+  manifestDigest: string;
 }
 
 async function readManifest(
@@ -335,7 +337,7 @@ export async function readRegistryReleaseSummary(
 ): Promise<RegistryReleaseSummary> {
   const parsed = await readManifest(manifestURL, options);
   if (!parsed.ok) throw new RegistryReleaseError('invalid', 'the release manifest is not valid');
-  const { manifest } = parsed;
+  const { manifest, manifestDigest } = parsed;
   requireWebPlayback(manifest);
   return {
     manifestURL,
@@ -346,6 +348,8 @@ export async function readRegistryReleaseSummary(
     trackId: manifest.trackId,
     title: manifest.track.title,
     artist: manifest.track.artist,
+    manifest,
+    manifestDigest,
   };
 }
 
