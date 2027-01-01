@@ -261,7 +261,7 @@ test('a course bar dims NOTES COPY and DBLCOPY, which a course stage leaves out,
   ]);
 });
 
-test('the lists offer the common choices and the one picked, and every choice with "Show all options"', () => {
+test('the lists offer the common choices and the one picked, and every choice with `showAll`', () => {
   const lanes = (ruleset: 'lr2' | 'beatoraja' | 'dx', selected: 'OFF' | 'SPIRAL' = 'OFF') =>
     offeredItems(laneOptionItems(ruleset), (mode) => isCommonLaneOption(mode, ruleset), [selected], false).map(
       (item) => item.value,
@@ -288,7 +288,7 @@ test('the lists offer the common choices and the one picked, and every choice wi
   expect(offeredItems(all, isCommonGauge, ['GROOVE'], true)).toEqual(all);
 });
 
-test('"Judgment windows" offers plugout only while it is picked or with "Show all options"', () => {
+test('"Judgment windows" offers plugout only while it is picked or with `showAll`', () => {
   const values = (...args: Parameters<typeof rulesetItems>) => rulesetItems(...args).map((item) => item.value);
   expect(values('lr2', false)).toEqual(['lr2', 'beatoraja', 'dx']);
   expect(values('plugout', false)).toEqual(['lr2', 'beatoraja', 'dx', 'plugout']);

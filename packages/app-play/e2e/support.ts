@@ -436,9 +436,12 @@ export class Player {
           const find = (): number => [...select.options].findIndex((option) => option.textContent?.trim() === value);
           let index = find();
           if (index < 0) {
-            // The lists leave the less common choices out until "Show all options" is on.
-            const showAll = root.querySelector<HTMLInputElement>('[data-option-label="Show all options"] input');
-            if (showAll !== null && !showAll.checked) showAll.click();
+            // The lists leave the less common choices out until `magic` is typed in the search.
+            const search = root.querySelector<HTMLInputElement>('#options-search');
+            if (search === null) throw new Error('no Options search');
+            search.value = 'magic';
+            search.dispatchEvent(new Event('input'));
+            search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
             index = find();
           }
           if (index < 0) throw new Error(`${name} has no option ${String(value)}`);

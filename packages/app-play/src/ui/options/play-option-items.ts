@@ -32,7 +32,7 @@ export interface PlayOptionItem<T> {
 }
 
 /**
- * The choices a list offers: those `common` takes, or every one with `showAll` ("Show all options"). The ones `selected`
+ * The choices a list offers: those `common` takes, or every one with `showAll`. The ones `selected`
  * stay in either case, so a list always shows what is picked.
  */
 export function offeredItems<T>(
@@ -44,7 +44,7 @@ export function offeredItems<T>(
   return items.filter((item) => showAll || common(item.value) || selected.includes(item.value));
 }
 
-/** Whether a lane option is offered without "Show all options": S-RANDOM is the judge ruleset's own. */
+/** Whether a lane option is offered without `showAll`: S-RANDOM is the judge ruleset's own. */
 export function isCommonLaneOption(mode: RandomMode, ruleset: RulesetId): boolean {
   return (
     ['OFF', 'MIRROR', 'RANDOM', 'R-RANDOM'].includes(mode) ||
@@ -60,12 +60,12 @@ const OWN_BATTLE: Readonly<Record<RulesetId, PlayOptions['battleMode']>> = {
   plugout: 'TWO-PLAYER',
 };
 
-/** Whether a battle mode is offered without "Show all options". */
+/** Whether a battle mode is offered without `showAll`. */
 export function isCommonBattleMode(mode: PlayOptions['battleMode'], ruleset: RulesetId): boolean {
   return mode === 'OFF' || mode === 'D-BATTLE' || mode === OWN_BATTLE[ruleset];
 }
 
-/** Whether a gauge is offered without "Show all options": the judge ruleset's own, which no source qualifies. */
+/** Whether a gauge is offered without `showAll`: the judge ruleset's own, which no source qualifies. */
 export function isCommonGauge(pick: GaugePick | PracticeGaugePick): boolean {
   return !pick.includes(':');
 }

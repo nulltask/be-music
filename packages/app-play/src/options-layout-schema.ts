@@ -26,7 +26,7 @@ export type OptionDefault = OptionDefaultValue | { readonly use: RuntimeOptionDe
 export type RuntimeDefaultResolver = (policy: RuntimeOptionDefault) => OptionDefaultValue | undefined;
 
 /**
- * One row the code builds, named by its id. A `hidden` one is left off the dialog until "Show all options" is on or its
+ * One row the code builds, named by its id. A `hidden` one is left off the dialog until every option is shown or its
  * value differs from its default, so nothing that changes a play goes unseen.
  */
 export interface OptionLayoutOption {

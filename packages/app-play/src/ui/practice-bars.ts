@@ -77,7 +77,7 @@ export interface PracticeBarsDialogDeps {
   readonly playOptions: () => Readonly<PlayOptions>;
   /** The judge ruleset, whose gauges and tables PRACTICE reads. */
   readonly ruleset: () => RulesetId;
-  /** Whether the gauge list offers the other rulesets' gauges too ("Show all options"). */
+  /** Whether the gauge list offers the other rulesets' gauges too. */
   readonly showAllOptions: () => boolean;
   /** Sets play options as the Options dialog does: kept, saved and shown on its controls. */
   readonly setPlayOptions: (changes: Partial<PlayOptions>) => void;
