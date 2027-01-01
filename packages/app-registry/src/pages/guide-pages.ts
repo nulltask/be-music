@@ -16,18 +16,29 @@ interface Setting extends Item {
   initial: string;
 }
 
+/** Something else an author can do here, as its steps in order. */
+interface Procedure {
+  title: string;
+  lead: string;
+  steps: readonly string[];
+}
+
 interface GuideText {
   title: string;
   lead: string;
   paused: string;
   stepsHeading: string;
   steps: readonly Item[];
+  /** That uploading agrees to the terms: the words around the link to them. */
+  agreement: { before: string; link: string; after: string };
   settingsHeading: string;
   settingsLead: string;
   initial: string;
   settings: readonly Setting[];
   afterHeading: string;
   after: readonly Item[];
+  moreHeading: string;
+  more: readonly Procedure[];
   questionsHeading: string;
   questions: readonly Item[];
   filesHeading: string;
@@ -48,7 +59,7 @@ const megabytes = (bytes: number) => `${bytes / 1024 ** 2} MB`;
 const TEXT: Record<Locale, GuideText> = {
   en: {
     title: 'A guide for BMS authors',
-    lead: 'How to publish a BMS on the Registry, and what you decide about how it is used.',
+    lead: 'How to publish a track on the Registry, and what you decide about how it is used. In this guide, a track is one BMS work: its charts with their sounds, images and videos.',
     paused: 'The Registry is not accepting new tracks at the moment.',
     stepsHeading: 'How publishing works',
     steps: [
@@ -69,6 +80,11 @@ const TEXT: Record<Locale, GuideText> = {
         text: 'The track is published to the audience you chose once processing finishes. To try it yourself first, register it as unlisted, then change it to public.',
       },
     ],
+    agreement: {
+      before: 'By uploading files, you agree to the ',
+      link: 'terms of use for uploads',
+      after: '. Please read them first.',
+    },
     settingsHeading: 'What you decide',
     settingsLead: 'You choose these when you register a track, and can change them after it is published.',
     initial: 'Initial setting',
@@ -90,12 +106,12 @@ const TEXT: Record<Locale, GuideText> = {
       },
       {
         title: 'Add-on charts',
-        text: 'Choose whether to accept charts that others make for your track: not at all, only those you approve, or automatically.',
+        text: 'Choose whether to accept charts that others make for your track: not at all, only those you approve, or automatically. The Registry does not notify you of a submission: charts waiting for your approval are listed on the track’s page, where you can try each one before you decide.',
         initial: 'Only those you approve',
       },
       {
         title: 'Distribution through Bemuse',
-        text: 'Choose whether supported 5-key and 7-key charts can also be played in Bemuse.',
+        text: 'Bemuse is another rhythm game that plays BMS in the browser. If you allow this, the Registry also provides the supported 5-key and 7-key charts and their sounds in Bemuse’s format, and anyone can play the track by opening a Registry catalog in Bemuse. BGA and add-on charts are not included.',
         initial: 'Not allowed',
       },
     ],
@@ -103,7 +119,7 @@ const TEXT: Record<Locale, GuideText> = {
     after: [
       {
         title: 'Update a track',
-        text: 'Upload only the files you changed and register them as a new revision. The current one stays available until the new one is published.',
+        text: 'To fix a mistake, upload only the files you changed and register them as a new revision. The current one stays available until the new one is published.',
       },
       {
         title: 'Stop for a while',
@@ -111,7 +127,37 @@ const TEXT: Record<Locale, GuideText> = {
       },
       {
         title: 'Take a track down',
-        text: 'This ends distribution of the published revision and cannot be undone. To stop only for a while, make the track private instead.',
+        text: 'Use this when you no longer want the track distributed. The published revision can no longer be played or downloaded, and this cannot be undone. Its files are no longer distributed, but they are not deleted from the Registry’s servers. To stop only for a while, make the track private instead.',
+      },
+    ],
+    moreHeading: 'Other things you can do',
+    more: [
+      {
+        title: 'Submit an add-on chart',
+        lead: 'You can add your own chart to a public track that accepts add-on charts.',
+        steps: [
+          'Open the track’s page and upload your chart under “Submit an add-on chart”. You do not need to upload the sounds and images of the original track.',
+          'Check the details and register it.',
+          'It is published once processing finishes or, if the track requires approval, once its creator approves it. You can check its status in Studio.',
+        ],
+      },
+      {
+        title: 'Create a package',
+        lead: 'A package is a collection of tracks, such as an album or the entries of an event.',
+        steps: [
+          'In Studio, open “Packages” and create a package.',
+          'Add tracks and put them in order. You can add your own tracks, and public tracks whose creators allow it.',
+          'Choose who can access it, then publish it. Later changes appear when you publish the next revision.',
+        ],
+      },
+      {
+        title: 'Create a team',
+        lead: 'A team lets several people publish and manage tracks and packages under one name.',
+        steps: [
+          'Open “Teams” from the account menu and create a team. You become its owner.',
+          'Invite a member: create an invitation link and send it to them yourself. The link is shown only once.',
+          'To register something as the team, switch the creator in Studio to the team first. Owners and admins can publish; editors can register and edit.',
+        ],
       },
     ],
     questionsHeading: 'Common questions',
@@ -138,7 +184,7 @@ const TEXT: Record<Locale, GuideText> = {
       },
       {
         title: 'What happens to add-on charts if I stop my track?',
-        text: 'Add-on charts on the Registry cannot be played unless your track is public.',
+        text: 'They are not deleted, but they can no longer be played. If you made your track unlisted or private, they can be played again once it is public. If you took it down, they stay unplayable.',
       },
       {
         title: 'Can I manage tracks as a group?',
@@ -165,7 +211,7 @@ const TEXT: Record<Locale, GuideText> = {
   },
   ja: {
     title: 'BMS を公開する方へ',
-    lead: 'Registry で BMS を公開する手順と、作品の使われ方について作者が決められることをまとめました。',
+    lead: 'Registry で楽曲を公開する手順と、楽曲の使われ方について作者が決められることをまとめました。このガイドでは、譜面と音声・画像・動画をまとめた BMS 1 作品を「楽曲」と呼びます。',
     paused: '現在、楽曲の新規登録は受け付けていません。',
     stepsHeading: '公開までの流れ',
     steps: [
@@ -186,6 +232,11 @@ const TEXT: Record<Locale, GuideText> = {
         text: '処理が終わると、選んだ範囲に公開されます。先に自分で試したい場合は、「限定公開」で登録し、確認してから「公開」に変更してください。',
       },
     ],
+    agreement: {
+      before: 'ファイルをアップロードすると、',
+      link: 'アップロードの利用規約',
+      after: 'に同意したことになります。先にお読みください。',
+    },
     settingsHeading: '作者が決められること',
     settingsLead: '楽曲の登録時に選びます。公開したあとでも変更できます。',
     initial: '初期設定',
@@ -207,12 +258,12 @@ const TEXT: Record<Locale, GuideText> = {
       },
       {
         title: '差分譜面の受付',
-        text: 'この楽曲の差分譜面をほかの人が投稿できるようにするかを、「受け付けない」「承認後に公開」「自動で公開」から選べます。',
+        text: 'この楽曲の差分譜面をほかの人が投稿できるようにするかを、「受け付けない」「承認後に公開」「自動で公開」から選べます。投稿があっても、メールなどの通知は届きません。承認待ちの差分譜面は楽曲のページに表示され、試しに遊んでから承認するかを決められます。',
         initial: '承認後に公開',
       },
       {
         title: 'Bemuse での配信',
-        text: '対応する 5 鍵・7 鍵の譜面を、Bemuse でも遊べるようにするかを選べます。',
+        text: 'Bemuse は、ブラウザで BMS を遊べる別の音楽ゲームです。許可すると、対応する 5 鍵・7 鍵の譜面と音声を Bemuse 用の形式でも配信し、Registry のカタログを Bemuse で開いた人が遊べるようになります。BGA と差分譜面は配信しません。',
         initial: '許可しない',
       },
     ],
@@ -220,7 +271,7 @@ const TEXT: Record<Locale, GuideText> = {
     after: [
       {
         title: '楽曲を更新する',
-        text: '変更したファイルだけをアップロードして、新しいリビジョンとして登録できます。新しいリビジョンが公開されるまでは、今の内容で配信を続けます。',
+        text: 'ファイルに誤りがあったときは、変更したファイルだけをアップロードして、新しいリビジョンとして登録できます。新しいリビジョンが公開されるまでは、今の内容で配信を続けます。',
       },
       {
         title: '一時的に公開を止める',
@@ -228,14 +279,44 @@ const TEXT: Record<Locale, GuideText> = {
       },
       {
         title: '楽曲を取り下げる',
-        text: '公開中のリビジョンの配信を終了します。取り下げは元に戻せないため、一時的に止める場合は「非公開」を使ってください。',
+        text: '配信をやめたいときに使います。公開中のリビジョンは、プレイもダウンロードもできなくなり、元に戻せません。ファイルの配信は止まりますが、Registry のサーバーからは削除されません。一時的に止める場合は「非公開」を使ってください。',
+      },
+    ],
+    moreHeading: 'そのほかにできること',
+    more: [
+      {
+        title: '差分譜面を投稿する',
+        lead: '差分譜面を受け付けている公開中の楽曲に、自分で作った譜面を追加できます。',
+        steps: [
+          '楽曲のページを開き、「差分譜面を投稿する」から譜面をアップロードします。元の楽曲の音声や画像は、アップロードする必要はありません。',
+          '登録内容を確認して、登録します。',
+          '処理が終わると公開されます。承認制の楽曲では、元の楽曲のクリエイターが承認すると公開されます。状況は Studio で確認できます。',
+        ],
+      },
+      {
+        title: 'パッケージを作る',
+        lead: 'パッケージは、アルバムやイベントの参加作品のように、複数の楽曲をまとめたものです。',
+        steps: [
+          'Studio の「パッケージ」で、パッケージを作成します。',
+          '楽曲を追加して、順番を決めます。自分の楽曲のほか、収録が許可されている公開中の楽曲も追加できます。',
+          '公開範囲を選んで公開します。公開後の変更は、次のリビジョンを公開すると反映されます。',
+        ],
+      },
+      {
+        title: 'チームを作る',
+        lead: 'チームを作ると、複数人で同じ名義の楽曲やパッケージを公開、管理できます。',
+        steps: [
+          'アカウントメニューの「チーム」で、チームを作成します。作成した人がオーナーになります。',
+          'メンバーを招待します。招待リンクを作成し、自分で相手に送ってください。リンクは一度しか表示されません。',
+          'チームの名義で登録するときは、先に Studio でクリエイターをチームに切り替えます。公開はオーナーと管理者が、登録と編集は編集者も行えます。',
+        ],
       },
     ],
     questionsHeading: 'よくある質問',
     questions: [
       {
-        title: '作品の権利はどうなりますか？',
-        text: '公開後も、権利は作者に残ります。Registry は、作品の配信に必要な範囲でファイルを保存、変換、配信します。',
+        title: '楽曲の権利はどうなりますか？',
+        text: '公開後も、権利は作者に残ります。Registry は、配信に必要な範囲でファイルを保存、変換、配信します。',
       },
       {
         title: '元のファイルは変更されますか？',
@@ -246,7 +327,7 @@ const TEXT: Record<Locale, GuideText> = {
         text: '作者が許可した人なら、代わりに登録できます。登録する人は「権利者から配布の許可を得た楽曲」を選びます。楽曲には「代理アップロード」と表示されます。',
       },
       {
-        title: '自分の作品が無断で公開されていたら？',
+        title: '自分の楽曲が無断で公開されていたら？',
         text: '楽曲のページから通報してください。通報にはアカウントが必要です。権利侵害の通報を受けると配信を止め、運営が内容を確認します。',
       },
       {
@@ -255,7 +336,7 @@ const TEXT: Record<Locale, GuideText> = {
       },
       {
         title: '楽曲の公開を止めると、差分譜面はどうなりますか？',
-        text: 'Registry に投稿された差分譜面は、元の楽曲が「公開」のときだけ遊べます。',
+        text: '差分譜面は削除されませんが、遊べなくなります。「限定公開」や「非公開」にした場合は、楽曲を「公開」に戻すと、また遊べるようになります。取り下げた場合は、遊べないままです。',
       },
       {
         title: '複数人で管理できますか？',
@@ -320,18 +401,22 @@ export function guideBody(locale: Locale, input: { intakePaused: boolean }): Tem
       'guide-steps',
       t.stepsHeading,
       html`<ol class="grid gap-4">
-        ${t.steps.map(
-          (step, index) =>
-            html`<li class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2">
-              <span class="text-muted-foreground font-medium tabular-nums" aria-hidden="true">${index + 1}</span>
-              <div class="grid gap-1">
-                <h3 class="font-medium">${step.title}</h3>
-                <p class="text-muted-foreground text-sm leading-relaxed">${step.text}</p>
-                ${stepFigures[index]}
-              </div>
-            </li>`,
-        )}
-      </ol>`,
+          ${t.steps.map(
+            (step, index) =>
+              html`<li class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2">
+                <span class="text-muted-foreground font-medium tabular-nums" aria-hidden="true">${index + 1}</span>
+                <div class="grid gap-1">
+                  <h3 class="font-medium">${step.title}</h3>
+                  <p class="text-muted-foreground text-sm leading-relaxed">${step.text}</p>
+                  ${stepFigures[index]}
+                </div>
+              </li>`,
+          )}
+        </ol>
+        <p class="text-sm leading-relaxed" data-guide-agreement>
+          ${t.agreement.before}<a class="underline underline-offset-4" href=${TERMS_PATH}>${t.agreement.link}</a
+          >${t.agreement.after}
+        </p>`,
     )}
     ${section(
       'guide-settings',
@@ -352,6 +437,20 @@ export function guideBody(locale: Locale, input: { intakePaused: boolean }): Tem
         ${settingsFigure(locale, t.figures.settings)}`,
     )}
     ${section('guide-after', t.afterHeading, items(t.after))}
+    ${section(
+      'guide-more',
+      t.moreHeading,
+      html`${t.more.map(
+        (procedure) =>
+          html`<div class="grid gap-1">
+            <h3 class="font-medium">${procedure.title}</h3>
+            <p class="text-muted-foreground text-sm leading-relaxed">${procedure.lead}</p>
+            <ol class="text-muted-foreground grid list-decimal gap-1 pl-6 text-sm leading-relaxed">
+              ${procedure.steps.map((step) => html`<li>${step}</li>`)}
+            </ol>
+          </div>`,
+      )}`,
+    )}
     ${section('guide-questions', t.questionsHeading, items(t.questions))}
     ${section(
       'guide-files',

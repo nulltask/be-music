@@ -36,6 +36,20 @@ test.each([
   }
 });
 
+test('marks the guide as where the reader is, not the lists', () => {
+  const scopeOf = (path: string) =>
+    renderPage({ locale: 'ja', requestURL: `https://registry.be-music.app${path}` }, '', html``)
+      .split('data-registry-scope')[1]!
+      .split('</nav>')[0]!
+      .replace(/\s+/g, ' ');
+  const guide = scopeOf('/guide');
+  expect(guide).toContain('href="/guide" aria-current="true"');
+  expect(guide.match(/aria-current/g)).toHaveLength(1);
+  const tracks = scopeOf('/tracks');
+  expect(tracks).toContain('href="/guide"');
+  expect(tracks).not.toContain('href="/guide" aria-current');
+});
+
 test('draws one underline under the current link of each header row, for the page change to slide', () => {
   const page = renderPage({ locale: 'ja', requestURL: 'https://registry.be-music.app/packages/x' }, '', html``);
   const row = (marker: string) => page.split(marker)[1]!.split('</nav>')[0]!.replace(/\s+/g, ' ');

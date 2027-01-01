@@ -32,11 +32,19 @@ export const pictureOf = (content: unknown): string =>
     )
     .replace(/<(\/?)h[1-6]\b/g, '<$1div');
 
-/** A picture and the caption that says what it shows; the picture itself is left out for assistive technology. */
+/**
+ * A picture and the caption that says what it shows; the picture itself is left out for assistive technology. It is
+ * drawn smaller than the real screen on a mat of another shade, so nobody takes it for the page's own controls.
+ */
 const figure = (name: string, caption: string, content: unknown): TemplateResult =>
   html`<figure class="mt-2 grid min-w-0 gap-2" data-guide-figure=${name}>
-    <div class="bg-background grid min-w-0 gap-4 rounded-md border p-4 select-none [&_div:empty]:hidden" inert>
-      ${unsafeHTML(pictureOf(content))}
+    <div class="bg-muted min-w-0 rounded-md border p-4 sm:px-10 sm:py-6">
+      <div
+        class="bg-background grid min-w-0 gap-4 rounded-md border p-4 shadow-md select-none [zoom:0.8] [&_div:empty]:hidden"
+        inert
+      >
+        ${unsafeHTML(pictureOf(content))}
+      </div>
     </div>
     <figcaption class="text-muted-foreground text-xs">${caption}</figcaption>
   </figure>`;
