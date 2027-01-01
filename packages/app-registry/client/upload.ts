@@ -16,6 +16,7 @@ import { renderOwned } from './owned.ts';
 import { RATE_LIMITED_WAIT_MS, sendWithinLimit } from './rate-limit-wait.ts';
 import { protectUpload } from './upload-guard.ts';
 import { messages } from './messages.ts';
+import { keepRegistration } from './registration.ts';
 import { reloadLoses } from './reload.ts';
 import { isDocked, keepUpload, type LiveUpload } from './upload-dock.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
@@ -968,7 +969,9 @@ export function mountUpload(root: HTMLElement): void {
  * its state, by which htmx restores pages.
  */
 function reloadInto(upload: LiveUpload, path?: string): boolean {
-  if (isDocked(upload) || reloadLoses(upload)) return false;
+  // Files added from a dialog lead to a new check, which the page has to show; what was typed comes back after it.
+  const kept = upload.root.closest('dialog') !== null && !isDocked(upload) && keepRegistration(document);
+  if (isDocked(upload) || reloadLoses(upload, kept)) return false;
   if (path !== undefined) history.replaceState(history.state, '', path);
   location.reload();
   return true;
