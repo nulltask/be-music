@@ -30,7 +30,9 @@ flowchart TD
   pick -->|beatoraja| bea
 ```
 
-各画面の操作と、キー操作ごとの既定のキーは 1 つの表にまとめます（`session/controls/control-actions.ts` の `CONTROL_ACTIONS`）。既定は物理キーか操作ボタンで、ユーザーが操作に割り当てたキーは既定のキーの代わりになります（`actionKeys`）。系統が使っていないキーは、ぶつからない限りほかの系統の意味を持ちます。プレイ中に譜面のレーンが使うキーはレーンになります。レーンと START・SELECT は同じキーにできない（キーコンフィグが拒否する）ので、画面がどちらかを選ぶ必要はありません。
+各画面の操作と、キー操作ごとの既定のキーは 1 つの表にまとめます（`session/controls/control-actions.ts` の `CONTROL_ACTIONS`）。既定は物理キーか操作ボタンで、ユーザーが操作に割り当てたキーは既定のキーの代わりになります（`actionKeys`）。系統が使っていないキーは、ぶつからない限りほかの系統の意味を持ちます。プレイ中に譜面のレーンが使うキーはレーンになります。START・SELECT と 5 / 7 / 10 / 14 KEY のレーンは同じキーにできない（キーコンフィグが拒否する）ので、画面がどちらかを選ぶ必要はありません。
+
+24 / 48 KEY と generic キーボードにはキーコンフィグがなく、レーンの既定のキーに Q・W・O・P が含まれます。ここではレーンを弾くキーはレーンとしてだけ働き、START と SELECT にはレーンが使わないキーが必要です。beatoraja でも同じ結果になります。レーンが先にキーボードを読んでそのキーを処理済みにするため、START と SELECT からは変化がないように見えます（[`KeyBoardInputProcesseor.poll` L101-L126](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/input/KeyBoardInputProcesseor.java#L101-L126)、`8320241d`）[V]。LR2 にキーボードモードはありません。START と SELECT の既定のキーをもう 1 組用意することはしません。参照実装に前例がなく、ユーザーが空いているキーに移せるためです。beatoraja のキー操作でハイスピードを変えるのは START だけなので、移すまでは、WINDOW HOLD がオンのときを除いてプレイ中にキーで変えられません。
 
 プレイは START と SELECT を `control-input` コマンドとしてエンジンに送り、リプレイはそれを物理キーとともに記録します（`ReplayPlay.controlInputs`）。レーンの入力にも物理キーを記録します（`ReplayInputEvent.code`）。どちらも診断用です。ボタンが何をしたかはその結果の側に記録され、シミュレータはどちらも読みません。
 

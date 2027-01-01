@@ -588,6 +588,17 @@ function controlButtonsOfPlayKey(ctx: PlayInputContext, event: KeyboardEvent): C
   return controlButtonsOfKey(event, map);
 }
 
+/**
+ * Whether `event`'s key plays a lane the player cannot move off it: the 24 / 48 KEY and generic keyboards keep their
+ * default lane keys (`LaneKeyGroup` has no group for them), and those include START's and SELECT's, Q / W and O / P.
+ */
+function isFixedLaneKey(ctx: PlayInputContext, event: KeyboardEvent): boolean {
+  const variant = ctx.chartPlayVariant;
+  if (variant !== '24' && variant !== '48' && !variant.startsWith('generic-')) return false;
+  const laneTokens = resolveLaneInputTokens(ctx.preparedChart?.laneBindings);
+  return keyboardEventToTokens(event).some((token) => laneTokens.has(token));
+}
+
 /** Takes a key going down or up into the buttons the play holds and the quit key's hold; returns the buttons' changes. */
 export function trackPlayKey(ctx: PlayInputContext, type: 'down' | 'up', event: KeyboardEvent): ControlButtonChange[] {
   if (/^Digit\d$/u.test(event.code) && !event.repeat) {
@@ -616,12 +627,16 @@ export function trackPlayKey(ctx: PlayInputContext, type: 'down' | 'up', event: 
     else quitKeyDownAtByPlay.delete(ctx);
   }
   const tracker = controlButtonsHeld(ctx);
+  let buttons = controlButtonsOfPlayKey(ctx, event);
+  // Such a lane keeps its key, as in beatoraja, where a key that is both plays the lane and START never sees it. Only the
+  // press is taken: a button that went down before the chart was ready must still come up.
+  if (type === 'down' && isFixedLaneKey(ctx, event)) buttons = buttons.filter((button) => !isStartOrSelect(button));
   const changes = tracker.handle({
     type,
     code: event.code,
     repeat: event.repeat,
     timeStamp: event.timeStamp,
-    buttons: controlButtonsOfPlayKey(ctx, event),
+    buttons,
   });
   if (!isStartAndSelectDown(tracker)) cancelStartSelectHold(ctx);
   return changes;
@@ -670,6 +685,7 @@ function stepPlayHiSpeed(ctx: PlayInputContext, steps: 1 | -1): void {
  * - START and SELECT held for {@link START_SELECT_QUIT_MS} quit; after the last note either one alone ends the play.
  * - beatoraja's WINDOW HOLD takes START as held until the last note ({@link windowHoldsStart}): every key press runs the
  *   START + key controls, and START pressed twice no longer switches the lane cover, since START never comes up.
+ * - A key that plays a lane of a 24 / 48 KEY or generic keyboard is neither button ({@link trackPlayKey}).
  *
  * Returns whether the key was START or SELECT (a lane key goes on to the lane either way).
  */

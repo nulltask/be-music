@@ -1,5 +1,7 @@
 import { createHiSpeedState, createPlayState } from '@be-music/player-scene-model';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
+import type { ChartPlayVariant } from '@be-music/chart-model';
+import { createLaneBindings, resolvePlayVariantLaneChannels } from '@be-music/player-engine/lanes';
 import { createPlayerInputSignalBus } from '@be-music/player-engine/signals';
 import {
   handleSharedEngineExitKey,
@@ -318,6 +320,113 @@ describe('START and SELECT in a play', () => {
     release(play, 'KeyQ', 50);
     handleSharedEngineExitKey(play, key('KeyQ', { timeStamp: 100 }));
     expect(play.playState.view.covers[0]?.suddenOn).toBe(true);
+  });
+
+  describe('where lanes take their keys', () => {
+    /** A play of `playVariant` on its default lane keys, or the player's own. */
+    function playOn(playVariant: ChartPlayVariant, options: ConstructorParameters<typeof PlaySession>[0] = {}) {
+      const play = new PlaySession({ initialHiSpeed: 2, ...options });
+      play.playState = coveredPlay().playState;
+      play.chartPlayVariant = playVariant;
+      play.preparedChart = {
+        laneBindings: createLaneBindings(resolvePlayVariantLaneChannels([], playVariant), {
+          playVariant,
+          ...(options.laneKeys !== undefined ? { laneKeys: options.laneKeys } : {}),
+        }),
+      } as unknown as typeof play.preparedChart;
+      return play;
+    }
+    const suddenOn = (play: PlaySession) => play.playState.view.covers[0]?.suddenOn;
+    const pressTwice = (play: PlaySession, code: string) => {
+      handleSharedEngineExitKey(play, key(code, { timeStamp: 0 }));
+      release(play, code, 50);
+      handleSharedEngineExitKey(play, key(code, { timeStamp: 100 }));
+      release(play, code, 150);
+    };
+
+    const collisions = ['KeyQ', 'KeyW', 'KeyO', 'KeyP'] as const;
+    const keyboards = (['24', '48', 'generic-28'] as const).flatMap((variant) =>
+      (['lr2', 'beatoraja'] as const).map((scheme) => [variant, scheme] as const),
+    );
+
+    test.each(keyboards)(
+      '%s KEY, %s controls: Q, W, O or P pressed twice switches no lane cover',
+      (variant, scheme) => {
+        const play = playOn(variant, { controlScheme: scheme });
+        for (const code of collisions) {
+          pressTwice(play, code);
+          expect(suddenOn(play)).toBe(false);
+        }
+      },
+    );
+
+    test.each(keyboards)('%s KEY, %s controls: Q, W, O or P held with a key steps no hi-speed', (variant, scheme) => {
+      const play = playOn(variant, { controlScheme: scheme });
+      const adjust = vi.spyOn(viewSettings, 'adjustWhiteNumber').mockReturnValue(true);
+      for (const held of collisions) {
+        handleSharedEngineExitKey(play, key(held));
+        expect(heldStartSelect(play)).toEqual({ start: false, select: false });
+        for (const code of ['KeyZ', 'KeyS', 'KeyB', 'KeyH']) {
+          handleSharedEngineExitKey(play, key(code));
+          release(play, code);
+          expect(play.getHiSpeed()).toBe(2);
+        }
+        release(play, held);
+      }
+      expect(adjust).not.toHaveBeenCalled();
+      adjust.mockRestore();
+    });
+
+    test.each(keyboards)('%s KEY, %s controls: Q + W or O + P held does not quit the play', (variant, scheme) => {
+      vi.useFakeTimers();
+      try {
+        const play = playOn(variant, { controlScheme: scheme });
+        const exit = vi.spyOn(play, 'requestExit').mockImplementation(() => {});
+        for (const code of collisions) handleSharedEngineExitKey(play, key(code));
+        vi.advanceTimersByTime(START_SELECT_QUIT_MS);
+        for (const code of collisions) release(play, code);
+        // Nor does one of them alone after the last note.
+        play.playMoments.allNotesDoneAtMs = 1000;
+        for (const code of collisions) handleSharedEngineExitKey(play, key(code));
+        expect(exit).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    test.each(keyboards)('%s KEY, %s controls: START moved to a key no lane takes works', (variant, scheme) => {
+      const play = playOn(variant, { controlScheme: scheme, controlKeys: { '1P-start': ['y'] } });
+      pressTwice(play, 'KeyY');
+      expect(suddenOn(play)).toBe(true);
+      handleSharedEngineExitKey(play, key('KeyY', { timeStamp: 1000 }));
+      handleSharedEngineExitKey(play, key('KeyS'));
+      expect(play.getHiSpeed()).toBeCloseTo(2 + HISPEED_STEP);
+    });
+
+    test.each(['5', '7', '9', '10', '14', 'generic-10'] as const)(
+      '%s KEY: Q is START, as no lane takes it',
+      (variant) => {
+        const play = playOn(variant);
+        pressTwice(play, 'KeyQ');
+        expect(suddenOn(play)).toBe(true);
+      },
+    );
+
+    test('9 KEY: a key the player gave both a lane and START stays both', () => {
+      const play = playOn('9', { laneKeys: { popn: { '1': ['q'] } } });
+      pressTwice(play, 'KeyQ');
+      expect(suddenOn(play)).toBe(true);
+    });
+
+    test('START held since before the chart was ready comes up with its key', () => {
+      const play = new PlaySession();
+      handleSharedEngineExitKey(play, key('KeyQ'));
+      expect(heldStartSelect(play).start).toBe(true);
+      const { chartPlayVariant, preparedChart } = playOn('24');
+      Object.assign(play, { chartPlayVariant, preparedChart });
+      release(play, 'KeyQ');
+      expect(heldStartSelect(play).start).toBe(false);
+    });
   });
 
   test('START and SELECT held for START_SELECT_QUIT_MS quit; after the last note either one ends the play', () => {
