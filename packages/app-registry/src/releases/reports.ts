@@ -27,6 +27,8 @@ export const RIGHTS_REPORT_LENGTHS: Readonly<Record<RightsReportField, number>> 
   basis: 2000,
 };
 
+export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
+
 export const reportSchema = v.strictObject({
   releaseId: v.pipe(v.string(), v.uuid()),
   category: v.picklist(REPORT_CATEGORIES),
