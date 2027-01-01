@@ -1,6 +1,7 @@
 import htmx from 'htmx.org';
 import { afterEach, beforeAll, expect, test, vi } from 'vite-plus/test';
 import { setUpElements } from './elements.ts';
+import './embed.ts';
 import { mountInPlaceUpdates } from './in-place.ts';
 
 // The client's own templates and htmx's real morph, on the parts of the pages an in-place update meets.
@@ -417,4 +418,18 @@ test('a poll that answers while the form of a dialog is on its way leaves the di
   held.get('form')!(new Response(draftPage('sent')));
   await vi.waitFor(() => expect(now()).toBe('sent'));
   expect(dialog.open).toBe(false);
+});
+
+test('the copy button of a share link stays through an update', async () => {
+  const shared = (now: string) =>
+    page(`<p data-now>${now}</p>${inPlaceForm('')}<div data-share-row><input readonly value="https://registry.example/t">
+      <registry-embed-copy data-label="Copy link" data-copied="Copied" data-failed="Copy manually"></registry-embed-copy>
+    </div>`);
+  open(shared('0'));
+  serve(shared('1'));
+  const button = document.querySelector('registry-embed-copy button');
+  expect(button).not.toBeNull();
+  document.querySelector<HTMLFormElement>('[data-act]')!.requestSubmit();
+  await vi.waitFor(() => expect(now()).toBe('1'));
+  expect(document.querySelector('registry-embed-copy button')).toBe(button);
 });

@@ -21,6 +21,7 @@ import {
   trackOfDistribution,
 } from '../drafts/add-ons.ts';
 import { ADD_ON_POLICIES, RELEASE_VISIBILITIES } from '../db/schema.ts';
+import { changeReleasePermissions, releasePermissions } from '../releases/permissions.ts';
 import { changeReleaseVisibility } from '../releases/visibility.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
@@ -262,12 +263,13 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   const trackId = draft.addOnReleaseId === null ? await trackOfDistribution(c, draft.distributionId) : null;
   // Tracks of the same work, as the Scoreboard files the charts: only a main registration names its track. Asked
   // alongside the add-on policy, so a slow Scoreboard adds no wait of its own.
-  const [earlier, updateId, trackAddOnPolicy, work] = await Promise.all([
+  const [earlier, updateId, trackAddOnPolicy, permissions, work] = await Promise.all([
     release && draft.distributionId ? earlierRevisions(c, draft.distributionId, release.revision) : [],
     release?.state === 'published' && draft.distributionId
       ? activeUpdateId(c, publisher.id, draft.distributionId)
       : null,
     trackId === null ? null : addOnPolicyOf(c.env.DB, trackId),
+    release?.state === 'published' ? releasePermissions(c, draft.id, release.id) : undefined,
     report === null || draft.addOnReleaseId !== null
       ? undefined
       : sameWork(
@@ -296,6 +298,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     report,
     prepared,
     release,
+    ...(permissions === undefined ? {} : { permissions }),
     earlier,
     ...(share === undefined ? {} : { share }),
     ...(trackAddOnPolicy === null ? {} : { trackAddOnPolicy }),
@@ -712,6 +715,34 @@ export function createPages() {
           }
         : undefined,
     );
+    deliverOutbox(c);
+    return seeOther(c, `/drafts/${draftId}?notice=saved`);
+  });
+
+  pages.post('/drafts/:id/permissions', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    const release = await releaseOfDraft(c, draftId);
+    if (release === null || release.id !== text(form, 'releaseId'))
+      throw new Problem(404, 'not-found', 'No such page.');
+    const uses = new Set(form.getAll('uses'));
+    try {
+      const { jobId } = await changeReleasePermissions(c, author.actor, release.id, {
+        uses: {
+          originalDownload: uses.has('originalDownload'),
+          bemuseDistribution: uses.has('bemuseDistribution'),
+        },
+        termsVersion: text(form, 'termsVersion') ?? '',
+      });
+      if (jobId !== null) dispatchJob(c, jobId);
+    } catch (error) {
+      // The release or the terms changed since the page was read: it comes back as it is now.
+      const stale = error instanceof Problem && ['generation-mismatch', 'terms-changed'].includes(error.code);
+      if (!stale) throw error;
+      return seeOther(c, `/drafts/${draftId}?notice=stale`);
+    }
     deliverOutbox(c);
     return seeOther(c, `/drafts/${draftId}?notice=saved`);
   });

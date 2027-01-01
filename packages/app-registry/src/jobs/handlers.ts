@@ -1,6 +1,7 @@
 import { fillPrepareSlots } from '../prepare/auto.ts';
 import { runPrepareJob } from '../prepare/run.ts';
 import { publishRegistration } from '../releases/automatic.ts';
+import { runPermissionsJob } from '../releases/permissions-job.ts';
 import { runScanJob } from '../scan/run.ts';
 import { runJob, runQueuedJobs, type JobHandlers, type JobRunner } from './runner.ts';
 
@@ -15,6 +16,7 @@ export const JOB_HANDLERS: JobHandlers = {
     if (outcome !== 'retry') await fillPrepareSlots(runner);
     return outcome;
   },
+  permissions: runPermissionsJob,
 };
 
 /** Claims and runs one job by ID (a scan or a preparation), if it can be claimed now. */

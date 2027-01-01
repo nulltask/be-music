@@ -3,7 +3,6 @@ import type { BlobDescriptor } from '@be-music/registry-schema';
 import { createSHA256 } from '@be-music/shared-utils/hash';
 import type { ProgressReporter } from '../jobs/progress.ts';
 import { leaseKeeper, R2_CONCURRENCY, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
-import type { ScanReport } from '../scan/analyze.ts';
 import { isModifiedAt } from '../drafts/modified-time.ts';
 import { archiveIndexKey } from '../storage/blob-key.ts';
 import { blobURL } from './manifest.ts';
@@ -306,7 +305,7 @@ export async function storeOriginalArchive(
   runner: JobRunner,
   job: ClaimedJob,
   input: {
-    report: ScanReport;
+    report: { files: readonly ArchiveSourceFile[] };
     blobKey: (sha256: string) => string;
     progress: ProgressReporter;
     crc32s?: ReadonlyMap<string, number>;

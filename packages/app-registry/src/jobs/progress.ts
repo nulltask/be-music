@@ -4,14 +4,15 @@ import type { ClaimedJob, JobRunner } from './runner.ts';
  * The stages a job reports while it runs, in the order it shows them. A scan reads the files and analyzes them; a
  * preparation stores them, converts what the web profiles deliver, bundles the small ones, packs the originals into a
  * ZIP, exports for Bemuse and waits for the videos, the SoundFonts and the preview, which are made beside all of that.
- * A stage with nothing to do is skipped.
+ * A use allowed after publication needs only the ZIPs or the Bemuse export. A stage with nothing to do is skipped.
  */
 export const JOB_STAGES = {
   scan: ['read', 'analyze'],
   prepare: ['store', 'convert', 'bundle', 'archive', 'bemuse', 'video', 'soundfont', 'preview', 'manifest'],
+  permissions: ['archive', 'bemuse'],
 } as const;
 
-export type JobStage = (typeof JOB_STAGES)['scan' | 'prepare'][number];
+export type JobStage = (typeof JOB_STAGES)[keyof typeof JOB_STAGES][number];
 
 /** Where a running job is: `done` of the stage's `total` items (files, conversions, bundles or chunks). */
 export interface JobProgress {

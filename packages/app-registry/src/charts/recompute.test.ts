@@ -212,7 +212,10 @@ describe('computing the stored fingerprints of a Release again', () => {
     const detail = await json(await registry.request(`/v0/releases/${release.id}`));
     expect(detail).toMatchObject({ manifestURL, manifestDigest: computeManifestDigest(manifest) });
     expect(detail.manifestDigest).not.toBe(release.digest);
-    const original = await registry.request(`/v0/releases/${release.id}/manifest`);
+    const byId = await registry.request(`/v0/releases/${release.id}/manifest`);
+    expect(byId.headers.get('x-manifest-digest')).toBe(detail.manifestDigest);
+    expect((await registry.request(`/v0/releases/${release.id}/manifest?metadata=${'0'.repeat(64)}`)).status).toBe(404);
+    const original = await registry.request(new URL(manifestURL).pathname);
     expect(original.headers.get('x-manifest-digest')).toBe(release.digest);
 
     const catalog = await json(await registry.request(`/v0/catalogs/track/${release.trackId}`));

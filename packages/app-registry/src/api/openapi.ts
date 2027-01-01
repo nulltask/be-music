@@ -243,7 +243,7 @@ export function registryOpenAPI(origin: string) {
       },
       '/v0/releases/{id}/manifest': {
         get: {
-          summary: 'Read the original manifest or its enriched copy by release ID',
+          summary: 'Read the current manifest by release ID',
           parameters: [path('id'), query('metadata', sha256), ifNoneMatch],
           responses: manifestResponse,
         },

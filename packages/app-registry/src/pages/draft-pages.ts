@@ -18,6 +18,7 @@ import { RELEASE_VISIBILITIES, RIGHTS_ROLES, type ReleaseVisibility } from '../d
 import type { PublisherContext } from '../publishers/context.ts';
 import { trackDefaults } from '../prepare/manifest.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
+import type { ReleasePermissions } from '../releases/permissions.ts';
 import type { ReleaseView } from '../releases/publish.ts';
 import { reportBody } from './scan-report.ts';
 export { keysLabel, bpmLabel, lengthLabel } from './scan-report.ts';
@@ -46,6 +47,7 @@ import {
 import { fileText } from './file-text.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { publicTrackSettings, visibilityControl } from './visibility-control.ts';
+import { permissionsForm, permissionsStatus } from './release-permissions.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { registrationConfirmation } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
@@ -317,6 +319,8 @@ export interface DraftPageInput {
   earlier?: readonly EarlierRevision[];
   /** The Release the draft became, once published. */
   release?: ReleaseView | null;
+  /** What the published Release allows, and a change of it under way. */
+  permissions?: ReleasePermissions;
   updateId?: string;
   /** Whether every public Package may list the Release; `undefined` when the actor cannot manage that. */
   publicGranted?: boolean;
@@ -597,6 +601,8 @@ const preparationFailed = (input: DraftPageInput) =>
   input.draft.state === 'FAILED' && currentJob(input, 'prepare')?.state === 'failed';
 
 function jobStatus(t: PageText, locale: Locale, input: DraftPageInput) {
+  // A published draft's only job prepares a use allowed later, which the Release's own section shows.
+  if (FINAL_DRAFT_STATES.has(input.draft.state)) return nothing;
   // The problems at the top of the page say what to do; trying again with the same files would fail again.
   if (problemsOf(input)?.kind === 'blocked') return nothing;
   const job = currentJob(input, 'prepare') ?? currentJob(input, 'scan');
@@ -739,6 +745,7 @@ function registrationOptions(
   locale: Locale,
   input?: DraftPageInput,
   visibilities: readonly ReleaseVisibility[] = RELEASE_VISIBILITIES,
+  showUses = true,
 ) {
   const form = input?.form;
   const addOn = input?.addOn;
@@ -767,7 +774,7 @@ function registrationOptions(
   return html`
     <fieldset class="grid min-w-0 gap-3" data-rights-panel>
       <legend class="font-medium">${t.rights}</legend>
-      ${addOn === undefined ? html`<p class="text-muted-foreground text-sm">${t.rightsLead}</p>` : nothing}
+      ${addOn === undefined && showUses ? html`<p class="text-muted-foreground text-sm">${t.rightsLead}</p>` : nothing}
       ${
         declaration === null
           ? nothing
@@ -805,36 +812,40 @@ function registrationOptions(
             </p>`
       }
       ${addOn === undefined ? nothing : html`<p class="text-muted-foreground text-sm">${t.settings.addOnUses}</p>`}
-      <fieldset class="grid min-w-0 gap-3 text-sm">
-        <legend class="mb-2 font-medium">${t.permittedUses}</legend>
-        ${permissionOrder
-          .filter((use) => addOn === undefined || use !== 'bemuseDistribution')
-          .map((use) => {
-            const fixed = use === 'webPlayback' && fixedPlayback;
-            return html`<label
-              class=${fixed ? 'flex items-start gap-2 border-b pb-3' : 'flex cursor-pointer items-start gap-2'}
-            >
-              <input
-                class="input mt-0.5 shrink-0"
-                type="checkbox"
-                name="uses"
-                value=${use}
-                ?checked=${fixed || used(use)}
-                ?disabled=${fixed}
-                aria-invalid=${invalid(use)}
-                aria-describedby=${'use-hint-' + use}
-              />
-              <span class="grid gap-0.5">
-                <span
-                  >${t.uses[use]}
-                  ${fixed ? html`<span class="badge" data-variant="secondary">${t.required}</span>` : nothing}</span
-                >
-                <span id=${'use-hint-' + use} class="text-muted-foreground text-xs">${t.useHints[use]}</span>
-              </span>
-            </label>`;
-          })}
-        ${fixedPlayback ? html`<input type="hidden" name="uses" value="webPlayback" />` : nothing}
-      </fieldset>
+      ${
+        showUses
+          ? html`<fieldset class="grid min-w-0 gap-3 text-sm">
+              <legend class="mb-2 font-medium">${t.permittedUses}</legend>
+              ${permissionOrder
+                .filter((use) => addOn === undefined || use !== 'bemuseDistribution')
+                .map((use) => {
+                  const fixed = use === 'webPlayback' && fixedPlayback;
+                  return html`<label
+                    class=${fixed ? 'flex items-start gap-2 border-b pb-3' : 'flex cursor-pointer items-start gap-2'}
+                  >
+                    <input
+                      class="input mt-0.5 shrink-0"
+                      type="checkbox"
+                      name="uses"
+                      value=${use}
+                      ?checked=${fixed || used(use)}
+                      ?disabled=${fixed}
+                      aria-invalid=${invalid(use)}
+                      aria-describedby=${'use-hint-' + use}
+                    />
+                    <span class="grid gap-0.5">
+                      <span
+                        >${t.uses[use]}
+                        ${fixed ? html`<span class="badge" data-variant="secondary">${t.required}</span>` : nothing}</span
+                      >
+                      <span id=${'use-hint-' + use} class="text-muted-foreground text-xs">${t.useHints[use]}</span>
+                    </span>
+                  </label>`;
+                })}
+              ${fixedPlayback ? html`<input type="hidden" name="uses" value="webPlayback" />` : nothing}
+            </fieldset>`
+          : nothing
+      }
     </fieldset>
     <div class="grid min-w-0 content-start gap-1.5 sm:gap-2" data-visibility-panel>
       ${
@@ -928,6 +939,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
       />
     </label>`;
   const release = input.release;
+  const permissions = input.mayPublish && release?.state === 'published' ? input.permissions : undefined;
   const editVisibility = release?.state === 'published' && input.publicGranted !== undefined;
   // The dialog's footer holds the button, at its bottom right, outside the section the client replaces.
   const submit = finalized
@@ -987,6 +999,19 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
             </div>`
           : nothing
       }
+      ${
+        release == null || permissions === undefined
+          ? nothing
+          : permissionsForm(t, locale, {
+              draftId: draft.id,
+              releaseId: release.id,
+              termsVersion: draft.rights.termsVersion,
+              addOn: input.addOn !== undefined,
+              held: release.held,
+              permissions,
+              terms: termsNote(t, t.termsSaveNote),
+            })
+      }
       <form
         class="grid gap-3"
         id=${SETTINGS_FORM_ID}
@@ -1009,7 +1034,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
             ${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
             ${finalized ? nothing : html`<p class="text-muted-foreground text-sm">${t.settings.trackHint}</p>`}
           </fieldset>
-          ${registrationOptions(t, locale, input, editVisibility ? [] : RELEASE_VISIBILITIES)}
+          ${registrationOptions(t, locale, input, editVisibility ? [] : RELEASE_VISIBILITIES, permissions === undefined)}
         </fieldset>
       </form> `,
   );
@@ -1103,7 +1128,7 @@ function settingsDialog(t: PageText, open: boolean, submit: TemplateResult | typ
  * How many charts the Bemuse export has and why each other one is left out (docs/registry-spec.md section 6.1), for a
  * preparation whose rights ask for Bemuse delivery.
  */
-function bemuseExportView(t: PageText, prepared: PrepareSummary | null) {
+function bemuseExportView(t: PageText, prepared: { bemuse?: PrepareSummary['bemuse'] | undefined } | null) {
   const bemuse = prepared?.bemuse;
   if (bemuse === undefined) return nothing;
   const texts = t.prepare.bemuse;
@@ -1213,6 +1238,12 @@ function releaseSummary(t: PageText, locale: Locale, release: ReleaseView) {
   </div>`;
 }
 
+/** The Bemuse export the Release delivers: none once it may not be, and the latest one where it was allowed later. */
+const releaseExport = ({ permissions, prepared }: DraftPageInput) =>
+  permissions === undefined
+    ? prepared
+    : { bemuse: permissions.current.bemuseDistribution ? (permissions.bemuse ?? prepared?.bemuse) : undefined };
+
 /**
  * Publishing a prepared draft, and the Release it became (docs/registry-spec.md section 3.1): the visibility to publish
  * with, then the Release's revision, its manifest and a way to take it down.
@@ -1224,12 +1255,12 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
     return section(
       'publish',
       heading,
-      html`${releaseSummary(t, locale, release)}
+      html`${releaseSummary(t, locale, release)} ${permissionsStatus(t, locale, input.permissions)}
       ${
         release.state === 'yanked'
           ? nothing
           : html`${excludedCharts(locale, input.prepared?.excludedCharts ?? [], input.report)}
-              ${release.held ? nothing : shareView(locale, input.share)} ${bemuseExportView(t, input.prepared)}
+              ${release.held ? nothing : shareView(locale, input.share)} ${bemuseExportView(t, releaseExport(input))}
               ${input.embedURL === undefined ? nothing : playEmbedFrame(input.embedURL, t.publish.previewTitle)}
               <details class="min-w-0 text-sm">
                 <summary class="cursor-pointer font-medium">${t.publish.technical}</summary>
