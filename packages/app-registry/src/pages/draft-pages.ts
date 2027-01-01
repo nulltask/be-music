@@ -26,6 +26,7 @@ import type { ScanReport } from '../scan/analyze.ts';
 import type { SameWork } from '../scoreboard/chartsets.ts';
 import { browseText } from './browse-text.ts';
 import { formatBytes, formatDate, formatRecent, withValue } from './format.ts';
+import { termsVersionLabel } from './terms-pages.ts';
 import { shareView } from './share-view.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
 import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
@@ -747,7 +748,7 @@ function registrationOptions(
         declaration === null
           ? nothing
           : html`<p class="text-sm" data-declaration>
-              ${withValue((at) => t.declared(t.roles[declaration.role], at, declaration.termsVersion), formatDate(declaration.declaredAt, locale))}
+              ${withValue((at) => t.declared(t.roles[declaration.role], at, termsVersionLabel(declaration.termsVersion, locale)), formatDate(declaration.declaredAt, locale))}
             </p>`
       }
       ${
