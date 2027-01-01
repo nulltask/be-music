@@ -1,11 +1,14 @@
 import { Container, GlProgram, Graphics, type Filter } from 'pixi.js';
-import { expect, test, vi } from 'vite-plus/test';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { pointLayerFor } from './particle-layer.ts';
+import { setTextResolution } from './resolution.ts';
 import { retainedShapesFor, type ShapeBuilder } from './retained-shapes.ts';
 import { shownShapes } from './test-support.ts';
 
 // Compiling the GLSL program probes a WebGL context for its precision, which Node has none of.
 vi.spyOn(GlProgram, 'from').mockReturnValue({} as GlProgram);
+
+afterEach(() => setTextResolution(1));
 
 function setup() {
   const layer = new Container();
@@ -171,4 +174,20 @@ test('goes with its anchor', () => {
   const drawn = host();
   anchor.destroy();
   expect(drawn.destroyed).toBe(true);
+});
+
+test('builds a shape again when the display density changes', () => {
+  const { shapes, box, render } = setup();
+  shapes.draw(box, 0, 0, 10, 10, 0xffffff, 1);
+  render();
+  setTextResolution(0.5);
+  shapes.draw(box, 0, 0, 10, 10, 0xffffff, 1);
+  expect(box).toHaveBeenCalledTimes(2);
+});
+
+test('keeps a one-pixel rule at least a device pixel thick', () => {
+  const { layer, shapes } = setup();
+  setTextResolution(0.5);
+  shapes.rect(0, 40, 480, 1, 0xffffff, 1);
+  expect(shownShapes(layer)[0]).toMatchObject({ y: 40, w: 480, h: 2 });
 });

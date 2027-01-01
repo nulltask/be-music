@@ -2,6 +2,8 @@
 
 import { Container, Graphics } from 'pixi.js';
 
+export { setTextResolution } from './resolution.ts';
+
 /** A shape on screen: what it is, the rectangle it covers in its layer, its colour (`undefined` for a gradient) and opacity. */
 export interface DrawnShape {
   kind: 'rect' | 'circle' | 'roundRect' | 'poly';

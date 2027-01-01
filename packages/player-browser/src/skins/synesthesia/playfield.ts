@@ -1,4 +1,4 @@
-import { Color, FillGradient, Graphics, type Container } from 'pixi.js';
+import { Color, FillGradient, type Graphics, type Container } from 'pixi.js';
 import { BurstFields, drawSkirt, drawSparks } from './burst.ts';
 import { emberColor, hsvToHex } from './space.ts';
 import {
@@ -50,6 +50,7 @@ import {
   retainedShapesFor,
   type ShapeBuilder,
   wheelArrowPoints,
+  SkinGraphics,
 } from '../pixi-kit/index.ts';
 
 /** Per-lane-class light: note body, glow hue (0..1), and the colour the lane beam / key cap light up in. */
@@ -511,7 +512,7 @@ export function renderSynesthesiaBombs({
   if (layer && lanes?.length) {
     let mask = bombMasks.get(layer);
     if (!mask) {
-      mask = new Graphics();
+      mask = new SkinGraphics();
       layer.addChild(mask);
       layer.mask = mask;
       bombMasks.set(layer, mask);

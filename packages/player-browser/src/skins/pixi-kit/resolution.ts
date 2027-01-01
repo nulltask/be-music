@@ -15,3 +15,12 @@ export function setTextResolution(pixelRatio: number): void {
 export function textResolution(): number {
   return current;
 }
+
+/**
+ * `size`, a length in design pixels, widened to one device pixel when the stage is drawn so small that it would fall
+ * under one. A size under a design pixel is returned as it is: a bar that has barely begun to grow, or a streak drawn
+ * faint on purpose.
+ */
+export function visibleThickness(size: number): number {
+  return size >= 1 ? Math.max(size, 1 / current) : size;
+}

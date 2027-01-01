@@ -1,7 +1,7 @@
 // Pieces of the Synesthesia select screen's focused-chart card: the labels, chips and frames both stages share, and the
 // portrait card's sections.
 
-import { Graphics, type Container } from 'pixi.js';
+import { type Graphics, type Container } from 'pixi.js';
 import {
   easeOutCubic,
   formatPlayVariantLabel,
@@ -12,7 +12,7 @@ import {
   type BeMusicFolderLamps,
   type LibraryChart,
 } from '@be-music/player-skin-sdk';
-import { addHitArea, type PixiSelectFrame, type SkinTextOptions } from '../pixi-kit/index.ts';
+import { addHitArea, type PixiSelectFrame, type SkinTextOptions, SkinGraphics } from '../pixi-kit/index.ts';
 import { drawGlassSurface } from './glass.ts';
 import { drawReticle } from './draw.ts';
 import { canStartFocusedEntry, drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
@@ -115,7 +115,7 @@ export function drawPortraitHeader(
   categoryName: string,
 ): number {
   const { layer, designWidth } = frame;
-  const header = new Graphics();
+  const header = new SkinGraphics();
   header.label = 'synesthesia-select/header';
   layer.addChild(header);
   header.rect(0, 0, designWidth, 40).fill({ color: SYN_VOID, alpha: 0.5 });
@@ -341,7 +341,7 @@ export function drawPortraitFooter(
 ): void {
   const { layer, designWidth, designHeight, entries } = frame;
   const footY = designHeight - 17;
-  const footer = new Graphics();
+  const footer = new SkinGraphics();
   footer.label = 'synesthesia-select/footer';
   layer.addChild(footer);
   footer.rect(0, designHeight - 32, designWidth, 1).fill({ color: accent, alpha: 0.3 });

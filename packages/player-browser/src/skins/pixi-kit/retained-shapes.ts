@@ -1,4 +1,6 @@
-import { Container, Graphics, type Filter } from 'pixi.js';
+import { Container, type Filter, type Graphics } from 'pixi.js';
+import { textResolution, visibleThickness } from './resolution.ts';
+import { SkinGraphics } from './skin-graphics.ts';
 
 /**
  * Builds a shape's geometry in white, `w` × `h` with its top-left corner at `(x, y)`; its place, colour and opacity come
@@ -8,10 +10,12 @@ export type ShapeBuilder = (graphics: Graphics, x: number, y: number, w: number,
 
 /** One retained shape, and what its geometry was last built from. */
 interface RetainedShape {
-  readonly graphics: Graphics;
+  readonly graphics: SkinGraphics;
   build: ShapeBuilder | undefined;
   w: number;
   h: number;
+  /** The density it was built at, which a hairline's thickness follows. */
+  density: number;
 }
 
 /** A filled rectangle. */
@@ -61,7 +65,7 @@ export class RetainedShapes {
    * built again for a new size; use {@link stretch} for a fill whose size changes from frame to frame.
    */
   public draw(build: ShapeBuilder, x: number, y: number, w: number, h: number, color: number, alpha: number): void {
-    const graphics = this.next(build, w, h, alpha > 0 && w > 0 && h > 0);
+    const graphics = this.next(build, w, h, false, alpha > 0 && w > 0 && h > 0);
     if (graphics === undefined) return;
     graphics.position.set(x, y);
     graphics.scale.set(1, 1);
@@ -83,10 +87,10 @@ export class RetainedShapes {
     alpha: number,
     rotation = 0,
   ): void {
-    const graphics = this.next(build, 1, 1, alpha > 0 && w > 0 && h > 0);
+    const graphics = this.next(build, 1, 1, true, alpha > 0 && w > 0 && h > 0);
     if (graphics === undefined) return;
     graphics.position.set(x, y);
-    graphics.scale.set(w, h);
+    graphics.scale.set(visibleThickness(w), visibleThickness(h));
     graphics.rotation = rotation;
     paint(graphics, color, alpha);
   }
@@ -108,13 +112,13 @@ export class RetainedShapes {
 
   /**
    * The next shape of the frame, holding `build`'s geometry at `w` × `h`; `undefined` once a shape that does not show has
-   * taken its place in the order.
+   * taken its place in the order. A `unit` shape is 1 × 1 and stretched to size by its scale.
    */
-  private next(build: ShapeBuilder, w: number, h: number, shows: boolean): Graphics | undefined {
+  private next(build: ShapeBuilder, w: number, h: number, unit: boolean, shows: boolean): Graphics | undefined {
     if (!this.touched) this.open();
     let shape = this.shapes[this.cursor];
     if (shape === undefined) {
-      shape = { graphics: new Graphics(), build: undefined, w: 0, h: 0 };
+      shape = { graphics: new SkinGraphics(), build: undefined, w: 0, h: 0, density: 0 };
       this.host.addChild(shape.graphics);
       this.shapes.push(shape);
     }
@@ -122,10 +126,19 @@ export class RetainedShapes {
     const { graphics } = shape;
     graphics.visible = shows;
     if (!shows) return undefined;
-    if (shape.build !== build || shape.w !== w || shape.h !== h) {
+    const density = textResolution();
+    if (
+      shape.build !== build ||
+      graphics.unit !== unit ||
+      shape.w !== w ||
+      shape.h !== h ||
+      shape.density !== density
+    ) {
       shape.build = build;
       shape.w = w;
       shape.h = h;
+      shape.density = density;
+      graphics.unit = unit;
       graphics.clear();
       build(graphics, 0, 0, w, h);
     }

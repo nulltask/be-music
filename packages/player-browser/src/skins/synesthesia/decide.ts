@@ -1,6 +1,6 @@
-import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
 import { formatPlayVariantLabel, resolveDifficultyName, type LibraryChart } from '@be-music/player-skin-sdk';
-import type { PixiDecideFrame, PixiDecideSkin } from '../pixi-kit/index.ts';
+import { type PixiDecideFrame, type PixiDecideSkin, SkinGraphics } from '../pixi-kit/index.ts';
 import { drawReticle } from './draw.ts';
 import { addSynesthesiaText } from './figures.ts';
 import {
@@ -158,7 +158,7 @@ function drawDetails(layer: Container, chart: LibraryChart, layout: DecideLayout
   x += mode.width + DETAIL_GAP;
   const difficulty = resolveDifficultyName(chart);
   if (difficulty !== undefined) {
-    const badge = new Graphics();
+    const badge = new SkinGraphics();
     row.addChild(badge);
     const name = addSynesthesiaText(row, difficulty, x + BADGE_PAD_X, 0, { ...label, fill: SYN_AMBER });
     const badgeW = name.width + BADGE_PAD_X * 2;
@@ -204,7 +204,7 @@ function drawBanner(
   sprite.position.set(x, y);
   sprite.width = size.width;
   sprite.height = size.height;
-  const frameLines = new Graphics();
+  const frameLines = new SkinGraphics();
   frameLines.rect(x - 0.5, y - 0.5, size.width + 1, size.height + 1).stroke({ color: SYN_MIST, width: 1, alpha: 0.3 });
   drawReticle(frameLines, x - 3, y - 3, size.width + 6, size.height + 6, SYN_WHITE, 0.8, { arm: 7, width: 1.25 });
   group.addChild(sprite, frameLines);
