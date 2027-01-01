@@ -11,6 +11,8 @@ export interface ServiceCopy {
   open: string;
   items: readonly Item[];
   screenshotAlt: string;
+  /** What the three smaller screenshots under the main one show. */
+  moreAlts: readonly [string, string, string];
 }
 
 /** What the Registry offers to one group of its users. */
@@ -34,6 +36,8 @@ export interface IntroductionCopy {
   signUp: string;
   dashboard: string;
   cost: string;
+  /** The smaller screenshots, which open enlarged. */
+  enlarged: { open: string; title: string; close: string };
   services: {
     play: ServiceCopy;
     scoreboard: ServiceCopy & { submissionNote: string };
@@ -69,12 +73,18 @@ const ja: IntroductionCopy = {
   signUp: '新規登録・ログイン',
   dashboard: 'ダッシュボードを開く',
   cost: '無料・インストール不要。アカウントなしでも遊べます。',
+  enlarged: { open: '拡大表示', title: '拡大したスクリーンショット', close: '閉じる' },
   services: {
     play: {
       lead: 'いつもの譜面も、初めて出会う楽曲も。インストール不要の BMS プレイヤーです。',
       open: 'Play を開く',
       screenshotAlt:
         'Be-Music Play のプレイ画面。左にスクラッチと 7 鍵のレーン、中央にスコアグラフ、右に曲名と判定の内訳が並ぶ。',
+      moreAlts: [
+        '選曲画面。左に選んだ譜面のレベルと BPM、右に譜面の一覧、下にプレイオプションが並ぶ。',
+        '練習する小節を選ぶ画面。譜面の 9 小節目から 12 小節目までを選んでいて、テンポやゲージも変えられる。',
+        'リザルト画面。DJ LEVEL、スコア、判定の内訳と、ゲージと EX スコアの推移が並ぶ。',
+      ],
       items: [
         {
           title: '手元の譜面をそのままプレイ',
@@ -108,6 +118,11 @@ const ja: IntroductionCopy = {
       open: 'Scoreboard を開く',
       screenshotAlt:
         'Scoreboard の譜面ごとのランキング。順位、クリアランプ、プレイヤー名、BP、EX スコアとランクが 1 行ずつ並ぶ。',
+      moreAlts: [
+        'みんなのプレイの一覧。曲名、プレイヤー名、クリアランプ、EX スコアが新しい順に並ぶ。',
+        '1 つのプレイを LR2、beatoraja、DX Mode の判定ルールで採点したスコアの比較。',
+        'プレイヤーのページ。すべてのプレイの判定の内訳と、譜面ごとのクリアランプの数がある。',
+      ],
       items: [
         {
           title: 'ひとつのプレイで、3\u00a0つのランキングに',
@@ -127,7 +142,12 @@ const ja: IntroductionCopy = {
       lead: 'BMS の楽曲を公開し、見つけて遊べるサービスです。作者は、アップロードから公開までをブラウザだけで済ませられます。',
       open: 'Registry を開く',
       screenshotAlt:
-        'Registry の楽曲のページ。曲名の下に、プレイ、ダウンロード、ライブラリへの追加のボタンと、譜面のプレビューがある。',
+        'Registry の楽曲のページ。曲名の下に、プレイ、ライブラリへの追加、ダウンロードのボタンと、譜面のプレビューがある。',
+      moreAlts: [
+        '楽曲の一覧。検索欄の下に、楽曲ごとのダウンロード、ライブラリへの追加、プレイのボタンが並ぶ。',
+        'パッケージのページ。収録曲をまとめてライブラリに追加するボタンと、収録曲のプレビューがある。',
+        '楽曲の登録内容を確認する画面。譜面から読み取った曲名、アーティスト、ジャンルを編集できる。',
+      ],
       audiences: [
         {
           heading: '楽曲に出会う',
@@ -247,12 +267,18 @@ const en: IntroductionCopy = {
   signUp: 'Sign up or sign in',
   dashboard: 'Open the Dashboard',
   cost: 'Free to play. No installation or account required.',
+  enlarged: { open: 'Enlarge', title: 'Enlarged screenshot', close: 'Close' },
   services: {
     play: {
       lead: 'Rediscover your favorite charts and find new tracks to play. This BMS player runs in your browser with nothing to install.',
       open: 'Open Play',
       screenshotAlt:
         'The Be-Music Play screen: the turntable and seven key lanes on the left, a score graph in the middle, the track title and judge counts on the right.',
+      moreAlts: [
+        "The select screen: the chosen chart's level and BPM on the left, the list of charts on the right and the play options below.",
+        'Choosing the bars to practice: bars 9 to 12 of a chart are selected, and the tempo and the gauge can be changed.',
+        'The result screen: the DJ level, score and judge counts, with graphs of the gauge and the EX score.',
+      ],
       items: [
         {
           title: 'Play your own charts',
@@ -286,6 +312,11 @@ const en: IntroductionCopy = {
       open: 'Open the Scoreboard',
       screenshotAlt:
         "A chart's ranking on the Scoreboard: each row has a position, clear lamp, player, bad and poor count, EX score and rank.",
+      moreAlts: [
+        'The latest plays from the community, each with its track, player, clear lamp and EX score.',
+        'One play scored under the LR2, beatoraja and DX Mode rulesets.',
+        "A player's page: the judge counts of every play and the number of charts at each clear lamp.",
+      ],
       items: [
         {
           title: 'One play, three rankings',
@@ -305,7 +336,12 @@ const en: IntroductionCopy = {
       lead: 'Publish, discover and play BMS tracks. Authors do everything from upload to release in the browser.',
       open: 'Open the Registry',
       screenshotAlt:
-        "A track's page on the Registry: buttons to play it, download it and add it to a library, above a preview of the chart.",
+        "A track's page on the Registry: buttons to play it, add it to a library and download it, above a preview of the chart.",
+      moreAlts: [
+        'The list of tracks: a search box above the tracks, each with buttons to download it, add it to a library and play it.',
+        "A package's page: a button to add all of its tracks to a library, above a preview of the tracks.",
+        'Reviewing a track before it is registered: the title, artist and genre read from the charts can be edited.',
+      ],
       audiences: [
         {
           heading: 'Discover tracks',

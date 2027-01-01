@@ -60,28 +60,140 @@ function serviceHead(input: {
   );
 }
 
-/** A page of a service, in the reader's language and colour scheme. */
-function pageScreenshot(input: {
-  page: 'scoreboard' | 'registry';
-  locale: Locale;
-  height: number;
-  copy: Pick<ServiceCopy, 'screenshotAlt'>;
-}) {
-  const image = (scheme: 'light' | 'dark') => IMAGES[`${input.page}-${input.locale}-${scheme}`].path;
-  // The Registry capture has 32px side margins and 18px below the preview at 1460px wide.
-  const inset = input.page === 'registry' ? 'block pb-[calc(100%*14/1460)]' : nothing;
-  return html`<picture class=${inset}>
-    <source srcset=${image('dark')} media="(prefers-color-scheme: dark)" />
+type ServicePage =
+  | 'scoreboard'
+  | 'scoreboard-plays'
+  | 'scoreboard-score'
+  | 'scoreboard-player'
+  | 'registry'
+  | 'registry-tracks'
+  | 'registry-package'
+  | 'registry-register';
+
+/** Screens narrower than Tailwind's `sm` show the services as a phone does. */
+const NARROW = '(max-width: 639.98px)';
+const DARK = '(prefers-color-scheme: dark)';
+
+/** A page of a service, in the reader's language and colour scheme and as a screen of this width shows it. */
+function pageScreenshot(input: { page: ServicePage; locale: Locale; alt: string }) {
+  const image = (page: ServicePage | `${ServicePage}-mobile`, scheme: 'light' | 'dark') =>
+    IMAGES[`${page}-${input.locale}-${scheme}`];
+  const source = (image: { path: string; width: number; height: number }, media: string) =>
+    html`<source srcset=${image.path} media=${media} width=${image.width} height=${image.height} />`;
+  const wide = image(input.page, 'light');
+  return html`<picture>
+    ${source(image(`${input.page}-mobile`, 'dark'), `${NARROW} and ${DARK}`)}
+    ${source(image(`${input.page}-mobile`, 'light'), NARROW)} ${source(image(input.page, 'dark'), DARK)}
     <img
       class="block h-auto w-full"
-      src=${image('light')}
-      width="1460"
-      height=${input.height}
+      src=${wide.path}
+      width=${wide.width}
+      height=${wide.height}
       loading="lazy"
       decoding="async"
-      alt=${input.copy.screenshotAlt}
+      alt=${input.alt}
     />
   </picture>`;
+}
+
+/** A smaller screenshot, and the same one enlarged in a popover. */
+interface MoreScreenshot {
+  id: string;
+  small: unknown;
+  large: unknown;
+}
+
+/**
+ * More screens of a service, side by side under its main one. Each opens enlarged in a popover, which needs no script:
+ * the browser closes it on Escape and on a click outside, and loads its lazy image only once it is open.
+ */
+function moreScreenshots(images: readonly MoreScreenshot[], widthClass: string, copy: IntroductionCopy['enlarged']) {
+  return html`<div class="mt-4 grid grid-cols-3 gap-2 sm:gap-4" data-more-screenshots>
+    ${images.map(
+      ({ id, small, large }) =>
+        html`<div>
+          <button
+            class="focus-visible:ring-ring/50 relative block w-full cursor-zoom-in overflow-hidden rounded-md border outline-none focus-visible:ring-3"
+            type="button"
+            popovertarget=${id}
+          >
+            ${small}
+            <span
+              class="bg-background/80 text-foreground absolute right-1 bottom-1 grid size-5 place-items-center rounded-sm border sm:right-2 sm:bottom-2 sm:size-7 sm:rounded-md [&>svg]:size-3 sm:[&>svg]:size-4"
+              >${buttonIcon('enlarge')}<span class="sr-only">${copy.open}</span></span
+            >
+          </button>
+          <div
+            class="text-foreground m-auto bg-transparent backdrop:bg-black/10 backdrop:backdrop-blur-xs"
+            id=${id}
+            popover
+            role="dialog"
+            aria-label=${copy.title}
+          >
+            <div class=${widthClass}>
+              <div class="mb-3 flex justify-end">
+                <button
+                  class="btn"
+                  data-variant="secondary"
+                  data-size="icon"
+                  type="button"
+                  aria-label=${copy.close}
+                  popovertarget=${id}
+                  popovertargetaction="hide"
+                  autofocus
+                >
+                  ${buttonIcon('close')}
+                </button>
+              </div>
+              <div class="bg-background overflow-hidden rounded-lg border shadow-lg">${large}</div>
+            </div>
+          </div>
+        </div>`,
+    )}
+  </div>`;
+}
+
+/** Three screens of Play. Its skin looks the same in both colour schemes. */
+function morePlayScreenshots(locale: Locale, copy: IntroductionCopy) {
+  const screens = [`play-select-${locale}`, `play-practice-${locale}`, 'play-result'] as const;
+  return moreScreenshots(
+    screens.map((screen, index) => {
+      const image = ({ path, width, height }: { path: string; width: number; height: number }) =>
+        html`<img
+          class="block h-auto w-full"
+          src=${path}
+          width=${width}
+          height=${height}
+          loading="lazy"
+          decoding="async"
+          alt=${copy.services.play.moreAlts[index]}
+        />`;
+      return {
+        id: `${screen}-enlarged`,
+        small: image(IMAGES[screen]),
+        large: image(IMAGES[`${screen}-large`]),
+      };
+    }),
+    'w-[min(calc(100vw-2rem),75rem,calc((100svh-6rem)*16/9))]',
+    copy.enlarged,
+  );
+}
+
+/** Three pages of the Scoreboard or the Registry: 16:9 on a wide screen, 3:4 on a narrow one. */
+function morePageScreenshots(
+  pages: readonly [ServicePage, ServicePage, ServicePage],
+  locale: Locale,
+  copy: IntroductionCopy,
+  alts: ServiceCopy['moreAlts'],
+) {
+  return moreScreenshots(
+    pages.map((page, index) => {
+      const image = pageScreenshot({ page, locale, alt: alts[index]! });
+      return { id: `${page}-enlarged`, small: image, large: image };
+    }),
+    'w-[min(calc(100vw-2rem),calc((100svh-6rem)*3/4))] sm:w-[min(calc(100vw-2rem),75rem,calc((100svh-6rem)*16/9))]',
+    copy.enlarged,
+  );
 }
 
 /** What the Registry offers to one audience: a column whose rows line up with the other audience's beside it. */
@@ -330,6 +442,7 @@ export function renderIntroduction(input: {
                       alt=${copy.services.play.screenshotAlt}
                     />`,
                   )}
+                  ${morePlayScreenshots(input.locale, copy)}
                   <dl class="grid gap-x-10 gap-y-8 sm:grid-cols-2 mt-10">
                     ${copy.services.play.items.map(
                       (item) =>
@@ -350,7 +463,13 @@ export function renderIntroduction(input: {
                   ...copy.services.scoreboard,
                 })}
                 <div class="lg:pt-1.5">
-                  ${screenshot('scoreboard', pageScreenshot({ page: 'scoreboard', locale: input.locale, height: 820, copy: copy.services.scoreboard }))}
+                  ${screenshot('scoreboard', pageScreenshot({ page: 'scoreboard', locale: input.locale, alt: copy.services.scoreboard.screenshotAlt }))}
+                  ${morePageScreenshots(
+                    ['scoreboard-plays', 'scoreboard-score', 'scoreboard-player'],
+                    input.locale,
+                    copy,
+                    copy.services.scoreboard.moreAlts,
+                  )}
                   <dl class="mt-4 divide-y border-b">
                     ${copy.services.scoreboard.items.map(
                       (item) =>
@@ -367,7 +486,13 @@ export function renderIntroduction(input: {
               <section class=${`${SECTION_CLASS} ${SECTION_SPACE_CLASS} gap-8`} aria-labelledby="registry-heading">
                 ${serviceHead({ id: 'registry', name: 'Registry', href: links.registry, ...copy.services.registry })}
                 <div class="lg:pt-1.5">
-                  ${screenshot('registry', pageScreenshot({ page: 'registry', locale: input.locale, height: 1322, copy: copy.services.registry }))}
+                  ${screenshot('registry', pageScreenshot({ page: 'registry', locale: input.locale, alt: copy.services.registry.screenshotAlt }))}
+                  ${morePageScreenshots(
+                    ['registry-tracks', 'registry-package', 'registry-register'],
+                    input.locale,
+                    copy,
+                    copy.services.registry.moreAlts,
+                  )}
                   <div class="mt-10 grid gap-x-10 gap-y-12 sm:grid-cols-2 sm:gap-y-6">
                     ${copy.services.registry.audiences.map(registryAudience)}
                   </div>
