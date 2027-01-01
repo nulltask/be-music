@@ -142,7 +142,7 @@ Play はページが表示されてから Scoreboard のアカウントを読み
 - **Select**（Library タブ）: Sort、Key filter、Difficulty filter。標準と LR2 の選曲画面の一覧を決め、LR2 スキンのソートとフィルターのボタンでも変わります。beatoraja の選曲画面は MODE と SORT の選択を自分で持ちます。プレイでは読まないので、プレイ中も変えられます。
 - **Capture**（Capture タブ）: 毎回プレイを録画（既定はオフ）、Video format（既定は MP4 · H.264。MP4 / WebM と H.264 / H.265 / AV1 / VP9 / VP8 から選択）、Video quality（低・標準（既定）・高・最高。映像はキャンバスの大きさと 60 fps に対して 1 ピクセル・1 フレームあたり 0.05・0.1・0.2・0.35 ビットで、1〜80 Mbps に収め、音声は 128・192・256・320 kbps。`resolveRecordingBitrates`）、📸 Screenshot。Video format と Video quality は録画の開始時に反映し、録画中は無効になります。BGA の枠に映したカメラの映像も記録されます。
 - **Scoreboard** には、アカウントの操作、Submit to Scoreboard、Submit when の順に表示します。ヘッダー、初回リザルト、設定のどこからでも共通の Accounts 画面を開けます。新規登録とログインのどちらのタブからもゲストアカウントで始められます。登録が完了すると Play に戻ります。ゲストはログイン方法の追加や別のアカウントへの切り替えができます。ログイン中はマイページを開いたり、ログアウトしたりできます。
-- **Advanced**（Advanced タブ）: CPU workers、Auto pause on blur、**FPS を画面に表示**（設定を保存し、プレイ中も FPS を表示）、FPS（500 ms ごとに計測し、60 サンプルを保持するネイティブの履歴グラフ）、**BGA video transcode** フォルダー（Use WebCodecs encoder、Transcode quality、Resize）、Reset settings and reload（オプションをすべて既定値に戻して再読み込み。ライブラリ、難易度表、お気に入り、書き換えたレベル、ベスト記録、段位、プレイの累計は残る）。
+- **Advanced**（Advanced タブ）: CPU workers、Auto pause on blur（既定でオン。ページからフォーカスが外れると AUTO も含めてプレイを一時停止し、戻ると再開します。一時停止はリプレイに残らず、記録の扱いも変わりません）、**FPS を画面に表示**（設定を保存し、プレイ中も FPS を表示）、FPS（500 ms ごとに計測し、60 サンプルを保持するネイティブの履歴グラフ）、**BGA video transcode** フォルダー（Use WebCodecs encoder、Transcode quality、Resize）、Reset settings and reload（オプションをすべて既定値に戻して再読み込み。ライブラリ、難易度表、お気に入り、書き換えたレベル、ベスト記録、段位、プレイの累計は残る）。
 
 **View → Show invisible notes** は既定で無効です。有効にすると、beatoraja を含むすべてのスキンで不可視のキーサウンドオブジェクトを表示します。プレイ中にも切り替えられます。この確認用マーカーは、キーサウンドの再生、判定、スコアには影響しません。
 
