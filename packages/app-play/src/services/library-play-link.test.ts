@@ -181,6 +181,12 @@ describe('a release’s play link', () => {
     expect(unnamed.opened()).toBe('First');
   });
 
+  test('lists every chart of the release in Recent, the one it opens on first', async () => {
+    const { library, shown } = harness();
+    await library.openPlayLink(releaseLink(SECOND.chartId));
+    expect(shown.at(-1)!.categories!.recentPlays!.map(({ title }) => title)).toEqual(['Second', 'First']);
+  });
+
   test.each([undefined, FIRST.chartId])(
     'says the server failed when the file of the chart it opens on does (chart %s)',
     async (chartId) => {

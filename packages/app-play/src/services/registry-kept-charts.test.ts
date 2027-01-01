@@ -199,6 +199,16 @@ describe('RegistryKeptCharts', () => {
     expect(keeper.sources().recentPlays[1]).toBe(local);
   });
 
+  test('notes charts opened together in their order, on later visits too', async () => {
+    const { keeper, recent } = kept();
+    await keeper.loaded;
+    keeper.noteRecentCharts(['b', 'a', 'c'].map((id) => ({ chart: localChart(id), id })));
+    expect(keeper.sources().recentChartIds).toEqual(['b', 'a', 'c']);
+    const later = kept(memoryStorage(), undefined, recent).keeper;
+    await later.loaded;
+    expect(later.sources().recentChartIds).toEqual(['b', 'a', 'c']);
+  });
+
   test('lists a chart opened by its link as loaded until the Registry gives its row', async () => {
     let answer = (_entry: OfferedEntry | undefined): void => undefined;
     const resolve = vi.fn((_id: string) => new Promise<OfferedEntry | undefined>((done) => (answer = done)));
