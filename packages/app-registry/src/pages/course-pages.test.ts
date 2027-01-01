@@ -106,6 +106,8 @@ describe('Course pages', () => {
     const search = table.headers.get('location')!.replace('/edit', '/course-suggestions?q=Page');
     expect(await (await registry.request(search, { as: 'course-page' })).json()).toMatchObject({ items: [{ id }] });
     const publicPage = await (await registry.request('/courses/page-dan')).text();
+    expect(publicPage).not.toContain('noindex');
+    expect(publicPage).toMatch(/og:url" content="[^"]+\/courses\/page-dan"/);
     expect(publicPage).toContain('Page Dan');
     expect(publicPage).toContain('bmcourse0:');
     expect(publicPage).toContain(`/v0/courses/${id}/export?format=lr2crs`);

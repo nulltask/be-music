@@ -26,6 +26,7 @@ import { Problem } from '../http/problem.ts';
 import { courseListBody } from './browse-pages.ts';
 import { courseRowItems, libraryAddURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
+import { previewFacts } from './link-preview.ts';
 import { STUDIO_PATH } from './layout.ts';
 import { courseEditBody, coursePublicBody, coursesBody, type CourseEditInput } from './course-pages.ts';
 import { courseText } from './course-text.ts';
@@ -36,7 +37,9 @@ import {
   frameFor,
   generationOf,
   idParam,
+  listFrame,
   page,
+  publicFrame,
   parse,
   seeOther,
   text,
@@ -102,7 +105,7 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
     const result = await searchCourses(c, parseList(c));
     return page(
       c,
-      frame,
+      listFrame(c, frame, '/courses', browseText(frame.locale).coursesLead),
       courseText(frame.locale).courses,
       courseListBody(frame.locale, {
         ...listState(c, result.nextCursor),
@@ -242,7 +245,15 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
     ]);
     return page(
       c,
-      frame,
+      publicFrame(c, frame, {
+        path: `/courses/${course.slug}`,
+        description: previewFacts([
+          courseText(frame.locale).kinds[course.kind],
+          browseText(frame.locale).count.stages(stages.length),
+          course.owner.name,
+        ]),
+        listed: course.visibility === 'public',
+      }),
       course.name,
       coursePublicBody(frame.locale, {
         issuer: c.env.AUTH_ISSUER,
