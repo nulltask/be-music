@@ -48,6 +48,7 @@ const MY_TRACKS = `with mine as (
 /**
  * The drafts of the tracks in `page` that a row shows, in `order`: each track's latest Release and the drafts that are
  * none yet. `page` names a track by `track_key` and says with `created_at` when it began.
+ * `main.tracks` is the table, which the `tracks` of `MY_TRACKS` hides.
  */
 const trackRows = (order: string) => `ranked as (
     select mine.id, mine.track_key, page.created_at as track_created_at, r.revision, r.visibility,
@@ -56,7 +57,9 @@ const trackRows = (order: string) => `ranked as (
     from page join mine on mine.track_key = page.track_key left join releases r on r.draft_id = mine.id
   )
   select ranked.*, d.state, d.generation, d.add_on_release_id, d.config_json, d.updated_at, d.publisher_id,
-    p.kind, p.slug, p.display_name
+    p.kind, p.slug, p.display_name,
+    (select t.title from distributions ds join main.tracks t on t.id = ds.track_id where ds.id = d.distribution_id)
+      as published_title
   from ranked join page on page.track_key = ranked.track_key join drafts d on d.id = ranked.id
     join publishers p on p.id = d.publisher_id
   where ranked.revision is null or ranked.place = 1
@@ -74,6 +77,7 @@ type TrackDraftRow = Row<
     visibility: Cell<'releases', 'visibility'>;
     release_state: Cell<'releases', 'state'>;
     held_at: Cell<'releases', 'held_at'>;
+    published_title: Cell<'tracks', 'title'> | null;
   };
 
 function draftSummary(row: TrackDraftRow): DraftSummary {
@@ -83,7 +87,7 @@ function draftSummary(row: TrackDraftRow): DraftSummary {
     publisher: { id: row.publisher_id, kind: row.kind, slug: row.slug, displayName: row.display_name },
     state: row.state,
     generation: row.generation,
-    title: track?.title ?? null,
+    title: track?.title ?? row.published_title,
     ...(row.add_on_release_id === null && isPublishing(row.state, row.generation, publication)
       ? { publishing: true }
       : {}),
@@ -94,6 +98,15 @@ function draftSummary(row: TrackDraftRow): DraftSummary {
       : {}),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
+}
+
+/** The title a Distribution's track is published under, or null before its first Release. */
+export async function publishedTitleOf(db: D1Database, distributionId: string): Promise<string | null> {
+  const row = await db
+    .prepare('select t.title from distributions ds join tracks t on t.id = ds.track_id where ds.id = ?')
+    .bind(distributionId)
+    .first<Row<'tracks', 'title'>>();
+  return row?.title ?? null;
 }
 
 /** Gathers the rows of a page, which come track by track, into its tracks. */

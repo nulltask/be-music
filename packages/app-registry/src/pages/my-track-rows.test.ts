@@ -60,6 +60,11 @@ describe('a track’s row in Studio', () => {
     expect(stopped).toMatch(/data-variant="destructive"[^]*lucide-triangle[^]*要修正/);
   });
 
+  test('says whether a title is still to come or is missing', () => {
+    expect(read('ja', { drafts: [draft('d', 'SCANNING', { title: null })] })).toMatch(/^新しい楽曲 新規登録 /);
+    expect(read('ja', { drafts: [draft('d', 'SCANNED', { title: null })] })).toMatch(/^曲名未設定 新規登録 /);
+  });
+
   test('links the update in progress from the row of the track it updates', () => {
     const track = { latest: latest(), drafts: [draft('u-3', 'SCANNED', { updatedAt: '2026-09-02T00:00:00.000Z' })] };
     const row = renderHTML(myTrackRow('ja', track, undefined));
@@ -136,5 +141,18 @@ describe('Studio’s tracks', () => {
     expect(page).toContain('過去のリビジョン（1件）');
     expect(page).toContain(`href="/drafts/${ready.id}"`);
     expect(await html(`/drafts/${ready.id}`)).not.toContain('data-earlier-revisions');
+
+    // Without a title of its own, an update and the revision it updates go by the title the track is published under.
+    await env.DB.batch([
+      env.DB.prepare(`update tracks set title = 'Published Name'`),
+      env.DB.prepare(`update drafts set config_json = json_remove(config_json, '$.track')`),
+    ]);
+    expect(await html('/studio/tracks')).toContain('Published Name');
+    for (const path of [updateHref, `/drafts/${second}`]) {
+      const named = await html(path);
+      expect(named).toMatch(/<h1[^>]*>Published Name<\/h1>/);
+      expect(named).toMatch(/<title>Published Name /);
+      expect(named.slice(named.indexOf('data-breadcrumbs'), named.indexOf('</header>'))).toContain('Published Name');
+    }
   });
 });

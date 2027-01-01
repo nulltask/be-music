@@ -10,5 +10,10 @@
 export const IN_PLACE_TARGET = '#main';
 /** Morphing keeps the elements that did not change, the preview's frame among them. */
 export const IN_PLACE_SWAP = 'outerMorph';
+/**
+ * The breadcrumb trail, which names the page above its body. It follows each update, so a track whose title the scan
+ * just read is called the same there as in the body.
+ */
+export const BREADCRUMBS_ID = 'breadcrumbs';
 /** Marks the element that polls the page while a job runs (written out as `data-poll` in the draft page). */
 export const POLL_ATTRIBUTE = 'data-poll';

@@ -970,6 +970,7 @@ describe('author pages', () => {
     });
     const queued = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text();
     expect(queued).toContain('Waiting to check your files');
+    expect(queued).toMatch(/<h1[^>]*>New track<\/h1>/);
     expect(queued).toContain('Once the check is complete');
     expect(queued).toContain('Upload complete');
     // The registration waits for the scan, so nothing typed is lost when the page reloads.
@@ -1426,6 +1427,7 @@ describe('managing a draft from its page', () => {
       }
       // The page lists them and polls while the Registry carries them on.
       const waiting = withoutTeamDialog(await read());
+      expect(waiting.match(/New track/g)?.length).toBeGreaterThanOrEqual(2);
       for (const id of ids) expect(waiting).toContain(`href="/drafts/${id}"`);
       expect(waiting.match(/registry-waiting-ring/g)).toHaveLength(2);
       expect(waiting).toMatch(new RegExp(`data-poll\\s+hx-get="${edit}"[^>]*hx-select="#package-uploads"`));
@@ -1454,6 +1456,24 @@ describe('managing a draft from its page', () => {
       expect(done).not.toContain('data-poll');
     },
   );
+
+  test('call a track whose charts share no title the same on its page and in the list', async () => {
+    const as = 'page-two-titles';
+    const id = await draftThroughPage(as);
+    await upload(as, id, 'a.bms', new TextEncoder().encode('#TITLE Dawn\n#00111:01'));
+    await upload(as, id, 'b.bms', new TextEncoder().encode('#TITLE Rain\n#00111:01'));
+    const committed = await registry.request(`/v0/drafts/${id}/inventory/commit`, {
+      method: 'POST',
+      as,
+      key: key(),
+      headers: { 'if-match': '"1"' },
+    });
+    expect(committed.status).toBe(202);
+    await registry.runBackground();
+    const page = await (await registry.request(`/drafts/${id}`, { as })).text();
+    expect(page).toMatch(/<h1[^>]*>Title not set<\/h1>/);
+    expect(await (await registry.request('/studio/tracks', { as })).text()).toContain('Title not set');
+  });
 
   test('remove files sent by mistake, and only the draft’s own', async () => {
     const id = await draftThroughPage('page-fay', 'Files');
