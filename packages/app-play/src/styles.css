@@ -343,7 +343,6 @@ textarea {
 .options-folder-summary {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
   font-size: 0.8125rem;
@@ -351,15 +350,9 @@ textarea {
   cursor: pointer;
   list-style: none;
 }
-.options-folder-summary > svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--muted-foreground);
-  transition: rotate 150ms ease;
-}
-.options-folder[open] > .options-folder-summary > svg {
-  rotate: 180deg;
+/* These summaries space their parts themselves. */
+:is(.options-folder-summary, .compat-panel-header, .replay-history > summary, .local-data-entry > summary)::before {
+  margin-inline-end: 0;
 }
 .options-folder > .options-folder-content {
   padding: 2px 12px 12px;
@@ -1337,23 +1330,6 @@ textarea {
   gap: 10px;
   cursor: pointer;
   list-style: none;
-}
-.compat-panel-header::-webkit-details-marker {
-  display: none;
-}
-
-/* A chevron that turns when the check opens. */
-.compat-panel-chevron {
-  margin-left: auto;
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid #aab4c2;
-  border-bottom: 1.5px solid #aab4c2;
-  transform: rotate(-45deg);
-  transition: transform 160ms ease-out;
-}
-.compat-panel[open] .compat-panel-chevron {
-  transform: rotate(45deg);
 }
 
 /*
@@ -2466,19 +2442,6 @@ textarea {
 .ack-card-license-details:not([open]) > summary {
   padding-bottom: 10px;
 }
-.ack-card-license-details > summary::-webkit-details-marker {
-  display: none;
-}
-.ack-card-license-details > summary::before {
-  content: '▸';
-  display: inline-block;
-  width: 1.2em;
-  font-size: 1.25em;
-  line-height: 1;
-}
-.ack-card-license-details[open] > summary::before {
-  content: '▾';
-}
 .ack-card-license-text {
   /*
    * Negative horizontal margin cancels the card's
@@ -3069,22 +3032,6 @@ html.touch-first .search-input.search-inline:focus {
   cursor: pointer;
   list-style: none;
 }
-.replay-history > summary::-webkit-details-marker {
-  display: none;
-}
-.replay-history > summary::before {
-  content: '';
-  display: block;
-  flex: none;
-  width: 0.5em;
-  height: 0.5em;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: rotate(-45deg);
-}
-.replay-history[open] > summary::before {
-  transform: rotate(45deg);
-}
 .replay-history-scope {
   display: flex;
   align-items: center;
@@ -3221,18 +3168,6 @@ html.touch-first .search-input.search-inline:focus {
   cursor: pointer;
   font-size: 0.8125rem;
   list-style: none;
-}
-.local-data-entry > summary::-webkit-details-marker {
-  display: none;
-}
-/* A flex summary drops the native marker; draw one. */
-.local-data-entry > summary::before {
-  content: '▸';
-  width: 0.8em;
-  color: #aab4c2;
-}
-.local-data-entry[open] > summary::before {
-  content: '▾';
 }
 .local-data-name {
   overflow-wrap: anywhere;
@@ -3474,40 +3409,6 @@ html.touch-first .search-input.search-inline:focus {
   padding-inline: 12px;
   font-size: inherit;
 }
-.select-start .registry-label {
-  margin-right: 4px;
-  font-weight: 600;
-}
-.shell:not(.has-newest) [data-discover='exploreNewest'],
-.shell:not(.has-packages) [data-discover='explorePackages'],
-.shell:not(.has-newest, .has-packages) .registry-label {
-  display: none;
-}
-@media (1120px <= width < 1370px) {
-  .select-start .registry-label {
-    display: none;
-  }
-  .select-start .btn {
-    padding-inline: 6px;
-  }
-  .select-start .drag-hint {
-    margin-inline: 4px;
-  }
-  .player-service-header .select-start {
-    font-size: 12px;
-    right: 275px;
-  }
-}
-@media (max-width: 640px) {
-  .select-start .registry-label {
-    display: none;
-  }
-  .select-start .btn {
-    padding-inline: 7px;
-    font-size: 12px;
-  }
-}
-
 @media (orientation: portrait) {
   .shell.no-chart .player-main:has(.auxiliary-panels[data-screen='select'][data-below-stage]) .stage {
     bottom: 44px;

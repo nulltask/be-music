@@ -92,11 +92,8 @@ export function reportBody(
                     >${t.severity[issue.severity]}</strong
                   >
                   ${t.issueCodes[issue.code]} ${issue.path ? html`<code>${issue.path}</code>` : nothing}
-                  <details class="group text-muted-foreground text-xs">
-                    <summary class="inline-flex cursor-pointer items-center gap-1">
-                      <span class="inline-flex group-open:rotate-90">${actionIcon('ChevronRight')}</span
-                      >${t.publish.technical}
-                    </summary>
+                  <details class="text-muted-foreground text-xs">
+                    <summary class="cursor-pointer">${t.publish.technical}</summary>
                     ${issue.message}
                   </details>
                 </li>`,
@@ -127,11 +124,8 @@ export function reportBody(
                       </div>
                     </div>
                     <div class="flex flex-wrap items-start gap-x-3 text-muted-foreground text-xs">
-                      <details class="group min-w-0">
-                        <summary class="inline-flex cursor-pointer items-center gap-1">
-                          <span class="inline-flex group-open:rotate-90">${actionIcon('ChevronRight')}</span
-                          >${t.publish.technical}
-                        </summary>
+                      <details class="min-w-0">
+                        <summary class="cursor-pointer">${t.publish.technical}</summary>
                         <div><code class="break-all">${chart.path}</code></div>
                         <code class="break-all">MD5 ${chart.md5}</code>
                       </details>

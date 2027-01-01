@@ -30,7 +30,8 @@ import {
   teamAvatarVersion,
 } from '../publishers/team-avatars.ts';
 import { TEAMS_PATH, teamManagePath } from './layout.ts';
-import { invitationBody, profileBody, teamManageBody, teamsBody, type TeamManageInput } from './publisher-pages.ts';
+import { invitationBody, profileBody, teamsBody } from './publisher-pages.ts';
+import { teamManageBody, type TeamManageInput } from './team-pages.ts';
 import { publisherText } from './publisher-text.ts';
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -45,6 +46,7 @@ function accountParam(c: AppContext): string {
 /** The Team management page, with an invitation link to show this once. */
 async function manageInput(c: AppContext, actor: Actor, teamId: string): Promise<TeamManageInput> {
   const { team, role } = await requireTeamRole(c, teamId, actor, TEAM_PERMISSIONS.readMembers);
+  const notice = (['saved', 'role', 'removed'] as const).find((value) => value === c.req.query('notice'));
   const mayInvite = (TEAM_PERMISSIONS.inviteMembers as readonly string[]).includes(role);
   const [members, invitations] = await Promise.all([
     listMembers(c, actor, teamId),
@@ -58,7 +60,7 @@ async function manageInput(c: AppContext, actor: Actor, teamId: string): Promise
     members,
     invitations,
     avatarVersion: teamAvatarVersion(await teamAvatarKey(c, teamId)),
-    ...(c.req.query('notice') === 'saved' ? { notice: 'saved' as const } : {}),
+    ...(notice === undefined ? {} : { notice }),
   };
 }
 
@@ -197,7 +199,7 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     const form = await c.req.formData();
     const { role } = parse(v.strictObject({ role: v.picklist(TEAM_ROLES) }), { role: text(form, 'role') });
     await changeMemberRole(c, author.actor, id, accountParam(c), role);
-    return seeOther(c, `/teams/${id}/manage?notice=saved`);
+    return seeOther(c, `/teams/${id}/manage?notice=role`);
   });
 
   pages.post('/teams/:id/members/:account/remove', async (c) => {
@@ -206,7 +208,10 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     const id = idParam(c);
     const account = accountParam(c);
     await removeMember(c, author.actor, id, account);
-    return seeOther(c, account === author.actor.sub ? `${TEAMS_PATH}?notice=left` : `/teams/${id}/manage?notice=saved`);
+    return seeOther(
+      c,
+      account === author.actor.sub ? `${TEAMS_PATH}?notice=left` : `/teams/${id}/manage?notice=removed`,
+    );
   });
 
   pages.get('/teams/:id/artist-suggestions', async (c) => {
@@ -231,23 +236,29 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     const id = idParam(c);
     const form = await c.req.formData();
     const handle = (text(form, 'artist') ?? '').replace(/^@/, '').toLowerCase();
+    const { role } = parse(v.strictObject({ role: v.picklist(TEAM_ROLES) }), { role: text(form, 'role') });
+    const answer = async (more: Pick<TeamManageInput, 'invited' | 'inviteError'>, status?: number) => {
+      const input = await manageInput(c, author.actor, id);
+      // The page is the Team's, and its links back (the language, the switcher) cannot lead to a form's own path.
+      const requestURL = new URL(teamManagePath(id), c.req.url).href;
+      const frame = await frameFor(c, author.actor, { requestURL });
+      return page(c, frame, input.team.displayName, teamManageBody(frame.locale, { ...input, ...more }), status);
+    };
     const artist = await c.env.DB.prepare(
       `select id, display_name as name from publishers where kind = 'artist' and slug = ? and status = 'active'`,
     )
       .bind(handle)
       .first<Row<'publishers', 'id'> & { name: Cell<'publishers', 'display_name'> }>();
-    if (artist === null) throw new Problem(404, 'not-found', 'No Artist has this handle.');
-    const { role } = parse(v.strictObject({ role: v.picklist(TEAM_ROLES) }), { role: text(form, 'role') });
-    const invitation = await createInvitation(c, author.actor, id, { artistId: artist.id, role });
-    const link = new URL(`/invitations/${invitation.id}?token=${invitation.token}`, c.req.url).href;
-    const input = await manageInput(c, author.actor, id);
-    const frame = await frameFor(c, author.actor);
-    return page(
-      c,
-      frame,
-      input.team.displayName,
-      teamManageBody(frame.locale, { ...input, invited: { name: artist.name, link } }),
-    );
+    if (artist === null) return answer({ inviteError: { reason: 'unknown', artist: handle, role } }, 404);
+    try {
+      const invitation = await createInvitation(c, author.actor, id, { artistId: artist.id, role });
+      const link = new URL(`/invitations/${invitation.id}?token=${invitation.token}`, c.req.url).href;
+      return await answer({ invited: { name: artist.name, link } });
+    } catch (error) {
+      // Already a member: the dialog says so, with what was typed.
+      if (!(error instanceof Problem) || error.code !== 'conflict') throw error;
+      return answer({ inviteError: { reason: 'member', artist: handle, role } }, error.status);
+    }
   });
 
   pages.get('/invitations/:id', async (c) => {

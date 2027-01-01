@@ -26,12 +26,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
 });
-test('opens on selection with local and Registry actions outside the drop card', TEMPLATE_IMPORT_TIMEOUT, async () => {
+test('opens on selection with only the local actions outside the drop card', TEMPLATE_IMPORT_TIMEOUT, async () => {
   const page = await plainShell();
   expect(page).toContain('class="shell no-chart"');
   const actions = page.slice(page.indexOf('class="select-start"'), page.indexOf('<main'));
-  expect(actions).toContain('data-discover="exploreNewest"');
-  expect(actions).toContain('data-discover="explorePackages"');
+  // The Registry's new tracks and packages are folders of the selection, not of the header.
+  expect(actions).not.toContain('Registry');
+  expect(actions).not.toContain('data-discover');
   expect(actions).toContain('Drop a folder or ZIP here');
   expect(actions).toContain('Open folder');
   expect(actions).toContain('Open ZIP');

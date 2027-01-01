@@ -78,14 +78,9 @@ describe('profile and Team pages', () => {
     expect(teams).toMatch(/href="\/teams\/pub-team"\s*>Public page/);
     expect(teams).toContain('1 team<');
     expect(teams.match(/action="\/teams"/g)).toHaveLength(1);
-    // The profile no longer lists Teams; the Teams page and its nested navigation do.
+    // The profile no longer lists Teams; the Teams page does.
     const profile = await text('/settings', 'pub-ben');
     expect(profile).not.toContain('id="teams"');
-    expect(profile).not.toContain('data-team-nav');
-    expect(teams).toContain('data-team-nav');
-    const nested = await text(manage, 'pub-ben');
-    expect(nested).toContain('data-team-nav');
-    expect(nested).toMatch(new RegExp(`href="/teams/${id}/manage"\\s*aria-current="page"`));
     expect((await registry.request(manage, { as: 'pub-cat' })).status).toBe(403);
 
     const search = `/teams/${id}/artist-suggestions?q=pub-cat`;
@@ -99,7 +94,22 @@ describe('profile and Team pages', () => {
     const link = /value="(http[^"]+\/invitations\/[^"]+)"/.exec(page)![1]!.replaceAll('&amp;', '&');
     // The token is shown once: the page does not show it again.
     expect(await text(manage, 'pub-ben')).not.toContain('data-invitation-link');
-    expect((await post(`/teams/${id}/invitations`, 'pub-ben', { artist: 'nobody', role: 'editor' })).status).toBe(404);
+    expect(page).toMatch(/id="invite-dialog"[^>]*data-open-on-load[^]*?data-invitation-link/);
+    // The page is the Team's: what leads back to it does not lead to the form's own path.
+    expect(page).toMatch(new RegExp(`name="returnTo" value="${manage}"`));
+    // Without the script no dialog opens, and the link shows on the page.
+    expect(page.slice(page.indexOf('data-invitation-fallback'))).toContain(link.replaceAll('&', '&amp;'));
+    expect(await text(manage, 'pub-ben')).toMatch(/Pending invitations[^]*?1 invitation<[^]*?pub-cat[^]*?Expires /i);
+
+    // What cannot be sent comes back in the dialog, with what was typed.
+    const unknown = await post(`/teams/${id}/invitations`, 'pub-ben', { artist: '@Nobody', role: 'admin' });
+    expect(unknown.status).toBe(404);
+    const again = await unknown.text();
+    expect(again).toMatch(/id="invite-dialog"[^>]*data-open-on-load/);
+    expect(again).toMatch(/value="admin" selected[^]*?value="nobody"[^]*?No creator has this username/);
+    const present = await post(`/teams/${id}/invitations`, 'pub-ben', { artist: 'pub-ben', role: 'editor' });
+    expect(present.status).toBe(409);
+    expect(await present.text()).toContain('They are already in the team.');
 
     const { pathname, searchParams } = new URL(link);
     expect(await text(`${pathname}?${searchParams}`, 'pub-cat')).toContain(`action="${pathname}/accept"`);
@@ -110,7 +120,23 @@ describe('profile and Team pages', () => {
     // An owner changes roles; the editor leaves on their own.
     const members = await text(manage, 'pub-ben');
     expect(members).toContain('/members/pub-cat/role');
-    expect((await post(`/teams/${id}/members/pub-cat/role`, 'pub-ben', { role: 'admin' })).status).toBe(303);
+    expect(members).toContain('2 members<');
+    // Removing asks first; the only owner can neither leave nor take another role, and reads why.
+    expect(members).toMatch(/data-dialog-open="remove-member-\d"/);
+    expect(members).toMatch(/<dialog[^>]*id="remove-member-\d"[^]*?action="\/teams\/[^"]+\/members\/pub-cat\/remove"/);
+    expect(members).toMatch(/aria-describedby="only-owner-role"\s+disabled/);
+    expect(members).toMatch(/data-dialog-open="leave-dialog"\s+disabled/);
+    expect(members.match(/Make another member an owner first\./g)).toHaveLength(2);
+    expect(members).not.toContain('<dialog class="dialog" id="leave-dialog"');
+    const editor = await text(manage, 'pub-cat');
+    expect(editor).toMatch(/<dialog[^>]*id="leave-dialog"/);
+    for (const absent of ['invite-dialog', 'remove-member-', 'name="role"', 'id="settings"']) {
+      expect(editor).not.toContain(absent);
+    }
+    const promoted = await post(`/teams/${id}/members/pub-cat/role`, 'pub-ben', { role: 'owner' });
+    expect(promoted.headers.get('location')).toBe(`${manage}?notice=role`);
+    // With another owner, the first may leave.
+    expect(await text(`${manage}?notice=role`, 'pub-ben')).toMatch(/Role changed\.[^]*<dialog[^>]*id="leave-dialog"/);
     const left = await post(`/teams/${id}/members/pub-cat/remove`, 'pub-cat', {});
     expect(left.headers.get('location')).toBe('/teams?notice=left');
     expect(await text('/teams', 'pub-cat')).not.toContain('Pub Team');

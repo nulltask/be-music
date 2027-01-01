@@ -54,7 +54,6 @@ function harness() {
     resolveChartHashes: async () => undefined,
     courseMaker: { courses: [] },
     scoreboardCaches: new ScoreboardCaches(),
-    showDiscovery: () => {},
     selectView: () => undefined,
     showing: () => showing.current,
     setStatus: () => {},

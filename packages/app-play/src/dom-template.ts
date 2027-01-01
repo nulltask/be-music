@@ -49,9 +49,6 @@ export const PLAYER_APP_TEMPLATE = html`
     <div class="player-service-header">
       <div id="player-service-header"></div>
       <div class="select-start">
-        <span class="registry-label">Registry</span>
-        <button class="btn" data-discover="exploreNewest">${localized('newestTracks')}</button>
-        <button class="btn" data-discover="explorePackages">${localized('publicPackages')}</button>
         <div class="local-actions">
           <span class="drag-hint">${localized('dragHint')}</span>
           ${loadButtons}
@@ -240,7 +237,6 @@ export const PLAYER_APP_TEMPLATE = html`
                   </span>
                   <span class="compat-panel-eyebrow">${localized('systemCheck')}</span>
                   <span class="compat-panel-status" id="compat-panel-status"></span>
-                  <span class="compat-panel-chevron" aria-hidden="true"></span>
                 </summary>
                 <div class="compat-panel-sections">
                   <section class="compat-panel-section">
