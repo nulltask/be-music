@@ -1,14 +1,14 @@
 import { DEFAULT_PLAY_OPTIONS, type BeMusicJudgeRuleset, type BeMusicSelectActions } from '@be-music/player-skin-sdk';
-import { seedLibraryChartPlayVariant } from '@be-music/player-scene-model';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { quickOptionColumns, quickPlayOptions } from './select-play-options.ts';
 
 type Frame = Parameters<typeof quickPlayOptions>[0];
 
-const DOUBLE = { chartPath: 'double.bms', chart: { bms: { controlFlow: [] }, events: [] } } as unknown as NonNullable<
-  Frame['focusedChart']
->;
-seedLibraryChartPlayVariant(DOUBLE, '14');
+/** A chart with a note on each side's seventh key. */
+const DOUBLE = {
+  chartPath: 'double.bms',
+  chart: { bms: { controlFlow: [], player: 3 }, events: [{ channel: '19' }, { channel: '29' }] },
+} as unknown as NonNullable<Frame['focusedChart']>;
 
 function strip(judgeRuleset?: BeMusicJudgeRuleset, focusedChart?: Frame['focusedChart']) {
   const setJudgeRuleset = vi.fn();
