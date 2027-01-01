@@ -584,6 +584,8 @@ Copy the iframe from the chart page or use `/embed/charts/{chartFingerprint}?rul
 
 ### Local reference scores
 
+Reference scores are hidden by default: `/references` returns 404, and neither the home page nor chart pages mention them. Set `SHOW_REFERENCE_SCORES=true` to show them. Records already saved in a browser stay there while the feature is hidden.
+
 At `/references`, select an [LR2](https://alchemistark.hatenablog.jp/entry/2013/12/16/032132) or [beatoraja](https://github.com/exch-bms2/beatoraja/blob/master/src/bms/player/beatoraja/PlayDataAccessor.java) SQLite score file (up to 64 MiB and 100,000 distinct hashes per file). A browser worker derives the highest EX score per file hash within this import. A matching hash replaces its previous reference even if the new score is lower. Chart pages match these records through file aliases. They never enter rankings or leave the browser. IndexedDB is shared by everyone using the same browser profile on this origin. Delete records on the references page before handing over a shared device.
 
 ## 11. OG images and sharing

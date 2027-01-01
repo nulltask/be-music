@@ -49,7 +49,15 @@ describe('signing in on the site', () => {
     expect(settings).not.toContain('data-profile-form');
   });
 
+  test('reference scores are hidden unless the deployment shows them', async () => {
+    expect((await fetchApp('/references')).status).toBe(404);
+    expect(await html('/')).not.toContain('href="/references"');
+  });
+
   test('reference scores stay local and the Japanese page serves a network-isolated reader', async () => {
+    const shown = { ...env, SHOW_REFERENCE_SCORES: 'true' };
+    const html = async (path: string) => (await app.request(`${ORIGIN}${path}`, undefined, shown)).text();
+    expect(await html('/')).toContain('href="/references"');
     const page = await html('/references?lang=ja');
     expect(page).toContain('参考記録');
     expect(page).toContain('過去のスコアを読み込む');
