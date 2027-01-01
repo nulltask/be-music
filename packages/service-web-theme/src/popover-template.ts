@@ -112,16 +112,16 @@ export function languageMenuTemplate(input: {
 
 const descriptions = {
   ja: {
-    dashboard: 'アカウントとプレイ状況を確認',
-    play: 'ブラウザで譜面をプレイ',
-    scoreboard: 'ランキングやリプレイを見る',
-    registry: '譜面やコース、難易度表を公開',
+    dashboard: 'アカウント設定を管理する',
+    play: 'ブラウザで BMS をプレイする',
+    scoreboard: 'ランキングでスコアを比べる',
+    registry: '楽曲を探す・自分の作品を公開する',
   },
   en: {
-    dashboard: 'Check your account and play history',
-    play: 'Play charts in your browser',
-    scoreboard: 'Browse rankings and watch replays',
-    registry: 'Publish charts, courses and difficulty tables',
+    dashboard: 'Manage your account settings',
+    play: 'Play BMS in your browser',
+    scoreboard: 'Compare scores on the leaderboards',
+    registry: 'Find tracks and publish your own',
   },
 };
 

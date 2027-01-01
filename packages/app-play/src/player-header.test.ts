@@ -80,15 +80,19 @@ test('renders the shared header with Settings where Play would be', () => {
     requestURL: '/',
     account: { handle: 'alice', displayName: 'Alice', anonymous: false, avatarUrl: '/players/alice/avatar?v=g' },
   });
-  // The avatar opens a menu rather than a page: My page and Account settings in another tab, then Sign out.
+  // Navigation opens in a new tab so the play session stays open.
   expect(signedIn).not.toContain('data-service-header="account"');
   expect(signedIn).toContain('popovertarget="account-menu"');
   expect(signedIn).toMatch(
     /href="https:\/\/scoreboard\.be-music\.app\/players\/alice" data-account-menu="player" target="_blank" rel="noopener"/,
   );
+  expect(signedIn).toContain(
+    'href="https://be-music.app/dashboard" data-account-menu="dashboard" target="_blank" rel="noopener"',
+  );
   expect(signedIn).toContain('href="/api/auth/manage" data-account-menu="account-settings" target="_blank"');
   expect(signedIn).toMatch(/<button type="button"[^>]*data-service-header="sign-out"/);
-  expect(signedIn.indexOf('My page')).toBeLessThan(signedIn.indexOf('Account settings'));
+  expect(signedIn).toContain('Scoreboard profile');
+  expect(signedIn.indexOf('Scoreboard profile')).toBeLessThan(signedIn.indexOf('Account settings'));
   expect(signedIn.indexOf('Account settings')).toBeLessThan(signedIn.indexOf('Sign out'));
   expect(signedIn).toContain('<span class="avatar bg-muted"');
   expect(signedIn).toContain('<img src="https://scoreboard.be-music.app/players/alice/avatar?v=g"');

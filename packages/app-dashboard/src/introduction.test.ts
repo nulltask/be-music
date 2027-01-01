@@ -149,7 +149,7 @@ describe('renderIntroduction', () => {
     expect(mainOf(reader).match(/href="\/dashboard"/g)).toHaveLength(3);
     const menu = reader.slice(reader.indexOf('id="account-menu"'), reader.indexOf('</header>'));
     expect(menu.indexOf('href="/dashboard"')).toBeGreaterThan(0);
-    expect(menu.indexOf('href="/dashboard"')).toBeLessThan(menu.indexOf('/players/alice'));
+    expect(menu).toMatch(/players\/alice.*?artists\/alice.*?href="\/dashboard"/s);
   });
 
   test('is indexed on be-music.app only', () => {

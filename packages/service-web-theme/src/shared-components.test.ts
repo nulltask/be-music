@@ -211,8 +211,10 @@ test('service switcher uses configured destinations and preview siblings with lo
   expect(menu).toContain('href="https://registry.preview.be-music.app/" aria-current="true"');
   expect(menu).toContain('href="https://preview.be-music.app/dashboard"');
   expect(menu).toContain('href="https://scoreboard.preview.be-music.app/"');
-  expect(menu).toContain('ブラウザで譜面をプレイ');
+  expect(menu).toContain('アカウント設定を管理する');
+  expect(menu).toContain('ブラウザで BMS をプレイする');
   const english = compact(serviceSwitcherTemplate({ locale: 'en' }));
   expect(english).toContain('Switch services');
-  expect(english).toContain('Browse rankings and watch replays');
+  expect(english).toContain('Manage your account settings');
+  expect(english).toContain('Compare scores on the leaderboards');
 });
