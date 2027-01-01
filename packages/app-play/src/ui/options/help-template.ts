@@ -30,13 +30,14 @@ export const OPTIONS_HELP_TEMPLATE = html`
           Locked during a play unless noted. Options that only change the chart or the view (marked LR2, beatoraja or
           AC) work under every ruleset and run their source's algorithm; the judge rules come from Play options →
           Judgment windows. Items marked “Shown with …” say when they appear, and “Used with …” when they can be set;
-          until then they stay in place, disabled.
+          until then they stay in place, disabled. Only the common options show; the rest are under Advanced → Show all
+          options.
         </p>
         <dl class="help-menu-items">
           <dt>Judgment windows</dt>
           <dd>
-            Choose LR2, beatoraja, DX Mode or plugout. This sets the judgment windows, default gauge rules and personal
-            bests shown on the select screen.
+            Choose LR2, beatoraja or DX Mode. This sets the judgment windows, default gauge rules and personal bests
+            shown on the select screen.
           </dd>
           <dt>Record kept</dt>
           <dd>
@@ -846,6 +847,12 @@ export const OPTIONS_HELP_TEMPLATE = html`
       <section class="help-menu-folder">
         <h4 class="help-menu-folder-title">Advanced</h4>
         <dl class="help-menu-items">
+          <dt>Show all options</dt>
+          <dd>
+            Shows every option, and every choice of the judgment windows, gauges, lane options and battle modes. While
+            it is off, only the common ones show, with any other you have changed from its default. Hidden options keep
+            their values.
+          </dd>
           <dt>CPU workers</dt>
           <dd>How many workers load charts and stretch audio in parallel.</dd>
           <dt>Auto pause on blur</dt>

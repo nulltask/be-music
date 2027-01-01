@@ -24,13 +24,13 @@ export const OPTIONS_HELP_JA = html`
       <p class="help-menu-note">
         特に書かない限りプレイ中は変えられません。譜面や表示を変えるだけのオプション (LR2・beatoraja・AC と付いたもの)
         はどのルールでも使え、その出典のアルゴリズムで動きます。判定のルールは Play options → Judgment windows
-        で決まります。「…のときに表示」とある項目は、その条件で表示されます。「…のときに使います」とある項目は、その条件で設定できるようになり、それまでは同じ場所に無効のまま表示されます。
+        で決まります。「…のときに表示」とある項目は、その条件で表示されます。「…のときに使います」とある項目は、その条件で設定できるようになり、それまでは同じ場所に無効のまま表示されます。ふだんは一般的な項目だけを表示し、残りは
+        Advanced → Show all options をオンにすると表示されます。
       </p>
       <dl class="help-menu-items">
         <dt>Judgment windows</dt>
         <dd>
-          LR2、beatoraja、DX Mode、plugout
-          から選びます。判定幅、ゲージの既定のルール、選曲画面に表示する自己ベストが変わります。
+          LR2、beatoraja、DX Mode から選びます。判定幅、ゲージの既定のルール、選曲画面に表示する自己ベストが変わります。
         </dd>
         <dt>Record kept</dt>
         <dd>
@@ -810,6 +810,10 @@ export const OPTIONS_HELP_JA = html`
     <section class="help-menu-folder">
       <h4 class="help-menu-folder-title">Advanced</h4>
       <dl class="help-menu-items">
+        <dt>Show all options</dt>
+        <dd>
+          すべての項目と、判定ルール、ゲージ、レーンオプション、バトルのすべての選択肢を表示します。オフのときは、一般的なものと、既定値から変えてあるものだけを表示します。隠れている項目の値はそのまま残ります。
+        </dd>
         <dt>CPU workers</dt>
         <dd>譜面の読み込みや音の伸縮を並列で行うワーカーの数。</dd>
         <dt>Auto pause on blur</dt>

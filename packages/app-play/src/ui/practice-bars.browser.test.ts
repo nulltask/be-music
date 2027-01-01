@@ -36,6 +36,7 @@ async function openPicker() {
     memory: new PracticeBarsMemory(),
     playOptions: () => DEFAULT_PLAY_OPTIONS,
     ruleset: () => 'lr2',
+    showAllOptions: () => false,
     setPlayOptions: vi.fn(),
     tempo: () => ({ enabled: false, percent: 0, pitchMode: 'pitch', stretchAlgorithm: 'wsola' }),
     setTempo: vi.fn(),

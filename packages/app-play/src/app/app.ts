@@ -695,6 +695,7 @@ export class PlayApp {
           memory: this.practiceBars,
           playOptions: () => this.playOptions.current,
           ruleset: () => this.guiState.judgeRuleset,
+          showAllOptions: () => this.guiState.showAllOptions,
           // As a select screen's edit: kept, mirrored into the Options dialog and saved.
           setPlayOptions: (changes) => {
             this.setPlayOptions(changes);

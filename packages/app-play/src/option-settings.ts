@@ -91,6 +91,7 @@ export interface OptionSettings {
   autoPlay: boolean;
   autoPauseOnBlur: boolean;
   showFPS: boolean;
+  showAllOptions: boolean;
   loudnessNormalization: boolean;
   loudnessOffsetDb: number;
   outputBuffer: AudioOutputBuffer;
@@ -364,6 +365,7 @@ function pickAppSettings(raw: RawOptionSettings, settings: Partial<OptionSetting
   }
   assign(settings, 'autoPauseOnBlur', booleanOf(raw.autoPauseOnBlur));
   assign(settings, 'showFPS', booleanOf(raw.showFPS));
+  assign(settings, 'showAllOptions', booleanOf(raw.showAllOptions));
   assign(settings, 'loudnessNormalization', booleanOf(raw.loudnessNormalization));
   assign(settings, 'outputBuffer', oneOf(raw.outputBuffer, ['standard', 'small'] as const));
   assign(settings, 'outputLatencyCompensation', oneOf(raw.outputLatencyCompensation, ['auto', 'off'] as const));
@@ -748,6 +750,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('autoPlay');
   assignState('autoPauseOnBlur');
   assignState('showFPS');
+  assignState('showAllOptions');
   assignState('loudnessNormalization');
   assignState('loudnessOffsetDb');
   assignState('outputBuffer');
@@ -948,6 +951,7 @@ export function captureOptionSettings(state: PlayerGUIState, extras: OptionSetti
     autoPlay: state.autoPlay,
     autoPauseOnBlur: state.autoPauseOnBlur,
     showFPS: state.showFPS,
+    showAllOptions: state.showAllOptions,
     loudnessNormalization: state.loudnessNormalization,
     loudnessOffsetDb: state.loudnessOffsetDb,
     outputBuffer: state.outputBuffer,

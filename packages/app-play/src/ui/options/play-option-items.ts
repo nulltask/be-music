@@ -31,6 +31,55 @@ export interface PlayOptionItem<T> {
   disabled?: boolean;
 }
 
+/**
+ * The choices a list offers: those `common` takes, or every one with `showAll` ("Show all options"). The ones `selected`
+ * stay in either case, so a list always shows what is picked.
+ */
+export function offeredItems<T>(
+  items: readonly PlayOptionItem<T>[],
+  common: (value: T) => boolean,
+  selected: readonly T[],
+  showAll: boolean,
+): PlayOptionItem<T>[] {
+  return items.filter((item) => showAll || common(item.value) || selected.includes(item.value));
+}
+
+/** Whether a lane option is offered without "Show all options": S-RANDOM is the judge ruleset's own. */
+export function isCommonLaneOption(mode: RandomMode, ruleset: RulesetId): boolean {
+  return (
+    ['OFF', 'MIRROR', 'RANDOM', 'R-RANDOM'].includes(mode) ||
+    mode === (ruleset === 'beatoraja' ? 'beatoraja:S-RANDOM' : 'lr2:S-RANDOM')
+  );
+}
+
+/** The BATTLE of each judge ruleset; plugout's two-player play is LR2's. */
+const OWN_BATTLE: Readonly<Record<RulesetId, PlayOptions['battleMode']>> = {
+  lr2: 'TWO-PLAYER',
+  beatoraja: 'beatoraja:BATTLE',
+  dx: 'dx:BATTLE',
+  plugout: 'TWO-PLAYER',
+};
+
+/** Whether a battle mode is offered without "Show all options". */
+export function isCommonBattleMode(mode: PlayOptions['battleMode'], ruleset: RulesetId): boolean {
+  return mode === 'OFF' || mode === 'D-BATTLE' || mode === OWN_BATTLE[ruleset];
+}
+
+/** Whether a gauge is offered without "Show all options": the judge ruleset's own, which no source qualifies. */
+export function isCommonGauge(pick: GaugePick | PracticeGaugePick): boolean {
+  return !pick.includes(':');
+}
+
+/** The judge rulesets "Judgment windows" offers; plugout only with `showAll` or while it is `selected`. */
+export function rulesetItems(selected: RulesetId, showAll: boolean): PlayOptionItem<RulesetId>[] {
+  return offeredItems(
+    RULESET_IDS.map((value) => ({ text: SOURCE_LABELS[value], value })),
+    (value) => value !== 'plugout',
+    [selected],
+    showAll,
+  );
+}
+
 /** How the Options dialog names each source. */
 const SOURCE_LABELS: Readonly<Record<RulesetId, string>> = {
   lr2: 'LR2',
