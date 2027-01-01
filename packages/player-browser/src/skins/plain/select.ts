@@ -6,6 +6,8 @@ import {
   CLEAR_LAMP_SHORT_LABELS,
   describeBestRecord,
   describeChartScoreboard,
+  CHART_AVAILABILITY_LABELS,
+  COURSE_KIND_LABELS,
   describeChartUnavailability,
   describeCourseCard,
   describeDanRanks,
@@ -576,17 +578,6 @@ function isFaintChart({ availability }: LibraryChart): boolean {
   );
 }
 
-/** Whether a chart that is not a file at hand can be played, in words (the select list spec, §8.1). */
-const AVAILABILITY_LABELS = {
-  online: 'ONLINE',
-  trial: 'TRIAL',
-  candidates: 'PICK A RELEASE',
-  looking: 'LOOKING…',
-  unresolved: 'NOT FOUND',
-  unavailable: 'UNAVAILABLE',
-  unsupported: 'NOT SUPPORTED',
-} as const;
-
 /**
  * A chart bar's facts: its notes, length and BPM, or what its folder says of it (the card has the facts), after whether
  * it can be played when it is not at hand.
@@ -600,7 +591,7 @@ function chartFactsLine(
     `${facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`}   ${facts.length}   ${facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`}`;
   const { availability } = chart;
   if (availability === undefined) return line;
-  const label = AVAILABILITY_LABELS[availability];
+  const label = CHART_AVAILABILITY_LABELS[availability];
   return availability === 'online' || availability === 'trial' ? `${label}   ${line}` : label;
 }
 
@@ -631,6 +622,6 @@ function describeFolderSize(folder: LibraryFolder): string {
 /** A course bar's facts: its kind, its stage count, and how many stages are missing from the collection. */
 function describeCourse(course: LibraryCourse): string {
   const missing = course.stages.filter((stage) => stage.chart === undefined).length;
-  const kind = course.definition.kind === 'grade' ? 'DAN' : course.definition.kind.toUpperCase();
+  const kind = COURSE_KIND_LABELS[course.definition.kind];
   return `${kind}   ${course.stages.length} STAGES${missing > 0 ? `   ${missing} MISSING` : ''}`;
 }
