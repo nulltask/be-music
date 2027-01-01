@@ -123,7 +123,8 @@ describe('OIDC player identities', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     ask.mockRejectedValueOnce(new IssuerUnavailableError('down')).mockResolvedValueOnce(undefined);
     expect([await visit(1), await visit(1)]).toEqual([target, target]);
-    expect(warn).toHaveBeenCalledTimes(1);
+    // Text alone: a log that holds the error would become a Workers Issue.
+    expect(warn.mock.calls).toEqual([['Accounts did not name the guests to merge: down']]);
     warn.mockRestore();
     expect(await left()).toBe(1);
     expect(await visit(1)).toBe(target);

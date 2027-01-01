@@ -6,6 +6,7 @@
 // reads as well. The bytes share the play bucket with the ffmpeg core, under `player-settings/`, which `/ffmpeg-core/`
 // refuses because that route reaches only the core's own files.
 
+import { errorReason } from '@be-music/service-auth-client/error-log';
 import type { LOCAL_STORAGE } from '@be-music/app-play/player-storage';
 import { IssuerUnavailableError } from '@be-music/service-auth-client';
 
@@ -153,6 +154,7 @@ export async function handleLinkedGuests(
     guests = await linkedGuests();
   } catch (error) {
     if (!(error instanceof IssuerUnavailableError)) throw error;
+    console.warn(`Accounts did not name the linked guests: ${errorReason(error)}`);
     return json({ error: 'accounts-unavailable' }, 503, device.id);
   }
   // Accounts no longer takes the session's token, as after a sign-out there.

@@ -33,7 +33,8 @@ export default defineConfig(({ mode }) => {
       workersDev: !customDomains,
       // Version preview URLs would bypass Cloudflare Access on the preview host (docs/services.md section 2.1).
       ...(preview ? { previewUrls: false } : {}),
-      observability: { enabled: true },
+      // Errors and 5xx responses become Workers Issues (docs/services.md section 7).
+      observability: { enabled: true, issues: { enabled: true } },
       // Run next to D1, as the Scoreboard does (`WORKER_PLACEMENT_REGION`): Accounts reads the database on every
       // sign-in, session and token check.
       ...(placement ? { placement } : {}),

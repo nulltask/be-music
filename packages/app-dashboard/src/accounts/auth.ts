@@ -5,6 +5,7 @@ import { jwt } from 'better-auth/plugins/jwt';
 import { passkey } from '@better-auth/passkey';
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { accountsCookieOptions } from './cookies.ts';
+import { logAuthMessage } from './auth-log.ts';
 import { sessionReissue } from './session-reissue.ts';
 import { LINKED_GUESTS_CLAIM, type TokenClaims, type UserInfoClaims } from '@be-music/service-auth-client/claims';
 import { SIGN_IN_SCOPES } from '@be-music/service-auth-client/scopes';
@@ -94,6 +95,7 @@ function buildAuth(env: Env) {
     baseURL: env.AUTH_ORIGIN,
     basePath: '/api/auth',
     secret: env.BETTER_AUTH_SECRET,
+    logger: { log: logAuthMessage },
     // Every ceremony takes place at the issuer origin. Never trust arbitrary subdomains or branch previews.
     trustedOrigins: [env.AUTH_ORIGIN],
     // Host-only cookies (`__Host-`), which no subdomain can overwrite (accounts/cookies.ts).

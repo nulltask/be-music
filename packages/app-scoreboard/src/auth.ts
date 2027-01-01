@@ -1,3 +1,4 @@
+import { errorReason } from '@be-music/service-auth-client/error-log';
 import {
   handleAuth,
   IssuerUnavailableError,
@@ -95,7 +96,7 @@ export async function syncIdentity(env: Env, identity: Identity, linkedGuests: L
     } catch (error) {
       if (!(error instanceof IssuerUnavailableError)) throw error;
       // Their plays stay with the guests until the next request, which asks again.
-      console.warn('Accounts did not name the guests to merge', error);
+      console.warn(`Accounts did not name the guests to merge: ${errorReason(error)}`);
     }
   }
   await syncAccountProfile(env, identity.sub, mapped.userId);
@@ -177,7 +178,7 @@ export async function loadSession(env: Env, request: Request) {
     return { session: await loadAccountsSession(env, request), setCookies: [], accountsUnavailable: false };
   } catch (error) {
     if (!(error instanceof IssuerUnavailableError)) throw error;
-    console.warn('Accounts could not confirm a sign-in', error);
+    console.warn(`Accounts could not confirm a sign-in: ${errorReason(error)}`);
     return { session: null, setCookies: [], accountsUnavailable: true };
   }
 }

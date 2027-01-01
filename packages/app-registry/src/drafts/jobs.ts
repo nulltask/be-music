@@ -19,7 +19,8 @@ async function loadJobFor(c: AppContext, actor: Actor, jobId: string) {
   try {
     const { draft } = await loadDraftFor(c, actor, job.draftId);
     return { job, draft };
-  } catch {
+  } catch (error) {
+    if (!(error instanceof Problem)) throw error;
     throw notFound('The job');
   }
 }

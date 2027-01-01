@@ -1,3 +1,4 @@
+import { loggableError } from '@be-music/service-auth-client/error-log';
 import { html, renderHTML } from '@be-music/service-web-theme/server';
 import { ArrowLeft, RefreshCw, TriangleAlert } from 'lucide-static';
 import { Icon } from './components/icon.ts';
@@ -28,7 +29,10 @@ export async function creatorPage(c: PageContext<'/creators/:kind/:id'>) {
   const labels = messages.insights;
   c.header('cache-control', PAGE_CACHE);
   const registry = c.env.REGISTRY;
-  const catalog = await registry?.chartStatsPage?.(kind, id, page).catch(() => undefined);
+  const catalog = await registry?.chartStatsPage?.(kind, id, page).catch((error: unknown) => {
+    console.error('The Registry did not answer for a creator page', loggableError(error));
+    return undefined;
+  });
   if (catalog === undefined) {
     c.header('cache-control', 'no-store');
     return c.html(

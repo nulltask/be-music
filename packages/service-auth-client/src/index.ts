@@ -1,3 +1,4 @@
+import { errorReason } from './error-log.ts';
 import * as oauth from 'oauth4webapi';
 import { EncryptJWT, jwtDecrypt, jwtVerify, createRemoteJWKSet, customFetch } from 'jose';
 import {
@@ -359,17 +360,19 @@ async function navigationSignIn(request: Request, env: OIDCEnv, url: URL): Promi
     return null;
   // A speculative load (the address bar's prerender, a hovered link) must not start a sign-in, yet the page it
   // fetched would be shown signed out once the user goes there. Decline it: the browser drops a speculation that is
-  // not a success and navigates for real, which starts the silent sign-in.
+  // not a success and navigates for real, which starts the silent sign-in. Not a 5xx, which monitoring takes for a fault
+  // (docs/services.md section 7).
   if (request.headers.has('purpose') || request.headers.has('sec-purpose'))
-    return new Response(null, { status: 503, headers: { 'cache-control': 'no-store' } });
+    return new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } });
   const start = new URL('/api/auth/sign-in', env.PUBLIC_ORIGIN);
   start.searchParams.set('automatic', '1');
   start.searchParams.set('returnTo', url.pathname + url.search);
   try {
     // With the cookies, which say what sign-ins are open and whose sign-in a pause is of.
     return await handleAuth(new Request(start, { headers: { cookie: request.headers.get('cookie') ?? '' } }), env);
-  } catch {
+  } catch (error) {
     // An unavailable identity provider must not prevent browsing public pages.
+    console.warn(`A silent sign-in could not be started: ${errorReason(error)}`);
     return null;
   }
 }
@@ -572,7 +575,7 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
       headers.set('location', returnTo);
       return new Response(null, { status: 302, headers });
     } catch (error) {
-      console.warn('A sign-in could not be finished', error);
+      console.warn(`A sign-in could not be finished: ${errorReason(error)}`);
       // Keep an unavailable provider or a lost transaction from sending every page through another attempt.
       // While someone is signed in, an older pause (an explicit sign-out, another sign-in) no longer holds: replace it.
       if (shared?.state === 'signed-in' || !cookieValue(request, SSO_CHECK_COOKIE))

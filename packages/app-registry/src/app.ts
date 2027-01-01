@@ -1,3 +1,4 @@
+import { loggableError } from '@be-music/service-auth-client/error-log';
 import {
   isLocale,
   localeSetCookie,
@@ -55,7 +56,7 @@ function defaultDependencies(): RegistryDependencies {
     authenticate: authenticateRequest,
     fetchProfile: fetchAccountProfile,
     runInBackground: (c, task) => {
-      const running = task().catch((error: unknown) => console.error(error));
+      const running = task().catch((error: unknown) => console.error(loggableError(error)));
       try {
         c.executionCtx.waitUntil(running);
       } catch {
@@ -122,7 +123,7 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   };
 
   app.onError((error, c) => {
-    if (!(error instanceof Problem)) console.error(error);
+    if (!(error instanceof Problem)) console.error(loggableError(error));
     return answer(c, error instanceof Problem ? error : new Problem(500, 'internal', 'Something went wrong.'));
   });
 

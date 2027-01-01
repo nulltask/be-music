@@ -1,3 +1,4 @@
+import { errorReason } from '@be-music/service-auth-client/error-log';
 import { bindingHashes, chartHashKey, type ChartHash, type ScoreboardChartsAPI } from '@be-music/registry-schema';
 import type { Env } from '../env.ts';
 import type { CourseDraftStage, PublishedCourseStage } from './definition.ts';
@@ -105,8 +106,9 @@ export async function resolveChartHashes(env: Env, hashes: readonly ChartHash[])
       for (const [key, fingerprints] of Object.entries(answers)) {
         if (fingerprints.length > 0) known.set(key, new Set(fingerprints));
       }
-    } catch {
+    } catch (error) {
       // The Scoreboard is unavailable: the hashes only it knows stay unresolved.
+      console.warn(`The Scoreboard did not resolve chart hashes: ${errorReason(error)}`);
     }
   }
   return known;

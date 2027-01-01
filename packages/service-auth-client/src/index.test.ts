@@ -147,7 +147,8 @@ describe('speculative loads', () => {
         new Request(`${env.PUBLIC_ORIGIN}/`, { headers: { ...navigation, ...purpose } }),
         env,
       );
-      expect(response?.status).toBe(503);
+      // Not a 5xx, which Workers Issues would report as a fault.
+      expect(response?.status).toBe(403);
       expect(response?.headers.get('cache-control')).toBe('no-store');
       expect(response?.headers.getSetCookie()).toEqual([]);
       expect(fetchSpy).not.toHaveBeenCalled();
