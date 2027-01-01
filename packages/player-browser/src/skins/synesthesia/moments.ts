@@ -1,6 +1,7 @@
 import { Graphics, type Container } from 'pixi.js';
 import { resolveGrooveRect, resolveMilestoneSpot } from './layout.ts';
 import { drawReticle } from './draw.ts';
+import { drawFireworks, FIREWORKS_MS } from './fireworks.ts';
 import { emberColor, hsvToHex } from './space.ts';
 import { SYN_AMBER, SYN_CYAN, SYN_DISPLAY_FONT, SYN_FLARE, SYN_MAGENTA, SYN_WHITE } from './style.ts';
 import {
@@ -29,9 +30,6 @@ export const COMBO_MILESTONE_SETTING = {
 
 const MILESTONE_MS = 1300;
 const CLEAR_MS = 1100;
-const FULL_COMBO_MS = 2600;
-/** The full combo's sparks: where across the lanes each leaves the judge line, when, how long it lives, how far it climbs. */
-const FULL_COMBO_RISE = riseParticles(77, 520);
 const MILESTONE_COLORS = [SYN_AMBER, SYN_CYAN, SYN_MAGENTA] as const;
 
 /**
@@ -41,7 +39,7 @@ const MILESTONE_COLORS = [SYN_AMBER, SYN_CYAN, SYN_MAGENTA] as const;
  *   widening filament, then START flares out on the first beat;
  * - every 100 combo: the count glows in the middle of the BGA monitor, caught in a lock-on reticle that snaps shut on it;
  * - the clear line: a light sweep runs the length of the gauge;
- * - a full combo, in the lanes: the judge line flares, sparks stream up off it to the top of the lanes, and FULL COMBO
+ * - a full combo, in the lanes: the judge line flares, fireworks climb off it and burst over the lanes, and FULL COMBO
  *   glows gold over them.
  *
  * The count-in and the full combo stay inside the lanes, where the player is looking, and leave the rest of the screen
@@ -100,7 +98,7 @@ export function drawSynesthesiaMoments(
   if (clear !== undefined) {
     drawClear(graphics, layer, clear, resolveGrooveRect(layout), pool);
   }
-  const fullCombo = momentProgress(moments.fullComboAtMs, nowMs, FULL_COMBO_MS);
+  const fullCombo = momentProgress(moments.fullComboAtMs, nowMs, FIREWORKS_MS);
   if (fullCombo !== undefined) {
     for (const bank of banks) {
       if (layout.twoPlayer && bank.side === '2P') continue;
@@ -283,15 +281,7 @@ function drawFullCombo(
   const cy = Math.round(lanes.top + (lanes.bottom - lanes.top) * 0.4);
   const laneWidth = lanes.half * 2;
   const fadeOut = 1 - Math.max(0, (t - 0.8) / 0.2);
-  // A warm bloom over the lanes, with the full effects only (it flashes).
-  const bloom = screenWide ? Math.max(0, 1 - t * 5) : 0;
-  if (bloom > 0) {
-    graphics
-      .rect(cx - lanes.half, lanes.top, laneWidth, lanes.bottom - lanes.top)
-      .fill({ color: SYN_FLARE, alpha: 0.55 * bloom });
-  }
-  // The judge line flares across the lanes, then sparks stream up off it to the lanes' top.
-  const height = lanes.bottom - lanes.top;
+  // The judge line flares across the lanes as the first shell leaves it.
   const flare = Math.max(0, 1 - t * 2.5);
   if (flare > 0) {
     for (let band = 0; band < 6; band += 1) {
@@ -301,22 +291,8 @@ function drawFullCombo(
         .fill({ color: band === 0 ? SYN_WHITE : SYN_FLARE, alpha: 0.12 * flare * fadeOut });
     }
   }
-  const sparkCount = Math.round(FULL_COMBO_RISE.length * amount);
-  for (const spark of FULL_COMBO_RISE.slice(0, sparkCount)) {
-    const life = (t - spark.delay) / spark.life;
-    if (life <= 0 || life >= 1) continue;
-    // Fast off the line, slowing as they climb, swaying a little.
-    const climb = 1 - (1 - life) * (1 - life);
-    const y = lanes.bottom - height * spark.reach * climb;
-    const x = cx + lanes.half * (spark.u + 0.04 * Math.sin(spark.phase + life * 7));
-    const color = spark.kind === 1 ? SYN_CYAN : spark.kind === 2 ? SYN_MAGENTA : emberColor(1 - life * 0.75);
-    const size = spark.size * (1 - life * 0.6);
-    const alpha = (1 - life) * fadeOut;
-    // A streak behind each spark, longest while it is fastest.
-    const streak = size * (2 + 10 * (1 - life));
-    graphics.rect(x - size * 0.35, y, size * 0.7, streak).fill({ color, alpha: 0.35 * alpha });
-    graphics.rect(x - size / 2, y - size / 2, size, size).fill({ color: life < 0.15 ? SYN_WHITE : color, alpha });
-  }
+  // The air lights up around each burst with the full effects only (it flashes).
+  drawFireworks(graphics, t * FIREWORKS_MS, lanes, amount, screenWide);
   const form = easeOutCubic(Math.min(1, t / 0.3));
   const color = emberColor(0.6 + 0.3 * Math.sin(nowMs / 260));
   const text = addHUDText(
@@ -387,38 +363,4 @@ export function resolveMomentLanes(layout: BeMusicGameplayLayout, judgeWordY: nu
       wordY: judgeWordY,
     },
   ];
-}
-
-interface RiseParticle {
-  /** Across the lanes, -1 (left edge) to 1. */
-  u: number;
-  delay: number;
-  life: number;
-  /** How far up the lanes it climbs, as a share of their height. */
-  reach: number;
-  size: number;
-  phase: number;
-  /** 0 ember, 1 cyan, 2 magenta. */
-  kind: 0 | 1 | 2;
-}
-
-/** `count` rising sparks from a fixed seed, so every full combo looks the same. */
-function riseParticles(seed: number, count: number): RiseParticle[] {
-  let state = seed >>> 0;
-  const next = () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 0x100000000;
-  };
-  return Array.from({ length: count }, () => {
-    const tint = next();
-    return {
-      u: next() * 1.9 - 0.95,
-      delay: next() * next() * 0.45,
-      life: 0.3 + next() * 0.4,
-      reach: 0.35 + next() * 0.75,
-      size: 1.2 + next() * next() * 3.2,
-      phase: next() * Math.PI * 2,
-      kind: tint < 0.12 ? 1 : tint < 0.2 ? 2 : 0,
-    };
-  });
 }
