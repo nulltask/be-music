@@ -23,7 +23,7 @@ import type {
  * score and hi-speed), the score graph beside it, and on the right the stage name, the players and the chart, the BGA,
  * and the judgement and BPM panels along the bottom. The lanes keep the standard geometry; the panels follow
  * `layout.playfield.right`, so a wider chart narrows the right-hand column and, when it leaves too little room, drops
- * the graph.
+ * the graph. In 48 KEY, whose column is narrower still, the judgement panel stands over the BPM and the tempo.
  */
 export interface CabinetLayout {
   /** Independent second player's panels, with the monitor between the lane banks. */
@@ -89,6 +89,14 @@ const MIN_PLAY_WIDTH = 210;
 /** Top of the BGA area and of the bottom panels. */
 const BGA_TOP = 98;
 const PANELS_TOP = 360;
+/**
+ * Top of the bottom panels in a right-hand column under {@link MIN_INFO_WIDTH} (48 KEY). Its BGA is no taller than the
+ * column is wide, so the panels start higher and stack in two rows: side by side they would be too narrow for their
+ * labels and values.
+ */
+const NARROW_PANELS_TOP = 300;
+/** Height of the BPM panel in the right-hand column. */
+const BPM_H = 64;
 /** Below this the BGA would be a postage stamp; it is hidden instead, as on {@link wideStage}. */
 const MIN_BGA_SIZE = 120;
 
@@ -106,6 +114,31 @@ function infoColumn(playfieldRight: number, stageWidth: number): { left: number;
   const withGraph = right + GAP + GRAPH_WIDTH + GAP;
   if (stageWidth - STAGE_MARGIN - withGraph >= MIN_INFO_WIDTH) return { left: withGraph, graph: true };
   return { left: right + GAP, graph: false };
+}
+
+/**
+ * The judgement, BPM and tempo panels at the foot of the right-hand column, `width` wide from `left`: the judgement
+ * panel beside the other two, or in a column under {@link MIN_INFO_WIDTH} across its whole width over them.
+ */
+function infoPanels(left: number, width: number): Pick<CabinetLayout, 'judge' | 'bpm' | 'tempo'> {
+  const bottom = STAGE_HEIGHT - 16;
+  if (width < MIN_INFO_WIDTH) {
+    const y = bottom - BPM_H;
+    const bpmW = Math.round(width * 0.6);
+    return {
+      judge: { x: left, y: NARROW_PANELS_TOP, w: width, h: y - GAP - NARROW_PANELS_TOP },
+      bpm: { x: left, y, w: bpmW, h: BPM_H },
+      tempo: { x: left + bpmW + GAP, y, w: width - bpmW - GAP, h: BPM_H },
+    };
+  }
+  const judgeW = Math.round((width - GAP) * 0.55);
+  const side = { x: left + judgeW + GAP, w: width - GAP - judgeW };
+  const tempoY = PANELS_TOP + BPM_H + GAP;
+  return {
+    judge: { x: left, y: PANELS_TOP, w: judgeW, h: bottom - PANELS_TOP },
+    bpm: { ...side, y: PANELS_TOP, h: BPM_H },
+    tempo: { ...side, y: tempoY, h: bottom - tempoY },
+  };
 }
 
 /**
@@ -223,7 +256,7 @@ export function resolveCabinetBGARect(
   }
   const { left } = infoColumn(playfieldRight, stageWidth);
   const width = stageWidth - STAGE_MARGIN - left;
-  const fit = Math.min(width, PANELS_TOP - GAP - BGA_TOP);
+  const fit = Math.min(width, (width < MIN_INFO_WIDTH ? NARROW_PANELS_TOP : PANELS_TOP) - GAP - BGA_TOP);
   const size = fit >= MIN_BGA_SIZE ? fit : 0;
   return { x: Math.round(left + (width - size) / 2), y: BGA_TOP, w: size, h: size };
 }
@@ -383,8 +416,6 @@ function resolve1PSideCabinetLayout(
   const { left, graph } = infoColumn(playfield.right, stageWidth);
   const infoRight = stageWidth - STAGE_MARGIN;
   const infoW = infoRight - left;
-  const judgeW = Math.round((infoW - GAP) * 0.55);
-  const sideW = infoW - GAP - judgeW;
   const graphX = right + GAP;
   return {
     play,
@@ -408,9 +439,7 @@ function resolve1PSideCabinetLayout(
     stage: { x: left, y: 8, w: infoW, h: 22 },
     players: { x: left, y: 30 + GAP, w: infoW, h: BGA_TOP - GAP - (30 + GAP) },
     bga: resolveCabinetBGARect(playfield.right, STAGE_MARGIN, false, stageWidth),
-    judge: { x: left, y: PANELS_TOP, w: judgeW, h: STAGE_HEIGHT - 16 - PANELS_TOP },
-    bpm: { x: left + judgeW + GAP, y: PANELS_TOP, w: sideW, h: 64 },
-    tempo: { x: left + judgeW + GAP, y: PANELS_TOP + 64 + 8, w: sideW, h: STAGE_HEIGHT - 16 - PANELS_TOP - 72 },
+    ...infoPanels(left, infoW),
     doublePlay: false,
   };
 }
