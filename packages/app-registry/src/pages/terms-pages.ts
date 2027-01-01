@@ -1,5 +1,6 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, type TemplateResult } from '@be-music/service-web-theme/server';
+import { GUIDE_PATH } from './layout.ts';
 
 interface TermsText {
   title: string;
@@ -7,6 +8,7 @@ interface TermsText {
   sections: readonly { heading: string; items: readonly string[] }[];
   recordedHeading: string;
   recorded: string;
+  guide: string;
 }
 
 /**
@@ -52,6 +54,7 @@ const TEXT: Record<Locale, TermsText> = {
     recordedHeading: 'What is recorded',
     recorded:
       'When you declare your rights to a work, your account, the creator, the date and time, and the version of these terms are recorded.',
+    guide: 'Guide for authors',
   },
   ja: {
     title: 'アップロードの利用規約',
@@ -89,6 +92,7 @@ const TEXT: Record<Locale, TermsText> = {
     ],
     recordedHeading: '記録する情報',
     recorded: '権利の申告時に、アカウント、クリエイター、日時、規約の版を記録します。',
+    guide: 'BMS を公開する方へ',
   },
 };
 
@@ -130,5 +134,6 @@ export function termsBody(locale: Locale, version: string): TemplateResult {
       ${heading(t.recordedHeading)}
       <p class="text-sm">${t.recorded}</p>
     </section>
+    <p class="text-sm"><a class="underline underline-offset-4" href=${GUIDE_PATH}>${t.guide}</a></p>
   </article>`;
 }
