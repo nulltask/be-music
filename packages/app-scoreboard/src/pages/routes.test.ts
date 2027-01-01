@@ -95,14 +95,14 @@ describe('page language', () => {
     expect(english).toContain('>Community plays<');
     expect(english).toContain('See the latest plays from the community, scored under LR2 rules.');
     expect(english).toContain('Include guest plays');
-    expect(english).toContain('Import reference scores');
+    expect(english).not.toContain('Import reference scores');
 
     const japanese = await html('/', { 'accept-language': 'ja-JP,ja;q=0.9,en;q=0.8' });
     expect(japanese).toContain('<html lang="ja"');
     expect(japanese).toContain('>みんなのプレイ<');
     expect(japanese).toContain('プレイヤーの最新の記録を、LR2 ルールで採点して表示しています。');
     expect(japanese).toContain('ゲストのプレイを含める');
-    expect(japanese).toContain('参考記録を読み込む');
+    expect(japanese).not.toContain('参考記録を読み込む');
     expect(japanese).toContain('aria-label="判定ルール：LR2"');
     expect(japanese).toContain('すべてのプレイを3つのルールで採点しています。');
     expect(japanese).toContain('チャージノートに対応した判定ルール');

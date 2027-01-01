@@ -1,9 +1,10 @@
 import { html, renderHTML } from '@be-music/service-web-theme/server';
 import { READER_PATH } from './reference.generated.ts';
 import { Layout, PageHeader } from './layout.ts';
-import { meta, pageMessages, PAGE_CACHE, type PageContext } from './page.ts';
+import { meta, notFound, pageMessages, PAGE_CACHE, type PageContext } from './page.ts';
 
 export function referencesPage(c: PageContext) {
+  if (c.env.SHOW_REFERENCE_SCORES !== 'true') return notFound(c, 'page');
   const t = pageMessages(c).references;
   c.header('cache-control', PAGE_CACHE);
   return c.html(
