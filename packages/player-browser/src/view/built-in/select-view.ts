@@ -335,6 +335,7 @@ export class BuiltInSelectView implements SelectView {
     practice: (): void => this.emit?.({ type: 'practice' }),
     activateSearch: (): void => this.emit?.({ type: 'search' }),
     setPlayOption: (key, value): void => this.emit?.({ type: 'set-play-option', key, value }),
+    updatePlayOptions: (update): void => this.emit?.({ type: 'update-play-options', update }),
     cyclePlayOption: (key, step = 1): void => {
       if (this.frame === undefined || !canCyclePlayOption(this.frame.playOptions, key)) return;
       // The session works out the value: this frame is out of date for a second click before the next one.

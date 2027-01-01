@@ -1,7 +1,9 @@
 import {
+  clampFloatingHiSpeed,
   clampHiSpeed,
   cyclePlayOptionValue,
   HISPEED_STEP,
+  isScoreboardSort,
   KEYS_FILTER_CYCLE,
   nextChoice,
   resolvePlayOptionValue,
@@ -11,6 +13,7 @@ import {
   type PlayOptionChoices,
   type PlayOptions,
 } from '@be-music/player-scene-model';
+import type { SelectIntent } from '../../view/types.ts';
 import type { SelectPolicy } from './select-policy.ts';
 
 /** The list options the play options hold. */
@@ -62,4 +65,30 @@ export function steppedPlayOption<K extends keyof PlayOptions>(
   return choices !== undefined && choices.length > 0
     ? nextChoice(choices, options[key], step)
     : cyclePlayOptionValue(key, options[key], step);
+}
+
+/**
+ * The play options a skin's intent asks for, worked out from those in force. A value outside an option's choices or
+ * range is left out, and so is a sort the screen does not offer (`sortChoices`).
+ */
+export function requestedPlayOptions(
+  intent: Extract<SelectIntent, { type: 'set-play-option' | 'update-play-options' }>,
+  options: PlayOptions,
+  sortChoices: readonly PlayOptions['sort'][],
+): Partial<PlayOptions> {
+  const requested: Partial<Record<keyof PlayOptions, unknown>> =
+    intent.type === 'update-play-options' ? intent.update(options) : { [intent.key]: intent.value };
+  const floating = requested.floatingHiSpeed ?? options.floatingHiSpeed;
+  const accepted: Partial<Record<keyof PlayOptions, unknown>> = {};
+  for (const key of Object.keys(requested) as (keyof PlayOptions)[]) {
+    const raw = requested[key];
+    const value =
+      key === 'hiSpeed' && floating === true && typeof raw === 'number'
+        ? clampFloatingHiSpeed(raw)
+        : resolvePlayOptionValue(key, raw);
+    if (value === undefined) continue;
+    if (key === 'sort' && isScoreboardSort(value) && !sortChoices.includes(value)) continue;
+    accepted[key] = value;
+  }
+  return accepted as Partial<PlayOptions>;
 }
