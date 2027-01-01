@@ -1,4 +1,3 @@
-import { browseText } from './browse-text.ts';
 import { html } from '@be-music/service-web-theme/server';
 import { Hono } from 'hono';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
@@ -29,7 +28,7 @@ import { publisherAllows } from '../drafts/access.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
-import { earlierRevisions, listMyTracks, publishedTitleOf } from '../drafts/tracks.ts';
+import { earlierRevisions, publishedTitleOf } from '../drafts/tracks.ts';
 import { previousRoleOf } from '../drafts/rights-model.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES, termsVersionOf } from '../drafts/rights.ts';
 import { setDraftArchived } from '../drafts/archive.ts';
@@ -57,6 +56,7 @@ import { mountPackagePages } from './package-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
 import { mountHomePages } from './home-routes.ts';
 import { mountStudioPages } from './studio-routes.ts';
+import { mountMyTracksPages } from './my-tracks-routes.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
@@ -77,7 +77,6 @@ import {
   draftFormError,
   draftPageRefreshes,
   DRAFT_RELOAD_SECONDS,
-  draftsBody,
   type AutoPublication,
   type DraftFormState,
   type DraftPageInput,
@@ -223,6 +222,7 @@ function mountSessionRenewed(pages: Hono<AppEnv>) {
 const PAGE_GROUPS = [
   mountHomePages,
   mountStudioPages,
+  mountMyTracksPages,
   mountPackagePages,
   mountCoursePages,
   mountTablePages,
@@ -668,30 +668,6 @@ export function createPages() {
       'x-content-type-options': 'nosniff',
     }),
   );
-
-  // The author pages start here: the tracks the Publisher they act as registered, and the form to add one.
-  pages.get(STUDIO_TRACKS_PATH, async (c) => {
-    const author = await authorOrSignIn(c);
-    if ('response' in author) return author.response;
-    const frame = await frameFor(c, author.actor);
-    const context = frame.context;
-    const cursor = c.req.query('cursor') || undefined;
-    const list = await listMyTracks(c, author.actor, { publisherId: context?.current.id, cursor });
-    const notice = c.req.query('notice');
-    const showArchive = c.env.SHOW_REGISTRATION_ARCHIVE === 'true';
-    const archivedId = showArchive ? c.req.query('archived') : undefined;
-    const input = {
-      issuer: c.env.AUTH_ISSUER,
-      context,
-      showArchive,
-      list,
-      cursor: list.paged ? cursor : undefined,
-      termsVersion: termsVersionOf(c),
-      ...(notice === 'deleted' || (showArchive && notice === 'restored') ? { notice } : {}),
-      ...(archivedId !== undefined && UUID.test(archivedId) ? { archivedId } : {}),
-    } as const;
-    return page(c, frame, browseText(frame.locale).mine.tracks, draftsBody(frame.locale, input));
-  });
 
   pages.get(ARCHIVED_REGISTRATIONS_PATH, async (c) => {
     const author = await authorOrSignIn(c);

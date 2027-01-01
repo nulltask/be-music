@@ -18,6 +18,7 @@ const draft = (id: string, state: DraftSummary['state'], more: Partial<DraftSumm
   ...more,
 });
 const latest = (more: Partial<NonNullable<MyTrack['latest']>> = {}): NonNullable<MyTrack['latest']> => ({
+  releaseId: 'rel-2',
   draft: draft('r-2', 'PUBLISHED'),
   revision: 2,
   visibility: 'public',
@@ -38,6 +39,28 @@ describe('a track’s row in Studio', () => {
     expect(read('en', { latest: latest(), drafts: [] })).toMatch(/^Northern Lights Revision 2 · Updated .+ Public$/);
     expect(read('ja', { latest: latest({ visibility: 'unlisted' }), drafts: [] })).toMatch(/ 限定公開$/);
     expect(read('en', { latest: latest({ visibility: 'private' }), drafts: [] })).toMatch(/ Private$/);
+  });
+
+  test('names the artist and the genre, where the track has them', () => {
+    const named = draft('r-2', 'PUBLISHED', { artist: 'Ann', genre: 'Techno' });
+    expect(read('ja', { latest: latest({ draft: named }), drafts: [] })).toMatch(
+      /^Northern Lights Ann · Techno · リビジョン 2 · /,
+    );
+  });
+
+  test('offers a checkbox only where the visibility can change', () => {
+    const row = (track: MyTrack, selecting = true) =>
+      renderHTML(myTrackRow('ja', track, undefined, publisher.id, selecting));
+    const box = row({ latest: latest({ visibility: 'unlisted' }), drafts: [] });
+    expect(box).toMatch(/<input[^>]*id="select-rel-2-unlisted"[^>]*name="release"[^>]*value="rel-2"/);
+    expect(box).toContain('「Northern Lights」を選択');
+    for (const track of [
+      { latest: latest({ state: 'yanked' }), drafts: [] },
+      { latest: latest({ held: true }), drafts: [] },
+      { drafts: [draft('d', 'SCANNED')] },
+    ] satisfies MyTrack[])
+      expect(row(track)).not.toContain('<input');
+    expect(row({ latest: latest(), drafts: [] }, false)).not.toContain('<input');
   });
 
   test('never calls a track public while it is taken down or held for review', () => {

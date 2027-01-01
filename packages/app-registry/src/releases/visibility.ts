@@ -84,6 +84,41 @@ export async function changeReleaseVisibility(
   return releaseView(c, after!);
 }
 
+/** Releases one request may change: each takes about ten queries of the 1,000 a Worker may make for a request. */
+export const MAX_BULK_RELEASES = 50;
+
+/** Releases changed at the same time; the rest of a bulk change waits for them. */
+const BULK_CHANGES_IN_FLIGHT = 5;
+
+/**
+ * Changes who reaches several published Releases, each as {@link changeReleaseVisibility} does and on its own: one that
+ * cannot change, as it is on hold or was taken down, leaves the others changed. Returns those that did not change.
+ */
+export async function changeReleaseVisibilities(
+  c: AppContext,
+  actor: Actor,
+  releaseIds: readonly string[],
+  visibility: ReleaseVisibility,
+): Promise<{ failed: string[] }> {
+  const ids = [...new Set(releaseIds)];
+  if (ids.length > MAX_BULK_RELEASES)
+    throw new Problem(422, 'invalid-body', `Change at most ${MAX_BULK_RELEASES} releases at a time.`);
+  const failed: string[] = [];
+  for (let start = 0; start < ids.length; start += BULK_CHANGES_IN_FLIGHT) {
+    await Promise.all(
+      ids.slice(start, start + BULK_CHANGES_IN_FLIGHT).map(async (id) => {
+        try {
+          await changeReleaseVisibility(c, actor, id, visibility);
+        } catch (error) {
+          if (!(error instanceof Problem)) throw error;
+          failed.push(id);
+        }
+      }),
+    );
+  }
+  return { failed };
+}
+
 /** What a Release's stored manifest calls its Track. */
 async function manifestNames(c: AppContext, manifestKey: string) {
   const object = await c.env.ARTIFACTS?.get(manifestKey);

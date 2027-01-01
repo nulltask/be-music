@@ -7,6 +7,7 @@ import { mountSuggest } from './suggest.ts';
 import { isLive } from './upload-dock.ts';
 import { showSkippedArchives } from './skipped-archives.ts';
 import { mountUpload } from './upload.ts';
+import { mountTrackSelection } from './track-selection.ts';
 
 /**
  * Sets up the elements of the page in view that need the script. It runs wherever new ones may have come in: on load,
@@ -25,6 +26,7 @@ export function setUpElements(root: Document): void {
   // The row editors, each of which mounts its own suggestions, and the suggestions of the other fields.
   for (const editor of root.querySelectorAll<HTMLElement>('[data-editor]')) mountEditor(editor);
   for (const input of root.querySelectorAll<HTMLInputElement>('input[data-suggest-url]')) mountSuggest(input);
+  mountTrackSelection(root);
   // Package entries save in one generation-checked request, even when the drag crosses many rows.
   for (const grip of root.querySelectorAll<HTMLElement>('[data-package-release]')) grip.hidden = false;
 }

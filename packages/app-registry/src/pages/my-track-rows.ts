@@ -51,16 +51,40 @@ function releaseBadge(locale: Locale, t: PageText, latest: NonNullable<MyTrack['
 /** What a track is called: as its latest Release says, or its draft before the first one. */
 const mainDraft = (track: MyTrack) => track.latest?.draft ?? track.drafts[0]!;
 
+/** Whether a track's visibility can change from the list: its latest Release is published, and no report holds it. */
+export const visibilityChanges = (track: MyTrack) => track.latest?.state === 'published' && !track.latest.held;
+
+/**
+ * The checkbox that selects a track. An in-place update keeps what is checked, and never moves it to another track, as
+ * the ID names the Release; it names the visibility too, so a track that changed comes back unchecked.
+ */
+function selectBox(t: PageText, track: MyTrack, title: string): TemplateResult {
+  const { latest } = track;
+  return latest === undefined || !visibilityChanges(track)
+    ? html`<span class="size-4"></span>`
+    : html`<label class="-m-2 flex cursor-pointer p-2"
+        ><input
+          class="input"
+          type="checkbox"
+          id=${`select-${latest.releaseId}-${latest.visibility}`}
+          name="release"
+          value=${latest.releaseId}
+          aria-label=${t.myTracks.select(title)}
+      /></label>`;
+}
+
 /**
  * A track's row in its author's lists: its latest revision and who can play it, or the registration in progress, then
  * a line for each update in progress. The row opens the registration page and the line opens the update's.
- * `publisherId` leaves that Publisher's name out of its own list.
+ * `publisherId` leaves that Publisher's name out of its own list. `selecting` puts a checkbox before each track whose
+ * visibility can change, and keeps its place in the other rows.
  */
 export function myTrackRow(
   locale: Locale,
   track: MyTrack,
   issuer: string | undefined,
   publisherId?: string,
+  selecting = false,
 ): TemplateResult {
   const t = pageText(locale);
   const { latest } = track;
@@ -68,6 +92,7 @@ export function myTrackRow(
   const title = draftName(t, draft);
   const updates = track.drafts.filter((other) => other !== draft);
   return compactRow({
+    ...(selecting ? { avatar: selectBox(t, track, title) } : {}),
     title: wrappedTitle('track', title),
     href: `/drafts/${draft.id}`,
     titleHint: title,
@@ -76,6 +101,8 @@ export function myTrackRow(
       draft.publisher.id === publisherId
         ? null
         : publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, issuer),
+      draft.artist,
+      draft.genre,
       latest === undefined ? t.myTracks.registration : t.publish.revision(latest.revision),
       updatedDetail(locale, draft.updatedAt),
     ],
@@ -89,7 +116,7 @@ export function myTrackRow(
         : html`${updates.map(
             (update) =>
               html`<a
-                class="flex w-fit max-w-full items-center gap-1.5 py-1 underline-offset-4 hover:underline"
+                class=${`flex w-fit max-w-full items-center gap-1.5 py-1 underline-offset-4 hover:underline${selecting ? ' ms-7' : ''}`}
                 href=${`/drafts/${update.id}`}
                 data-update-draft
                 ><span
