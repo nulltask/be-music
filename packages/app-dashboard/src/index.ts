@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
+import { loggableError } from '@be-music/service-auth-client/error-log';
 import {
   isLocale,
   localeFromCookie,
@@ -105,7 +106,10 @@ function pageResponse(request: Request, body: string, policy = ''): Response {
  * The top page: what Be-Music is, for everyone. A profile that cannot be read only leaves the account out of its header.
  */
 async function introduction(request: Request, env: Env): Promise<Response> {
-  const reader = await readAccount(request, env).catch(() => undefined);
+  const reader = await readAccount(request, env).catch((error: unknown) => {
+    console.error(loggableError(error));
+    return undefined;
+  });
   return pageResponse(
     request,
     renderIntroduction({
@@ -120,7 +124,8 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
   let reader: Awaited<ReturnType<typeof readAccount>>;
   try {
     reader = await readAccount(request, env);
-  } catch {
+  } catch (error) {
+    console.error(loggableError(error));
     return new Response('Account profile temporarily unavailable', {
       status: 503,
       headers: { 'cache-control': 'no-store', 'retry-after': '30' },
@@ -201,11 +206,16 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (new URL(request.url).origin !== env.AUTH_ORIGIN) return new Response('Unknown origin', { status: 400 });
     // Sign-ins and sign-outs here reach the services, and a sign-out on a service ends the session here.
-    return withSharedSignIn(
-      request,
-      env,
-      (request) => route(request, env),
-      (request) => endAccountsSession(request, env),
-    );
+    try {
+      return await withSharedSignIn(
+        request,
+        env,
+        (request) => route(request, env),
+        (request) => endAccountsSession(request, env),
+      );
+    } catch (error) {
+      // Cloudflare reports what is thrown here, and a failed query would name the session or the address it was for.
+      throw loggableError(error);
+    }
   },
 } satisfies ExportedHandler<Env>;

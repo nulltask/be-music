@@ -22,6 +22,8 @@ The Scoreboard's rows are renamed instead. The migration `0029_dx_mode.sql` rewr
 
 Migrations run before the deploy, so for the minutes in between, the running Worker looked DX Mode up by an id that no row had any more, and stored new plays under it. Its DX Mode rankings were empty until the new Worker was up. The migration can run again, so the Deploy workflow ran it once more as its last step: that renamed what was stored in between and folded the bests of those plays again. The step came last so that its failure would hold no service back. Production deployed with the migration on 2026-12-29 and the step succeeded, so it was removed, together with its script `scripts/cloudflare/d1-rerun.ts` and the package commands `db:rerun-0029:*`.
 
+Plays of October 2026 were stored under a still older id, which `0029_dx_mode.sql` did not look for: their DX Mode results showed as missing. `0037_dx_mode_first_id.sql` renames them too and folds their bests.
+
 ## Consequences
 
 - A replay played under the ruleset before this change, or with a gauge or a BATTLE it was the source of, no longer opens in Play or in `bms-replay`, and cannot be submitted. The files in R2 stay as they were uploaded. A replay that names the earlier id only in its lane option still opens: the lanes themselves are recorded.

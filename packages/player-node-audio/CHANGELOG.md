@@ -1,5 +1,11 @@
 # @be-music/player-node-audio
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-engine@0.22.1`
+
 ## 0.3.1
 
 ### Patch Changes

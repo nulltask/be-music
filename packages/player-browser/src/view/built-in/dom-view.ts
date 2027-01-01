@@ -9,7 +9,6 @@ import {
   type BeMusicDOMDecideFrame,
   type BeMusicDOMDecideActions,
 } from '@be-music/player-skin-sdk';
-import { PLAY_OPTION_CHOICES } from '@be-music/player-scene-model';
 import { Container } from 'pixi.js';
 import type { BuiltInKit } from '../../host/family-kit.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
@@ -33,6 +32,7 @@ import type {
 } from '../types.ts';
 import { BUILT_IN_RESULT_TIMING } from './result-view.ts';
 import { resolveBuiltInDecideTiming } from './decide-view.ts';
+import { offeredPlayOptionChoices } from './offered-options.ts';
 
 /** Compatibility adapter for the existing Pixi host. DOM mounts themselves have no Pixi dependency. */
 abstract class DOMFamilyView<Frame, Intent, DOMFrame, Actions> implements FamilyView<Frame, Intent> {
@@ -184,7 +184,7 @@ export class DOMSelectView
         : {}),
       ...(frame.searchError !== undefined ? { searchError: frame.searchError } : {}),
       playOptions: frame.playOptions,
-      playOptionChoices: { ...PLAY_OPTION_CHOICES, sort: frame.sortChoices },
+      playOptionChoices: offeredPlayOptionChoices(frame),
       hasReadme: focused?.kind === 'chart' && hasReadtextForChart(frame.library, focused.chart),
       launching,
     });

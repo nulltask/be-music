@@ -149,7 +149,7 @@ export const en = {
     apiTitle: 'Opens in a new tab',
     github: 'GitHub',
     githubTitle: 'Opens GitHub',
-    beta: 'Scoreboard is currently in public beta. We may change how scores are calculated or reset rankings and account data without notice.',
+    beta: 'Because Scoreboard is in public beta, unavoidable circumstances, such as a change in how scores are calculated, may require us to reset rankings and account data.',
     copyright: '© 2026 Be-Music Dev Team · MIT License',
   },
   help: {

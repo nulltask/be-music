@@ -65,7 +65,7 @@ export type {
   SelectStartEntry,
 } from '../session/select/select-session.ts';
 
-export type { ReplayAutoSaveSettings } from '../session/select/select-settings.ts';
+export type { JudgeRulesetSetting, ReplayAutoSaveSettings } from '../session/select/select-settings.ts';
 export type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 export type { SceneVolumeChannel, SceneVolumes } from '../view/types.ts';
 

@@ -120,7 +120,7 @@ describe('renderDashboard', () => {
     expect(html.split('</main>')[0]).not.toContain('https://donate.');
     const footer = html.slice(html.lastIndexOf('<footer'));
     expect(footer).toContain(
-      '<p lang="ja">パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。</p>',
+      '<p lang="ja">パブリックベータのため、やむを得ない事情により、スコアや登録データを削除する場合があります。</p>',
     );
     expect(footer).toContain('<nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="サービス">');
     expect(footer).toContain('<span aria-current="page">Dashboard</span>');
@@ -154,7 +154,7 @@ describe('renderDashboard', () => {
       expect(html).toContain('>Be-Music Dashboard</a><span class="badge" data-variant="outline">Beta</span>');
       const footer = html.slice(html.lastIndexOf('<footer'));
       expect(footer).toContain(
-        '<p lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
+        '<p lang="en">Because Be-Music is in Public Beta, unavoidable circumstances may require us to delete scores and account data.</p>',
       );
       expect(footer).toContain('<nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Services">');
       expect(footer).toContain('<span aria-current="page">Dashboard</span>');

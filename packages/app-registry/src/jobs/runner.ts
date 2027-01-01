@@ -1,3 +1,4 @@
+import { errorReason, loggableError } from '@be-music/service-auth-client/error-log';
 import type { RelayedStore } from '../storage/relay.ts';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
 import type { Converter, VideoConverter } from '../convert/converter.ts';
@@ -227,6 +228,9 @@ export async function startJobOnDraft(
  * (`isPassingFailure`) puts the job off to run again later, up to `MAX_JOB_DEFERRALS` times; anything else fails it
  * with its draft. A `PermanentJobError` fails at once. Only the attempt that still holds the job changes it: a run
  * whose lease ran out and whose job was claimed again must not queue or fail the job under the run that has it now.
+ *
+ * Logged as an error only once the job has failed for a reason that is not the draft's: an attempt that runs again is a
+ * warning, and a `PermanentJobError` is the author's to fix.
  */
 export async function failJobAttempt(
   runner: JobRunner,
@@ -238,7 +242,9 @@ export async function failJobAttempt(
   const details = error instanceof PermanentJobError ? error.details.slice(0, 50) : undefined;
   const progress = JSON.stringify({ lastError: message, ...(details === undefined ? {} : { details }) });
   const now = runner.now();
+  const logged = `The ${job.kind} job ${job.id}`;
   if (job.attempts < MAX_JOB_ATTEMPTS && !(error instanceof PermanentJobError)) {
+    console.warn(`${logged} failed attempt ${job.attempts} and runs again: ${errorReason(error)}`);
     await DB.prepare(
       `update jobs set state = 'queued', lease_until = null, updated_at = ?2, progress_json = ?3
        where id = ?1 and state = 'running' and attempts = ?4`,
@@ -261,11 +267,14 @@ export async function failJobAttempt(
       ).bind(job.id, now, progress, job.attempts, MAX_JOB_DEFERRALS),
       records: [systemAudit(runner, job, `draft.${job.kind}.defer`, { generation: job.generation, error: message })],
     });
-    if (deferred) return 'deferred';
+    if (deferred) {
+      console.warn(`${logged} was put off: ${errorReason(error)}`);
+      return 'deferred';
+    }
   }
   const failure = systemAudit(runner, job, `draft.${job.kind}.fail`, { generation: job.generation, error: message });
   const held = RUNNING_DRAFT_STATE[job.kind];
-  await runChange(DB, {
+  const failed = await runChange(DB, {
     change: DB.prepare(
       `update jobs set state = 'failed', lease_until = null, retry_at = null, updated_at = ?2, progress_json = ?3
        where id = ?1 and state = 'running' and attempts = ?4`,
@@ -282,6 +291,7 @@ export async function failJobAttempt(
           ),
         }),
   });
+  if (failed && !(error instanceof PermanentJobError)) console.error(`${logged} failed`, loggableError(error));
   return 'failed';
 }
 

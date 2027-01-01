@@ -1,4 +1,4 @@
-import { test, expect } from 'vite-plus/test';
+import { test, expect, vi } from 'vite-plus/test';
 import { insightsFixture } from '../test-support/insights.ts';
 import type { RegistryLibraryBinding } from '../library.ts';
 
@@ -23,6 +23,12 @@ test('catalog charts use exact fingerprints and link only to public results', as
       expect(html).not.toContain('<details open');
       expect(html).toContain('<footer');
     }
+    const down = new Error('The Registry is down');
+    env.REGISTRY = { chartStatsPage: async () => Promise.reject(down) } as unknown as RegistryLibraryBinding;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await request(path)).status).toBe(503);
+    expect(log.mock.calls).toEqual([['The Registry did not answer for a creator page', down]]);
+    log.mockRestore();
     env.REGISTRY = {
       chartStatsPage: async (_kind: string, _id: string, page: number) =>
         page === 1 ? { name: 'Test', total: 51, more: true, charts: [{ fingerprint, title: 'Track A' }] } : null,

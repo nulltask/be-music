@@ -294,6 +294,25 @@ describe('SelectSession list options', () => {
     expect(titles(advance(10))).toEqual(['seven']);
   });
 
+  it('steps a built-in skin’s option twice for two clicks before the next frame, among the offered choices', () => {
+    const playOptions = vi.fn();
+    const { session, intent } = createSession({
+      on: { playOptions },
+      playOptionChoices: () => ({ random1P: ['OFF', 'MIRROR', 'S-RANDOM'] }),
+    });
+    const random = () => session.getPlayOptions().random1P;
+    intent({ type: 'play-option', key: 'random1P', step: 1, offered: true });
+    intent({ type: 'play-option', key: 'random1P', step: 1, offered: true });
+    expect(random()).toBe('S-RANDOM');
+    expect(playOptions).toHaveBeenCalledTimes(2);
+    intent({ type: 'play-option', key: 'random1P', step: 1, offered: true });
+    expect(random()).toBe('OFF');
+    // An LR2 or beatoraja skin's button and the keys step through every choice.
+    intent({ type: 'play-option', key: 'random1P', step: 1 });
+    intent({ type: 'play-option', key: 'random1P', step: 1 });
+    expect(random()).toBe('RANDOM');
+  });
+
   it('ignores a skin’s value outside an option’s choices', () => {
     const { intent, advance, cues } = createSession();
     intent({ type: 'set-play-option', key: 'gauge1P', value: 'NOPE' });

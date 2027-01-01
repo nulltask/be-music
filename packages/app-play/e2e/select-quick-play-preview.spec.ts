@@ -19,7 +19,7 @@ test('double clicking a quick option changes it twice without toggling fullscree
     });
 
   await expect.poll(replayDockGap).toBeGreaterThanOrEqual(0);
-  await player.clickSkin(121, 455, 854, 480, 2);
+  await player.clickSkin(220, 455, 854, 480, 2);
   await expect.poll(arrangement).toBe('RANDOM');
   expect(await fullscreen()).toBe(false);
 
@@ -27,7 +27,7 @@ test('double clicking a quick option changes it twice without toggling fullscree
   await expect.poll(fullscreen).toBe(true);
   await expect.poll(replayDockGap).toBeGreaterThanOrEqual(0);
 
-  await player.clickSkin(25, 455, 854, 480, 2);
+  await player.clickSkin(143, 455, 854, 480, 2);
   await expect.poll(arrangement).toBe('OFF');
   expect(await fullscreen()).toBe(true);
 
@@ -96,29 +96,33 @@ test('cycles quick play options and opens the selected chart in the practice pic
         key,
       ),
     );
-  await player.clickSkin(121, 455, 854, 480);
+  await player.clickSkin(101, 455, 854, 480);
+  await option('judgeRuleset').toBe('beatoraja');
+  await player.clickSkin(120, 455, 854, 480);
+  await option('judgeRuleset').toBe('lr2');
+  await player.clickSkin(220, 455, 854, 480);
   await option('random1P').toBe('MIRROR');
-  await player.clickSkin(25, 455, 854, 480);
+  await player.clickSkin(143, 455, 854, 480);
   await option('random1P').toBe('OFF');
-  await player.clickSkin(121, 455, 854, 480);
-  await player.clickSkin(139, 455, 854, 480);
+  await player.clickSkin(220, 455, 854, 480);
+  await player.clickSkin(238, 455, 854, 480);
   await option('random1P').toBe('OFF');
 
-  await player.clickSkin(535, 455, 854, 480);
+  await player.clickSkin(574, 455, 854, 480);
   await option('hiSpeed').toBe(2.1);
-  await player.clickSkin(439, 455, 854, 480);
+  await player.clickSkin(498, 455, 854, 480);
   await option('hiSpeed').toBe(2);
-  await player.clickSkin(439, 455, 854, 480);
+  await player.clickSkin(498, 455, 854, 480);
   await option('hiSpeed').toBe(1.9);
-  await player.clickSkin(553, 455, 854, 480);
+  await player.clickSkin(592, 455, 854, 480);
   await option('hiSpeed').toBe(2);
 
-  await player.clickSkin(121, 455, 854, 480);
-  await player.clickSkin(121, 455, 854, 480);
-  await player.clickSkin(259, 455, 854, 480);
-  await player.clickSkin(397, 455, 854, 480);
-  await player.clickSkin(535, 455, 854, 480);
-  await player.clickSkin(673, 455, 854, 480);
+  await player.clickSkin(220, 455, 854, 480);
+  await player.clickSkin(220, 455, 854, 480);
+  await player.clickSkin(338, 455, 854, 480);
+  await player.clickSkin(456, 455, 854, 480);
+  await player.clickSkin(574, 455, 854, 480);
+  await player.clickSkin(693, 455, 854, 480);
   await page.waitForTimeout(750);
   await page.screenshot({ path: join(output, 'select-quick-options.png') });
 

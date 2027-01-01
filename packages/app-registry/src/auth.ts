@@ -1,3 +1,4 @@
+import { errorReason } from '@be-music/service-auth-client/error-log';
 import { handleAuth, ISSUER_TIMEOUT_MS, readAccess, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import type { AccountProfile, Actor } from './context.ts';
 import type { Env } from './env.ts';
@@ -68,7 +69,8 @@ export async function fetchAccountProfile(env: Env, sub: string): Promise<Accoun
   let response: Response;
   try {
     response = await (env.ACCOUNTS ? env.ACCOUNTS.fetch(request) : fetch(request));
-  } catch {
+  } catch (error) {
+    console.warn(`Accounts did not answer for a profile: ${errorReason(error)}`);
     throw new Problem(503, 'accounts-unavailable', 'Accounts did not answer.');
   }
   if (!response.ok) throw new Problem(503, 'accounts-unavailable', 'Accounts did not return the profile.');

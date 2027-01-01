@@ -1,3 +1,4 @@
+import { loggableError } from '@be-music/service-auth-client/error-log';
 import type { BMSReleaseManifestV0, Rights } from '@be-music/registry-schema';
 import { outboxRecord } from '../catalogs/events.ts';
 import { processOutbox } from '../catalogs/outbox.ts';
@@ -214,7 +215,9 @@ export async function runPermissionsJob(runner: JobRunner, job: ClaimedJob): Pro
     return failJobAttempt(runner, job, error);
   }
   // The catalogs follow at once; the Cron delivers what fails here.
-  await processOutbox({ env, now: runner.now }).catch((error: unknown) => console.error('outbox', error));
+  await processOutbox({ env, now: runner.now }).catch((error: unknown) =>
+    console.error('outbox', loggableError(error)),
+  );
   return 'succeeded';
 }
 

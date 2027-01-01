@@ -1,5 +1,11 @@
 # @be-music/service-web-theme
 
+## 0.8.1
+
+### Patch Changes
+
+- 938f977: The Public Beta notice says that, because Be-Music is in Public Beta, unavoidable circumstances may require us to delete scores and account data. It used to say that we may delete them without notice, which read as if we deleted data freely.
+
 ## 0.8.0
 
 ### Minor Changes

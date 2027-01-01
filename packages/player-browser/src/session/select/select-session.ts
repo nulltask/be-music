@@ -792,7 +792,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         this.stepReplayPick(intent.step);
         return;
       case 'play-option':
-        this.stepPlayOption(intent.key, intent.step);
+        this.stepPlayOption(intent.key, intent.step, intent.offered);
         return;
       case 'set-play-option':
         const value =
@@ -831,6 +831,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       case 'key-config':
       case 'replay-auto-save':
       case 'set-volume':
+      case 'judge-ruleset':
         if (runSettingIntent(intent, this.options)) this.playCue('optionChange');
         return;
       case 'exit':
@@ -1288,18 +1289,16 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     for (const name of Object.keys(changed) as (keyof PlayOptions)[]) this.setPlayOption(name, changed[name]);
   }
 
-  /** Steps a play option through its choices, or the hi-speed by its step. */
-  private stepPlayOption(key: keyof PlayOptions, step: number): void {
-    if (key === 'sort') {
-      this.setPlayOption('sort', nextChoice(this.sortChoices(), this.playOptions.sort, step));
-      return;
-    }
+  /** Steps a play option through its choices (only those the host offers, when `offered`), or the hi-speed by its step. */
+  private stepPlayOption(key: keyof PlayOptions, step: number, offered = false): void {
+    if (key === 'sort') return this.setPlayOption('sort', nextChoice(this.sortChoices(), this.playOptions.sort, step));
     if (key === 'keysFilter' && this.policy.layout === 'categories') {
       const filter = this.keyPositions.nextFilter(this.browseLibrary, this.playOptions.keysFilter, step);
       this.setPlayOption('keysFilter', filter);
       return;
     }
-    this.setPlayOption(key, steppedPlayOption(this.playOptions, key, step));
+    const choices = offered ? this.options.playOptionChoices?.() : undefined;
+    this.setPlayOption(key, steppedPlayOption(this.playOptions, key, step, choices));
   }
 
   /** The player's change of a play option: reported to the host, with the option-change cue. */

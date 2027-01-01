@@ -1,3 +1,4 @@
+import { loggableError } from '@be-music/service-auth-client/error-log';
 import type { PageContent } from './template.ts';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
 import { hasReported, ReportForm } from './moderation.ts';
@@ -108,7 +109,7 @@ async function loadCardExcerpt(c: PageContext, documentKey: string, laneMode: st
     const object = await c.env.BLOBS.get(documentKey);
     return object === null ? null : scoreCardExcerpt(await readStoredJSON(object), laneMode);
   } catch (error) {
-    console.warn('could not read the chart document for a score card', error);
+    console.error('The chart document for a score card is unreadable', loggableError(error));
     return null;
   }
 }

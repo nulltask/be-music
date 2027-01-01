@@ -1,3 +1,4 @@
+import { errorReason } from '@be-music/service-auth-client/error-log';
 import { and, asc, eq, exists, gt, isNotNull, isNull, lt, or } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { chart, confirmedChartFile, chartset } from '../db/schema.ts';
@@ -66,7 +67,7 @@ export async function refreshChartset(
     }
     found = await lookup(aliases);
   } catch (error) {
-    console.warn(`chartset lookup failed for ${chartFingerprint}`, error);
+    console.warn(`The chartset lookup for ${chartFingerprint} failed: ${errorReason(error)}`);
     return;
   }
   const checkedAt = new Date(now);

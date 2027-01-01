@@ -1,4 +1,6 @@
 import { Hono, type MiddlewareHandler } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import { loggableError } from '@be-music/service-auth-client/error-log';
 import { claimAccount } from './accounts.ts';
 import { mountPublicReads, PUBLIC_API_PATH } from './api/public.ts';
 import { createV0API } from './api/v0.ts';
@@ -30,6 +32,13 @@ export function createApp(options: { now?: () => number; newId?: () => string; c
   const chartsetLookup = options.chartsetLookup ?? bmsSearchLookup();
 
   const app = new Hono<AppEnv>();
+
+  // Hono's own answer, except that a failed query is logged without its parameters.
+  app.onError((error, c) => {
+    if (error instanceof HTTPException) return error.getResponse();
+    console.error(loggableError(error));
+    return c.text('Internal Server Error', 500);
+  });
 
   // Every response says how long it took and how much of that the database did.
   app.use('*', serverTiming<AppEnv>());

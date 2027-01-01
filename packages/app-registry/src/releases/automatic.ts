@@ -1,3 +1,4 @@
+import { loggableError } from '@be-music/service-auth-client/error-log';
 import type { RegistryData } from '../context.ts';
 import { openDatabase } from '../db/client.ts';
 import { ADD_ON_MAY_PUBLISH } from '../drafts/add-ons.ts';
@@ -101,7 +102,7 @@ export async function publishRegistration(
       return;
     }
     if (!(error instanceof Problem && error.code === 'generation-mismatch'))
-      console.error('Registration publication failed', draftId, error);
+      console.error('Registration publication failed', draftId, loggableError(error));
     // A transient failure or a competing publication leaves any eligible registration for the next sweep.
     await env.DB.prepare(
       `update drafts set updated_at = ?3 where id = ?1 and generation = ?2 and state = 'READY' and ${PUBLICATION_PENDING}`,

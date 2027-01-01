@@ -96,6 +96,27 @@ describe('NONSTOP stitching keeps each stage’s own rules', () => {
     );
   });
 
+  test.each(['bms', 'bmson'] as const)(
+    'beatoraja truncates the judgerank of a later stage’s #DEFEXRANK in %s output',
+    (output) => {
+      const { chart, map } = stitch([plain(), plain('#DEFEXRANK 50'), ...(output === 'bmson' ? [charge()] : [])]);
+      expect(chart.sourceFormat).toBe(output);
+      const facts = resolveChartRulesetFacts(chart);
+      facts.judgeRank.stageRanks = map.stageRanks.map((entry) => ({
+        ...entry,
+        timeUs: Math.round(entry.seconds * 1e6),
+      }));
+      const later = facts.judgeRank.stageRanks.find((entry) => entry.table === 'bms-exrank')!;
+      // Judgerank 37, not 37.5. These charts play on 5 KEY.
+      expect(resolveRuleset(facts, 'beatoraja').windowsAt(later.timeUs).note.judges).toEqual([
+        [-7400, 7400],
+        [-18500, 18500],
+        [-37000, 37000],
+        [-55500, 55500],
+      ]);
+    },
+  );
+
   test('97 / 98 volume changes stay with their stage: a later stage starts at full volume', () => {
     const { chart, map } = stitch([plain('#00297:40', '#00298:80'), plain()]);
     const changes = resolveChart(chart).volumeChanges.map((change) => [change.bus, change.gain] as const);

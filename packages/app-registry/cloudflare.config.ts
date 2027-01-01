@@ -77,7 +77,8 @@ export default defineConfig(({ mode }) => {
       domains: customDomains ? [hosts.registry, ...(contentHost === undefined ? [] : [contentHost])] : [],
       workersDev: !customDomains,
       previewUrls: false,
-      observability: { enabled: true },
+      // Errors and 5xx responses become Workers Issues (docs/services.md section 7).
+      observability: { enabled: true, issues: { enabled: true } },
       // A preparation runs as one invocation (a Workflow step) and reads, stores and converts every file of the
       // package, so a package of a thousand files makes several thousand R2, D1 and converter calls; the default
       // subrequest limit stopped one midway. Paid plans allow up to 10 million.

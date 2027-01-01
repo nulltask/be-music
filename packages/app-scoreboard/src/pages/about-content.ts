@@ -239,8 +239,8 @@ const en: AboutContent = {
       title: 'About the Public Beta',
       children: html`<p>Be-Music Scoreboard is currently in public beta.</p>
         <p>
-          We may reset the rankings if we change how we identify charts or score plays. During the beta, we may also
-          delete scores and account data without notice.
+          Because it is in beta, unavoidable circumstances, such as a change in how we identify charts or score plays,
+          may require us to reset the rankings or delete scores and account data.
         </p>`,
     })}`,
 };
@@ -431,7 +431,7 @@ const ja: AboutContent = {
       title: 'パブリックベータについて',
       children: html`<p>Be-Music Scoreboard は現在、パブリックベータ版として提供しています。</p>
         <p>
-          譜面の識別方法や採点ルールの変更に伴い、ランキングをリセットする場合があります。また、ベータ期間中はスコアや登録データを予告なく削除する場合があります。
+          パブリックベータのため、譜面の識別方法や採点ルールの変更など、やむを得ない事情により、ランキングをリセットしたり、スコアや登録データを削除したりする場合があります。
         </p>`,
     })}`,
 };

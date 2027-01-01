@@ -7,7 +7,7 @@ import {
   createPlayFingerprintDocument,
 } from '@be-music/chart-model';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import {
   listChart,
   makeChart,
@@ -98,6 +98,21 @@ function countingStatements(d1: D1Database): { d1: D1Database; statements: () =>
   });
   return { d1: counted, statements: () => statements };
 }
+
+test('a fault answers 500 and is logged, a failed query without its parameters', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const cause = new Error('D1_ERROR: network connection lost');
+  const fail = () => Promise.reject(cause);
+  const failing = { bind: () => failing, all: fail, first: fail, raw: fail, run: fail };
+  const down = { ...env, DB: { prepare: () => failing } as unknown as D1Database };
+  const response = await app.request(`${ORIGIN}/players/someone-private`, undefined, down);
+  const logged = log.mock.calls.map(([error]) => error as Error);
+  log.mockRestore();
+  expect([response.status, await response.text()]).toEqual([500, 'Internal Server Error']);
+  expect(logged).toEqual([expect.objectContaining({ cause })]);
+  expect(logged[0]?.message).toMatch(/^Failed query: /);
+  expect(logged[0]?.stack).not.toContain('someone-private');
+});
 
 describe('API versions', () => {
   test('answers an unknown version or path under /api with a JSON 404', async () => {

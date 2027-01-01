@@ -1,5 +1,14 @@
 # @be-music/app-scoreboard
 
+## 0.9.1
+
+### Patch Changes
+
+- 938f977: The footer, the About page and the API description say that unavoidable circumstances during the Public Beta may lead us to reset rankings or delete data, instead of saying that we may do so without notice.
+- 38d2a23: Show the DX Mode results of plays from October 2026 again. They were stored under an id the service no longer reads, so those plays said they had no DX Mode score and took no place in its rankings.
+- 59b782c: Errors and `5xx` responses are now grouped in Workers Issues. A creator page that cannot reach the Registry logs why, failed work after a response is logged as an error, and a failed query no longer writes its parameters to the logs.
+- Updated dependencies: `@be-music/service-web-theme@0.8.1`, `@be-music/player-engine@0.22.1`, `@be-music/service-auth-client@0.5.0`
+
 ## 0.9.0
 
 ### Minor Changes

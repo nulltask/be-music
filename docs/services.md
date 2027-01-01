@@ -288,6 +288,47 @@ Every response from the `play` Worker carries `Cross-Origin-Opener-Policy: same-
 
 The Registry's deployment, rollback and incident procedures are in [Registry operations](./registry-operations.md).
 
+## 7. Monitoring
+
+The Dashboard, Play, Scoreboard and Registry Workers keep their logs in Workers Logs and group their errors into [Workers Issues](https://developers.cloudflare.com/workers/observability/issues/) (`observability` in each `cloudflare.config.ts`). Nothing watches errors in the browser, or checks from outside that the hosts answer. Nobody is notified of a new issue yet, so look at the list after each production deployment.
+
+### 7.1 What becomes an issue
+
+Workers Issues takes each of these for a fault: an uncaught exception, a failed invocation, a `5xx` response, a log at the error level, and a log at any level that holds an `Error` or a stack trace. The code therefore logs in three ways:
+
+| What happened                                                                                                    | How the code logs it                                                                         |
+| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| A fault of ours, also when the page falls back and still answers                                                 | `console.error` with `loggableError(error)`, which keeps the stack and the causes            |
+| A failure that is expected and passes by itself, such as Accounts not answering or a job attempt that is retried | `console.warn` with `errorReason(error)` in one line of text, which does not become an issue |
+| A refusal of the request, such as a wrong upload or a missing sign-in                                            | Not at all: the `4xx` response says it                                                       |
+
+Both functions are in `@be-music/service-auth-client/error-log`. They leave out the parameters of a failed query, which can be session tokens or email addresses. Never log a token, a secret, an email address, a request body or a URL a user gave.
+
+Stack traces point to the TypeScript source. The build writes source maps next to each Worker's bundle because observability is on, and `cf deploy` uploads them with the Worker. They are not among the public assets, so do not set `build.sourcemap` in a `vite.config.ts`, which would also make them for the browser's files.
+
+### 7.2 Where to look
+
+- In the Cloudflare dashboard, open Workers & Pages, the Worker, then **Issues**. An issue shows its stack trace, the requests and logs around it and the Worker version it happened in. Cloudflare keeps the details of an occurrence for 7 days.
+- From a terminal, `cf o11y issues list` lists the issues of the account. Run it outside the packages, with `CLOUDFLARE_ACCOUNT_ID` set.
+- The Workers whose names end in `-preview` are the preview. Their issues can wait, but look at them before a release.
+
+### 7.3 When an issue appears
+
+1. Check which Worker it is in, when it began and how often it happens. If it began with a deployment, compare the version in the issue with the last run of `.github/workflows/deploy.yml`.
+2. Open the service as a user would. If users cannot sign in, play or submit scores and a deployment caused it, roll back first and look for the cause afterwards. [Operating Be-Music Registry](./registry-operations.md) has the Registry's rollback (section 3) and its incidents (section 6). The same commands roll back another Worker with its name in place of `registry`.
+3. Find the line in the stack trace and reproduce the fault locally or on the preview. Fix it in a pull request to `devel`.
+4. Once the fix is in production, set the issue to **Resolved**. It becomes active again if the fault returns. Set it to **Ignored** only if it is in the list below or is harmless for a reason you can state, because an ignored issue stays quiet however often it happens.
+
+Some issues are expected. A `5xx` response cannot be kept out of the list as a log can:
+
+| What the issue says                         | Meaning                                                                                                                                        |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `503` `intake-paused`                       | The Registry's intake is paused ([Operating Be-Music Registry](./registry-operations.md), section 4)                                           |
+| `503` `accounts-unavailable`                | Accounts did not answer. A few at once pass by themselves; if they go on, look at the `dashboard` Worker                                       |
+| `503` `sync-paused`                         | Settings sync is turned off in the `play` Worker                                                                                               |
+| `502` from `/__url-load-proxy`              | The address a player asked Play to load did not answer                                                                                         |
+| "There is no container instance" (Registry) | The container is starting or being replaced after a deployment. The job runs again; if jobs keep failing, see section 6.1 of the same document |
+
 ## Storage ownership
 
 Accounts owns public profiles and avatars; all edits take place there. Scoreboard retains only its public ranking projection, player identity mappings and score data. See [ADR 0009](./adr/0009-accounts-profiles.md) for synchronization and the migration sequence.

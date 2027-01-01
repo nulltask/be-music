@@ -128,10 +128,10 @@ describe('renderServiceFooter', () => {
     expect(html).not.toContain('Donate');
     expect(html).toContain(`<p>${SERVICE_COPYRIGHT}</p>`);
     expect(html).toContain(
-      '<p lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
+      '<p lang="en">Because Be-Music is in Public Beta, unavoidable circumstances may require us to delete scores and account data.</p>',
     );
-    expect(html.indexOf('</nav>')).toBeLessThan(html.indexOf('During the Public Beta,'));
-    expect(html.indexOf('During the Public Beta,')).toBeLessThan(html.indexOf(SERVICE_COPYRIGHT));
+    expect(html.indexOf('</nav>')).toBeLessThan(html.indexOf('Because Be-Music is in Public Beta,'));
+    expect(html.indexOf('Because Be-Music is in Public Beta,')).toBeLessThan(html.indexOf(SERVICE_COPYRIGHT));
     expect(html).not.toContain('>beta</span>');
     expect(html).not.toContain('>Beta</span>');
     expect(html).not.toContain('パブリックベータ');
@@ -140,15 +140,15 @@ describe('renderServiceFooter', () => {
   test('states Public Beta in the page language, or both languages for the player', () => {
     const japanese = renderServiceFooter({ current: 'dashboard', locale: 'ja' });
     expect(japanese).toContain(
-      '<p lang="ja">パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。</p>',
+      '<p lang="ja">パブリックベータのため、やむを得ない事情により、スコアや登録データを削除する場合があります。</p>',
     );
     expect(japanese).not.toContain('Public Beta');
     const both = renderServiceFooter({ current: 'play', locale: 'both' });
     expect(both).toContain(
-      '<p data-public-beta-notice="en" lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
+      '<p data-public-beta-notice="en" lang="en">Because Be-Music is in Public Beta, unavoidable circumstances may require us to delete scores and account data.</p>',
     );
     expect(both).toContain(
-      '<p data-public-beta-notice="ja" lang="ja" hidden>パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。</p>',
+      '<p data-public-beta-notice="ja" lang="ja" hidden>パブリックベータのため、やむを得ない事情により、スコアや登録データを削除する場合があります。</p>',
     );
     expect(both.indexOf('data-public-beta-notice="en"')).toBeLessThan(both.indexOf('data-public-beta-notice="ja"'));
   });
@@ -173,7 +173,7 @@ describe('renderServiceFooter', () => {
   test('keeps the Public Beta line above the columns, across the row', () => {
     const html = renderServiceFooter({ layout: 'columns', siteHTML: 'Be-Music' });
     expect(html).toContain(
-      '<div class="sm:col-span-3"><p lang="en">During the Public Beta, we may delete scores and account data without notice.</p></div>',
+      '<div class="sm:col-span-3"><p lang="en">Because Be-Music is in Public Beta, unavoidable circumstances may require us to delete scores and account data.</p></div>',
     );
     expect(html).toContain(`<p class="sm:justify-self-end">Be-Music · ${SERVICE_COPYRIGHT}</p>`);
   });

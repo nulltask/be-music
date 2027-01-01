@@ -1,3 +1,4 @@
+import { loggableError } from '@be-music/service-auth-client/error-log';
 import {
   advanceCatalogs,
   catalogsNamingPublisher,
@@ -56,7 +57,7 @@ export async function processOutbox(ctx: CatalogContext): Promise<number> {
       await DB.prepare(`update outbox set status = 'done' where id = ?`).bind(event.id).run();
       done += 1;
     } catch (error) {
-      console.error(`outbox ${event.event_type} ${event.id}`, error);
+      console.error(`outbox ${event.event_type} ${event.id}`, loggableError(error));
       const failed = attempts >= MAX_OUTBOX_ATTEMPTS;
       await DB.prepare(`update outbox set status = ?2, next_attempt_at = ?3 where id = ?1`)
         .bind(event.id, failed ? 'failed' : 'pending', ctx.now() + outboxBackoffMs(attempts))

@@ -14,7 +14,7 @@ const DIGIT = /\d/u;
 /**
  * Skin text in Synesthesia's faces, with Orbitron's figures tabular: Orbitron's digits are proportional (a 1 is half
  * as wide as a 0), so a display-face text holding a digit is laid out in tabular cells ({@link addSkinNumber}) and
- * lines up down a list. Other text is drawn as it is.
+ * lines up down a list, unless `tabular` is `false`. Other text is drawn as it is.
  */
 export function addSynesthesiaText(
   layer: Container,
@@ -23,7 +23,7 @@ export function addSynesthesiaText(
   y: number,
   options: SkinTextOptions = {},
 ): Container {
-  return options.fontFamily === SYN_DISPLAY_FONT && DIGIT.test(text)
+  return options.fontFamily === SYN_DISPLAY_FONT && options.tabular !== false && DIGIT.test(text)
     ? addSkinNumber(layer, text, x, y, options)
     : addSkinText(layer, text, x, y, { ...options, squeezeShortOverflow: true });
 }

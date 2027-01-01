@@ -118,8 +118,8 @@ export const PLAYER_HELP_TEMPLATE = html`
                 </li>
                 <li>Some features are still missing or incomplete — expect rough edges.</li>
                 <li>
-                  <strong>Best records stay in this browser.</strong> The Scoreboard (off by default, Options →
-                  Scoreboard) is a ${PUBLIC_BETA_LABEL.en}: its rankings may be reset. ${PUBLIC_BETA_DELETION.en}
+                  <strong>Best records stay in this browser.</strong> Because the Scoreboard (off by default, Options →
+                  Scoreboard) is a ${PUBLIC_BETA_LABEL.en}, ${PUBLIC_BETA_DELETION.en}
                 </li>
                 <li>
                   <strong>Verified skins:</strong> the Lunatic Rave 2 default skin, plus the beatoraja default skin
@@ -360,7 +360,7 @@ export const PLAYER_HELP_TEMPLATE = html`
                 <li>
                   <strong>ベスト記録はこのブラウザに保存されます。</strong>
                   Scoreboard（初期設定はオフ。「オプション → Scoreboard」で変更できます）
-                  は${PUBLIC_BETA_LABEL.ja}で、ランキングはリセットされることがあります。${PUBLIC_BETA_DELETION.ja}
+                  は${PUBLIC_BETA_LABEL.ja}のため、${PUBLIC_BETA_DELETION.ja}
                 </li>
                 <li>
                   <strong>動作確認済みのスキン:</strong> Lunatic Rave 2 デフォルトスキンに加え、beatoraja
