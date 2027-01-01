@@ -1,8 +1,10 @@
 import htmx from 'htmx.org';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vite-plus/test';
+import { setUpElements } from './elements.ts';
 import { mountInPlaceUpdates } from './in-place.ts';
 import { messages } from './messages.ts';
-import { hasUnsentRegistration, keepRegistration, restoreRegistration } from './registration.ts';
+import { forgetRegistration, hasUnsentRegistration, keepRegistration, restoreRegistration } from './registration.ts';
+import { mountRegistrationKeeper } from './registration-notice.ts';
 import { reloadLoses } from './reload.ts';
 
 // The registration dialog of the draft page (src/pages/draft-pages.ts), sent through htmx as the page does.
@@ -27,7 +29,10 @@ const page = (main: string, saved = 0) =>
   `<!doctype html><html><body><main id="main"><p data-saved>${saved}</p>${main}</main></body></html>`;
 
 const updated = vi.fn();
-beforeAll(() => mountInPlaceUpdates(updated));
+beforeAll(() => {
+  mountInPlaceUpdates(updated);
+  mountRegistrationKeeper(document);
+});
 
 beforeEach(() => {
   updated.mockClear();
@@ -38,6 +43,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  sessionStorage.clear();
   document.body.replaceChildren();
 });
 
@@ -208,7 +214,128 @@ test('brings what was typed back after a reload, once the page has stopped polli
     ['uses', 'b'],
   ]);
 
+  // It stays for the next reload, until it is sent or discarded.
+  document.body.innerHTML = fields(3);
+  restoreRegistration(document);
+  expect(at('[name=title]').value).toBe('typed');
+
+  forgetRegistration(document.querySelector('form')!);
   document.body.innerHTML = fields(3);
   restoreRegistration(document);
   expect(at('[name=title]').value).toBe('scanned');
+});
+
+/** The draft page with the registration's three steps and the buttons that open it (src/pages/settings-opener.ts). */
+const opener = (id: string) => `<div data-settings-opener id="${id}"><p data-unsent-notice hidden>Unsent</p>
+  <button type="button" data-dialog-open="settings-dialog"><span data-opener-label>Review</span><span data-resume-label hidden>Continue</span></button>
+  <button type="button" data-discard-registration hidden>Discard</button></div>`;
+const steps = (title: string, { error = '', locked = false, artist = 'Ann' } = {}) => `${opener('top')}${opener('next')}
+  <dialog id="settings-dialog">
+    <div data-registration-steps></div>
+    <section><form id="settings-form" method="post" action="${ACTION}" hx-post="${ACTION}" hx-target="#main"
+      hx-select="#main" hx-swap="outerMorph">${error}<input type="hidden" name="generation" value="1">
+      <fieldset${locked ? ' disabled' : ''}>
+        <fieldset data-information-panel><input name="title" value="${title}"><input name="artist" value="${artist}"></fieldset>
+        <fieldset data-rights-panel><fieldset data-role-choice><input type="radio" name="role" value="author">
+          <input type="radio" name="role" value="licensed-distributor"><p data-role-error hidden></p></fieldset></fieldset>
+        <fieldset data-visibility-panel><input name="releaseVisibility" value="public"></fieldset>
+      </fieldset></form></section>
+    <footer><div data-registration-actions></div>
+      <button form="settings-form" name="intent" value="publish" type="submit">Submit</button></footer>
+  </dialog>`;
+const load = (content: string) => {
+  document.body.innerHTML = page(content);
+  htmx.process(document.body);
+  setUpElements(document);
+};
+const type = (name: string, value: string) => {
+  const input = document.querySelector<HTMLInputElement>(`[name=${name}]`)!;
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+};
+const press = (selector: string) => document.querySelector<HTMLElement>(selector)!.click();
+const value = (name: string) => document.querySelector<HTMLInputElement>(`[name=${name}]`)!.value;
+const currentStep = () => document.querySelector('[aria-current=step]')!.textContent;
+const shown = (selector: string) =>
+  [...document.querySelectorAll<HTMLElement>(selector)].map((element) => !element.hidden);
+
+test('keeps each input in the tab, with the step, and says so beside the last button', () => {
+  load(steps('scanned'));
+  expect(shown('[data-unsent-notice]')).toEqual([false, false]);
+  type('title', 'typed');
+  press('[data-registration-actions] button:last-of-type');
+  press('[value=licensed-distributor]');
+  press('[data-registration-actions] button:last-of-type');
+  expect(currentStep()).toMatch(/^3/);
+
+  // A reload, after a new check that read another artist.
+  load(steps('scanned', { artist: 'Bob' }));
+  expect([value('title'), value('artist')]).toEqual(['typed', 'Bob']);
+  expect(document.querySelector<HTMLInputElement>('[name=role]:checked')!.value).toBe('licensed-distributor');
+  expect(currentStep()).toMatch(/^3/);
+  expect(shown('[data-unsent-notice]')).toEqual([false, true]);
+  expect(shown('[data-discard-registration]')).toEqual([false, true]);
+  expect(shown('[data-resume-label]')).toEqual([true, true]);
+  expect(shown('[data-opener-label]')).toEqual([false, false]);
+});
+
+test('typing the page’s own value back leaves nothing to go on with', () => {
+  load(steps('scanned'));
+  type('title', 'typed');
+  type('title', 'scanned');
+  expect(shown('[data-unsent-notice]')).toEqual([false, false]);
+});
+
+test('discards the input and starts at the first step', () => {
+  load(steps('scanned'));
+  press('[value=author]');
+  type('title', 'typed');
+  press('#next [data-discard-registration]');
+  expect([value('title'), document.querySelector('[name=role]:checked')]).toEqual(['scanned', null]);
+  expect(currentStep()).toMatch(/^1/);
+  expect(shown('[data-unsent-notice]')).toEqual([false, false]);
+  load(steps('scanned'));
+  expect(value('title')).toBe('scanned');
+});
+
+test('drops the input the server took, and keeps what it refused', async () => {
+  load(steps('scanned'));
+  type('title', 'typed');
+  serve(
+    () => answer(page(steps('typed', { error: '<div role="alert" data-form-error>Check it.</div>' })), 422),
+    () => answer(page(steps('typed'), 1)),
+  );
+  document.querySelector('dialog')!.showModal();
+  submit().click();
+  await vi.waitFor(() => expect(document.querySelector('[data-form-error]')).not.toBeNull());
+  type('artist', 'Cat');
+  load(steps('scanned', { artist: 'Bob' }));
+  // Only what the author changed, before or after the refusal, comes back.
+  expect([value('title'), value('artist')]).toEqual(['typed', 'Cat']);
+
+  document.querySelector('dialog')!.showModal();
+  submit().click();
+  await vi.waitFor(() => expect(saved()).toBe('1'));
+  load(steps('scanned'));
+  expect(value('title')).toBe('scanned');
+});
+
+test('a registration that takes no input now shows the server’s values', () => {
+  load(steps('scanned'));
+  type('title', 'typed');
+  load(steps('scanned', { locked: true }));
+  expect(value('title')).toBe('scanned');
+  expect(shown('[data-unsent-notice]')).toEqual([false, false]);
+  load(steps('scanned'));
+  expect(value('title')).toBe('typed');
+});
+
+test('deleting the draft drops its input', () => {
+  load(`${steps('scanned')}<form id="delete" method="post" action="${ACTION.replace('settings', 'delete')}"></form>`);
+  type('title', 'typed');
+  // The page would leave here.
+  window.addEventListener('submit', (event) => event.preventDefault(), { once: true });
+  document.querySelector<HTMLFormElement>('#delete')!.requestSubmit();
+  load(steps('scanned'));
+  expect(value('title')).toBe('scanned');
 });

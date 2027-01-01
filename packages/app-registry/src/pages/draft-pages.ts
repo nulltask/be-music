@@ -51,6 +51,7 @@ import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { publicTrackSettings, visibilityControl } from './visibility-control.ts';
 import type { PreviousRole } from '../drafts/rights-model.ts';
 import { roleChoice } from './rights-role.ts';
+import { SETTINGS_DIALOG_ID, settingsOpener } from './settings-opener.ts';
 import { permissionsForm, permissionsStatus } from './release-permissions.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { carryForm, changesNote, updateFilesSection } from './update-changes.ts';
@@ -994,7 +995,6 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
   );
 }
 
-const SETTINGS_DIALOG_ID = 'settings-dialog';
 const SETTINGS_FORM_ID = 'settings-form';
 
 /**
@@ -1031,22 +1031,6 @@ const registrationDeclared = (draft: DraftView) =>
   draft.rights.declaration !== null &&
   draft.rights.missingUses.length === 0 &&
   draft.config.rights?.webPlayback === true;
-
-/** A button that opens the registration dialog. */
-function settingsOpener(t: PageText, label?: string) {
-  return html`<button
-    class="btn w-fit"
-    data-variant=${label ? nothing : 'outline'}
-    data-size=${label ? nothing : 'sm'}
-    type="button"
-    aria-haspopup="dialog"
-    command="show-modal"
-    commandfor=${SETTINGS_DIALOG_ID}
-    data-dialog-open=${SETTINGS_DIALOG_ID}
-  >
-    ${actionIcon(label ? 'Eye' : 'Settings')} ${label ?? t.settings.open}
-  </button>`;
-}
 
 /**
  * The registration, out of the page until it is needed: a dialog that opens on its own when the next step waits for
