@@ -189,7 +189,7 @@ test('language changes preserve inputs, help controls and selected tabs', async 
   await expect(field).toBeFocused();
   expect(await field.evaluate((current, previous) => current === previous, original)).toBe(true);
   await expect(page.locator('.drop-title').first()).toHaveText('ドロップして読み込む');
-  await expect(page.locator('footer.service-page-footer nav')).toHaveAttribute('aria-label', 'サービス');
+  await expect(page.locator('#help-modal footer.help-service-footer nav')).toHaveAttribute('aria-label', 'サービス');
   await expect(row.locator('.options-help')).toHaveCount(1);
   await page.evaluate(() => document.querySelector<HTMLAnchorElement>('#language-menu a[lang="en"]')!.click());
   await expect(dialog.getByRole('tab', { name: 'View', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -225,7 +225,7 @@ test('header updates retain the language popover and focused controls', async ({
   await page.locator('#language-menu a[lang="ja"]').click();
   await expect(language).toHaveAttribute('aria-label', '言語: 日本語');
   await expect(page.locator('.drop-title').first()).toHaveText('ドロップして読み込む');
-  await expect(page.locator('footer.service-page-footer nav')).toHaveAttribute('aria-label', 'サービス');
+  await expect(page.locator('#help-modal footer.help-service-footer nav')).toHaveAttribute('aria-label', 'サービス');
   await page.locator('[data-service-header="settings"]').click();
   await expect(page.locator('#options-modal').getByRole('tab', { name: 'プレイ', exact: true })).toBeVisible();
 });

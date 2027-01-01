@@ -38,28 +38,26 @@ test('opens on selection with only the local actions outside the drop card', TEM
   expect(actions).toContain('Open ZIP');
 });
 
-test('shows fixed build metadata in the page footer and the help overlay', TEMPLATE_IMPORT_TIMEOUT, async () => {
+test('shows the service footer and build metadata only in Help', TEMPLATE_IMPORT_TIMEOUT, async () => {
   vi.stubGlobal('__BE_MUSIC_BUILD_TIME__', '2026-10-20T08:00:00Z');
   vi.stubGlobal('__BE_MUSIC_BUILD_REVISION__', '0123456789abcdef');
   const pageHTML = await shellHTML();
-  expect(pageHTML.match(/>2026-10-20 08:00:00 UTC<\/time>/g)).toHaveLength(2);
-  expect(pageHTML.match(/<be-music-local-time/g)).toHaveLength(2);
-  expect(pageHTML.match(/>01234567<\/code>/g)).toHaveLength(2);
-  expect(pageHTML).toContain('class="service-build-footer"');
-  const footer = pageHTML.slice(pageHTML.lastIndexOf('<footer'));
-  expect(footer).toContain('service-page-footer');
-  expect(footer).toContain('aria-current="page">Play</span>');
-  expect(footer).not.toContain('>Play</a>');
-  expect(footer).toContain('href="https://be-music.app/dashboard">Dashboard</a>');
-  expect(footer).toContain('href="https://registry.be-music.app/">Registry</a>');
-  expect(footer).not.toContain('>Accounts</a>');
-  expect(footer).toContain('href="https://scoreboard.be-music.app/">Scoreboard</a>');
-  expect(footer).toContain('© 2026 Be-Music Dev Team · MIT License');
-  // Build line on the left, service links in the centre, copyright on the right.
-  expect(footer.indexOf('class="build-info"')).toBeLessThan(footer.indexOf('<nav'));
-  expect(footer.indexOf('<nav')).toBeLessThan(footer.indexOf('© 2026 Be-Music Dev Team'));
-  // Public Beta sits in the drop card, not the footer.
-  expect(footer).not.toContain('data-public-beta-notice');
+  expect(pageHTML.match(/>2026-10-20 08:00:00 UTC<\/time>/g)).toHaveLength(1);
+  expect(pageHTML.match(/<be-music-local-time/g)).toHaveLength(1);
+  expect(pageHTML.match(/>01234567<\/code>/g)).toHaveLength(1);
+  const help = pageHTML.split('id="help-modal"')[1]!.split('</dialog>')[0]!;
+  const helpFooter = help.slice(help.lastIndexOf('<footer'));
+  expect(helpFooter).toContain('help-service-footer');
+  expect(helpFooter).not.toContain('service-page-footer');
+  expect(helpFooter).toContain('aria-current="page">Play</span>');
+  expect(helpFooter).toContain('© 2026 Be-Music Dev Team · MIT License');
+  expect(helpFooter).toContain('>01234567</code>');
+  expect(helpFooter.match(/target="_blank" rel="noopener noreferrer"/g)).toHaveLength(3);
+  for (const service of ['dashboard', 'scoreboard', 'registry'])
+    expect(helpFooter).toContain(`data-service="${service}"`);
+  expect(help.indexOf('<footer')).toBeGreaterThan(help.indexOf('id="help-pane-oss"'));
+  expect(pageHTML).not.toContain('service-page-footer');
+  expect(pageHTML.match(/help-service-footer/g)).toHaveLength(1);
   const dropCard = pageHTML.slice(pageHTML.indexOf('class="card drop-card'), pageHTML.indexOf('id="skin-drop"'));
   expect(dropCard).toContain(
     '<p data-public-beta-notice="en" lang="en">Because Be-Music is in Public Beta, unavoidable circumstances may require us to delete scores and account data.</p>',
@@ -71,8 +69,6 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   const dropCardBody = dropCard.indexOf('class="drop-card-body');
   expect(dropCard.indexOf('drop-card-close')).toBeLessThan(dropCardBody);
   expect(dropCard.indexOf('class="drop-title"')).toBeGreaterThan(dropCardBody);
-  expect(footer).not.toContain('>beta</span>');
-  expect(footer).not.toContain('>Beta</span>');
   expect(pageHTML).toContain('id="player-service-header"');
   const mainStart = pageHTML.indexOf('<main id="main"');
   const mainEnd = pageHTML.lastIndexOf('</main>');
@@ -80,9 +76,7 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   expect(mainStart).toBeGreaterThan(pageHTML.indexOf('id="player-service-header"'));
   expect(pageHTML.slice(pageHTML.indexOf('class="player-service-header"'), mainStart)).toContain('id="result-ranking"');
   expect(main).not.toContain('id="result-ranking"');
-  expect(main).not.toContain('service-page-footer');
   expect(main).not.toContain('id="player-service-header"');
-  expect(pageHTML.indexOf('service-page-footer')).toBeGreaterThan(mainEnd);
   // The shell reserves a host; the bootstrap mounts this view into it exactly once.
   expect(pageHTML).toContain(
     '<div class="player-service-header"><div id="player-service-header"></div><div class="select-start">',
@@ -114,9 +108,48 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
 
 test('uses chart and replay vocabulary in bilingual help', TEMPLATE_IMPORT_TIMEOUT, async () => {
   const pageHTML = await plainShell();
-  expect(pageHTML).toContain('Loading charts');
-  expect(pageHTML).toContain('Chart select');
-  expect(pageHTML).toContain('譜面の読み込み');
+  expect(pageHTML).toContain('Be-Music Play は、ブラウザで遊べる BMS プレイヤーです。');
+  expect(pageHTML).toContain('play tracks published on Be-Music Registry');
+  expect(pageHTML).not.toContain('@be-music/player-terminal');
+  for (const labels of [
+    [
+      'Loading charts',
+      'Playing tracks from Registry',
+      'Chart select',
+      'Result',
+      'Courses',
+      'Replays',
+      'Loading from a URL',
+      'Skins',
+      'Scoreboard',
+      'Author and source code',
+    ],
+    [
+      '譜面の読み込み',
+      'Registry からプレイする',
+      '選曲画面',
+      'リザルト',
+      'コース',
+      'リプレイ',
+      'URL からの読み込み',
+      'スキン',
+      'Scoreboard',
+      '作者・ソースコード',
+    ],
+  ]) {
+    let previous = -1;
+    for (const label of labels) {
+      const index = pageHTML.indexOf(`<h3 class="help-section-title">${label}</h3>`, previous + 1);
+      expect(index).toBeGreaterThan(previous);
+      previous = index;
+    }
+  }
+  expect(pageHTML).toContain('Open in Be-Music Play');
+  expect(pageHTML.match(/<table class="help-shortcuts">/g)).toHaveLength(2);
+  for (const label of ['More examples and filter syntax', 'その他の検索例とフィルターの書き方']) {
+    expect(pageHTML).toContain(`<summary>${label}</summary>`);
+  }
+  expect(pageHTML).toContain('Be-Music Play で遊ぶ');
   expect(pageHTML).toContain('リプレイ（単曲は <code>*.bmplay.json</code>、コースは <code>*.bmcourse.json</code>）');
   expect(pageHTML).not.toContain('チャート');
   expect(pageHTML).not.toContain('Loading songs');
@@ -141,7 +174,7 @@ test('builds Help as a Basecoat dialog with Basecoat tabs', TEMPLATE_IMPORT_TIME
   expect(help).toContain('<nav role="tablist" aria-orientation="horizontal">');
   expect(help.match(/role="tab" /g)).toHaveLength(3);
   expect(help).toContain('id="help-tab-usage" aria-controls="help-pane-usage" aria-selected="true" tabindex="0"');
-  expect(help).toMatch(/id="help-tab-keyboard"[^>]*>\s*Keyboard\s*<\/button>/);
+  expect(help).toMatch(/id="help-tab-keyboard"[^>]*>\s*Controls\s*<\/button>/);
   expect(help.match(/role="tabpanel"/g)).toHaveLength(3);
   expect(help).toContain(
     'id="help-pane-keyboard" aria-labelledby="help-tab-keyboard" tabindex="-1" aria-selected="false" hidden',

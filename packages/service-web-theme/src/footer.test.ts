@@ -167,13 +167,16 @@ describe('renderServiceFooter', () => {
     expect(html).toContain('<div class="sm:justify-self-start"><span class="build-info">Built ');
     expect(html).toContain(`<p class="sm:justify-self-end">${SERVICE_COPYRIGHT}</p>`);
     expect(html.indexOf('build-info')).toBeLessThan(html.indexOf('<nav'));
+    expect(html).toContain('<span class="whitespace-nowrap">Revision <code');
+    expect(html).toContain('order-first');
+    expect(html).toContain('lg:order-none');
     expect(html.indexOf('<nav')).toBeLessThan(html.indexOf(SERVICE_COPYRIGHT));
   });
 
   test('keeps the Public Beta line above the columns, across the row', () => {
     const html = renderServiceFooter({ layout: 'columns', siteHTML: 'Be-Music' });
     expect(html).toContain(
-      '<div class="sm:col-span-3"><p lang="en">Because Be-Music is in Public Beta, unavoidable circumstances may require us to delete scores and account data.</p></div>',
+      '<div class="order-first sm:col-span-2 lg:col-span-3"><p lang="en">Because Be-Music is in Public Beta, unavoidable circumstances may require us to delete scores and account data.</p></div>',
     );
     expect(html).toContain(`<p class="sm:justify-self-end">Be-Music · ${SERVICE_COPYRIGHT}</p>`);
   });
@@ -232,4 +235,34 @@ describe('footer classes in the shared stylesheet', () => {
     expect(SERVICE_CSS).toContain('.space-y-2');
     expect(SERVICE_CSS).toContain('.underline-offset-4');
   });
+});
+
+test('keeps related links beside service navigation and escapes custom notice text', () => {
+  const html = renderServiceFooter({
+    locale: 'ja',
+    current: 'registry',
+    siteLinks: [
+      { href: '/help?a=1&b=2', label: '<Help>' },
+      { href: 'https://example.org', label: 'Source', newTabTitle: 'New tab' },
+    ],
+    publicBeta: '<notice>',
+  });
+  expect(html).toContain('aria-label="サービス"');
+  expect(html).toContain('aria-label="関連リンク"');
+  expect(html).toContain('href="/help?a=1&amp;b=2">&lt;Help&gt;</a>');
+  expect(html).toContain('target="_blank" rel="noopener noreferrer" title="New tab"');
+  expect(html).toContain('<p lang="ja">&lt;notice&gt;</p>');
+  expect(html.lastIndexOf('</nav>')).toBeLessThan(html.indexOf('&lt;notice&gt;'));
+  expect(html.indexOf('&lt;notice&gt;')).toBeLessThan(html.indexOf(SERVICE_COPYRIGHT));
+  expect(renderServiceFooter({ siteLinks: [] })).not.toContain('Related links');
+});
+
+test('opens only the requested service links in new tabs and keeps the preview host', () => {
+  const input = { current: 'play', locale: 'ja', hostname: 'play.preview.be-music.app' } as const;
+  const help = renderServiceFooter({ ...input, serviceLinksNewTab: true });
+  expect(help).toContain(
+    'href="https://preview.be-music.app/dashboard" target="_blank" rel="noopener noreferrer" title="新しいタブで開きます"',
+  );
+  expect(help.match(/target="_blank"/g)).toHaveLength(3);
+  expect(renderServiceFooter(input)).not.toContain('target="_blank"');
 });

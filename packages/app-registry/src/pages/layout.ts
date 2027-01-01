@@ -553,7 +553,13 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
             current: 'registry',
             hostname,
             navLabel: frame.locale === 'ja' ? 'サービス' : 'Services',
-            siteHTML: 'Be-Music',
+            siteLinks: [
+              { href: GUIDE_PATH, label: t.guide },
+              {
+                href: TERMS_PATH,
+                label: frame.locale === 'ja' ? 'アップロードの利用規約' : 'Terms of use for uploads',
+              },
+            ],
             buildInfo: frame.buildInfo,
             locale: frame.locale,
           })}
