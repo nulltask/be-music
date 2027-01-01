@@ -115,6 +115,8 @@ export const profile = sqliteTable('profile', {
   displayName: text('display_name').notNull(),
   /** Accounts avatar URL in OIDC deployments; a legacy R2 key only for standalone local development. */
   avatarKey: text('avatar_key'),
+  /** The player's public Scoreboard bio. Accounts updates leave it alone. */
+  bio: text('bio').notNull().default(''),
   /** Whether other players may add this one as a rival (docs/scoreboard.md section 9). On by default. */
   allowRivals: integer('allow_rivals', { mode: 'boolean' }).notNull().default(true),
   ...timestamps,

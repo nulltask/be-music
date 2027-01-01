@@ -134,3 +134,36 @@ describe('signing in on the site', () => {
     expect(await html('/settings', cookie)).toContain('Manage passkeys');
   });
 });
+
+test('only the owner can publish, edit and clear a Scoreboard bio', async () => {
+  const cookie = await signInAnonymously(fetchApp);
+  const other = await signInAnonymously(fetchApp);
+  const { handle } = (await (await fetchApp('/api/v0/me', { headers: { cookie } })).json()) as { handle: string };
+  const path = '/players/' + handle;
+  const save = (bio: string, session = cookie, origin: string = ORIGIN) =>
+    fetchApp(path + '/bio', {
+      method: 'POST',
+      headers: { cookie: session, origin },
+      body: new URLSearchParams({ bio }),
+    });
+  expect(await html(path + '?lang=ja', cookie)).toContain('自己紹介を追加');
+  expect((await save('forbidden', other)).status).toBe(403);
+  expect((await save('forbidden', '')).status).toBe(403);
+  expect((await save('forbidden', cookie, 'https://other.example')).status).toBe(403);
+  const saved = await save('  Hello\r\n</textarea><script>alert(1)</script>  ');
+  expect(saved.status).toBe(303);
+  expect(saved.headers.get('location')).toBe(path);
+  const visitor = await html(path);
+  expect(visitor).toContain('Hello\n&lt;/textarea&gt;&lt;script&gt;');
+  expect(visitor).not.toContain('id="player-bio"');
+  expect(await html(path, other)).not.toContain('id="player-bio"');
+  const own = await html(path, cookie);
+  expect(own).toContain('Edit bio');
+  expect(own).toMatch(/<textarea[^>]*maxlength="2000"[^>]*>\n?Hello\n&lt;\/textarea&gt;&lt;script&gt;/);
+  expect((await save('曲'.repeat(2000))).status).toBe(303);
+  expect((await save('曲'.repeat(2001))).status).toBe(400);
+  expect(await html(path)).toContain('曲'.repeat(2000));
+  expect((await save('   ')).status).toBe(303);
+  expect(await html(path)).not.toContain('曲'.repeat(10));
+  expect(await html(path, cookie)).toContain('Add a bio');
+});
