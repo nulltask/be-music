@@ -35,7 +35,6 @@ import { abortUploadSession, listDraftUploads, loadUploadSession } from '../draf
 import { Problem } from '../http/problem.ts';
 import { scoreboardOrigin } from '../http/scoreboard-origin.ts';
 import { sameWork } from '../scoreboard/chartsets.ts';
-import { problemText, problemTitle } from '../http/problem-text.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
 import { issuerOf } from '../prepare/run.ts';
@@ -76,6 +75,7 @@ import {
   type DraftFormState,
   type DraftPageInput,
 } from './draft-pages.ts';
+import { problemBody, problemHeading, type ProblemPageInput } from './problem-page.ts';
 import { pageText } from './text.ts';
 import { pageHeaders, STUDIO_TRACKS_PATH, renderPage, TERMS_PATH } from './layout.ts';
 import { termsBody, termsTitle } from './terms-pages.ts';
@@ -88,6 +88,7 @@ import {
   page,
   parse,
   seeOther,
+  signInReturnPath,
   text,
   visibilityOf,
 } from './page-kit.ts';
@@ -785,39 +786,17 @@ export function createPages() {
   return pages;
 }
 
-/**
- * A problem on a page, as a page: what the problem's code means in the page's language, then the API's own detail and
- * issues, the code and the request ID, for a report.
- */
+/** A problem on a page, as a page (src/pages/problem-page.ts). */
 export async function problemPage(c: AppContext, problem: Problem): Promise<Response> {
-  const frame = await frameFor(c, await currentActor(c).catch(() => null));
-  const title = problemTitle(frame.locale, problem.status);
-  const explanation = problemText(frame.locale, problem.code) ?? problem.message;
-  const t = pageText(frame.locale);
-  return page(
-    c,
-    frame,
-    title,
-    html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${title}</h1>
-      <p data-problem-text>${explanation}</p>
-      ${
-        explanation === problem.message && problem.issues === undefined
-          ? ''
-          : html`<div class="text-muted-foreground text-sm" data-problem-detail>
-              <p lang="en">${problem.message}</p>
-              ${
-                problem.issues === undefined
-                  ? ''
-                  : html`<ul lang="en">
-                      ${problem.issues.map((issue) => html`<li><code>${issue.path}</code> ${issue.message}</li>`)}
-                    </ul>`
-              }
-            </div>`
-      }
-      <p class="text-muted-foreground text-sm"><code>${problem.code}</code> · ${c.get('requestId')}</p>
-      <p><a href=${STUDIO_TRACKS_PATH}>${t.back}</a></p>
-    </div>`,
-    problem.status,
-  );
+  const actor = await currentActor(c).catch(() => null);
+  const frame = await frameFor(c, actor);
+  const from = signInReturnPath(c);
+  const input: ProblemPageInput = {
+    problem,
+    requestId: c.get('requestId'),
+    ...(c.req.method === 'GET' || c.req.method === 'HEAD' ? { path: from } : { path: undefined, sentFrom: from }),
+    signedIn: actor !== null,
+    scripted: frame.clientScript !== undefined,
+  };
+  return page(c, frame, problemHeading(frame.locale, input), problemBody(frame.locale, input), problem.status);
 }
