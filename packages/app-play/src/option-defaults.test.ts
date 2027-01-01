@@ -8,8 +8,8 @@ test('the startup defaults preserve false, zero and empty strings from the layou
   expect(optionDefault('gauge')).toBe('GROOVE');
 });
 
-test('a new player gets one top speed for every chart, FAST / SLOW and a pause on blur', () => {
-  expect(optionDefault('hsFix')).toBe('MAXBPM');
+test('a new player gets a scroll that follows the BPM, FAST / SLOW and a pause on blur', () => {
+  expect(optionDefault('hsFix')).toBe('OFF');
   expect(optionDefault('judgeDetail')).toBe('FAST_SLOW');
   expect(optionDefault('autoPauseOnBlur')).toBe(true);
 });
