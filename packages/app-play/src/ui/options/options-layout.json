@@ -246,7 +246,7 @@
                 {
                   "title": "Hi-speed",
                   "items": [
-                    { "option": "hsFix", "kind": "select", "default": "MAXBPM" },
+                    { "option": "hsFix", "kind": "select", "default": "OFF" },
                     { "option": "windowHold", "kind": "toggle", "hidden": true, "default": false },
                     { "option": "normalHiSpeed", "kind": "toggle", "hidden": true, "default": false },
                     {
