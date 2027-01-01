@@ -170,15 +170,15 @@ describe('readRegistryReleases', () => {
 
 describe('waitForLibrary', () => {
   test('ends once the library is listed, or could not be', async () => {
-    expect(await waitForLibrary(Promise.resolve())).toBe(true);
-    expect(await waitForLibrary(Promise.reject(new Error('unreadable')))).toBe(true);
+    expect(await waitForLibrary(Promise.resolve(), Promise.resolve())).toBe(true);
+    expect(await waitForLibrary(Promise.reject(new Error('unreadable')), Promise.resolve())).toBe(true);
   });
 
   test('does not wait longer than told', async () => {
     vi.useFakeTimers();
     try {
       const ended = vi.fn();
-      void waitForLibrary(new Promise(() => {}), 50).then(ended);
+      void waitForLibrary(Promise.resolve(), new Promise(() => {}), 50).then(ended);
       await vi.advanceTimersByTimeAsync(49);
       expect(ended).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);

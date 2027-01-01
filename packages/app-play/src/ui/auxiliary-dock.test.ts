@@ -7,8 +7,9 @@ import {
 } from './auxiliary-dock.ts';
 
 describe('auxiliary dock rules', () => {
-  it('orders warnings, then the bar, then replay slots, then the course being made, then settings', () => {
+  it('orders folders to reconnect, then warnings, then the bar, then replay slots, then the course being made, then settings', () => {
     expect(auxiliaryPanelOrder()).toEqual([
+      'folder-reconnect',
       'chart-diagnostics',
       'library-add',
       'registry-course',

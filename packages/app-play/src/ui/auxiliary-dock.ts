@@ -19,6 +19,7 @@ export type AuxiliaryDockScreen = 'start' | 'select' | 'decide' | 'play' | 'resu
 
 /** The panels the dock holds. */
 export type AuxiliaryPanelName =
+  | 'folder-reconnect'
   | 'chart-diagnostics'
   | 'library-add'
   | 'registry-course'
@@ -34,11 +35,12 @@ interface AuxiliaryPanelRule {
 }
 
 /**
- * Every panel's place and screens. Warnings about the chart come first, then the panels that act on the bar (adding a
+ * Every panel's place and screens. Saved folders waiting to be read come first, then warnings about the chart, then the panels that act on the bar (adding a
  * chart to the library, updating or removing a Registry course), then the one that acts on the play (replay slots), then the player's own work in progress (the
  * course being made), then settings (the skin's options).
  */
 export const AUXILIARY_PANELS: Readonly<Record<AuxiliaryPanelName, AuxiliaryPanelRule>> = {
+  'folder-reconnect': { order: 0, screens: ['select'] },
   'chart-diagnostics': { order: 1, screens: ['select', 'decide'] },
   'library-add': { order: 2, screens: ['select'] },
   'registry-course': { order: 3, screens: ['select'] },
