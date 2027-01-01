@@ -936,7 +936,7 @@ describe('author pages', () => {
     const draft = (await (
       await registry.request('/v0/drafts', { method: 'POST', as: 'page-gus', key: key(), json: { publisherId } })
     ).json()) as { id: string };
-    const bytes = new TextEncoder().encode('#TITLE Scanned\n#WAV01 missing.wav\n#00111:01');
+    const bytes = new TextEncoder().encode('#TITLE Scanned\n#BMP01 missing.png\n#00104:01\n#00111:01');
     const session = (await (
       await registry.request(`/v0/drafts/${draft.id}/uploads`, {
         method: 'POST',
@@ -1039,7 +1039,7 @@ describe('author pages', () => {
     expect(page).toContain('placeholder="Enter the artist name"');
     expect(page).toContain('placeholder="Enter the genre"');
     expect(page).toContain('If you leave a field blank');
-    expect(page).toContain('Sounds the chart uses are missing.');
+    expect(page).toContain('Images the chart uses are missing. It can still be distributed.');
   });
 
   test('prepare a draft and open it in Be-Music Play', async () => {
@@ -1074,7 +1074,7 @@ describe('author pages', () => {
     await registry.runBackground();
     const pageOf = async () => (await registry.request(`/drafts/${draft.id}`, { as: 'page-ivy' })).text();
     expect(await pageOf()).toContain(
-      'To prepare this track, enable playback in Be-Music Play under Track permissions.',
+      'We’ll start preparing this track once you review and submit its registration details.',
     );
     const generation = () =>
       registry
@@ -1225,9 +1225,13 @@ describe('author pages', () => {
 
   test('shows a localized warning when the chart references missing audio', async () => {
     const as = 'page-warning';
-    const draft = await draftSteps(registry).scannedDraft(as, { files: { 'warning.bms': TEST_CHART } });
+    const draft = await draftSteps(registry).scannedDraft(as, {
+      files: { 'warning.bms': TEST_CHART, 'whole.bms': '#TITLE Whole\n#00111:01' },
+    });
     const page = await (await registry.request(`/drafts/${draft.id}?lang=ja`, { as })).text();
     expect(page).toContain('公開前に警告の内容を確認してください。');
+    expect(page).toContain('2 譜面のうち 1 譜面は配信されません');
+    expect(page).toContain('kick.wav');
     expect(page).toContain('警告 1 件');
     expect(page).toContain('data-severity="warning"');
     expect(page).toContain('warning.bms');

@@ -18,7 +18,7 @@ const origin = 'https://scoreboard.example.test/';
 
 /** The report as the page serves it, without the template's marker comments. */
 const render = (locale: 'en' | 'ja', shown: SameWork | undefined, published: boolean, scoreboard?: string) =>
-  renderHTML(reportBody(pageText(locale), report, scoreboard, shown, published)).replaceAll(/<!--.*?-->/gs, '');
+  renderHTML(reportBody(locale, report, scoreboard, shown, published)).replaceAll(/<!--.*?-->/gs, '');
 
 describe('the same work note', () => {
   for (const locale of ['en', 'ja'] as const) {

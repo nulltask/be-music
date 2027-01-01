@@ -2,7 +2,7 @@ import htmx from 'htmx.org';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { mountInPlaceUpdates } from './in-place.ts';
 import { messages } from './messages.ts';
-import { hasUnsentRegistration } from './registration.ts';
+import { hasUnsentRegistration, keepRegistration, restoreRegistration } from './registration.ts';
 import { reloadLoses } from './reload.ts';
 
 // The registration dialog of the draft page (src/pages/draft-pages.ts), sent through htmx as the page does.
@@ -176,3 +176,39 @@ test.each([
     expect(hasUnsentRegistration(document)).toBe(false);
   },
 );
+
+test('brings what was typed back after a reload, once the page has stopped polling', () => {
+  const fields = (generation: number, poll = '') => `<form method="post" action="${ACTION}">
+      <input type="hidden" name="generation" value="${generation}">
+      <input name="title" value="scanned"><input name="artist" value="Ann">
+      <input type="radio" name="visibility" value="public" checked><input type="radio" name="visibility" value="private">
+      <input type="checkbox" name="uses" value="a" checked><input type="checkbox" name="uses" value="b">
+    </form>${poll}`;
+  const values = () => [...new FormData(document.querySelector('form')!)];
+  const at = (selector: string) => document.querySelector<HTMLInputElement>(selector)!;
+  document.body.innerHTML = fields(1);
+  at('[name=title]').value = 'typed';
+  at('[value=private]').checked = true;
+  at('[value=a]').checked = false;
+  at('[value=b]').checked = true;
+  expect(keepRegistration(document)).toBe(true);
+
+  document.body.innerHTML = fields(2, '<div data-poll></div>');
+  restoreRegistration(document);
+  expect(at('[name=title]').value).toBe('scanned');
+
+  document.body.innerHTML = fields(3);
+  restoreRegistration(document);
+  // The generation is the page's own.
+  expect(values()).toEqual([
+    ['generation', '3'],
+    ['title', 'typed'],
+    ['artist', 'Ann'],
+    ['visibility', 'private'],
+    ['uses', 'b'],
+  ]);
+
+  document.body.innerHTML = fields(3);
+  restoreRegistration(document);
+  expect(at('[name=title]').value).toBe('scanned');
+});

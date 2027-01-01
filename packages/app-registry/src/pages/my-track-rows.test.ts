@@ -46,8 +46,10 @@ describe('a track’s row in Studio', () => {
   });
 
   test('names the next step of a new registration', () => {
-    expect(read('ja', { drafts: [draft('d', 'SCANNED')] })).toMatch(/^Northern Lights 新規登録 · .+ 設定を確認$/);
-    expect(read('en', { drafts: [draft('d', 'SCANNED')] })).toMatch(/ New · .+ Review settings$/);
+    expect(read('ja', { drafts: [draft('d', 'SCANNED')] })).toMatch(
+      /^Northern Lights 新規登録 · .+ 登録内容の確認待ち$/,
+    );
+    expect(read('en', { drafts: [draft('d', 'SCANNED')] })).toMatch(/ New · .+ Waiting for your review$/);
     // Once sent, the Registry carries on without the author.
     const sent = { drafts: [draft('d', 'SCANNED', { publishing: true })] };
     expect(read('ja', sent)).toMatch(/ 配信準備中$/);
@@ -63,8 +65,8 @@ describe('a track’s row in Studio', () => {
     const row = renderHTML(myTrackRow('ja', track, undefined));
     expect(row).toMatch(/data-row-link[^>]*href="\/drafts\/r-2"/);
     expect(row).toMatch(/href="\/drafts\/u-3"\s+data-update-draft/);
-    expect(read('ja', track)).toContain('更新の下書きあり：設定を確認');
-    expect(read('en', track)).toContain('Update draft: Review settings');
+    expect(read('ja', track)).toContain('更新の下書きあり：登録内容の確認待ち');
+    expect(read('en', track)).toContain('Update draft: Waiting for your review');
     const stopped = renderHTML(myTrackRow('ja', { latest: latest(), drafts: [draft('u-3', 'FAILED')] }, undefined));
     expect(stopped.slice(stopped.indexOf('data-update-draft'))).toMatch(/text-destructive[^]*lucide-triangle/);
   });
