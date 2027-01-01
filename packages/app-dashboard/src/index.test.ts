@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import { readdir, readFile } from 'node:fs/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import {
@@ -69,6 +69,22 @@ async function signInAsGuest(): Promise<Response> {
   return response;
 }
 
+/** `env` with a database whose queries of profiles fail with `reason` when they run, as they do while D1 is down. */
+function withoutProfiles(reason: Error): typeof env {
+  const fail = () => Promise.reject(reason);
+  const failing = { bind: () => failing, all: fail, first: fail, raw: fail, run: fail };
+  return {
+    ...env,
+    DB: new Proxy(env.DB, {
+      get(target, key) {
+        if (key === 'prepare') return (sql: string) => (/profile/i.test(sql) ? failing : target.prepare(sql));
+        const value: unknown = Reflect.get(target, key);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    }),
+  };
+}
+
 describe('top page', () => {
   test('introduces Be-Music to signed-out visitors', async () => {
     const response = await worker.fetch(
@@ -102,25 +118,35 @@ describe('top page', () => {
 
   test('leaves the account out of the header when the profile cannot be read', async () => {
     const cookie = cookies(await signInAsGuest());
-    const broken = {
-      ...env,
-      DB: new Proxy(env.DB, {
-        get(target, key) {
-          if (key === 'prepare')
-            return (sql: string) => {
-              if (/profile/i.test(sql)) throw new Error('D1 unavailable');
-              return target.prepare(sql);
-            };
-          const value: unknown = Reflect.get(target, key);
-          return typeof value === 'function' ? value.bind(target) : value;
-        },
-      }),
-    };
+    const unavailable = new Error('D1 unavailable');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = withoutProfiles(unavailable);
     const page = await worker.fetch(new Request(env.AUTH_ORIGIN, { headers: { cookie } }), broken);
     expect(page.status).toBe(200);
     expect(await page.text()).not.toContain('id="account-menu"');
     const dashboard = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/dashboard`, { headers: { cookie } }), broken);
     expect(dashboard.status).toBe(503);
+    // Each page logged why, without what the query asked for.
+    const logged = log.mock.calls.map(([error]) => error as Error & { params?: unknown });
+    log.mockRestore();
+    expect(logged).toHaveLength(2);
+    for (const error of logged) {
+      expect(error.cause).toBe(unavailable);
+      expect(error.message).not.toContain('params:');
+      expect(error.params).toBeUndefined();
+    }
+  });
+
+  test('throws a failed query on without its parameters, for Cloudflare to report', async () => {
+    const cookie = cookies(await signInAsGuest());
+    const broken = withoutProfiles(new Error('D1 unavailable'));
+    const failed = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/account`, { headers: { cookie } }), broken).then(
+      () => undefined,
+      (error: unknown) => error as Error & { params?: unknown },
+    );
+    expect(failed?.message).toMatch(/^Failed query: /);
+    expect(failed?.message).not.toContain('params:');
+    expect(failed?.params).toBeUndefined();
   });
 
   test('answers HEAD as it answers GET, without the body', async () => {

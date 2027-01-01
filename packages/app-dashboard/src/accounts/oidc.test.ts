@@ -462,7 +462,9 @@ describe('what an account has collected', () => {
       .bind(subject, 'x'.repeat(2000))
       .run();
     expect(await open()).toBeNull();
-    expect(console.warn).toHaveBeenCalledWith('A sign-in could not be finished', expect.any(Error));
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/^A sign-in could not be finished: The cookie .* is too large/),
+    );
     vi.mocked(console.warn).mockRestore();
   });
 });
