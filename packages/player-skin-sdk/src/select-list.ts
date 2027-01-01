@@ -122,7 +122,7 @@ export function browseEntryCount(entry: LibraryEntry, lang: BeMusicLang = 'en'):
 
 /**
  * The short badge a row shows where a chart shows its level: `DIR` for a folder, `DAN` for a dan course, `CRS` for
- * another course, and the level (or `-`) for a chart.
+ * another course ({@link COURSE_KIND_LABELS} names its kind in full), and the level (or `-`) for a chart.
  */
 export function browseEntryBadge(entry: LibraryEntry): string {
   if (entry.kind === 'folder') return entry.folder.kind === 'loading' || entry.folder.kind === 'section' ? '' : 'DIR';
@@ -134,8 +134,8 @@ export function browseEntryBadge(entry: LibraryEntry): string {
   return entry.chart.playLevel !== undefined ? String(entry.chart.playLevel) : '-';
 }
 
-/** How a select card and a course result name a course's kind. */
-export const COURSE_KIND_LABELS = { grade: 'DAN', expert: 'COURSE', nonstop: 'NONSTOP' } as const;
+/** How a select row, a select card and a course result name a course's kind. */
+export const COURSE_KIND_LABELS = { grade: 'DAN', expert: 'EXPERT', nonstop: 'NONSTOP' } as const;
 
 /**
  * What a select card shows for a focused course bar in place of a chart: the course's name, a line naming its kind and

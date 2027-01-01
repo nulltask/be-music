@@ -149,6 +149,10 @@ describe('browse entry row text', () => {
     expect(
       browseEntryBadge({ kind: 'course', course: { ...course, definition: { ...course.definition, kind: 'expert' } } }),
     ).toBe('CRS');
+    const kindOf = (kind: 'expert' | 'nonstop') =>
+      describeCourseCard({ ...course, definition: { ...course.definition, kind } }).detail;
+    expect(kindOf('expert')).toBe('EXPERT · 2 stages · 1 missing');
+    expect(kindOf('nonstop')).toBe('NONSTOP · 2 stages · 1 missing');
     const random = {
       ...course,
       stages: [{ title: 'level = 12' }, { title: 'RANDOM' }],
