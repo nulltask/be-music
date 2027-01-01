@@ -78,6 +78,7 @@ export interface SelectRouteDeps {
   readonly library: Pick<
     LibraryService,
     | 'collection'
+    | 'acrossScreens'
     | 'reloadCharts'
     | 'titleMissingCourseStages'
     | 'noteRecentChart'
@@ -590,7 +591,8 @@ export class SelectRoute {
    * theme was picked), keeping its cursor for that screen unless a drop or a course has put it somewhere already.
    */
   public async dropSelect(): Promise<void> {
-    if (this.selectView !== undefined) this.lastSelectNavigation ??= this.selectView.snapshot();
+    if (this.selectView !== undefined)
+      this.lastSelectNavigation ??= this.library.acrossScreens(this.selectView.snapshot());
     await this.router.dropSelect();
   }
 

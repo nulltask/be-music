@@ -172,6 +172,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     elements: { shell } as Pick<PlayAppElements, 'shell'>,
     library: {
       collection: { sources: [], charts: options.charts ?? [chartEntry('a')], errors: [] } as BrowserChartCollection,
+      acrossScreens: (position: BrowseSnapshot) => position,
       reloadCharts: vi.fn(async () => {}),
       titleMissingCourseStages: vi.fn(async () => {}),
       noteRecentChart: vi.fn(),

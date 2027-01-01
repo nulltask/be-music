@@ -160,6 +160,7 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     beatorajaTheme: () => undefined,
     confirmSkinDrop: async () => undefined,
     applyDroppedSkin: () => {},
+    skinFamily: () => 'default',
     restoreSkin: vi.fn(),
     ...overrides,
   });
@@ -272,8 +273,13 @@ describe('a play link while the library is listed again', () => {
 });
 
 describe('the play link the page starts with', () => {
-  function start(link: PlayLink) {
-    const h = harness();
+  function start(
+    link: PlayLink,
+    overrides: Partial<LibraryServiceOptions> = {},
+    before?: (library: LibraryService) => void,
+  ) {
+    const h = harness(overrides);
+    before?.(h.library);
     const read = vi.fn();
     void h.library.autoLoad('https://play.be-music.app/', Promise.resolve(), { link, read }).catch(() => {});
     return { ...h, read };
@@ -300,6 +306,46 @@ describe('the play link the page starts with', () => {
     vi.useRealTimers();
     await vi.waitFor(() => expect(read).toHaveBeenCalledExactlyOnceWith(undefined));
     expect(opened()).toBe('Second');
+  });
+
+  test('waits for the skin in use, unless it is the built-in one', async () => {
+    let loaded!: () => void;
+    const skin = new Promise<void>((resolve) => (loaded = resolve));
+    const track = (library: LibraryService) => void library.startupSkins.track(skin);
+    const builtIn = start(releaseLink(SECOND.chartId), {}, track);
+    await vi.waitFor(() => expect(builtIn.read).toHaveBeenCalled());
+    const { read, opened } = start(releaseLink(SECOND.chartId), { skinFamily: () => 'lr2' }, track);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(opened()).toBeUndefined();
+    loaded();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledExactlyOnceWith(undefined));
+    expect(opened()).toBe('Second');
+  });
+
+  test('opens without a skin that does not load', async () => {
+    vi.useFakeTimers();
+    const track = (library: LibraryService) => void library.startupSkins.track(new Promise(() => {}));
+    const { read, opened } = start(releaseLink(SECOND.chartId), { skinFamily: () => 'beatoraja' }, track);
+    await vi.advanceTimersByTimeAsync(LIBRARY_WAIT_MS - 1);
+    expect(read).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledExactlyOnceWith(undefined));
+    expect(opened()).toBe('Second');
+  });
+
+  test('shows the select screen left to it when it is cancelled or fails', async () => {
+    const pending = { skinFamily: () => 'lr2' as const, showing: () => undefined };
+    const never = (library: LibraryService) => void library.startupSkins.track(new Promise(() => {}));
+    const cancelled = start(releaseLink(SECOND.chartId), pending, never);
+    await vi.waitFor(() => expect(offerLoadingCancel).toHaveBeenCalled());
+    vi.mocked(offerLoadingCancel).mock.lastCall![1]!();
+    await vi.waitFor(() => expect(cancelled.read).toHaveBeenCalledExactlyOnceWith(undefined));
+    expect(cancelled.shown).toHaveLength(1);
+    const failed = start(releaseLink(id(99)), pending);
+    await vi.waitFor(() => expect(failed.read).toHaveBeenCalledOnce());
+    expect(failed.read.mock.lastCall![0]).toMatchObject({ kind: 'not-found' });
+    expect(failed.shown).toHaveLength(1);
   });
 
   test('opens when the library could not be read', async () => {

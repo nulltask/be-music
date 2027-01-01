@@ -164,6 +164,8 @@ const en = {
     changeSavedFolder: (name: string) => `Change ${name}`,
     removeSavedFolder: (name: string) => `Remove ${name}`,
     reconnectFolder: (name: string) => `Reconnect ${name}`,
+    reconnectHeading: 'Reconnect folders',
+    reconnectLead: 'The browser needs your permission to read these folders again. Their charts and skins then return.',
     forgotUnansweredFolders: (names: readonly string[]) =>
       `Removed from the folders to load because the browser could not open them: ${names.join(', ')}. Add a folder again to load it.`,
     rememberedFolderError: 'Could not open or remember the folder.',
@@ -828,6 +830,8 @@ const ja: typeof en = {
     changeSavedFolder: (name: string) => `${name} を変更`,
     removeSavedFolder: (name: string) => `${name} の登録を削除`,
     reconnectFolder: (name: string) => `${name} に再接続`,
+    reconnectHeading: 'フォルダに再接続',
+    reconnectLead: 'フォルダを読み直すには、ブラウザの許可が必要です。許可すると、譜面とスキンが元に戻ります。',
     forgotUnansweredFolders: (names: readonly string[]) =>
       `ブラウザが開けなかったため、${names.join('、')} を読み込み対象フォルダから外しました。読み込むにはフォルダを追加し直してください。`,
     rememberedFolderError: 'フォルダを開くか登録する際にエラーが発生しました。',
