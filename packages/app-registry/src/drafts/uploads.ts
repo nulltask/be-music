@@ -481,3 +481,52 @@ export async function abortUploadSession(c: AppContext, actor: Actor, sessionId:
   });
   await discardStoredFiles(staging(c), [session]);
 }
+
+/** One request removes at most this many files, which fits the JSON body the API reads. */
+export const UPLOAD_REMOVAL_FILES = 1000;
+
+export const uploadRemovalSchema = v.strictObject({
+  uploads: v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.minLength(1), v.maxLength(UPLOAD_REMOVAL_FILES)),
+});
+
+/**
+ * Removes files of a draft in one change, which returns it to collecting files. An ID that is no upload of this draft
+ * refuses them all; one removed already is passed over.
+ */
+export async function removeUploads(
+  c: AppContext,
+  actor: Actor,
+  draftId: string,
+  ids: readonly string[],
+): Promise<void> {
+  const { draft } = await loadDraftFor(c, actor, draftId);
+  requireEditable(draft);
+  const wanted = new Set(ids);
+  const sessions = (await c.get('db').select().from(uploadSessions).where(eq(uploadSessions.draftId, draftId))).filter(
+    (session) => wanted.has(session.id),
+  );
+  if (sessions.length < wanted.size) throw notFound('The upload');
+  const removed = sessions.filter((session) => session.state !== 'aborted');
+  if (removed.length === 0) return;
+  await runChange(c.env.DB, {
+    change: c.env.DB.prepare(
+      `update upload_sessions set state = 'aborted'
+       where draft_id = ?1 and state <> 'aborted' and id in (select value from json_each(?2))
+         and exists (select 1 from drafts where id = ?1 and state not in ('PUBLISHED', 'YANKED'))`,
+    ).bind(draftId, JSON.stringify(removed.map((session) => session.id))),
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'upload.remove',
+        targetId: draftId,
+        detail: { draftId, files: removed.length },
+      }),
+    ],
+    next: filesChanged(c, draftId),
+  });
+  await discardStoredFiles(
+    staging(c),
+    removed.filter((session) => session.source === 'staging'),
+  );
+}

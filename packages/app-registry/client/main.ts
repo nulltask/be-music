@@ -6,7 +6,7 @@ import { setUpElements } from './elements.ts';
 import { guardForms } from './forms.ts';
 import { mountInPlaceUpdates } from './in-place.ts';
 import { mountNavigation } from './navigation.ts';
-import { syncPublicSettings } from './upload.ts';
+import { syncPublicSettings } from './bulk-review.ts';
 import { dockUploads, returnUploads } from './upload-dock.ts';
 import { mountAvatarShrink } from './avatar.ts';
 
