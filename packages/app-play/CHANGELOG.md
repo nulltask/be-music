@@ -1,5 +1,12 @@
 # @be-music/app-play
 
+## 0.21.1
+
+### Patch Changes
+
+- f64262e: Stop a button's tooltip from staying over the page after a tap on a touch screen.
+- Updated dependencies: `@be-music/player-browser@0.26.1`, `@be-music/player-skin-sdk@0.20.0`, `@be-music/service-web-theme@0.8.2`, `@be-music/player-ui@0.12.2`
+
 ## 0.21.0
 
 ### Minor Changes

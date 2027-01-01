@@ -1,5 +1,16 @@
 # @be-music/app-registry
 
+## 0.3.0
+
+### Minor Changes
+
+- 986fa15: Register each ZIP of a folder, or of several ZIPs picked together, as its own track. A folder of ZIPs was sent as a single track and failed the file check with no charts found. ZIPs that are over 512 MiB, damaged or without a chart are named in the review and no longer stop the other tracks, and a file over the limit is named before anything is sent.
+- bfa22b4: Answer more of an author's questions in the guide: what taking a track down does to its files, how to find add-on charts waiting for approval, what distribution through Bemuse means, that an upload agrees to the terms, and how to submit an add-on chart, make a package or make a team. The header now links the guide, and its pictures of the screens are smaller and framed so they are not mistaken for working controls.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/service-web-theme@0.8.2`
+
 ## 0.2.1
 
 ### Patch Changes

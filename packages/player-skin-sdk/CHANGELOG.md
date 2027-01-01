@@ -1,5 +1,11 @@
 # @be-music/player-skin-sdk
 
+## 0.20.0
+
+### Minor Changes
+
+- 8f9864e: A select skin can change play options from their values at the click with `actions.updatePlayOptions(update)`, so two clicks before the next frame both count. It is absent from hosts that predate it.
+
 ## 0.19.0
 
 ### Minor Changes
