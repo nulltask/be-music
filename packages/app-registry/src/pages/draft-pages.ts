@@ -15,7 +15,7 @@ import { RIGHTS_USES, type RightsUse } from '../drafts/rights-model.ts';
 import { UPLOAD_RIGHTS_USES } from '../drafts/start.ts';
 import type { UpdateChanges } from '../drafts/update-files.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
-import { RELEASE_VISIBILITIES, RIGHTS_ROLES, type ReleaseVisibility } from '../db/schema.ts';
+import { RELEASE_VISIBILITIES, type ReleaseVisibility } from '../db/schema.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { trackDefaults } from '../prepare/manifest.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
@@ -48,6 +48,8 @@ import {
 import { fileText } from './file-text.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { publicTrackSettings, visibilityControl } from './visibility-control.ts';
+import type { PreviousRole } from '../drafts/rights-model.ts';
+import { roleChoice } from './rights-role.ts';
 import { permissionsForm, permissionsStatus } from './release-permissions.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { carryForm, changesNote, updateFilesSection } from './update-changes.ts';
@@ -328,6 +330,8 @@ export interface DraftPageInput {
   updateId?: string;
   /** For an update under way: what it changes in the files of the published Release. */
   changes?: UpdateChanges;
+  /** For an update under way: the role its published revision was declared with. */
+  previousRole?: PreviousRole;
   /** Whether every public Package may list the Release; `undefined` when the actor cannot manage that. */
   publicGranted?: boolean;
   /** Where others reach the published Release: its public track page and Be-Music Play, when its visibility allows. */
@@ -726,8 +730,7 @@ function registrationOptions(
   const addOn = input?.addOn;
   const rights = input?.draft.config.rights;
   const declaration = input?.draft.rights.declaration ?? null;
-  const rightsValue = (name: 'role' | 'sourceURL', fallback: string) =>
-    form?.section === 'rights' || form?.section === 'settings' ? (form.values[name] ?? '') : fallback;
+  const sentRights = form?.section === 'rights' || form?.section === 'settings' ? form : undefined;
   const invalid = (name: string) => (form?.error.fields.includes(name) ? 'true' : nothing);
   const used = (use: RightsUse) =>
     form?.section === 'rights' || form?.section === 'settings'
@@ -759,25 +762,12 @@ function registrationOptions(
       }
       ${
         addOn === undefined
-          ? html`<fieldset class="grid min-w-0 gap-2 text-sm sm:grid-cols-2">
-              <legend class="mb-1 font-medium">${t.role}</legend>
-              ${RIGHTS_ROLES.filter((role) => role !== 'addon-author').map(
-                (role) =>
-                  html`<label
-                    class="flex cursor-pointer items-center gap-2 rounded-md border p-3 has-checked:border-primary has-checked:bg-muted/50"
-                  >
-                    <input
-                      class="input shrink-0"
-                      type="radio"
-                      name="role"
-                      value=${role}
-                      ?checked=${role === rightsValue('role', declaration?.role === 'licensed-distributor' ? 'licensed-distributor' : 'author')}
-                      required
-                      aria-invalid=${invalid('role')}
-                    />${t.roleChoices[role]}
-                  </label>`,
-              )}
-            </fieldset>`
+          ? roleChoice(locale, {
+              chosen: sentRights === undefined ? declaration?.role : sentRights.values.role,
+              invalid: form?.error.fields.includes('role') === true,
+              previous: declaration === null ? input?.previousRole : undefined,
+              required: input !== undefined,
+            })
           : html`<p class="text-sm">
               ${t.roles['addon-author']}${
                 addOn.base === null

@@ -406,6 +406,9 @@ describe('author pages', () => {
     expect(dialog).toMatch(/value="webPlayback"[^>]*checked[^>]*disabled/);
     expect(dialog).toContain('type="hidden" name="uses" value="webPlayback"');
     expect(ja).toContain('自分で制作した楽曲');
+    expect(ja).toContain('あなたの立場を選んでください。');
+    expect(dialog).not.toMatch(/name="role"[^>]*\s(?:checked|required)/);
+    expect(dialog).not.toContain('data-previous-role');
     expect(ja).toContain('権利者から配布の許可を得た楽曲');
     expect(ja).toContain('楽曲の利用許可');
     expect(ja).toContain('ファイルの変換とプレビューの生成');

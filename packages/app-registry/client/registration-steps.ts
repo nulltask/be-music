@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit';
 import { messages } from './messages.ts';
 import { renderOwned } from './owned.ts';
+import { askForRole, clearRoleRequest, roleMissing } from './rights-role.ts';
 
 const bindings = new WeakMap<HTMLFormElement, AbortController>();
 
@@ -27,8 +28,11 @@ export function mountRegistrationSteps(root: Document) {
   const invalid = panels.findIndex((panel) => panel.querySelector('[aria-invalid="true"]'));
   let step = Math.max(0, invalid);
 
+  const rights = panels.findIndex((panel) => panel.matches('[data-rights-panel]'));
   const move = (index: number, focus = true) => {
-    step = index;
+    // The steps after the rights wait for the uploader's role, which a hidden step could not ask for.
+    const ask = index > rights && roleMissing(form);
+    step = ask ? rights : index;
     panels.forEach((panel, i) => {
       panel.hidden = i !== step;
     });
@@ -48,7 +52,8 @@ export function mountRegistrationSteps(root: Document) {
       </div>`,
       actions,
     );
-    if (focus) nav.querySelector<HTMLElement>('[aria-current="step"]')?.focus();
+    if (ask) askForRole(form);
+    else if (focus) nav.querySelector<HTMLElement>('[aria-current="step"]')?.focus();
   };
 
   form.addEventListener(
@@ -61,6 +66,7 @@ export function mountRegistrationSteps(root: Document) {
     },
     { signal: controller.signal },
   );
+  form.addEventListener('change', () => !roleMissing(form) && clearRoleRequest(form), { signal: controller.signal });
   form.addEventListener(
     'invalid',
     (event) => {

@@ -230,7 +230,7 @@ test.each([true, false])('uses the chosen settings for each track and retry (ind
     packagePage('0').replace(
       '<ol data-bulk-folders></ol>',
       `<div data-bulk-folders></div>
-    <input type="radio" name="role" value="author" checked><input type="radio" name="role" value="licensed-distributor">
+ <fieldset data-role-choice><input type="radio" name="role" value="author" checked><input type="radio" name="role" value="licensed-distributor"></fieldset>
     <input type="checkbox" name="uses" value="webPlayback" checked disabled><input type="checkbox" name="uses" value="originalDownload" checked><input type="hidden" name="uses" value="webPlayback">
     <input type="radio" name="releaseVisibility" value="public" checked><input type="radio" name="releaseVisibility" value="private"><fieldset data-public-settings><input type="checkbox" name="publicPackageAllowed" value="yes" checked><select name="addOnPolicy"><option>approval</option><option>open</option></select></fieldset>`,
     ),
@@ -374,6 +374,80 @@ test('track registration retains edits across steps and opens the step with a se
   setUpElements(document);
   expect(current()).toContain('Visibility');
   expect(submit.hidden).toBe(false);
+});
+
+const ROLE = `<fieldset data-role-choice>
+    <input type="radio" name="role" value="author"><input type="radio" name="role" value="licensed-distributor">
+    <p data-role-error hidden>Choose your role.</p></fieldset>`;
+const roleError = () => document.querySelector<HTMLElement>('[data-role-error]')!;
+const role = (value: string) => document.querySelector<HTMLInputElement>(`[name=role][value=${value}]`)!;
+const press = (label: string) =>
+  [...document.querySelectorAll('button')].find((button) => button.textContent?.trim().startsWith(label))!.click();
+const currentStep = () => document.querySelector('[aria-current=step]')?.textContent;
+
+test('the registration waits at the rights for a role, from Next and from the step names', () => {
+  open(
+    page(`<dialog open><header><div data-registration-steps></div></header>
+    <section><form id="settings-form">
+    <fieldset data-information-panel><input name="title" value="Song"></fieldset>
+    <fieldset data-rights-panel>${ROLE}</fieldset>
+    <div data-visibility-panel><input name="releaseVisibility" value="public"></div>
+    </form></section>
+    <footer><div data-registration-actions></div><button form="settings-form" type="submit">Register</button></footer>
+    </dialog>`),
+  );
+  press('3. Visibility');
+  expect(currentStep()).toContain('Rights');
+  expect(roleError().hidden).toBe(false);
+  expect(document.activeElement).toBe(role('author'));
+  press('Next');
+  expect(currentStep()).toContain('Rights');
+  role('licensed-distributor').click();
+  expect(roleError().hidden).toBe(true);
+  expect(role('author').hasAttribute('aria-invalid')).toBe(false);
+  press('Next');
+  expect(currentStep()).toContain('Visibility');
+  press('1. Track info');
+  press('3. Visibility');
+  expect(role('licensed-distributor').checked).toBe(true);
+});
+
+/** Opens a bulk upload of the tracks `one` and `two`, whose form starts without a role. */
+async function openBulk() {
+  open(page(UPLOAD.replace('<div data-rights-panel></div>', `<div data-rights-panel>${ROLE}</div>`)));
+  const items = ['one', 'two'].map((name) => ({ webkitGetAsEntry: () => droppedFolder(name) }));
+  document
+    .querySelector('[data-drop-zone]')!
+    .dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { items, files: [] } }));
+  const form = document.querySelector<HTMLFormElement>('[data-bulk-form]')!;
+  await vi.waitFor(() => expect(form.hidden).toBe(false));
+  return form;
+}
+
+test('a bulk upload asks for the shared role', async () => {
+  await openBulk();
+  press('3. Visibility');
+  expect(currentStep()).toContain('Rights');
+  expect(roleError().hidden).toBe(false);
+  role('author').click();
+  expect(roleError().hidden).toBe(true);
+  press('Next');
+  expect(currentStep()).toContain('Visibility');
+});
+
+test('a bulk upload goes to the first track without a role, and a role for each is enough', async () => {
+  const form = await openBulk();
+  press('Per track');
+  press('Next');
+  role('licensed-distributor').click();
+  press('Next');
+  expect(currentStep()).toContain('Rights');
+  expect(form.querySelector('select')!.value).toBe('1');
+  expect(role('licensed-distributor').checked).toBe(false);
+  expect(roleError().hidden).toBe(false);
+  role('author').click();
+  press('Next');
+  expect(currentStep()).toContain('Visibility');
 });
 
 /** A draft's page while a job runs (src/pages/draft-pages.ts): its poll, and a form in a dialog. */
