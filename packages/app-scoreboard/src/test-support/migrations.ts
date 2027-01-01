@@ -4,6 +4,9 @@ import { join } from 'node:path';
 /** DX Mode's id in the rows `0029_dx_mode.sql` renames (ADR 0067). */
 export const EARLIER_ID = '____';
 
+/** The id before {@link EARLIER_ID}, in the rows `0037_dx_mode_first_id.sql` renames. */
+export const FIRST_ID = 'iidx';
+
 /** Runs one migration's file on a database that already has every migration. */
 export async function runMigration(database: D1Database, name: string): Promise<void> {
   const text = await readFile(join(import.meta.dirname, '../..', 'migrations', `${name}.sql`), 'utf8');
@@ -26,8 +29,23 @@ export async function undoDXModeMigration(database: D1Database, playId?: string)
   await database.batch(statements.map((statement) => database.prepare(statement)));
 }
 
+/**
+ * Puts the DX Mode results of the plays `playIds` back under {@link FIRST_ID}, as they were before
+ * `0037_dx_mode_first_id.sql`. The bests are the caller's to put back.
+ */
+export async function undoFirstIdMigration(database: D1Database, playIds: readonly string[]): Promise<void> {
+  const ids = playIds.map((id) => `'${id}'`).join();
+  await database.batch([
+    database.prepare(`update score set played_ruleset = '${FIRST_ID}' where played_ruleset = 'dx' and id in (${ids})`),
+    database.prepare(
+      `update score_result set ruleset = '${FIRST_ID}', ruleset_revision = replace(ruleset_revision, 'dx/', '${FIRST_ID}/')
+       where ruleset = 'dx' and score_id in (${ids})`,
+    ),
+  ]);
+}
+
 /** Every column that names a ruleset, as `table.column value`, for the rows that still hold the earlier id. */
-export async function rowsUnderEarlierId(database: D1Database): Promise<string[]> {
+export async function rowsUnderEarlierId(database: D1Database, id = EARLIER_ID): Promise<string[]> {
   const columns = [
     'score.played_ruleset',
     'score.gauge',
@@ -44,7 +62,7 @@ export async function rowsUnderEarlierId(database: D1Database): Promise<string[]
   ].map((name) => name.split('.') as [string, string]);
   const query = columns.map(
     ([table, column]) =>
-      `select distinct '${table}.${column} ' || ${column} as found from ${table} where instr(${column}, '${EARLIER_ID}') > 0`,
+      `select distinct '${table}.${column} ' || ${column} as found from ${table} where instr(${column}, '${id}') > 0`,
   );
   const found: string[] = [];
   for (const statement of query) {
