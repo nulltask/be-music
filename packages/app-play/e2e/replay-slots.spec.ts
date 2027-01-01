@@ -61,13 +61,17 @@ test('a play saved to a slot on the built-in result replays from the card on the
   await card.getByText('Replay slots and history', { exact: true }).click();
   const disclosure = card.locator('.replay-history');
   const summary = disclosure.locator('summary');
-  const chevron = () => summary.evaluate((element) => getComputedStyle(element, '::before').transform);
+  // The triangle every fold shows (`service-web-theme/src/disclosure.css`): right while closed, down while open.
+  const triangle = () =>
+    summary.evaluate((element) => {
+      const { content, clipPath, rotate } = getComputedStyle(element, '::before');
+      return { drawn: content !== 'none' && clipPath.startsWith('polygon('), rotate };
+    });
   await expect(disclosure).not.toHaveAttribute('open');
-  const closedChevron = await chevron();
-  expect(closedChevron).not.toBe('none');
+  expect(await triangle()).toEqual({ drawn: true, rotate: 'none' });
   await summary.click();
   await expect(disclosure).toHaveAttribute('open', '');
-  expect(await chevron()).not.toBe(closedChevron);
+  expect(await triangle()).toEqual({ drawn: true, rotate: '90deg' });
   const history = card.locator('.replay-history-list');
   await expect(history.locator('li')).toHaveCount(1);
   await expect(history.locator('li')).toContainText('Fixture A');
