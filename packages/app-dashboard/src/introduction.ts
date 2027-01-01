@@ -113,14 +113,18 @@ function moreScreenshots(images: readonly MoreScreenshot[], widthClass: string, 
       ({ id, small, large }) =>
         html`<div>
           <button
-            class="focus-visible:ring-ring/50 block w-full cursor-zoom-in overflow-hidden rounded-md border outline-none focus-visible:ring-3"
+            class="focus-visible:ring-ring/50 relative block w-full cursor-zoom-in overflow-hidden rounded-md border outline-none focus-visible:ring-3"
             type="button"
             popovertarget=${id}
           >
-            ${small}<span class="sr-only">${copy.open}</span>
+            ${small}
+            <span
+              class="bg-background/80 text-foreground absolute right-1 bottom-1 grid size-5 place-items-center rounded-sm border sm:right-2 sm:bottom-2 sm:size-7 sm:rounded-md [&>svg]:size-3 sm:[&>svg]:size-4"
+              >${buttonIcon('enlarge')}<span class="sr-only">${copy.open}</span></span
+            >
           </button>
           <div
-            class="text-foreground m-auto bg-transparent backdrop:bg-black/80"
+            class="text-foreground m-auto bg-transparent backdrop:bg-black/10 backdrop:backdrop-blur-xs"
             id=${id}
             popover
             role="dialog"
@@ -131,16 +135,17 @@ function moreScreenshots(images: readonly MoreScreenshot[], widthClass: string, 
                 <button
                   class="btn"
                   data-variant="secondary"
-                  data-size="sm"
+                  data-size="icon"
                   type="button"
+                  aria-label=${copy.close}
                   popovertarget=${id}
                   popovertargetaction="hide"
                   autofocus
                 >
-                  ${copy.close}
+                  ${buttonIcon('close')}
                 </button>
               </div>
-              <div class="bg-background overflow-hidden rounded-lg">${large}</div>
+              <div class="bg-background overflow-hidden rounded-lg border shadow-lg">${large}</div>
             </div>
           </div>
         </div>`,
