@@ -12,6 +12,7 @@ import { listedChartLinks } from '../browse/chart-links.ts';
 import type { AppContext } from '../context.ts';
 import type { Env } from '../env.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from '../test-support/drafts.ts';
+import { refusedReportFields } from '../releases/reports.ts';
 import { createTestRegistry, ORIGIN, startTestBindings } from '../test-support/support.ts';
 import { embedCode } from './browse-pages.ts';
 import { listHref } from './list-pagination.ts';
@@ -665,46 +666,113 @@ describe('the report form', () => {
       as,
       body: new URLSearchParams(fields),
       headers: { 'accept-language': 'ja' },
+      redirect: 'manual',
     });
-
-  test('files a report from the track page, and keeps what was typed when a rights report lacks an item', async () => {
+  test('names the track, and keeps what was typed when a field is refused', async () => {
     const shown = await published('report-eve', 'Reported Kappa');
-    const track = await text(trackPath({ kind: 'artist', slug: 'report-eve' }, shown.trackId));
-    expect(track).toContain(`href="/report/${shown.release.id}"`);
-    expect(await text(`/report/${shown.release.id}`, 'report-fox')).toContain('name="category"');
+    const path = trackPath({ kind: 'artist', slug: 'report-eve' }, shown.trackId);
+    expect(await text(path)).toContain(`href="/report/${shown.release.id}"`);
+    const form = await text(`/report/${shown.release.id}`, 'report-fox');
+    expect(form).toMatch(/data-report-target[^]*?Reported Kappa[^]*?Revision 1/);
+    expect(form).toContain('name="category"');
+    expect(form).toContain(`href="${path}"`);
+    const fold = (page: string) => /<details[^>]*data-rights[^>]*>/.exec(page)![0];
+    expect(fold(form)).not.toMatch(/\sopen/);
 
-    const refused = await report('report-fox', shown.release.id, {
-      category: 'rights',
-      details: 'My song.',
-      name: 'Fox',
-      basis: 'I wrote it.',
-    });
+    const refused = await report('report-fox', shown.release.id, { category: 'rights', name: 'Fox', contact: 'ab' });
     expect(refused.status).toBe(400);
     const page = await refused.text();
-    expect(page).toContain('権利侵害の通報には、次の項目も必要です：連絡先、対象の作品');
+    const errors = [...page.matchAll(/data-field-error="?(\w+)/g)].map((match) => match[1]);
+    expect(errors).toEqual(['details', 'contact']);
+    expect(page).toMatch(/name="details"[^>]*autofocus/);
+    expect(fold(page)).toMatch(/\sopen/);
     expect(page).toMatch(/name="name"[^>]*value="Fox"/);
-    expect(page).toMatch(/name="basis"[^>]*>\n?I wrote it\.<\/textarea/);
-    expect(page).toMatch(/name="details"[^>]*>\n?My song\.<\/textarea/);
+    const filed = await env.DB.prepare('select id from reports where release_id = ?').bind(shown.release.id).all();
+    expect(filed.results).toEqual([]);
+  });
 
+  test('files a report once, and its answer leads back to the track', async () => {
+    const shown = await published('report-hal', 'Broken Kappa');
     const sent = await report('report-fox', shown.release.id, { category: 'broken', details: 'No sound.' });
-    expect(sent.status).toBe(200);
-    expect(await sent.text()).toContain('通報を受け付けました');
+    expect(sent.status).toBe(303);
+    const location = sent.headers.get('location')!;
+    expect(location).toBe(`/report/${shown.release.id}?sent=broken`);
+    const answer = await text(location, 'report-fox');
+    expect(answer).toContain('We received your report.');
+    expect(answer).toContain(`href="${trackPath({ kind: 'artist', slug: 'report-hal' }, shown.trackId)}"`);
+    expect(answer).not.toContain('distribution stays stopped');
     const filed = await env.DB.prepare('select category from reports where release_id = ?')
       .bind(shown.release.id)
       .all<{ category: string }>();
     expect(filed.results).toEqual([{ category: 'broken' }]);
   });
 
+  test('takes a rights report without the rights holder’s items, and says that it stopped the track', async () => {
+    const shown = await published('report-ivy', 'Held Kappa');
+    const sent = await report('report-fox', shown.release.id, { category: 'rights', details: 'My song.' });
+    expect(sent.status).toBe(303);
+    const answer = await text(sent.headers.get('location')!, 'report-fox');
+    expect(answer).toContain('distribution stays stopped');
+    expect(answer).toContain('All tracks');
+    expect(answer).not.toContain('Back to the track');
+    const held = await env.DB.prepare('select held_at from releases where id = ?')
+      .bind(shown.release.id)
+      .first<{ held_at: number | null }>();
+    // A held release keeps every other test from publishing the chart they share.
+    await env.DB.prepare('update releases set held_at = null where id = ?').bind(shown.release.id).run();
+    expect(held?.held_at).toEqual(expect.any(Number));
+  });
+
   test('takes a report of impersonation, which leaves the release served', async () => {
     const shown = await published('report-gus', 'Impersonated Kappa');
     const sent = await report('report-fox', shown.release.id, { category: 'impersonation', details: 'Not by Gus.' });
-    expect(sent.status).toBe(200);
+    expect(sent.status).toBe(303);
     const filed = await env.DB.prepare(
       'select category, held_at from reports join releases on releases.id = release_id where release_id = ?',
     )
       .bind(shown.release.id)
       .all();
     expect(filed.results).toEqual([{ category: 'impersonation', held_at: null }]);
+  });
+
+  test('answers the same for a private track of someone else as for one that does not exist', async () => {
+    const shown = await published('report-jan', 'Hidden Kappa');
+    await env.DB.prepare(`update releases set visibility = 'private' where id = ?`).bind(shown.release.id).run();
+    const ask = async (releaseId: string, as: string) => {
+      const response = await registry.request(`/report/${releaseId}`, { as });
+      return { status: response.status, page: await response.text() };
+    };
+    const hidden = await ask(shown.release.id, 'report-fox');
+    const unknown = await ask('00000000-0000-4000-8000-000000000000', 'report-fox');
+    for (const { status, page } of [hidden, unknown]) {
+      expect(status).toBe(404);
+      expect(page).toContain('Track not found');
+      expect(page).not.toContain('Hidden Kappa');
+      expect(page).not.toContain('name="category"');
+    }
+    expect((await report('report-fox', shown.release.id, { category: 'broken', details: 'x' })).status).toBe(404);
+    expect((await ask(shown.release.id, 'report-jan')).page).toContain('Hidden Kappa');
+  });
+
+  test('asks a visitor to sign in to report', async () => {
+    const shown = await published('report-kim', 'Visited Kappa');
+    const page = await (await registry.request(`/report/${shown.release.id}`)).text();
+    expect(page).toContain('Report this track');
+    expect(page).toContain('Sign in to send a report.');
+  });
+});
+
+describe('the fields a report is refused for', () => {
+  test.each([
+    [{}, ['category', 'details']],
+    [{ category: 'nothing', details: 'x' }, ['category']],
+    [{ category: 'other', details: 'x' }, []],
+    [{ category: 'other', details: 'x', contact: 'ab' }, ['contact']],
+    [{ category: 'other', details: 'x'.repeat(4001) }, ['details']],
+    [{ category: 'rights', details: 'x' }, []],
+    [{ category: 'rights', details: 'x', name: 'x'.repeat(201) }, ['name']],
+  ])('%j', (typed, fields) => {
+    expect([...refusedReportFields(typed)].sort()).toEqual(fields);
   });
 });
 
