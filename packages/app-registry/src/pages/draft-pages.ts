@@ -29,7 +29,7 @@ import type { SameWork } from '../scoreboard/chartsets.ts';
 import { browseText } from './browse-text.ts';
 import { formatDate, formatRecent, withValue } from './format.ts';
 import { termsVersionLabel } from './terms-pages.ts';
-import { shareView } from './share-view.ts';
+import { openView, shareView } from './share-view.ts';
 import { informationFields } from './information-fields.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
 import { GUIDE_PATH, STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
@@ -1205,7 +1205,9 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
     return section(
       'publish',
       heading,
-      html`${releaseSummary(t, locale, release)} ${permissionsStatus(t, locale, input.permissions)}
+      html`${releaseSummary(t, locale, release)}
+      ${release.state === 'yanked' || release.held ? nothing : openView(locale, input.share)}
+      ${permissionsStatus(t, locale, input.permissions)}
       ${
         release.state === 'yanked'
           ? nothing

@@ -21,19 +21,24 @@ class EmbedCopy extends HTMLElement {
             type="button"
             class="btn"
             data-variant="outline"
-            data-size=${share ? 'icon' : nothing}
-            aria-label=${share ? label : nothing}
-            data-tooltip=${share ? label : nothing}
-            data-align=${share ? 'end' : nothing}
+            aria-label=${(copied ? undefined : this.dataset.name) ?? nothing}
             ?disabled=${state === 'pending' || copied}
             @click=${copy}
           >
             <span aria-hidden="true" class="inline-flex [&>svg]:size-4">${unsafeHTML(copied ? Check : Copy)}</span>
-            ${share ? nothing : label}
+            ${
+              // A share link's button keeps its width, and so its field does, when it says the link was copied.
+              share
+                ? html`<span class="grid [&>*]:col-start-1 [&>*]:row-start-1"
+                    ><span class=${copied ? 'invisible' : ''}>${this.dataset.label}</span
+                    ><span class=${copied ? '' : 'invisible'}>${this.dataset.copied}</span></span
+                  >`
+                : label
+            }
           </button>
           <span
             role="status"
-            class=${share && feedback ? 'col-span-full row-start-2 flex items-start gap-1 text-xs' : state === 'failed' ? 'text-muted-foreground text-sm' : 'sr-only'}
+            class=${share && state === 'failed' ? 'col-span-full row-start-2 flex items-start gap-1 text-xs' : state === 'failed' ? 'text-muted-foreground text-sm' : 'sr-only'}
           >
             ${share && state === 'failed' ? html`<span aria-hidden="true" class="text-destructive shrink-0 [&>svg]:size-4">${unsafeHTML(TriangleAlert)}</span>` : nothing}
             ${feedback}

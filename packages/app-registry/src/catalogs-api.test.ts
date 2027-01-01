@@ -302,6 +302,7 @@ describe('moderation', () => {
     const held = await (await registry.request(`/drafts/${draft.id}`, { as: 'mod-ann' })).text();
     expect(held).toMatch(/Under review[^]*?lucide-triangle-exclamation-point[^]*?Distribution is paused/);
     expect(held).not.toContain('data-share');
+    expect(held).not.toContain('data-open-links');
     await registry.runBackground();
     expect((await registry.request(new URL(release.manifestURL).pathname)).status).toBe(410);
     expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(410);
@@ -552,6 +553,7 @@ describe('author pages', () => {
       /Other players can’t access this track. You can change its visibility[^]*?Revision 1[^]*?lucide-lock[^]*?Private/,
     );
     expect(privatePage).not.toContain('data-share');
+    expect(privatePage).not.toContain('data-open-links');
     expect(privatePage).toMatch(/data-visibility-control[^]*?value="private" selected/);
     const takeDown = new FormData();
     takeDown.set('releaseId', releaseId ?? '');
