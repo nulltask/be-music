@@ -459,14 +459,28 @@ describe('resolveRegistryChart', () => {
       issuer: origin,
       entry: { ...entryOf(1), charts: [summary(1)] },
     });
-    // A release the track no longer lists, or another row's id, finds nothing.
+    // The track's catalog lists public releases only: one reached by its link is given as its manifest describes it.
+    const listed = catalog.entries;
+    catalog.entries = [entryOf(2)];
+    const fromManifest = await resolveRegistryChart(rowId(1), { fetch: doFetch });
+    expect(fromManifest).toEqual({
+      issuer: origin,
+      entry: { ...entryOf(1), manifestDigest: expect.stringMatching(/^[0-9a-f]{64}$/), charts: [summary(1)] },
+    });
+    expect(parseKeptRegistryCharts(JSON.stringify([fromManifest]))).toEqual([fromManifest]);
+    // A chart no profile delivers cannot be played.
+    const delivered = manifest.profiles[0]!.chartIds;
+    manifest.profiles[0]!.chartIds = [];
+    await expect(resolveRegistryChart(rowId(1), { fetch: doFetch })).resolves.toBeUndefined();
+    manifest.profiles[0]!.chartIds = delivered;
+    catalog.entries = listed;
+    // Another row's id, or an entry that is not the manifest's, finds nothing.
     await expect(
       resolveRegistryChart(registryChartRowId(origin, uuid(1), uuid(999)), { fetch: doFetch }),
     ).resolves.toBeUndefined();
     for (const wrong of [
       { trackId: uuid(302) },
       { distributionId: uuid(202) },
-      { releaseId: uuid(2) },
       { charts: [{ ...summary(1), sha256: 'd'.repeat(64) }] },
     ]) {
       catalog.entries = [{ ...entryOf(1), ...wrong }];
