@@ -1,6 +1,6 @@
 import { createGamepadMenuInput } from '@be-music/player-browser';
 import { render } from 'lit';
-import { localized } from './ui/localized.ts';
+import { localized, type TextKey } from './ui/localized.ts';
 import type { LoadProgress } from '@be-music/player-browser/collection';
 import { playerText } from './player-copy.ts';
 
@@ -18,13 +18,13 @@ export interface LoadingOverlayElements {
 }
 
 /**
- * Reveals the centered loading overlay and resets its readout to a neutral "Loading…" state. The actual phase / counter
+ * Reveals the centered loading overlay and resets its readout to `label`, a neutral "Loading…" by default. The actual phase / counter
  * text fills in via {@link applyLoadProgress} as events fire from the loaders.
  */
-export function showLoadingOverlay(elements: LoadingOverlayElements): void {
+export function showLoadingOverlay(elements: LoadingOverlayElements, label: TextKey = 'loading'): void {
   elements.loadingOverlay.classList.add('visible');
   elements.loadingOverlay.setAttribute('aria-hidden', 'false');
-  render(localized('loading'), elements.loadingLabel);
+  render(localized(label), elements.loadingLabel);
   render('', elements.loadingCounter);
   // Reset to indeterminate (no inline width) until the first `applyLoadProgress` lands. The CSS animates the bar so
   // the user sees motion even before the first phase event fires.
