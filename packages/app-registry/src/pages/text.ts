@@ -158,6 +158,12 @@ const TEXT = {
       author: 'I created this track',
       'licensed-distributor': 'I have permission from the rights holder to distribute this track',
     },
+    roleHints: {
+      author: 'If you made it with others, get their consent too.',
+      'licensed-distributor': 'Choose the uses below that your permission covers.',
+    },
+    chooseRole: 'Choose your role.',
+    previousRole: (revision: number, role: string) => `For revision ${revision}, you chose “${role}”.`,
     permittedUses: 'Permitted uses',
     required: 'Required',
     useHints: {
@@ -512,6 +518,12 @@ const TEXT = {
     rightsLead: 'あなたの立場と、この楽曲で許可する利用方法を選んでください。',
     role: 'あなたの立場',
     roleChoices: { author: '自分で制作した楽曲', 'licensed-distributor': '権利者から配布の許可を得た楽曲' },
+    roleHints: {
+      author: '共同制作の場合は、ほかの制作者の同意も得てください。',
+      'licensed-distributor': '許可の範囲に合わせて、次の利用方法を選んでください。',
+    },
+    chooseRole: 'あなたの立場を選んでください。',
+    previousRole: (revision: number, role: string) => `リビジョン ${revision} では「${role}」を選びました。`,
     permittedUses: '許可する利用方法',
     required: '必須',
     useHints: {

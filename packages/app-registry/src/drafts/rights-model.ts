@@ -4,6 +4,7 @@ import * as v from 'valibot';
 import { auditRecord } from '../audit.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import { ChangeRecord } from '../db/change.ts';
+import type { Row } from '../db/rows.ts';
 import { Problem } from '../http/problem.ts';
 import { RIGHTS_ROLES, rightsDeclarations } from '../db/schema.ts';
 
@@ -144,4 +145,24 @@ export async function latestRightsDeclaration(c: RegistryData, draftId: string):
     .orderBy(desc(rightsDeclarations.declaredAt), desc(rightsDeclarations.id))
     .limit(1);
   return row === undefined ? null : declarationView(row);
+}
+
+/** The role the latest published Release of an update's track was declared with. */
+export interface PreviousRole {
+  revision: number;
+  role: RightsDeclarationView['role'];
+}
+
+export async function previousRoleOf(
+  c: AppContext,
+  draft: { distributionId: string | null },
+): Promise<PreviousRole | undefined> {
+  const row = await c.env.DB.prepare(
+    `select r.revision, d.role from releases r join rights_declarations d on d.draft_id = r.draft_id
+     where r.distribution_id = ? and r.state = 'published'
+     order by r.revision desc, d.declared_at desc, d.id desc limit 1`,
+  )
+    .bind(draft.distributionId)
+    .first<Row<'releases', 'revision'> & Row<'rights_declarations', 'role'>>();
+  return row ?? undefined;
 }

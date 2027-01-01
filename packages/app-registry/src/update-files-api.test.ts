@@ -103,6 +103,9 @@ describe('the files of an update', () => {
     expect(html).toContain('data-update-changes');
     expect(html).toContain('2 → 2');
     expect(html).not.toContain('data-removed-charts');
+    // The role is asked for again, beside the one chosen before.
+    expect(html).toContain('For revision 1, you chose “I created this track”.');
+    expect(html).not.toMatch(/name="role"[^>]*\schecked/);
 
     // The published release is as it was.
     const manifest = await json(await registry.request(`/v0/releases/${release.id}/manifest`));
