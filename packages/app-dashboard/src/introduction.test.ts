@@ -66,18 +66,55 @@ describe('renderIntroduction', () => {
     expect(main.split(`src="${IMAGES.play960.path}"`)).toHaveLength(2);
   });
 
-  test('shows the pages of the services in the language of the reader and in both colour schemes', () => {
+  test('shows three more screens of each service between its main screenshot and its description', () => {
     for (const locale of ['ja', 'en'] as const) {
       const main = mainOf(renderIntroduction({ locale }));
-      expect(main.split('pb-[calc(100%*14/1460)]')).toHaveLength(2);
-      expect(main.slice(main.indexOf('aria-labelledby="registry-heading"'))).toContain('pb-[calc(100%*14/1460)]');
+      for (const service of ['play', 'scoreboard', 'registry'] as const) {
+        const start = main.indexOf(`aria-labelledby="${service}-heading"`);
+        const section = main.slice(start, main.indexOf('</section>', start));
+        const more = section.slice(section.indexOf('data-more-screenshots'), section.indexOf('<dl'));
+        expect(section.indexOf('data-browser-frame')).toBeLessThan(section.indexOf('data-more-screenshots'));
+        // Each is there twice: small, and enlarged in the popover its button opens.
+        expect(more.match(/<img/g)).toHaveLength(6);
+        const popovers = [...more.matchAll(/ id="([^"]+-enlarged)"/g)].map(([, id]) => id);
+        expect(new Set(popovers).size).toBe(3);
+        for (const id of popovers) expect(more.split(`popovertarget="${id}"`)).toHaveLength(3);
+        expect(new Set(INTRODUCTION_COPY[locale].services[service].moreAlts).size).toBe(3);
+        expect(more.match(/ loading="lazy"/g)).toHaveLength(6);
+      }
+      expect(main).toContain(`src="${IMAGES[`play-select-${locale}`].path}"`);
+      expect(main).toContain(`src="${IMAGES[`play-practice-${locale}`].path}"`);
+      expect(main).toContain(`src="${IMAGES['play-result'].path}"`);
+      expect(main).toContain(`src="${IMAGES['play-result-large'].path}"`);
+    }
+  });
+
+  test('shows the pages of the services in the language of the reader, in both colour schemes and for both widths', () => {
+    for (const locale of ['ja', 'en'] as const) {
+      const main = mainOf(renderIntroduction({ locale }));
       const other = locale === 'ja' ? 'en' : 'ja';
-      for (const page of ['scoreboard', 'registry'] as const) {
-        expect(main).toContain(
-          `<source srcset="${IMAGES[`${page}-${locale}-dark`].path}" media="(prefers-color-scheme: dark)"`,
-        );
-        expect(main).toContain(`src="${IMAGES[`${page}-${locale}-light`].path}"`);
+      for (const page of [
+        'scoreboard',
+        'scoreboard-plays',
+        'scoreboard-score',
+        'scoreboard-player',
+        'registry',
+        'registry-tracks',
+        'registry-package',
+        'registry-register',
+      ] as const) {
+        const picture = main.slice(0, main.indexOf(`src="${IMAGES[`${page}-${locale}-light`].path}"`));
+        const sources = picture.slice(picture.lastIndexOf('<picture>'));
+        // The first source whose media matches wins, so the narrow screen's dark one comes first.
+        expect(
+          [...sources.matchAll(/<source srcset="([^"]+)" media="([^"]+)"/g)].map(([, ...source]) => source),
+        ).toEqual([
+          [IMAGES[`${page}-mobile-${locale}-dark`].path, '(max-width: 639.98px) and (prefers-color-scheme: dark)'],
+          [IMAGES[`${page}-mobile-${locale}-light`].path, '(max-width: 639.98px)'],
+          [IMAGES[`${page}-${locale}-dark`].path, '(prefers-color-scheme: dark)'],
+        ]);
         expect(main).not.toContain(IMAGES[`${page}-${other}-light`].path);
+        expect(main).not.toContain(IMAGES[`${page}-mobile-${other}-light`].path);
       }
     }
   });
