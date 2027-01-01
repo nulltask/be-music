@@ -1,3 +1,4 @@
+import { serviceHrefs } from './footer.ts';
 import { LOCALE_NAMES, LOCALES, withLocale, type Locale } from './locale.ts';
 
 import { resolveAccountIdentity, type ServiceAccountIdentity } from './account-model.ts';
@@ -6,7 +7,7 @@ export type ServiceHeaderAccount = ServiceAccountIdentity;
 
 /** A service's own entry in the account menu, above Account settings. `kind` picks the icon. */
 export interface ServiceAccountMenuLink {
-  kind: 'dashboard' | 'player' | 'registrations' | 'settings' | 'teams' | 'moderation';
+  kind: 'dashboard' | 'artist' | 'player' | 'registrations' | 'settings' | 'teams' | 'moderation';
   label: string;
   href: string;
   /** Opens in another tab, preserving the current application. */
@@ -88,6 +89,7 @@ const SIGN_OUT_ICON =
 
 const MENU_LINK_ICONS: Record<ServiceAccountMenuLink['kind'], string> = {
   dashboard: DASHBOARD_ICON,
+  artist: PLAYER_ICON,
   player: PLAYER_ICON,
   registrations: REGISTRATIONS_ICON,
   settings: SETTINGS_ICON,
@@ -107,6 +109,7 @@ const TEXT = {
     help: 'Help',
     install: 'Install',
     settings: 'Settings',
+    dashboard: 'Dashboard',
     accountSettings: 'Account settings',
     signOut: 'Sign out',
     fullscreen: 'Full screen',
@@ -121,6 +124,7 @@ const TEXT = {
     help: 'ヘルプ',
     install: 'インストール',
     settings: '設定',
+    dashboard: 'ダッシュボード',
     accountSettings: 'アカウント設定',
     signOut: 'ログアウト',
     fullscreen: 'フルスクリーン',
@@ -177,8 +181,20 @@ export function resolveServiceHeader(input: ServiceHeaderInput) {
   const account = loading ? undefined : input.account;
   const identity = account === undefined ? undefined : resolveAccountIdentity(account, input.locale);
   const menu = input.accountMenu;
+  const links = [...(menu?.links ?? [])];
+  if (
+    (input.services?.current === 'play' || input.services?.current === 'registry') &&
+    !links.some((link) => link.kind === 'dashboard')
+  ) {
+    links.push({
+      kind: 'dashboard',
+      label: t.dashboard,
+      href: serviceHrefs(input.services).dashboard,
+      newTab: input.accountNewTab === true,
+    });
+  }
   const menuLinks: AccountMenuEntry[] = [
-    ...(menu?.links ?? []).map((link) => ({
+    ...links.map((link) => ({
       key: link.kind,
       label: link.label,
       iconHTML: MENU_LINK_ICONS[link.kind],

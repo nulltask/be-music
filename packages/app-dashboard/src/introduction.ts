@@ -305,7 +305,7 @@ export function renderIntroduction(input: {
             playHref: links.play,
             accountHref: input.account === undefined ? '/sign-in' : '/account',
             account: input.account,
-            accountMenu: dashboardAccountMenu(input.locale, input.account, links.scoreboard, { dashboard: true }),
+            accountMenu: dashboardAccountMenu(input.locale, input.account, links, { dashboard: true }),
             requestURL: input.requestURL,
           })}
           <main class="[word-break:auto-phrase]" id="main">

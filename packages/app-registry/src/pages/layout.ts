@@ -496,10 +496,10 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
               // What an author reaches from anywhere: their registrations and publisher settings, then the Account.
               accountMenu: {
                 links: [
-                  { kind: 'registrations', label: nav.studio, href: STUDIO_PATH },
                   ...(myPage === undefined ? [] : [{ kind: 'player' as const, label: pt.myPage, href: myPage }]),
-                  { kind: 'settings', label: pt.settings, href: PROFILE_PATH },
+                  { kind: 'registrations', label: nav.studio, href: STUDIO_PATH },
                   { kind: 'teams', label: pt.teamsTitle, href: TEAMS_PATH },
+                  { kind: 'settings', label: pt.editProfile, href: PROFILE_PATH },
                   ...(frame.moderator === true
                     ? [{ kind: 'moderation' as const, label: adminText(frame.locale).heading, href: ADMIN_PATH }]
                     : []),

@@ -123,8 +123,7 @@ export function playerServiceHeaderTemplate(input: {
               ? undefined
               : scoreboardAvatarURL(input.account.avatarUrl, input.hostname),
         };
-  // Signed in, the avatar opens a menu: the player's Scoreboard page and Account settings in another tab, so the play
-  // session stays, then Sign out, which the player runs in place.
+  // Open profile, Dashboard and account links in a new tab to preserve the play session.
   const accountHref = input.account === undefined ? accountSignInPath(input.requestURL) : '/api/auth/manage';
   const accountMenu: ServiceAccountMenu | undefined =
     input.account === undefined
