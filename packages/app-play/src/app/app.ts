@@ -114,7 +114,6 @@ import { PracticeBarsDialog } from '../ui/practice-bars.ts';
 import type { OptionSettings } from '../option-settings.ts';
 import { SkinSettingsStore } from '../skin-settings.ts';
 import { PracticeBarsMemory } from '../ui/practice-bars-model.ts';
-import { updateDiscoveryShortcuts } from '../ui/select-start.ts';
 import { createFpsOverlay } from '../ui/fps-overlay.ts';
 import { openHelpModal, setHelpKeyboardSource, watchHelpExpanded } from '../help-modal.ts';
 import type { TestHookRecorder } from '../test-hook.ts';
@@ -611,7 +610,6 @@ export class PlayApp {
       bestRecord: (chartEntry) => this.records.peekChartBestRecord(chartEntry),
       bemuseReplayGain: () => this.guiState.bemuseReplayGain,
       courseMaker: this.courseMaker.maker,
-      showDiscovery: (offer) => updateDiscoveryShortcuts(elements.shell.classList, offer),
       selectView: () => this.selectView,
       showing: () => this.router.current?.identity.kind,
       setStatus: (text) => this.status.set(text),
@@ -1028,12 +1026,6 @@ export class PlayApp {
   }
 
   public start(): void {
-    for (const key of ['exploreNewest', 'explorePackages'] as const) {
-      this.elements.shell.querySelector(`[data-discover="${key}"]`)?.addEventListener('click', () => {
-        const labels = this.library.collection.categories?.labels ?? playerText().selectCategories;
-        this.selectView?.restore({ folderPath: [labels.explore, labels[key]], cursors: [0, 0, 0] });
-      });
-    }
     const modalPause = new DialogPauseController(() => {
       const play = this.gameplayView;
       return play !== undefined && this.router.current === play ? play : undefined;

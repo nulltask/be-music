@@ -150,8 +150,6 @@ const en = {
   shell: {
     search: 'Search title / artist / genre... (? for a filter)',
     dropTitle: 'Drop to load',
-    newestTracks: 'New tracks',
-    publicPackages: 'Public packages',
     dragHint: 'Drop a folder or ZIP here',
     loadOptions: 'More options',
     closeDropCard: 'Close drop card',
@@ -817,8 +815,6 @@ const ja: typeof en = {
   shell: {
     search: 'タイトル / アーティスト / ジャンルを検索（? でフィルタ）',
     dropTitle: 'ドロップして読み込む',
-    newestTracks: '新着楽曲',
-    publicPackages: '公開パッケージ',
     dragHint: 'フォルダや ZIP をドラッグ＆ドロップ',
     loadOptions: 'その他の設定',
     closeDropCard: 'ドロップカードを閉じる',

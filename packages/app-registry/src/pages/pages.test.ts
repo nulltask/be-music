@@ -364,7 +364,9 @@ describe('author pages', () => {
     expect(ja).toContain('複数の楽曲をまとめて登録する');
     expect(ja).toContain('「My Collection」を選択すると、3曲をまとめて登録できます。');
     expect(dialog).toContain('select “My Collection” to register all three tracks');
-    expect(dialog).toMatch(/lucide-chevron-right[^]*?My Collection[^]*?Northern Lights[^]*?Daybreak[^]*?Moonrise/);
+    expect(dialog).toMatch(
+      /<summary class="cursor-pointer py-1 font-medium">[^]*?My Collection[^]*?Northern Lights[^]*?Daybreak[^]*?Moonrise/,
+    );
     expect(dialog.match(/lucide-folder"/g)).toHaveLength(4);
     expect(dialog).toContain('type="file"');
     expect(dialog).toContain('href="/terms"');

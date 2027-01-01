@@ -67,18 +67,6 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className?: stri
   return node;
 }
 
-const CHEVRON_ICON = html`<svg
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
-  aria-hidden="true"
->
-  <path d="m6 9 6 6 6-6" />
-</svg>`;
-
 /** One thing in the options: a control row, a button, a folder or a set of tabs. */
 export class OptionRow {
   public readonly element: HTMLElement;
@@ -734,7 +722,7 @@ export class OptionFolder extends OptionContainer {
     const title = html`<span class="options-folder-title">${this.title}</span><span data-option-help-host></span>`;
     render(
       this.folderKind === 'details'
-        ? html`<summary class="options-folder-summary">${title}${CHEVRON_ICON}</summary>
+        ? html`<summary class="options-folder-summary">${title}</summary>
             ${this.content}`
         : html`<h3 class="options-section-heading">${title}</h3>
             ${this.content}`,

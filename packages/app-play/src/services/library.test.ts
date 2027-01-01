@@ -146,7 +146,6 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     resolveChartHashes: async () => undefined,
     courseMaker: { courses: [] },
     scoreboardCaches: new ScoreboardCaches(),
-    showDiscovery: () => {},
     selectView: () => undefined,
     showing: () => showing.current,
     setStatus: (text) => {
