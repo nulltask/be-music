@@ -1,5 +1,96 @@
 # @be-music/app-play
 
+## 0.20.0
+
+### Minor Changes
+
+- f13bc60: The Options dialog shows only the common play and view options, since the full list had grown past 130 and hid the ones most players look for. The gauge, lane, battle and judgment-window lists offer only their common choices too, without plugout. Every option still works: an option or choice changed from its default stays in the dialog.
+- 5e89ca4: The embed's video controls have a Playlist button left of the gear when the play was picked from a list of charts or courses. It opens the list over the running play: pick a row to play that chart or course instead, or Back to list to stop the play and return to the list. The panel and the options menu are translucent and blur the play behind them.
+  
+  The embed's list, and the playlist, show each chart's difficulty, keys, BPM, notes and length, and whether it has long notes, STOPs or mines, beside its title, artist, genre and level.
+- 8c783ac: Playing a course replay back ends at the stage where the recorded run ended. The player used to decide by the course gauge whether the run went on, so it could stop at another stage. A course replay without a stored result shows the run judged again.
+  
+  Replays recorded before this release cannot be opened or sent to the Scoreboard any more: the replay format now holds each fact of a play in one place. A replay slot that cannot be read says why. Files of a NONSTOP course take about half the size.
+- 50c9a44: Every version of what Be-Music Play stores in the browser is now 0, and data of another version is skipped instead of converted. **After this update:**
+  
+  - Replays recorded earlier stay in the lists, where they can be deleted, but no longer play.
+  - Best records kept under an option profile, and settings and courses of the earliest releases, are not read.
+  - Folders copied for offline play are listed as incomplete. Delete them or copy them again.
+  - Settings that hold an earlier spelling of an option go back to its default.
+  - Fonts, song lists and loudness measurements are made or fetched again once.
+  
+  Made courses are not saved over a record that another version wrote.
+
+### Patch Changes
+
+- 5f848a8: Open the Dashboard and Scoreboard profile from the account menu without leaving a play session.
+- dd8cf08: Selects on narrow screens now use 16px text, the size the text fields there already had, following Basecoat 1.5.
+- 75dab4c: Keep the records of a bmson chart apart from those of a BMS chart that is judged with other windows. Every bmson chart gets a new fingerprint, so its replay slots and its Scoreboard ranking start anew. Local best records stay.
+- 16dfaf2: Name the difficulty tables that list a chart on skins that use bmz-player's ids. While a beatoraja theme or an LR2 skin written for beatoraja is in use, the song lists of the player's tables are read in the background, since the select screens of those skins open no table's folder; each list is kept for a day.
+  
+  Show a chart picked to play without practice as a regular play on its decide screen too: while PRACTICE was on, the screen showed it as a practice play that saves no score.
+- d868134: Say on the decide screen of a course replay or a NONSTOP replay whether the recorded play saved its score, by the options it was recorded with. A beatoraja skin showed it by the options selected now.
+- 038896c: Start with no difficulty tables, and with Bemuse's official server (`music4.bemuse.ninja`) as the only Bemuse server. The player used to register eight tables and five servers that you had not chosen, and asked all of them for their lists. A list already saved in your browser or account stays as it is. Add default tables is gone from the options; add a table by its URL.
+- 16998da: Mark every folded section with the same triangle, turned down while it is open. The details of a failed play link showed no sign that they open, and the settings, the system check, the licenses, the replay history and the local data each drew a different one.
+- 5f6ec99: Go on listing Discover the Registry after the Registry changed. Once a release or a Package was published, the next page was refused, and the folder ended there until you pressed Refresh Discover in the options. The list is now read again from its start by itself: the rows and your place among them stay, new releases appear at the top, those withdrawn leave, and the rest follows as you move on.
+- f95057c: Open the first select screen with the saved LR2 or beatoraja skin. The screen used to open with the built-in skin and was made again for each remembered folder that held a skin. It now waits for the skin behind the loading overlay, which says so and can be cancelled. Skins of several folders that finish loading together no longer leave the stage empty.
+- 1fc6258: End each gauge graph that the result screen steps to on the gauge that play would have ended on. The graph of a play that left notes behind an LR2 negative-BPM reversal stayed at its last judgment although the gauge had dropped to 0, and one that set off a mine after its last note did not show the damage.
+- ae0862d: Send a play given up with ESC by the **Submit to Scoreboard** and **Submit when** settings it was started with. When the next play started before the replay of the last one was ready, the last one was sent, or left unsent, by the settings of the next.
+- 6049da1: Signing in to an existing account after playing as a guest no longer leaves the guest's waiting plays, favourites and recent plays behind. Waiting plays are sent for the account; favourites, library lists, folder choices and recent plays are added to the account's; the account's options stay, and the guest's are used only when it has none. Only a guest that Accounts has merged into the account is moved, and a guest's copy is removed after the account has it.
+- 4726919: Remove the Registry shortcuts, New tracks and Public packages, from the header. Both stay as folders on the select screen.
+- 9de6bc1: Keep the settings an older version of the player does not know. A browser that had not reloaded since an update read an account's settings without the options and choices added since, and its next save took them from the account and from the player's other devices. Documents are now stored, merged and sent as they are, and checked only where a page reads them.
+- c7b7848: With Be-Music Play open in two tabs, a Registry chart favourited or played in one stays kept when the other keeps one of its own. Each tab wrote the whole list as it had read it when it opened, so the other tab's charts dropped out, and Favorites and Recent could not list them while the Registry was out of reach.
+- 1b1f0bf: The player keeps showing who is signed in while the Scoreboard cannot be reached, and the Submit switch stays as the player set it. Signing out shows at once, also when the account cannot be read afterwards.
+  
+  The theme picked last is the one that stays. A large theme picked or dropped first could finish loading after a small one picked next and replace it, or leave its music on it.
+  
+  A sort by the Scoreboard's records counts the play just sent. When the play was sent while the folder was being sorted, the order from before it was kept for the folder's next sorts. A list of rivals read earlier no longer replaces one read later either.
+- 9d84cc4: Browse the library by title, artist, genre or initial BPM on the built-in selection screen. All tracks still lists every chart in the library.
+- ec1c460: An older version of the player, still open in another tab, no longer replaces the settings, best records, dan ranks, play totals or LR2 skin choices that a newer version saved in the same browser. It leaves them as they are and keeps its own changes until the page is closed.
+- 1689822: In a NONSTOP course, the end sound of a charge note is heard when the note is let go, and not when nobody holds it. It could also be judged as a note of its own, or take the place of the long note.
+- 2e6144e: In a NONSTOP course, LN MODE applies to the stages that name no long-note mode and to no others. With CHARGE NOTE or HELL CHARGE NOTE selected, a course of LN charts could play with charge notes, whose ends count towards the score.
+- 4e70af3: Show the result of a NONSTOP run as the result of the play it is. A run that was kept, and one played back, lost the 2P side of an LR2 skin that flips its result, the judgment graphs of a beatoraja skin and the length of the play, which only a practice run showed. The target of a course or a NONSTOP run is settled together with the record from before it and handed to every skin, so an LR2 skin written for beatoraja compares the run with it too.
+  
+  Pace a NONSTOP run by the best record of its course. The play screen looked for a record of the stitched chart, which has none, so MY BEST stayed empty and a target counted from the best score differed between the play and its result.
+- 0ceb3a5: Show every result the same way, whichever skin draws it. A play is now settled (its record, replay slots, replay file and Scoreboard entry) before a skin is picked for its result, and one path makes the result screen for a play, a course stage, a course and a NONSTOP run on every skin family. The symptoms this fixes:
+  
+  - On a beatoraja skin, the first play of a chart did not play the chart's own first-play result sound.
+  - On a beatoraja skin, a NONSTOP result was not compared with the score target, as a course result is.
+  - A beatoraja result skin that did not load sent a play straight back to the select screen, and a course on to its next stage. The built-in result shows instead.
+  - On a beatoraja skin, the status line under a result did not say why a play set no record.
+  - A NONSTOP course replay played back did not show its course's replay slots.
+- 66174c5: Settings changed on one device no longer undo the ones changed on another. The player kept the whole newer copy of an account's settings, so choosing HARD on one device and hi-speed 3 on the next lost one of the two. Devices now merge option by option, as tabs already did, and when both changed the same option, the change that reaches the server last stays.
+  
+  One account's settings no longer reach the next account on the same browser. The hi-speed, tempo, skin, skin settings, compressor tuning and several others also had a copy shared by every account, which the next account started from and saved as its own. Each account now has only its own copy. Without a connection to the account service, the player still starts with this device's volumes, silent mode, renderer, render resolution, skin effects, play layout and CPU workers, and the other settings start from their defaults.
+  
+  The render resolution saved in an account is now fitted to the display of each device.
+- 73828a9: Change two defaults for new players. Judge detail is FAST / SLOW, so the built-in skins show whether a press was early or late. Auto pause on blur is on, so a play no longer runs on while you are in another tab or app. Options you have already saved stay as they are.
+- aa976f2: A play link from the Be-Music Registry opens on its chart, or says why it cannot:
+  
+  - A chart file that could not be downloaded was reported as a release that does not exist, or not at all. The dialog now gives the actual reason, with Try again where it may pass.
+  - The page showed nothing while the library was read, and a library that did not answer kept the link from opening. The loading overlay and its Cancel button now show from the start, and the link opens after 10 seconds at most without the library.
+  - A chart that only another profile of the release delivers, or that needs no Opus in a release that does, now opens.
+  - The cursor could stay off the linked chart or course when the library was listed again meanwhile.
+- fc785d7: A replay opened from a file finds its chart by the file's hash, then by title and chart fingerprint, then by title and artist. It no longer goes by the path the replay recorded, which named the folders of whoever played it.
+- c342669: Reset settings returns the options to their defaults and nothing else. It also deleted your favourites, difficulty tables, Bemuse servers, catalogs, level edits and picked charts, in this browser and in your account, and its dialog did not say so. A reset made offline now reaches the account with what you changed since.
+- 405bf0a: A Scoreboard folder whose list cannot be read says so and is read again, instead of showing as empty. The player left out every chart, rival or summary it could not read, so an answer in a form it did not know looked like no charts at all.
+  
+  A course run that the Scoreboard keeps without ranking because a stage was played with an assist option now says that. The status line showed the bare code `assist`, in English and in Japanese.
+- 8c1547d: A personal best set offline now reaches the Scoreboard once you are online again. A play whose submission failed was dropped, and later plays were not sent either, because they did not beat the best kept in the browser. Plays and course runs that could not be delivered are now kept in the browser and sent when the connection is back, when a play ends or on the next visit, once each and only for the account that made them.
+- 0260f34: Keep syncing after the player has been open for ten minutes. A session lasts that long, and only a few requests renewed it: after that, settings, favourites and library choices were no longer saved to the account until the page was opened again, rival targets and rival ghosts were missing, and the select screen lost your place and your rivals on each chart. Every request made for the player now renews a session that has ended and is sent again, and never under another account's session. A page that comes back from the browser's history also renews the session instead of loading again.
+- 740018e: Keep syncing the settings of a player with many favourites. Once the document passed 64 KiB, at about 580 favourites, no change to any setting reached the account or the player's other devices again, and nothing said so. A larger document is now sent without `keepalive`, which browsers limit to 64 KiB, and is given the time its size needs. When the server refuses a document for its size, the Options dialog says so.
+- 8bce03e: What you change in one tab no longer undoes what you change in another at the same moment. The favourites, the difficulty tables, the Bemuse servers, the external sources, the levels given to charts, the camera settings, the Registry charts kept for you and what you picked for a skin or a chart now all take turns to be stored, as the records do. What still waits for its turn is stored when the page is closed or hidden.
+- f2f43e0: A play is no longer held back by a best the Scoreboard never received. With **Submit when** at its default, a play had to beat the best kept in the browser, even one set while signed out, with submissions off or lost to a failed submission, so later plays on that chart stayed missing from the Scoreboard. A play now has to beat the best the Scoreboard is known to have accepted from the player, for the same ruleset and ranking. The first play of each chart after this update is therefore sent once.
+- cbcb539: Keep a play that the Scoreboard cannot read yet. A play made while the player and the Scoreboard ran different versions, as during a deployment, was refused and then deleted, although the next version would have taken it. Such a play now stays in the browser for 30 days and is sent again from time to time, without delaying the others. Only a play that no version takes, such as an auto play or one that another account has sent, is removed at once.
+- bb75d65: Show the video a chart on a Bemuse server names with `#VIDEOFILE` or `#MOVIE` instead of the server's own background video, as for a BGA in `#BMPxx`.
+- 3e1d756: A Registry play link keeps the LR2 or beatoraja skin in use:
+  
+  - The select screen opened with the built-in skin and changed once the saved skin had loaded. The link now waits for the skin, for 10 seconds at most together with the library.
+  - When the browser asked for permission to read the skin's folder again, nothing on the select screen said so. A tab there now reconnects the folder.
+  - Reconnecting a folder could ask whether to apply its skin and move the cursor off the linked chart. It now brings back the skin picked before and leaves the cursor where it is.
+- ac64a54: Remember the selected skin system, LR2 theme and beatoraja skins for each screen. Reopening saved folders no longer asks whether to apply their skins.
+- Updated dependencies: `@be-music/chart-model@0.15.0`, `@be-music/chart-parser@0.10.0`, `@be-music/chart-source@0.11.0`, `@be-music/player-browser@0.25.0`, `@be-music/player-engine@0.22.0`, `@be-music/player-scene-model@0.14.0`, `@be-music/player-skin-sdk@0.18.0`, `@be-music/player-ui@0.12.0`, `@be-music/registry-schema@0.2.0`, `@be-music/service-web-theme@0.8.0`, `@be-music/shared-utils@0.10.0`, `@be-music/skin-beatoraja@0.10.0`, `@be-music/skin-lr2@0.9.0`
+
 ## 0.19.0
 
 ### Minor Changes

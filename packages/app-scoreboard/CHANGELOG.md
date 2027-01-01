@@ -1,5 +1,65 @@
 # @be-music/app-scoreboard
 
+## 0.9.0
+
+### Minor Changes
+
+- 8c783ac: Accept replays of version `0.0.0` only. A submission in the earlier format is refused with `invalid-replay`. Results already stored stay as they are, but their replays can no longer be played.
+  
+  The Scoreboard also checks the BPM range of a replay, the number of mines REMOVE took away and what scroll REMOVE changed against the chart, since they decide which board the play ranks on. A play sent from this release on is identified by its chart, ruleset, gauge, end and inputs, so a later change of the replay format does not let it in twice.
+- 50c9a44: A play is accepted only if its replay is in the current format, so plays recorded with earlier versions of Be-Music can no longer be submitted. Scores already on the Scoreboard stay. Results that were marked as judged by the earlier long-note rules no longer appear on the pages.
+  
+  The public chart API moves from `/api/v1` to `/api/public/v0`: version 0 may change without its path moving.
+  
+  The hourly job that filled in older plays from their replays is removed.
+
+### Patch Changes
+
+- 5f848a8: Group Dashboard, Account settings and Sign out below the personal and moderation links.
+- d98b8c4: The Scoreboard's pages and public API no longer answer a signed-in player with an error while Accounts does not respond: they answer as they do signed out. Submissions, other changes and the player's own pages and data answer `503` (`accounts-unavailable` from the API) until Accounts can confirm the player again, instead of `500`, or `401` for an access token.
+- ac6a1e5: A hidden play or course run no longer stays in the rankings when the database fails while it is being hidden, and a play sent while another is being hidden, shown or merged is no longer lost from the personal bests. Every change to a play now recomputes the player's bests from the stored plays in the same transaction, and a migration repairs the bests that were stored wrong.
+- 4aa9585: A chart BMS Search cannot answer about no longer holds up the hourly check of the others: the charts due are asked in turn, by when each was last asked, where 20 charts that kept failing used to be asked every hour and no other ever was. Migration `0034` adds `chart.chartset_asked_at` for it.
+- 6bc6752: A player whose handle Accounts gave to another account now gets a generated handle of an adjective, a noun and four digits (`happy_note_0427`) until their next visit, instead of `player_` and eight random characters.
+- 1be6345: Hide the import of LR2 and beatoraja reference scores by default: the home page no longer links to it, `/references` answers 404, and chart pages leave the saved scores out. Set `SHOW_REFERENCE_SCORES=true` to show them.
+- 5c3357f: Update hono to 5.0.6, which includes security fixes: a `HEAD` request now cancels the streaming body of the `GET` route that answers it, and the request validator no longer takes quadratic time on a crafted `Content-Type` header.
+- 1389eb5: Open the page the plain way when a filter or another update in place is answered by a failing server, instead of emptying the page.
+- ce4a3fb: Refuse a course's stage chart that a player has already prepared for play. The Scoreboard prepares the chart itself when it checks a course, so a player cannot choose those values.
+- f80a91d: The API reference and `openapi.json` describe the library routes (`/library/subscriptions` and `/library/contains`), which they left out.
+- c581b93: A player who has taken in many guests can sign in again. The Scoreboard asks Accounts which guests to merge only when there are more than it has merged, so signed-in requests no longer look up each guest. A token of a guest who was merged before ever opening the Scoreboard no longer makes a separate player.
+- 288347e: Update lucide-static to 1.96.0, which redraws the help icon.
+- 6591e8c: Signing in with an existing account after playing as a guest now also brings the guest's rivals, followers, blocks, event entries and handles to that account. Before, only its scores, course runs, reports and chart files moved, and the rest was deleted with the guest. The merge and the guest's deletion are one transaction, so one that fails changes nothing and the next request does it whole.
+- 1689822: Count the notes of a NONSTOP course with `#CNOBJ`, `#HCNOBJ` or `#HLNOBJ` end sounds as its stages have them. An end sound could count as a note of its own, or replace the long note. Runs that a player without the matching fix recorded on such a chart are refused (`nonstop-chart-mismatch`); results already stored stay.
+- fe8edde: Refuse a NONSTOP course run that plays the LNs of its charts, or of a course that asks for LN, as charge notes (`replay-chart-mismatch`). Each counts twice, so such a run could score more than the course allows. Runs that a player without the matching fix recorded this way are refused too; results already stored stay.
+  
+  The notes of a course with a negative BPM or STOP are checked too.
+- 554493a: Refuse a NONSTOP course run whose replay does not carry the chart it was played on. The server rebuilds the stitched chart from the stage charts, but compared only its fingerprint, so a replay edited after the play could leave notes out, widen the judge rank or raise the TOTAL and still be ranked. The notes, judge ranks, TOTAL and format are now compared as a single play's are (`replay-chart-mismatch`), a gauge or combo carried in is refused (`course-carry-in-mismatch`), and a run that passes is stored as `L5`.
+  
+  The comparison of every play is stricter too: a mine turned into a potion, a missed note marked as the inner note of a FREE ZONE that is not there, and another judge rank or TOTAL on a chart with a negative BPM or STOP are refused. A stage chart that would take without end to stitch is refused instead of holding the request.
+- 8f48559: Rankings, personal bests and rival lists count only results judged by the current revision of their ruleset. A play judged by an earlier revision keeps its page and its figures. Every result stored so far is of the current revision, so no ranking changes now.
+- a732721: The ranking API no longer tells who played a chart that is not listed yet. `GET /api/v0/charts/{chartFingerprint}/scoreboard` named its players to anyone, signed in or not, and `/scoreboard/me`, the answer to a submission and the chart's page counted them, while the page itself promised to show each player their own record alone. Each of them now tells a player of their own plays only until the chart is listed; the ranking of rivals tells of theirs once the player has a record on the chart, as the list of opponents does.
+- b186745: A difficulty table entry follows its chart when the chart's fingerprint changes. Once the Registry had confirmed which chart a file is, the Scoreboard never asked again, so the entry kept pointing to the old chart. It now asks again, at most once a week, while a player's play names another chart for the file. The file still moves only when the Registry names another chart.
+- fc785d7: A public replay no longer shows the path of the chart on its player's disk. The Scoreboard refuses a replay that names the path, and leaves it out of the replays stored with one when it serves them.
+- 6423dcc: The explanations of the rulesets now match how plays are scored. They no longer say that every play is scored under all three rulesets, the About page lists every kind of play the rankings leave out, and the help covers the clear lamps of assisted plays and the gauges each ruleset lacks. The page of a play or a course run now says why a ruleset has no score for it, and marks a score that covers only part of a play as unranked.
+- f1c6621: Update @scalar/hono-api-reference to 0.12.34, which supports Hono 5 and no longer lets the API reference's theme switch the color scheme of the page around it.
+- f8f5d19: A player without an uploaded avatar now gets a signal flag drawn from their account ID instead of a turntable.
+- 006fad1: A chart is now listed when a hidden play is shown again and makes its player the second one on the chart. It stayed unlisted, with its ranking kept from everyone but its own players, until somebody played it once more. The same happened when the database failed right after a play was stored. The chart is now listed in the same transaction as the personal bests, whichever change gave a player theirs.
+- 02a35de: A play of a chart that is not listed yet now stands alone in the latest plays and on its player's own page, where its place (`#2 / 2`) told the player that someone else had played the chart. A guest's own play in the latest plays counts its player too, where the first play of a chart read `#1 / 0`.
+- b346d96: Update valibot to 1.6.0, which checks object schemas faster and fixes several string validations.
+- b62bfc2: Reject a score whose replay of a chart with `#CONDITIONAL` blocks is judged on other notes than it lists, with `replay-chart-mismatch`. An edited replay could list every note of the chart and leave some out of the ones its blocks are run on.
+- adc2e21: Accept plays that were refused as plays of another chart though they were genuine: mine REMOVE on a chart with mines in its `#CONDITIONAL` branches or together with LR2's ADD MINES, and a branch with an object that a long note played before it could have ended at.
+- 75dab4c: Refuse a score whose replay names another chart format than the chart has. A play of a BMS chart with `#DEFEXRANK` could be sent as a play of a bmson chart, and was judged with wider windows. Scores of bmson charts sent from now on are kept under a new fingerprint, apart from earlier ones.
+- f005447: - Clarify community plays, chart rankings, personal bests, judgment rules and help in Japanese and English.
+  - Preview and copy ranking embeds, save score cards as images and get help when sharing fails.
+  - Improve profile validation, guest account guidance, rival management and reporting. Keep drafts after failed submissions and prevent duplicate actions.
+  - Keep showing that a report was sent after the page is reopened. The form used to come back, and a second report was dropped while the page said it was sent.
+  - Distinguish moderator restrictions from player visibility settings and let players restore hidden plays from the page header.
+  - Keep the public chart API and hosted API documentation disabled unless explicitly enabled.
+  
+  Hide recent course runs on the home and player pages by default while keeping direct links available.
+- de6e013: Players can add, edit and remove a public bio on their Scoreboard profile. The bio is independent of their Registry profile.
+- 6ad10ef: Players can publish up to eight HTTPS links alongside their Scoreboard bio and edit them on their own player page.
+- Updated dependencies: `@be-music/chart-model@0.15.0`, `@be-music/chart-source@0.11.0`, `@be-music/player-engine@0.22.0`, `@be-music/registry-schema@0.2.0`, `@be-music/service-auth-client@0.4.0`, `@be-music/service-avatar@0.3.0`, `@be-music/service-web-theme@0.8.0`, `@be-music/shared-utils@0.10.0`
+
 ## 0.8.0
 
 ### Minor Changes

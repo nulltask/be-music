@@ -1,5 +1,28 @@
 # @be-music/chart-writer
 
+## 0.9.0
+
+### Minor Changes
+
+- 30654a3: Write charts from the new places of Be-Music JSON. An edited BMS chart keeps the order of its `#WAVxx` lines, which were sorted by ID. The `editor` section is left out of BMS and bmson files.
+- ca4af75: Read slot gains, slot formats, synthesizer sounds and sample slices from `prepared`, and name what a file cannot hold of them as before. The errors for a slot gain that BMS or bmson cannot write no longer name a field of Be-Music JSON.
+- 8e7960f: Write charts from the new layout of Be-Music JSON, where `metadata` alone has the rank, TOTAL, title and files of a chart.
+  
+  - Fix edits lost in bmson export: a changed `metadata.title` or `metadata.total` of a bmson chart was written only if `bmson.info` was changed too.
+  - An edited bmson chart without `total` is written without one, instead of with `total: 100`.
+  - A bmson `judge_rank` is written to BMS as `#DEFEXRANK`. A BMS chart with both a `#DEFEXRANK` and a rank in percent is written with the `#DEFEXRANK`, the one it is played with.
+- d73147e: Write `#VIDEOf/s`, `#VIDEODLY`, `#VIDEOCOLORS` and `#MOVIE` from their fields in the chart, and report them as lost when a chart is converted to bmson.
+
+### Patch Changes
+
+- 484df61: `bms-stringify` refuses an unknown option and a `--format` it does not know. It used to write a BMS file for a misspelled `--format bmsn`.
+- fcb52f5: A BMS chart written as bmson keeps the kind of the long notes that end on a `#CNOBJ`, `#HCNOBJ` or `#HLNOBJ`. They lost it without a report, so a CN, HCN or HLN became whatever the chart or the player's LN MODE says, usually an LN. The writer now puts the kind in the note's `t`.
+- a694160: Fix an edited BMS chart playing differently once it was written. Changing only the title could turn a long note into two notes, or swap a note, mine, BPM, STOP, SCROLL or SPEED object for the one of a `#RANDOM` branch, because every line outside the branches was written above them. A line that comes after a branch line of its measure and channel now stays below that branch, and so does a `#WAVxx` line, whose order LR2's EXTRA MODE goes by. The branch lines that do not count are written too, instead of being left out.
+  
+  Fix notes from measure 1000 on being written at the start of the BMS. BMS has only measures 000 to 999, so exporting a longer chart now throws a `RangeError`.
+- ec5d315: Export the modes that the long notes of a stitched NONSTOP chart keep from their stages: to bmson as the type of each note, while an export to BMS reports them as something the file cannot hold.
+- Updated dependencies: `@be-music/chart-model@0.15.0`, `@be-music/chart-parser@0.10.0`, `@be-music/chart-source@0.11.0`, `@be-music/shared-utils@0.10.0`
+
 ## 0.8.0
 
 ### Minor Changes

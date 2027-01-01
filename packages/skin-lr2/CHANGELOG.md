@@ -1,5 +1,17 @@
 # @be-music/skin-lr2
 
+## 0.9.0
+
+### Minor Changes
+
+- 8e7960f: Fix the judge rank an LR2 skin shows for a bmson chart: a `judge_rank` of 100 (NORMAL) showed as EASY. `resolveLR2JudgeRankOp` takes the `metadata.rank` of a chart, with its unit, instead of a number.
+
+### Patch Changes
+
+- e883379: Show the gauges of every ruleset as the LR2 gauge they are nearest to. A result played on beatoraja's HAZARD or plugout's EXHAZARD lit the ops of the normal gauge instead of the red one, and plugout's EX gauges had no cell on the gauge button.
+- c48b12e: Show the BP (177) that the play's record keeps: a full combo of a chart with `#CONDITIONAL` blocks counted the notes of the branches not taken as missed. The result of a practice no longer shows the player's best lamp, EX score, max combo and BP as bettered by it, since a practice is not saved.
+- Updated dependencies: `@be-music/chart-model@0.15.0`, `@be-music/chart-source@0.11.0`, `@be-music/player-engine@0.22.0`, `@be-music/player-scene-model@0.14.0`, `@be-music/shared-utils@0.10.0`
+
 ## 0.8.0
 
 ### Minor Changes

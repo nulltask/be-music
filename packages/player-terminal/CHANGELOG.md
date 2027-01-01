@@ -1,5 +1,26 @@
 # @be-music/player-terminal
 
+## 0.12.0
+
+### Minor Changes
+
+- a2e8753: `bms-player` refuses what it does not understand instead of playing without it. An unknown option (`--guage HARD`), a missing value, a value that is not a number or is out of range, and a second chart path are errors now, where they were ignored or read as `NaN` before. Values can be given as `--gauge=HARD`, and `--` ends the options. `--judge-window` and `--audio-offset-ms`, which have had no effect for a while, are still accepted with a warning.
+- e708f62: Play the video a chart names with `#VIDEOFILE` or `#MOVIE`, in ANSI and Kitty output. A `#VIDEOFILE` repeats under every BGA image with its `#VIDEOf/s`, `#VIDEODLY` and `#VIDEOCOLORS`, and a `#MOVIE` plays once in the place of the still base images.
+- 50c9a44: `bms-replay` opens only replays of the current format, whose versions are all 0. It refuses a replay recorded with an earlier release and says which field it cannot read.
+
+### Patch Changes
+
+- 51a353e: A 差分 chart in a sub-folder now shows the images and videos beside its parent folder, as the browser player does. Images, videos, sounds and preview files follow the browser player's lookup, so letter case never matters, and a preview shipped under another extension than the chart names keeps playing while the cursor moves between the charts that share it.
+- ee92d2b: List the charts of a folder without starting a worker thread for the sorting: that worker lacked a function and failed on every start, after which the list was made on the main thread anyway.
+- 8e7960f: Play the preview file of a bmson chart (`info.preview_music`) on the select screen, as for `#PREVIEW`. The chart's own sounds were played instead. The song list reads every chart again once, so the charts already in its cache get theirs too.
+- 0ecb0a3: Show the mines and the invisible objects of the branch a `#CONDITIONAL` block takes. The lanes kept those of the default branch for the whole play, though the judge used the others.
+- b2d555b: The play screen and the result count the empty POORs into POOR under LR2, as LR2 does, and show a beatoraja 9 KEY gauge in percent of its maximum of 120 instead of its own value.
+- df365cc: The POOR image now shows for a BAD too, and stays for its half second instead of ending at the next hit.
+- ecd0405: The preview of a chart without a preview file now starts at its first audible sound. It used to start at an invisible note before that, with silence, and restarted between charts that differ only in their invisible notes.
+- 8c783ac: `bms-replay` reads replays of version `0.0.0`, and refuses those recorded before with the reason.
+- f94ddfa: Say CLEAR on the gauge line of a result when the play cleared by its lamp. Under LR2's rules a full combo clears whatever its gauge ended on, but the line said FAILED while the record kept FULL COMBO.
+- Updated dependencies: `@be-music/chart-audio-renderer@0.7.0`, `@be-music/chart-model@0.15.0`, `@be-music/chart-parser@0.10.0`, `@be-music/chart-source@0.11.0`, `@be-music/player-engine@0.22.0`, `@be-music/player-node-audio@0.3.1`, `@be-music/shared-utils@0.10.0`
+
 ## 0.11.0
 
 ### Minor Changes

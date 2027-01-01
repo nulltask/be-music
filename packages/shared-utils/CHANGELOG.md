@@ -1,5 +1,13 @@
 # @be-music/shared-utils
 
+## 0.10.0
+
+### Minor Changes
+
+- c55ef7b: Add an option table for command-line tools to `./cli`: `parseCLIOptions` reads the arguments, `describeCLIOptions` writes the usage from the same table, and `parseCLINumber`, `cliNumberOption` and `cliPathOption` check the values. An option the table does not have, a missing or invalid value and an argument too many are errors.
+- 8c051ab: `resolveFirstExistingPath` and the `./path` entry are gone. A host that reads a chart's files from disk finds them with `openChartFolder` of `@be-music/chart-model`, which follows the lookup rules the browser and the Registry use.
+- 5d159fb: Add the type `SQLRows` to the core entry: the rows that raw SQL answers for each table of a Drizzle schema, by the names the tables and their columns have in the database.
+
 ## 0.9.0
 
 ### Minor Changes

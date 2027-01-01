@@ -1,5 +1,23 @@
 # @be-music/player-ui
 
+## 0.12.0
+
+### Minor Changes
+
+- 316beb6: `be-music-playback-controls` and `be-music-preview-hud` have a playlist. Set `playlist` (`BeMusicPlaylist`: the heading, the charts or courses, and the one playing) in the controls' `data` or on the HUD, and a button left of the gear opens the list over the play. A row requests its chart or course (`activate-request`), and Back to list requests leaving the play (`quit-request`). Without `playlist` there is no button. `playlistOpen`, `menuOpen` and `closeMenu()` on the controls let a host that takes Escape first close whichever menu is open.
+  
+  The options menu is translucent and blurs the play behind it, as the playlist does, and its labels take the text's full colour. It now takes the focus when it opens, so Escape closes it without a click inside it first.
+  
+  `be-music-preview-select` shows more of each chart: the difficulty it names, the keys, the BPM, the notes, the length and whether it has long notes, STOPs or mines. A course's row sums up its stages. The playlist's rows show the same.
+- 47c96cd: Draw a chart's `#VIDEOFILE` under the other BGA images in the playfield's BGA part.
+
+### Patch Changes
+
+- dd8cf08: Update the Basecoat theme to Basecoat 1.5.2. Selects on narrow screens now use 16px text, the size the text fields there already had.
+- 6210ac0: A course's row in the chart list names its kind before its stages (`EXPERT · 4 stages`), where the badge only told a dan course from the others.
+- 16998da: Show a triangle before the label of every folded section, turned down while it is open. The Basecoat theme and the narrow layouts hid the browser's own, so the folder filter, the play settings, the play menu and the play information looked like plain text.
+- Updated dependencies: `@be-music/chart-model@0.15.0`, `@be-music/player-skin-sdk@0.18.0`
+
 ## 0.11.0
 
 ### Minor Changes

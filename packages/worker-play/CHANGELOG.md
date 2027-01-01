@@ -1,5 +1,14 @@
 # @be-music/worker-play
 
+## 0.3.1
+
+### Patch Changes
+
+- 6049da1: The settings and library choices a guest synced can now reach the account the guest was merged into. `/api/linked-guests` names the guests of the session's account as Accounts gives them and says which have a copy here, and `/api/linked-guests/:subject` reads and deletes the copies of one of them, only where Accounts names that guest.
+- 3a8e154: A file the player's build does not have, such as a script of an earlier deployment, is answered with a 404 instead of the player's page and status 200. The browser and the service worker stored that page as the script, so an installed player could be left with a copy that did not start. Paths that name a page still answer with the player.
+- b533aa6: Take a player's settings, and an account's library preferences, up to 1 MiB instead of 64 KiB, which about 580 favourites or hidden charts filled. Every save after that was refused.
+- Updated dependencies: `@be-music/app-play@0.20.0`, `@be-music/service-auth-client@0.4.0`
+
 ## 0.3.0
 
 ### Minor Changes

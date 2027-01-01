@@ -1,5 +1,26 @@
 # @be-music/player-scene-model
 
+## 0.14.0
+
+### Minor Changes
+
+- 9d84cc4: Library now lists All tracks and folders grouped by title, artist, genre and initial BPM. Hosts can customize the folder names through `LibraryCategoryLabels.groups`.
+- df365cc: The `empty-poor` play event is gone, and `playEventFromUICommand` answers `note-passed` alone: the engine publishes a judgment for every empty POOR and miss, which already samples the gauge graph, so a miss was sampled twice in a live play and once after a seek.
+- 6dd1ce6: Keep everything a NONSTOP run's stitched play says of itself on the run's result. The new `playResultFromNonstopRun` starts from the play's `PlayResult` and replaces only what the course decides: the lamp and the verdict, the BP, the course's name, the stages reached and the trophy. `playResultFromCourseRun` built the result from the course log again and left out the result flip, the judgment of each note, the judge windows and the length of the play; it now reads a NONSTOP run from its log alone.
+- a3743cc: `RECORD_CATEGORY_LAMPS` is gone. The Records category lists its folders in the order of `CLEAR_LAMPS` of `@be-music/player-engine/ruleset`, which it repeated.
+- 8c783ac: Add `readRecordedPlayOptions`, which gives the play options of a replay from the fields that hold them and from `play.options`. `captureReplayView` also takes `bpmGuide`, which a replay now records in its view.
+- 9f68aee: `playResultFromPlayState` takes the replay a play played back as `playedReplay`, in place of the `fromReplay` flag, and limits the lamp by the options that replay recorded. The flag alone left out the assist limit, so an assisted play's replay showed a better lamp than the play. The result still carries `fromReplay`, and no `replay` of its own.
+- c48b12e: Say what follows from a play once, on its result: `PlayResult` always carries `lamp`, `missCount` (the BP), `finalGauge` (the gauge on its own scale), `assisted`, `savesScore` and `battleMode`, for a single play, a course stage, a course and a NONSTOP run. Skins worked these out again from the counts, the gauge and the replay, and came to different answers for an assisted play, a replay played back, a chart with `#CONDITIONAL` blocks and a 9 KEY gauge.
+- 50c9a44: Stored option values are read only as they are written now: `resolvePlayOptionValue` and `isRandomModeChoice` no longer accept `lr2:RANDOM`, `beatoraja:RANDOM`, `dx:RANDOM` or `dx:S-RANDOM`, nor a boolean for the automatic judge timing.
+
+### Patch Changes
+
+- 53a798e: The result of a course run under LR2 shows its empty POORs in the POOR count, as the result of a single play does. A course with 2 POORs and 5 empty POORs read 7 on its stages' results together and 2 on the course's. The run's own count stays beside it as `judgedPoor`.
+  
+  `gaugePercent` keeps a whole gauge whole. A gauge of 29, 57 or 58 came out a hair below itself, so an LR2 skin showed 58 % as 56.
+- 740ef11: Read the chart options of a replay with the engine's `readRecordedChartModifiers`, which prepares the chart of a replay too, so the options shown for a recorded play are those its chart was built with.
+- Updated dependencies: `@be-music/chart-model@0.15.0`, `@be-music/chart-parser@0.10.0`, `@be-music/chart-source@0.11.0`, `@be-music/player-engine@0.22.0`, `@be-music/shared-utils@0.10.0`
+
 ## 0.13.0
 
 ### Minor Changes

@@ -1,5 +1,17 @@
 # @be-music/registry-schema
 
+## 0.2.0
+
+### Minor Changes
+
+- f51e5b3: Export `RANKED_RULESET_IDS` and `RIVAL_CHART_VIEWS`, the rulesets and rival lists that Be-Music Play asks the Scoreboard for. Each side had its own list of them.
+- 50c9a44: The `schemaVersion` of manifests and catalogs is `0.0.0`, and only that version is read. A catalog whose target type is `compilation`, the earlier name of a Package, no longer reads as a Package's.
+
+### Patch Changes
+
+- b346d96: Update valibot to 1.6.0, which checks object schemas faster and fixes several string validations.
+- Updated dependencies: `@be-music/shared-utils@0.10.0`
+
 ## 0.1.0
 
 ### Minor Changes

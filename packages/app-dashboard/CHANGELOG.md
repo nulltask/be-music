@@ -1,5 +1,20 @@
 # @be-music/app-dashboard
 
+## 0.5.1
+
+### Patch Changes
+
+- 5f848a8: Link to Scoreboard and Registry profiles from the Dashboard profile and account menu. Guests see only their Scoreboard profile. Add a Dashboard shortcut to Accounts.
+- 6306252: A handle can now change once in 30 days, so one account can no longer take any number of handles out of use. The first pick and going back to the previous handle need no wait, and the account page shows when the handle can change again. Only the previous handle stays reserved for the account without an end; earlier ones become available to everyone 180 days after the account left them. A guest keeps its generated handle until it adds a sign-in method.
+  
+  A new account's generated handle is now an adjective, a noun and four digits (`happy_note_0427`) instead of `player_` and eight random characters. Existing handles stay as they are.
+- 159ec6a: The top page now says more plainly what each service offers. A table compares playing with and without an account, the Scoreboard is introduced as an Internet Ranking (IR), and the Registry section explains that authors choose who can see a track and whether other authors may include it in their packages. The page no longer presents smartphones as officially supported, and it links to the GitHub issues for feedback.
+- 8ced43e: The top page shows three more screens of each service under its main screenshot: selecting a chart, practising and the result on Play, recent plays, one play under each ruleset and a player's page on the Scoreboard, and the track list, a package and the registration review on the Registry. Clicking one of them enlarges it. The main screenshots of the Scoreboard and the Registry now match their current pages, and a narrow screen shows both services as a phone does.
+- c581b93: Accounts' tokens say how many guests were merged into an account instead of listing them, which made the session cookies of an account with 18 or more too large for a browser to keep. The UserInfo answer lists them.
+- 1777c55: Accounts now writes every column of its API resources over the rows an earlier version left, as it already did for its clients. Only the audience followed the code before, so a scope or a token lifetime changed in a release would have held on a new database and not on a deployed one, where every sign-in that asks for the new scope would have failed.
+- f8f5d19: An account without an uploaded avatar now gets a signal flag drawn from its ID instead of a turntable.
+- Updated dependencies: `@be-music/service-auth-client@0.4.0`, `@be-music/service-avatar@0.3.0`, `@be-music/service-web-theme@0.8.0`, `@be-music/shared-utils@0.10.0`
+
 ## 0.5.0
 
 ### Minor Changes

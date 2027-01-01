@@ -1,5 +1,13 @@
 # @be-music/player-node-audio
 
+## 0.3.1
+
+### Patch Changes
+
+- 6a9b749: Objects of one `#WAVxx` slot of a KaleidBeat `.bmd` chart whose gates last different times now sound together in the terminal player, as they do in the browser. The later one used to cut the earlier one.
+- 6cb734c: The Node audio session picks the same sound files as the browser player, and lists the chart's folder once instead of trying every file name of every sound on disk.
+- Updated dependencies: `@be-music/audio-sample@0.3.0`, `@be-music/chart-model@0.15.0`, `@be-music/chart-source@0.11.0`, `@be-music/player-engine@0.22.0`, `@be-music/shared-utils@0.10.0`
+
 ## 0.3.0
 
 ### Minor Changes
