@@ -342,6 +342,7 @@ function uploadEntryDialog(t: PackageText, input: PackageEditInput) {
       termsVersion: input.termsVersion,
       packageId: pkg.id,
       releaseVisibilities: packageReleaseVisibilities(input.draft.visibility),
+      mayPublish: input.mayPublish,
     },
   });
 }

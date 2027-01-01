@@ -413,8 +413,8 @@ test('the registration waits at the rights for a role, from Next and from the st
 });
 
 /** Opens a bulk upload of the tracks `one` and `two`, whose form starts without a role. */
-async function openBulk() {
-  open(page(UPLOAD.replace('<div data-rights-panel></div>', `<div data-rights-panel>${ROLE}</div>`)));
+async function openBulk(upload = UPLOAD) {
+  open(page(upload.replace('<div data-rights-panel></div>', `<div data-rights-panel>${ROLE}</div>`)));
   const items = ['one', 'two'].map((name) => ({ webkitGetAsEntry: () => droppedFolder(name) }));
   document
     .querySelector('[data-drop-zone]')!
@@ -448,6 +448,57 @@ test('a bulk upload goes to the first track without a role, and a role for each 
   role('author').click();
   press('Next');
   expect(currentStep()).toContain('Visibility');
+});
+
+/** A bulk upload whose tracks start public, by someone who may publish them or not. */
+const openVisibilities = (publishes: boolean) =>
+  openBulk(
+    UPLOAD.replace('data-bulk-form', `data-bulk-form${publishes ? ' data-publishes' : ''}`).replace(
+      '<div data-visibility-panel></div>',
+      `<div data-visibility-panel>${['public', 'unlisted', 'private']
+        .map((value) => `<input type="radio" name="releaseVisibility" value="${value}">`)
+        .join('')
+        .replace('value="public"', 'value="public" checked')}</div>`,
+    ),
+  );
+const startLabel = () => document.querySelector('[data-bulk-start]')!.textContent!.trim();
+const counts = () => document.querySelector('[data-visibility-counts]')?.textContent;
+const choose = (visibility: string) =>
+  document.querySelector<HTMLInputElement>(`[name=releaseVisibility][value=${visibility}]`)!.click();
+
+test('the button of a bulk upload follows the visibility of its tracks', async () => {
+  const form = await openVisibilities(true);
+  press('Next');
+  role('author').click();
+  press('Next');
+  expect([startLabel(), counts()]).toEqual(['Register and publish 2 tracks', undefined]);
+  choose('unlisted');
+  expect([startLabel(), counts()]).toEqual(['Register 2 tracks as unlisted', undefined]);
+  choose('private');
+  expect([startLabel(), counts()]).toEqual(['Register 2 tracks as private', undefined]);
+  choose('public');
+
+  press('1. Tracks');
+  press('Per track');
+  press('3. Visibility');
+  choose('private');
+  expect([startLabel(), counts()]).toEqual(['Register 2 tracks', '1 public · 1 private']);
+  const track = form.querySelector('select')!;
+  track.value = '1';
+  track.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(counts()).toBe('1 public · 1 private');
+  choose('private');
+  expect([startLabel(), counts()]).toEqual(['Register 2 tracks as private', undefined]);
+  press('Use shared settings');
+  expect(counts()).toBe('1 public · 1 private');
+});
+
+test('the button of a bulk upload does not mention publishing to someone who may not publish', async () => {
+  await openVisibilities(false);
+  press('Next');
+  role('author').click();
+  press('Next');
+  expect([startLabel(), counts()]).toEqual(['Upload 2 tracks', undefined]);
 });
 
 /** A draft's page while a job runs (src/pages/draft-pages.ts): its poll, and a form in a dialog. */

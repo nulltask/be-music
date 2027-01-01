@@ -724,6 +724,7 @@ describe('author pages', () => {
     expect(await registrations()).toContain('registry-waiting-ring');
     const scanning = withoutTeamDialog(await page());
     expect(scanning).not.toContain('Register track');
+    expect(scanning).not.toContain('Register and publish');
     expect(scanning).toContain('http-equiv="refresh"');
     expect(scanning).toContain('class="registry-waiting-ring" aria-hidden="true"');
     expect(scanning).not.toContain('id="settings-dialog"');
@@ -1029,7 +1030,7 @@ describe('author pages', () => {
     expect(page).toMatch(/name="title"[^>]*value="Scanned"/);
     expect(page).toContain('Review track registration');
     expect(page).toMatch(
-      /<footer[^>]*>[^]*?data-registration-notes[^]*?By registering[^]*?href="\/terms"[^>]*target="_blank"[^]*?lucide-external-link[^]*?Register track[^]*?Registering…[^]*?<\/footer>/,
+      /<footer[^>]*>[^]*?data-registration-notes[^]*?By registering[^]*?href="\/terms"[^>]*target="_blank"[^]*?lucide-external-link[^]*?published automatically once it is ready[^]*?Register and publish[^]*?Registering…[^]*?<\/footer>/,
     );
     expect(page).toContain('Choose how to publish add-on charts submitted by other creators.');
     expect(page).toMatch(/name="addOnPolicy"[^]*?value="approval" selected[^>]*>Publish after approval/);
