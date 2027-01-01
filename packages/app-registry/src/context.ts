@@ -1,3 +1,4 @@
+import { errorReason } from '@be-music/service-auth-client/error-log';
 import type { Context } from 'hono';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
 import { IssuerUnavailableError } from '@be-music/service-auth-client';
@@ -72,7 +73,7 @@ export async function currentActor(c: AppContext): Promise<Actor | null> {
       actor = await c.get('deps').authenticate(c.req.raw, c.env);
     } catch (error) {
       if (!(error instanceof IssuerUnavailableError)) throw error;
-      console.warn('Accounts could not confirm a sign-in', error);
+      console.warn(`Accounts could not confirm a sign-in: ${errorReason(error)}`);
       actor = null;
       c.set('accountsUnavailable', true);
     }

@@ -1,3 +1,4 @@
+import { loggableError } from '@be-music/service-auth-client/error-log';
 import { localeFromCookie, resolveLocale, type Locale } from '@be-music/service-web-theme';
 import * as v from 'valibot';
 import { currentActor, type Actor, type AppContext } from '../context.ts';
@@ -55,8 +56,9 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
               anonymous: false,
               ...(found?.avatarURL === undefined ? {} : { avatarURL: found.avatarURL }),
             };
-    } catch {
-      // Accounts did not answer: the page still works, the header just shows no name.
+    } catch (error) {
+      // Accounts did not answer: the page still works, the header just shows no name. Anything else is a fault of ours.
+      if (!(error instanceof Problem)) console.error(loggableError(error));
       account = { handle: '', displayName: '', anonymous: actor.anonymous };
     }
   }

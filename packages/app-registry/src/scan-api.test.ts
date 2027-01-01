@@ -1,5 +1,5 @@
 import { sha256Hex } from '@be-music/shared-utils/hash';
-import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import type { Env } from './env.ts';
 import { runPendingJobs } from './jobs/handlers.ts';
 import {
@@ -198,6 +198,8 @@ describe('scan', () => {
     await env.DB.prepare(`update jobs set state = 'running', attempts = 2, lease_until = ? where id = ?`)
       .bind(registry.state.clock + SCAN_LEASE_MS, jobId)
       .run();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     await failJobAttempt(registry.scanRunner, stale, new Error('The job was cancelled or claimed again.'));
     expect(await json(await registry.request(`/v0/jobs/${jobId}`, { as: 'scan-ian' }))).toMatchObject({
       state: 'running',
@@ -208,6 +210,10 @@ describe('scan', () => {
       state: 'queued',
       progress: { lastError: 'It failed.' },
     });
+    // Text alone while the job runs again: a log that holds the error would become a Workers Issue.
+    expect(warn).toHaveBeenLastCalledWith(`The scan job ${jobId} failed attempt 2 and runs again: It failed.`);
+    expect(error).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   test('can be cancelled and retried', async () => {
@@ -259,7 +265,10 @@ describe('scan', () => {
       .run();
     registry.state.clock += SCAN_LEASE_MS + 1;
     await env.DB.prepare(`update drafts set state = 'SCANNING' where id = ?`).bind(draftId).run();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     await runPendingJobs(registry.scanRunner, 100);
+    expect(error).toHaveBeenCalledWith(`The scan job ${jobId} failed`, expect.any(Error));
+    error.mockRestore();
     expect(await json(await registry.request(`/v0/jobs/${jobId}`, { as: 'scan-fay' }))).toMatchObject({
       state: 'failed',
       retryable: true,

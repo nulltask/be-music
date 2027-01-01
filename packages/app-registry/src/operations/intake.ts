@@ -1,3 +1,4 @@
+import { loggableError } from '@be-music/service-auth-client/error-log';
 import * as v from 'valibot';
 import { auditStatement } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
@@ -40,7 +41,9 @@ export async function readIntake(db: D1Database): Promise<Intake> {
       updatedAt: new Date(row.updated_at).toISOString(),
       updatedBySub: row.updated_by_sub,
     };
-  } catch {
+  } catch (error) {
+    // Open although an operator may have paused it.
+    console.error('The stored intake setting is unreadable', loggableError(error));
     return { paused: false };
   }
 }
