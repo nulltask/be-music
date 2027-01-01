@@ -1,5 +1,5 @@
 // Options dialog state for the audio bus's compressor tuning: the Web Audio parameters in units that read well on a slider
-// (dB and milliseconds), conversion to and from the bus's `CompressorParams`, and reading the last visit's.
+// (dB and milliseconds), conversion to and from the bus's `CompressorParams`, and the check of stored values.
 
 import {
   DEFAULT_COMPRESSOR_PARAMS,
@@ -18,8 +18,6 @@ export interface CompressorTuning {
 }
 
 export const TUNABLE_COMPRESSORS: readonly TunableCompressor[] = ['key', 'bgm', 'master', 'legacy'];
-
-const STORAGE_KEY = 'be-music.compressor-tuning';
 
 /** Slider units for a bus `CompressorParams` (seconds → milliseconds). */
 export function tuningFromParams(params: CompressorParams): CompressorTuning {
@@ -80,13 +78,4 @@ function pickNumbers(entry: Record<string, unknown>): Partial<CompressorTuning> 
     if (typeof value === 'number' && Number.isFinite(value)) picked[key] = value;
   }
   return picked;
-}
-
-/** The tunings the last visit left, which the options document writes (`writeOptionSettings`). */
-export function readStoredCompressorTunings(): Record<TunableCompressor, CompressorTuning> {
-  try {
-    return parseCompressorTunings(window.localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return defaultCompressorTunings();
-  }
 }

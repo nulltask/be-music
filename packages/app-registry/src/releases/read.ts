@@ -1,10 +1,11 @@
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import { searchTextCondition } from '../browse/search-text.ts';
 import type { BlobDescriptor } from '@be-music/registry-schema';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
-import { LISTED_RELEASE } from '../catalogs/build.ts';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { LISTED_RELEASE, listedRelease } from '../catalogs/build.ts';
 import * as v from 'valibot';
 import { currentActor, type AppContext } from '../context.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { distributions, releases, tracks } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
@@ -73,7 +74,12 @@ const trackSummary = (track: typeof tracks.$inferSelect) => ({
  * A Release's immutable manifest (section 4.6), with its digest as the ETag. Taken down, it is 410; private, it is
  * served only to the Publisher's authors and never cached.
  */
-export async function serveReleaseManifest(c: AppContext, distributionId: string, revision: number): Promise<Response> {
+export async function serveReleaseManifest(
+  c: AppContext,
+  distributionId: string,
+  revision: number,
+  metadataDigest = c.req.query('metadata'),
+): Promise<Response> {
   const db = c.get('db');
   const row = await db.query.releases.findFirst({
     where: and(eq(releases.distributionId, distributionId), eq(releases.revision, revision)),
@@ -88,7 +94,6 @@ export async function serveReleaseManifest(c: AppContext, distributionId: string
   if (row.state !== 'published' || row.heldAt !== null || !(await sourceAvailable(c, row.id))) {
     throw new Problem(410, 'release-taken-down', 'This release was taken down.');
   }
-  const metadataDigest = c.req.query('metadata');
   if (metadataDigest !== undefined && metadataDigest !== row.metadataManifestDigest) throw notFound('The manifest');
   const digest = metadataDigest ?? row.manifestDigest;
   const etag = `"${digest}"`;
@@ -99,7 +104,6 @@ export async function serveReleaseManifest(c: AppContext, distributionId: string
     'x-content-type-options': 'nosniff',
     'x-manifest-digest': digest,
   });
-  if (!isPrivate) headers.set('access-control-allow-origin', '*');
   if (etagMatches(c.req.header('if-none-match'), etag)) return new Response(null, { status: 304, headers });
   const object = await c.env.ARTIFACTS?.get(
     metadataDigest === undefined ? row.manifestKey : releaseManifestKey(row.id, digest),
@@ -129,7 +133,7 @@ export async function proxyUploadedReleases(c: AppContext, releaseIds: readonly 
             order by d.declared_at desc, d.id desc limit 1) = 'licensed-distributor'`,
   )
     .bind(JSON.stringify(releaseIds))
-    .all<{ id: string }>();
+    .all<Row<'releases', 'id'>>();
   return new Set(rows.results.map((row) => row.id));
 }
 
@@ -147,7 +151,7 @@ export async function releaseArchives(
      order by b.sha256`,
   )
     .bind(JSON.stringify(releaseIds))
-    .all<{ release_id: string; role: string; sha256: string; size: number; media_type: string }>();
+    .all<Row<'release_blobs', 'release_id' | 'role' | 'sha256' | 'media_type'> & Row<'blobs', 'size'>>();
   const origin = contentOriginOf(c.env);
   const archives = new Map<string, ReleaseArchives>();
   for (const { release_id, role, sha256, size, media_type } of rows.results) {
@@ -196,19 +200,11 @@ export interface ChartCandidate {
   release: { id: string; distributionId: string; revision: number; manifestURL: string; publishedAt: string };
 }
 
-interface CandidateRow {
-  chart_id: string;
-  sha256: string;
-  md5: string;
-  chart_fingerprint: string;
-  metadata_json: string;
-  source_path: string;
-  release_id: string;
-  distribution_id: string;
-  revision: number;
-  published_at: number;
-  metadata_manifest_digest: string | null;
-}
+type CandidateRow = Row<'chart_revisions', 'chart_id' | 'sha256' | 'md5' | 'chart_fingerprint' | 'metadata_json'> &
+  Row<'release_charts', 'source_path'> &
+  Row<'releases', 'distribution_id' | 'revision' | 'published_at' | 'metadata_manifest_digest'> & {
+    release_id: Cell<'releases', 'id'>;
+  };
 
 const CANDIDATE_SELECT = `select cr.chart_id, cr.sha256, cr.md5, cr.chart_fingerprint, cr.metadata_json, rc.source_path,
     r.id as release_id, r.distribution_id, r.revision, r.published_at, r.metadata_manifest_digest
@@ -271,18 +267,12 @@ const trackSearchSchema = v.object({
   ),
 });
 
-interface TrackRow {
-  id: string;
-  title: string;
-  artist: string;
-  genre: string | null;
-  publisher_id: string;
-  distribution_id: string;
-  release_id: string;
-  revision: number;
-  published_at: number;
-  metadata_manifest_digest: string | null;
-}
+type TrackRow = Row<'tracks', 'id' | 'title' | 'artist' | 'genre'> &
+  Row<'distributions', 'publisher_id'> &
+  Row<'releases', 'revision' | 'published_at' | 'metadata_manifest_digest'> & {
+    distribution_id: Cell<'distributions', 'id'>;
+    release_id: Cell<'releases', 'id'>;
+  };
 
 /**
  * Public tracks, newest publication first (section 7): those whose Distribution's latest Release is published and
@@ -339,7 +329,7 @@ export async function searchTracks(c: AppContext, query: Readonly<Record<string,
 }
 
 /**
- * A public track (section 7): its Distributions whose latest Release is public, and the charts each delivers. An add-on
+ * A public track (section 7): its Distributions whose latest Release is listed, and the charts each delivers. An add-on
  * is left out while its main BMS is not available, as its manifest and files do not answer then.
  */
 export async function trackView(c: AppContext, trackId: string) {
@@ -350,15 +340,7 @@ export async function trackView(c: AppContext, trackId: string) {
     .select({ distribution: distributions, release: releases })
     .from(distributions)
     .innerJoin(releases, eq(releases.id, distributions.currentReleaseId))
-    .where(
-      and(
-        eq(distributions.trackId, trackId),
-        eq(releases.state, 'published'),
-        eq(releases.visibility, 'public'),
-        isNull(releases.heldAt),
-        sql.raw(addOnSourceAvailable('releases')),
-      ),
-    );
+    .where(and(eq(distributions.trackId, trackId), sql.raw(listedRelease('releases'))));
   if (current.length === 0) throw notFound('The track');
   // The charts of every Distribution's Release in one round trip.
   const rows = await c.env.DB.prepare(

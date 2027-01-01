@@ -2,6 +2,8 @@
 export interface Env {
   /** Opt in to the course, dan certification and difficulty table pages. */
   SHOW_COURSES_AND_TABLES?: string;
+  /** Opt in to the registration archive pages and controls. */
+  SHOW_REGISTRATION_ARCHIVE?: string;
   BUILD_TIMESTAMP?: string;
   BUILD_REVISION?: string;
   DB: D1Database;
@@ -30,9 +32,15 @@ export interface Env {
   SHARED_SIGN_IN_DOMAIN?: string;
   API_AUDIENCE?: string;
   SESSION_SECRET?: string;
-  /** The conversion Container's Durable Objects (`src/convert/container.ts`); without it nothing is converted. */
+  /**
+   * The conversion Container's Durable Objects (`src/convert/converter-object.ts` or `src/convert/container.ts`, as
+   * `cloudflare.config.ts` chooses); without it nothing is converted.
+   */
   CONVERTER?: import('./convert/converter.ts').ConverterNamespace;
-  /** The video Container's Durable Objects (`src/convert/video-container.ts`); without it no video is converted. */
+  /**
+   * The video Container's Durable Objects (`src/convert/video-converter-object.ts` or `src/convert/video-container.ts`);
+   * without it no video is converted.
+   */
   VIDEO_CONVERTER?: import('./convert/converter.ts').VideoConverterNamespace;
   /** The relays of R2 calls (`src/storage/relay.ts`); without them a job makes every R2 call itself. */
   BLOB_RELAY?: import('./storage/relay.ts').BlobRelayNamespace;

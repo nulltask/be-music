@@ -1,3 +1,4 @@
+import { resolveFullComboVerdict } from './judge-player-score.ts';
 import { PLUGOUT_SCORE_MAX } from '../ruleset/plugout.ts';
 import { formatSeconds } from '../utils.ts';
 import { renderSummary, writeRuntimeEventLog } from './engine-trace.ts';
@@ -7,6 +8,7 @@ import type { PlayControls } from './play-controls.ts';
 import type { PlayOutcome } from './play-loop.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge } from './play-strategy.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Ends a play the same way whatever judged it: an ESC returns the summary of an aborted play, a restart or Ctrl+C
@@ -28,11 +30,9 @@ export function finishPlay(
   }
   // Each player's verdict is their own. A play with `#CONDITIONAL` blocks keeps its own (`createSessionScores`).
   for (const player of session.secondPlayer === undefined ? [session] : [session, session.secondPlayer]) {
-    const { ruleset, score, summary: own } = player;
-    const mayRecover = own.emptyPoor > 0 || (ruleset.oneMissPerNote === true && own.bad > 0);
-    if (session.conditional === undefined && ruleset.comboBreaksOnEmptyPoor && mayRecover) {
-      own.fullCombo = own.total > 0 && score.scoreTracker.combo === own.total;
-    }
+    if (session.conditional !== undefined) break;
+    const verdict = resolveFullComboVerdict(player.ruleset, player.summary, player.score.scoreTracker);
+    if (verdict !== undefined) player.summary.fullCombo = verdict;
   }
   const aborted = interruptedReason === 'escape';
   const reversal = session.reversalAnchor;
@@ -40,8 +40,8 @@ export function finishPlay(
   const exitedReversal =
     aborted &&
     reversal !== undefined &&
-    Math.round(stoppedAt * 1e6) >= Math.round(reversal.seconds * 1e6) &&
-    (!session.replay || options.replayExitedReversal === true);
+    toMicroseconds(stoppedAt) >= toMicroseconds(reversal.seconds) &&
+    (!session.replay || options.replayEnd?.reason === 'quit-after-reversal');
   if (exitedReversal) judge.finish();
   else if (aborted) judge.abort?.();
   const reason = aborted ? 'escape' : endedOnFailure ? 'failed' : 'complete';
@@ -59,7 +59,6 @@ export function finishPlay(
       replayRecorder.finalize({
         summary,
         maxCombo: session.score.scoreTracker.maxCombo,
-        completedAtReversal: outcome.completedAtReversal,
         reversalActivationSeconds:
           session.replay && options.replayReversalActivationUs === undefined
             ? undefined
@@ -76,15 +75,11 @@ export function finishPlay(
               },
             }
           : {}),
-        ...(aborted
-          ? {
-              aborted: true,
-              // Where the judge had settled through, so a re-simulation stops there and a course counts the stage's
-              // time up to it.
-              abortedAtSeconds: stoppedAt,
-              exitedReversal,
-            }
-          : {}),
+        // A play given up ends where the judge had settled through, so a re-simulation stops there and a course counts
+        // the stage's time up to it.
+        end: aborted
+          ? { reason: exitedReversal ? 'quit-after-reversal' : 'quit', seconds: stoppedAt }
+          : { reason: outcome.completedAtReversal ? 'complete-at-reversal' : 'complete' },
       }),
     );
   }

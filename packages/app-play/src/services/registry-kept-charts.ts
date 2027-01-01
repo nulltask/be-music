@@ -1,8 +1,15 @@
-import { libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
+import { storageKey, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 import { validateCatalogEntries } from '@be-music/registry-schema';
-import type { BrowseFavorites, LibraryCategorySources, LibraryChart } from '@be-music/player-scene-model';
+import type {
+  BrowseFavorites,
+  BrowseSnapshot,
+  LibraryCategorySources,
+  LibraryChart,
+} from '@be-music/player-scene-model';
+import type { PlayerStorage } from '../player-storage.ts';
 import { isRegistryIssuer } from '../service-links.ts';
-import { readStoredFavorites } from './favorites-storage.ts';
+import { storedFavorites } from './favorites-storage.ts';
+import { SharedMap } from '../shared-store.ts';
 import {
   indexedDBRecentPlayStore,
   recentPlayOf,
@@ -30,7 +37,7 @@ import { readRegistryReleaseSummary } from './registry-releases.ts';
  */
 
 type Fetch = typeof fetch;
-type Store = Pick<Storage, 'getItem' | 'setItem'>;
+type Store = Pick<PlayerStorage, 'getItem' | 'setItem'>;
 
 /** `localStorage` key of the kept charts' entries. */
 export const KEPT_REGISTRY_CHARTS_STORAGE_KEY = 'be-music.kept-registry-charts';
@@ -104,6 +111,15 @@ export function parseKeptRegistryCharts(raw: string | null | undefined): Offered
   return [...kept.values()];
 }
 
+const byRowId = (kept: readonly OfferedEntry[]): Map<string, OfferedEntry> =>
+  new Map(kept.map((entry) => [rowIdOf(entry), entry]));
+
+/** Makes to `stored` what this tab changed from `base` to `mine`, so what other tabs stored there since stays. */
+function makeEdits<T>(stored: Map<string, T>, base: ReadonlyMap<string, T>, mine: ReadonlyMap<string, T>): void {
+  for (const id of base.keys()) if (!mine.has(id)) stored.delete(id);
+  for (const [id, value] of mine) if (base.get(id) !== value) stored.set(id, value);
+}
+
 /**
  * The entry of the Registry chart whose row id is `id`, narrowed to it: its release's manifest names the track, whose
  * catalog lists the release. `undefined` when the track no longer lists that release.
@@ -166,6 +182,19 @@ export function releaseChartRowIds(
   return ids;
 }
 
+/**
+ * `position` with the other key its chart may be listed by, from `rowIds` ({@link releaseChartRowIds}): a chart opened by
+ * a link is listed as loaded on one screen and as the Registry's row on another, so a change of skin keeps the cursor.
+ */
+export function withLinkedChartKey(position: BrowseSnapshot, rowIds: ReadonlyMap<string, string>): BrowseSnapshot {
+  for (const [id, rowId] of rowIds) {
+    const [loaded, row] = [`chart:${id}`, `chart:${rowId}`];
+    if (position.focusKey === loaded) return { ...position, otherFocusKey: row };
+    if (position.focusKey === row) return { ...position, otherFocusKey: loaded };
+  }
+  return position;
+}
+
 interface KeptDeps {
   readonly storage: Store | undefined;
   /** The Registry a favourite from elsewhere is looked up on; others are not asked. */
@@ -205,6 +234,11 @@ export class RegistryKeptCharts {
   private readonly rows = new Map<string, { play: RecentPlay; row: LibraryChart }>();
   private favorites: BrowseFavorites;
   private entries: Map<string, OfferedEntry>;
+  /** The entries and withdrawn charts every tab stores, and what of this tab's went into them last. */
+  private readonly storedEntries: SharedMap<OfferedEntry>;
+  private readonly storedWithdrawn: SharedMap<WithdrawnReason>;
+  private ownEntries: ReadonlyMap<string, OfferedEntry>;
+  private ownWithdrawn: ReadonlyMap<string, WithdrawnReason>;
   /** The charts looked up on the Registry this session, found or not: each is asked once. */
   private readonly asked = new Set<string>();
   /** The charts looked up and not found, or not answered for, and why. */
@@ -238,15 +272,23 @@ export class RegistryKeptCharts {
       ...deps,
     };
     const { storage } = this.deps;
-    this.favorites = readStoredFavorites(storage);
-    let stored: OfferedEntry[] = [];
-    try {
-      stored = parseKeptRegistryCharts(storage?.getItem(libraryKey(KEPT_REGISTRY_CHARTS_STORAGE_KEY)));
-      this.withdrawn = parseWithdrawnCharts(storage?.getItem(libraryKey(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY)));
-    } catch {
-      // Blocked storage keeps nothing from an earlier visit.
-    }
-    this.entries = new Map(stored.map((entry) => [rowIdOf(entry), entry]));
+    this.favorites = storedFavorites.current(storage);
+    this.storedEntries = new SharedMap({
+      key: storageKey(KEPT_REGISTRY_CHARTS_STORAGE_KEY),
+      storage: () => storage,
+      parse: (text) => byRowId(parseKeptRegistryCharts(text)),
+      serialize: (entries) => JSON.stringify([...entries.values()]),
+    });
+    this.storedWithdrawn = new SharedMap({
+      key: storageKey(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY),
+      storage: () => storage,
+      parse: parseWithdrawnCharts,
+      serialize: (withdrawn) => JSON.stringify(Object.fromEntries(withdrawn)),
+    });
+    this.entries = new Map(this.storedEntries.current);
+    this.withdrawn = new Map(this.storedWithdrawn.current);
+    this.ownEntries = new Map(this.entries);
+    this.ownWithdrawn = new Map(this.withdrawn);
     this.charts.keep([...this.entries.values()]);
     this.charts.withdraw(this.withdrawn);
     this.loaded = this.deps.recentStore.readAll().then(
@@ -374,12 +416,10 @@ export class RegistryKeptCharts {
   }
 
   private storeWithdrawn(): void {
-    try {
-      const kept = Object.fromEntries([...this.withdrawn].filter(([id]) => this.entries.has(id)));
-      this.deps.storage?.setItem(libraryKey(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY), JSON.stringify(kept));
-    } catch {
-      // Private mode or a full quota: the rows say so for this visit.
-    }
+    const mine = new Map([...this.withdrawn].filter(([id]) => this.entries.has(id)));
+    const before = this.ownWithdrawn;
+    this.ownWithdrawn = mine;
+    this.storedWithdrawn.change((stored) => makeEdits(stored, before, mine));
   }
 
   /**
@@ -425,8 +465,10 @@ export class RegistryKeptCharts {
 
   private retain(): void {
     const next = new Map<string, OfferedEntry>();
+    // A chart favourited in another tab was kept there.
+    let stored: ReadonlyMap<string, OfferedEntry> | undefined;
     for (const id of this.wanted()) {
-      const entry = this.charts.entryOf(id) ?? this.entries.get(id);
+      const entry = this.charts.entryOf(id) ?? this.entries.get(id) ?? (stored ??= this.storedEntries.current).get(id);
       if (entry !== undefined) next.set(id, entry);
       else this.lookUp(id);
     }
@@ -438,14 +480,10 @@ export class RegistryKeptCharts {
   }
 
   private listKept(): void {
-    try {
-      this.deps.storage?.setItem(
-        libraryKey(KEPT_REGISTRY_CHARTS_STORAGE_KEY),
-        JSON.stringify([...this.entries.values()]),
-      );
-    } catch {
-      // Private mode or a full quota: the charts stay kept for this visit.
-    }
+    const before = this.ownEntries;
+    const mine = new Map(this.entries);
+    this.ownEntries = mine;
+    this.storedEntries.change((stored) => makeEdits(stored, before, mine));
     if (this.charts.keep([...this.entries.values()])) this.relist();
   }
 

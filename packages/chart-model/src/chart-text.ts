@@ -1,4 +1,4 @@
-import { normalizeChannel, normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { normalizeChannel, normalizeObjectKey, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import { findLastIndexAtOrBefore } from '@be-music/shared-utils/core';
 import { createTimingResolver, type TimingResolver } from './timing.ts';
 
@@ -29,7 +29,7 @@ export function buildChartTextTimeline(
   json: BeMusicJSON,
   timing: Pick<TimingResolver, 'eventToSeconds'> = createTimingResolver(json),
 ): ChartTextTimeline {
-  const idBase = resolveBMSBase(json);
+  const idBase = resolveIdBase(json);
   const cues: ChartTextCue[] = [];
   for (const event of json.events) {
     if (normalizeChannel(event.channel) !== '99') continue;

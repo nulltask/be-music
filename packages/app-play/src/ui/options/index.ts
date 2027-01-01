@@ -4,7 +4,8 @@ import { recordSourceAddition } from '../../services/source-additions.ts';
 // (`layout.ts`); each option is built in a module of its own (`play-options.ts`, `tempo.ts`, …) with the dialog as
 // `this`, which places it by its id (`place`). The dialog reaches the app only through `OptionsDialogDeps`, which the
 // app (`app/app.ts`) builds.
-import { readStoredFavorites } from '../../services/favorites-storage.ts';
+import { storedFavorites } from '../../services/favorites-storage.ts';
+import { afterListsStored } from '../../services/stored-list.ts';
 import { pickLiveDisplayPlayOptions, SORT_CYCLE } from '@be-music/player-scene-model';
 import type { BeatorajaSkinConfig, BeatorajaSkinHeader } from '@be-music/skin-beatoraja';
 import type { LR2DiscoveredTheme } from '@be-music/skin-lr2';
@@ -29,17 +30,17 @@ import {
 } from '../options-controls.ts';
 import { paneOptions, type PaneBinding } from '../../pane-controls.ts';
 import {
-  migrateOptionValue,
+  qualifyOptionValue,
   practiceReadsJudgeRank,
   practiceReadsTotal,
   type GaugePick,
 } from '@be-music/player-engine/ruleset';
-import { readStoredCompressorTunings, type CompressorTuning } from '../../compressor-tuning.ts';
-import { readStoredCourseTableURLs, removedDefaultCourseTableURLs } from '../../course-table-import.ts';
-import { readStoredBemuseServerURLs } from '../../bemuse-server.ts';
-import { readStoredExternalSources } from '../../services/external-sources.ts';
+import { defaultCompressorTunings, type CompressorTuning } from '../../compressor-tuning.ts';
+import { courseTableList, removedDefaultCourseTableURLs } from '../../course-table-import.ts';
+import { bemuseServerList } from '../../bemuse-server.ts';
+import { externalSourceList } from '../../services/external-sources.ts';
 import type { LibraryAddRequest } from '../../services/registry-library.ts';
-import { captureOptionSettings, type OptionSettingsDocument } from '../../option-settings.ts';
+import { captureOptionSettings, type OptionSettings, type OptionSettingsDocument } from '../../option-settings.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
@@ -79,9 +80,14 @@ import {
   crazyNotesItems,
   bottomShiftableGaugeItems,
   gaugeItems,
+  isCommonBattleMode,
+  isCommonGauge,
+  isCommonLaneOption,
   laneOptionItems,
   menuLaneCovers,
+  offeredItems,
   practiceGaugeItems,
+  rulesetItems,
 } from './play-option-items.ts';
 import { buildPlayOptionsFolder, buildReplayViewFolder } from './play-options.ts';
 import { buildQuickOptionsPanel, QUICK_OPTIONS_ENABLED } from './quick-options.ts';
@@ -105,6 +111,12 @@ import {
 } from '../../services/output-latency-monitor.ts';
 import type { PlayOutputLatency } from '@be-music/player-browser/host';
 import { releaseFocusOnClose } from '../dialog-focus.ts';
+/**
+ * Typed in the dialog's search, shows every option and choice, and hides the less common ones again: the word HyperCard's
+ * message box took to unlock its higher user levels.
+ */
+const SHOW_ALL_COMMAND = 'magic';
+
 /** The options of `options-layout.json` only some browsers or builds have, which the code may leave unbuilt. */
 const OPTIONAL_OPTIONS: ReadonlySet<string> = new Set([
   'playInSilentMode',
@@ -153,7 +165,9 @@ export interface OptionsDialogDeps {
   readonly records: Pick<RecordsService, 'chartBestRecords'>;
   /** The course-maker service, whose card "My courses…" opens. */
   readonly courseMaker: Pick<CourseMakerService, 'panel'>;
-  /** Each Be-Music Skin's stored settings by skin id, which the "Skin settings" folder edits. */
+  /** The stored settings the page started from: what `settings` does not hold is read from here. */
+  readonly startSettings: Pick<Partial<OptionSettings>, 'compressorTuning' | 'renderResolution'>;
+  /** Each Be-Music Skin's settings by skin id, which the "Skin settings" folder edits. */
   readonly skinSettings: SkinSettingsStore;
   /** The beatoraja skin entry picked for each scene type (`SkinType`), which the "Beatoraja skins" pickers write. */
   readonly beatorajaSkinOverridesByType: Map<number, string>;
@@ -227,7 +241,8 @@ function openOptionsAt({ gui, layout }: Pick<OptionsDialog, 'gui' | 'layout'>, i
   const path = layout.path(id);
   if (path.length === 0) return false;
   const folder = layout.folder(id).element;
-  if (folder.closest('[data-option-omitted]') !== null) return false;
+  // The folder is asked for by name, so it shows even where the layout hides it.
+  layout.reveal(id);
   gui.expanded = true;
   for (const step of path) layout.tabs(step.tabs).select(step.page);
   folder.scrollIntoView({ block: 'start' });
@@ -289,6 +304,8 @@ export class OptionsDialog {
   public autoDetectResolutionControl: OptionButton | undefined;
   /** Whether a render resolution benchmark is running. */
   public detectingResolution = false;
+  /** Whether the stored settings hold a render resolution, which every save writes. The first-run benchmark leaves it. */
+  public renderResolutionStored: boolean;
   /** Whether this visit already scheduled the first-run benchmark. */
   public firstRunResolutionScheduled = false;
   /**
@@ -300,7 +317,7 @@ export class OptionsDialog {
   /** The loudness offset, shown only while loudness normalization is on. */
   public loudnessOffsetController: OptionRow | undefined;
   /** Compressor tuning in slider units, restored from the last visit; seeds every gameplay mount. */
-  public readonly compressorTunings: Record<TunableCompressor, CompressorTuning> = readStoredCompressorTunings();
+  public readonly compressorTunings: Record<TunableCompressor, CompressorTuning>;
   /** The Capture folder's Video format and Video quality, locked while a recording runs. */
   public recordingSettingControllers: PaneBinding[] = [];
   /**
@@ -336,6 +353,7 @@ export class OptionsDialog {
   public randomSeed2PController: PaneBinding | undefined;
   public random1PController: OptionBinding<PlayOptions['random1P']> | undefined;
   public random2PController: OptionBinding<PlayOptions['random2P']> | undefined;
+  public judgeRulesetController: OptionBinding<PlayerGUIState['judgeRuleset']> | undefined;
   public gaugeController: OptionBinding<GaugePick> | undefined;
   /** The quick options panel (`quick-options.ts`), and the controls on it whose choices or visibility follow others. */
   public quickOptionsPanel: OptionFolder | undefined;
@@ -467,6 +485,8 @@ export class OptionsDialog {
     this.records = deps.records;
     this.courseMaker = deps.courseMaker;
     this.skinSettings = deps.skinSettings;
+    this.compressorTunings = structuredClone(deps.startSettings.compressorTuning ?? defaultCompressorTunings());
+    this.renderResolutionStored = deps.startSettings.renderResolution !== undefined;
     this.beatorajaSkinOverridesByType = deps.beatorajaSkinOverridesByType;
     this.compressorMode = deps.compressorMode;
     this.outputLatencyMonitor = createOutputLatencyMonitor({
@@ -562,9 +582,20 @@ export class OptionsDialog {
       body,
       (row) => help.text(row),
       () => playerText().shell.optionsSearchEmpty,
+      (text) => {
+        if (text !== SHOW_ALL_COMMAND) return false;
+        this.guiState.showAllOptions = !this.guiState.showAllOptions;
+        layout.refreshHidden(this.guiState.showAllOptions);
+        this.refreshOfferedChoices();
+        this.scheduleSettingsSave();
+        return true;
+      },
     );
     gui.on('fold', (event) => {
       if (event.expanded) {
+        // A screen's own controls change options too, which shows the hidden ones they set.
+        layout.refreshHidden(this.guiState.showAllOptions);
+        this.refreshOfferedChoices();
         help.attach();
         relabelOptions(gui, playerLang());
         // The search field is the dialog's first control, so opening focuses it: type to find an option. A touch
@@ -574,6 +605,7 @@ export class OptionsDialog {
         }
       } else {
         search.clear();
+        layout.endReveal();
       }
       // The select screen's keys change options too, so the row is read again as the dialog opens.
       if (event.expanded) this.refreshRecordConsequence();
@@ -615,6 +647,7 @@ export class OptionsDialog {
     // An option of the layout no code made is one this browser lacks (Play in silent mode), or a mistake.
     const unclaimed = layout.unclaimed().filter((id) => !OPTIONAL_OPTIONS.has(id));
     if (unclaimed.length > 0) console.error(`Options layout: no code builds ${unclaimed.join(', ')}`);
+    layout.refreshHidden(this.guiState.showAllOptions);
     this.refreshCompressorStageVisibility();
     this.refreshLoudnessOffsetVisibility();
     gui.on('change', () => {
@@ -644,18 +677,21 @@ export class OptionsDialog {
     for (const controller of this.recordingSettingControllers) controller.disabled = locked;
   }
   /**
-   * Writes every Options dialog setting locally immediately; remote publishing is debounced for slider changes.
-   * Status and the FPS graph are not settings and do not come through here.
+   * Writes every Options dialog setting locally immediately, or with an edit of a list that waits to be stored; remote
+   * publishing is debounced for slider changes. Status and the FPS graph are not settings and do not come through here.
    */
   public scheduleSettingsSave(mode?: { url: string; folderOnly: boolean }): void {
-    optionSettingsSync.save(this.captureSettings(mode));
-    if (mode) this.library.membership.refreshSourceModes();
+    this.renderResolutionStored = true;
+    afterListsStored(() => {
+      optionSettingsSync.save(this.captureSettings(mode));
+      if (mode) this.library.membership.refreshSourceModes();
+    });
   }
   /** Every setting as it is now, with `mode` as where the songs of one source are listed. */
   private captureSettings(mode?: { url: string; folderOnly: boolean }): OptionSettingsDocument {
-    const courseTableURLs = readStoredCourseTableURLs();
-    const bemuseServerURLs = readStoredBemuseServerURLs();
-    const externalSources = readStoredExternalSources();
+    const courseTableURLs = courseTableList.current();
+    const bemuseServerURLs = bemuseServerList.current();
+    const externalSources = externalSourceList.current();
     const folders = new Set(optionSettingsSync.folderOnlySourceURLs);
     if (mode?.folderOnly) folders.add(mode.url);
     else if (mode && folders.delete(mode.url)) recordSourceAddition(mode.url, Date.now());
@@ -668,7 +704,7 @@ export class OptionsDialog {
       removedDefaultCourseTableURLs: removedDefaultCourseTableURLs(courseTableURLs),
       bemuseServerURLs,
       externalSources,
-      favorites: readStoredFavorites(),
+      favorites: storedFavorites.current(),
       workerCount: getBrowserWorkerCount(),
     });
   }
@@ -761,26 +797,20 @@ export class OptionsDialog {
   public unlockAfterPlay(): void {
     this.playLock.unlock();
   }
-  /** Clears the local document and the server copy, then reloads. Best records stay. */
+  /** Returns every option to its default, here and in the server's copy, then reloads. What is not an option stays. */
   public async resetSettings(): Promise<void> {
-    if (
-      !window.confirm(
-        'Reset every Options dialog setting to its default and reload? This includes the copy kept for this browser. Best records are kept.',
-      )
-    ) {
-      return;
-    }
+    if (!window.confirm(playerText().shell.confirmResetSettings)) return;
     await optionSettingsSync.reset();
     window.location.reload();
   }
   /**
-   * `value` when it is one of `choices`; a bare colliding value from before ADR 0019 as the judge ruleset's own
-   * qualified one; `OFF` otherwise.
+   * `value` when it is one of `choices`; a bare colliding value as the judge ruleset's own qualified one (ADR 0019);
+   * `OFF` otherwise.
    */
   private keepChoice<T extends string>(value: T, choices: readonly T[]): T {
     if (choices.includes(value)) return value;
-    const migrated = migrateOptionValue(value, this.guiState.judgeRuleset) as T;
-    return choices.includes(migrated) ? migrated : ('OFF' as T);
+    const qualified = qualifyOptionValue(this.guiState.judgeRuleset, value) as T;
+    return choices.includes(qualified) ? qualified : ('OFF' as T);
   }
   /** Offers the sorts the select screen has where the player is, with the one in force. */
   public refreshSortChoices(): void {
@@ -833,10 +863,6 @@ export class OptionsDialog {
       this.guiState.battleMode = battleMode;
       this.setPlayOptions({ battleMode });
     }
-    if (this.battleModeController) {
-      this.battleModeController.options = battleChoices;
-      this.battleModeController.refresh();
-    }
     if (this.dBattleScratchController) this.dBattleScratchController.hidden = this.guiState.battleMode !== 'D-BATTLE';
     const twoPlayer = ['TWO-PLAYER', 'COUPLE', 'AUTO'].includes(this.guiState.battleMode);
     if (this.gauge2PController) this.gauge2PController.hidden = !twoPlayer;
@@ -854,10 +880,6 @@ export class OptionsDialog {
     if (practiceGauge !== this.guiState.practiceGauge) {
       this.guiState.practiceGauge = practiceGauge;
       this.setPlayOptions({ practiceGauge });
-    }
-    if (this.practiceGaugeController) {
-      this.practiceGaugeController.options = practiceGaugeItems(ruleset, this.guiState.practiceGauge);
-      this.practiceGaugeController.refresh();
     }
     if (this.practiceGaugeCategoryController)
       this.practiceGaugeCategoryController.hidden =
@@ -924,13 +946,6 @@ export class OptionsDialog {
         this.guiState[key] = mode;
         this.setPlayOptions({ [key]: mode });
       }
-      const controllers =
-        side === '1P' ? [this.random1PController, this.quickRandom1PController] : [this.random2PController];
-      for (const controller of controllers) {
-        if (!controller) continue;
-        controller.options = items;
-        controller.refresh();
-      }
     }
     // The judge ruleset's own gauges, then the other sources' as qualified picks (ADR 0019, #1171). A qualified pick
     // survives a ruleset change; a bare one the new ruleset does not offer falls back to GROOVE (keepGaugePick).
@@ -944,15 +959,52 @@ export class OptionsDialog {
       this.guiState.gauge2P = gauge2P;
       this.setPlayOptions({ gauge2P });
     }
+    this.refreshOfferedChoices();
+  }
+  /**
+   * Offers the choices of the lists that leave some out: the common ones and the one picked, or all of them with "Show
+   * all options". It changes no value.
+   */
+  public refreshOfferedChoices(): void {
+    const { judgeRuleset: ruleset, showAllOptions: showAll, battleMode, practiceGauge, gauge, gauge2P } = this.guiState;
+    if (this.judgeRulesetController) this.judgeRulesetController.options = rulesetItems(ruleset, showAll);
+    if (this.battleModeController)
+      this.battleModeController.options = offeredItems(
+        battleModeItems(ruleset),
+        (mode) => isCommonBattleMode(mode, ruleset),
+        [battleMode],
+        showAll,
+      );
+    if (this.practiceGaugeController)
+      this.practiceGaugeController.options = offeredItems(
+        practiceGaugeItems(ruleset, practiceGauge),
+        isCommonGauge,
+        [practiceGauge],
+        showAll,
+      );
+    for (const side of ['1P', '2P'] as const) {
+      const items = offeredItems(
+        laneOptionItems(ruleset, side === '1P' && isDuplicatedBattleChoice(battleMode)),
+        (mode) => isCommonLaneOption(mode, ruleset),
+        [this.guiState[`random${side}`]],
+        showAll,
+      );
+      const controllers =
+        side === '1P' ? [this.random1PController, this.quickRandom1PController] : [this.random2PController];
+      for (const controller of controllers) if (controller) controller.options = items;
+    }
     const gauges = gaugeItems(ruleset, [gauge, gauge2P]);
-    for (const controller of [this.gaugeController, this.gauge2PController, this.quickGaugeController]) {
-      if (!controller) continue;
-      controller.options = gauges;
-      controller.refresh();
+    for (const [controller, selected] of [
+      [this.gaugeController, gauge],
+      [this.quickGaugeController, gauge],
+      [this.gauge2PController, gauge2P],
+    ] as const) {
+      if (controller) controller.options = offeredItems(gauges, isCommonGauge, [selected], showAll);
     }
   }
   public refreshPlayOptionControllers(): void {
     this.refreshSortChoices();
+    this.refreshOfferedChoices();
     for (const controller of this.playOptionControllers) {
       controller.refresh?.();
     }

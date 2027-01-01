@@ -1,6 +1,6 @@
 import { PLAY_MODE_LAYOUTS, type RandomDraws } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { manualPlay, type PlayerSummary } from '@be-music/player-engine';
+import { manualPlay, type PlayerOptions, type PlayerSummary } from '@be-music/player-engine';
 import { RULESET_IDS } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import type {
@@ -78,6 +78,8 @@ export interface EngineReplayOptions {
   inputSources?: readonly ReplayInputSource[];
   judgeRuleset?: RulesetId;
   speed: number;
+  /** The play's other options, such as its gauge. */
+  play?: PlayerOptions;
 }
 
 export interface EngineReplay {
@@ -93,6 +95,7 @@ export interface EngineReplay {
 export async function replayEngine(json: BeMusicJSON, options: EngineReplayOptions): Promise<EngineReplay> {
   let replay: BeMusicReplay | undefined;
   const summary = await manualPlay(json, {
+    ...options.play,
     randomDraws: options.randomDraws,
     speed: options.speed,
     leadInMs: 0,
@@ -211,7 +214,7 @@ function buildInputs(
     byChannel.set(note.channel, lane);
   });
 
-  const events: Array<Omit<ReplayInputEvent, 'seq' | 'source'> & { key: string }> = [];
+  const events: Array<Omit<ReplayInputEvent, 'source'> & { key: string }> = [];
   for (const [channel, lane] of byChannel) {
     let lastUpUs = Number.NEGATIVE_INFINITY;
     lane.forEach(({ note, index }, position) => {
@@ -244,7 +247,7 @@ function buildInputs(
     });
   }
 
-  // Releases sort ahead of presses that share a timestamp, then lanes in channel order, so `seq` is stable.
+  // Releases sort ahead of presses that share a timestamp, then lanes in channel order, so the order is stable.
   events.sort(
     (left, right) =>
       left.timeUs - right.timeUs ||
@@ -253,14 +256,14 @@ function buildInputs(
   );
   const inputSources: ReplayInputSource[] = [];
   const ids = new Map<string, number>();
-  const inputs = events.map(({ key, ...event }, seq) => {
+  const inputs = events.map(({ key, ...event }) => {
     let source = ids.get(key);
     if (source === undefined) {
       source = inputSources.length;
       ids.set(key, source);
       inputSources.push({ id: source, kind: 'key', device: 'keyboard', label: key });
     }
-    return { seq, ...event, source };
+    return { ...event, source };
   });
   return { inputs, inputSources };
 }

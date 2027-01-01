@@ -39,8 +39,7 @@ test('last valid declaration wins without splitting arguments or letting malform
   );
   expect(resolveHDXLongNoteMode(chart)).toBe(3);
   expect(resolveChartLongNoteMode(chart)).toBe(3);
-  delete chart.bms.options;
-  chart.bms.option = 'charatbeatHDX:LONGMODE 0';
+  chart.bms.options = ['charatbeatHDX:LONGMODE 0'];
   expect(resolveChartLongNoteMode(chart)).toBe(2);
   chart.bms.options = [];
   expect(resolveChartLongNoteMode(chart)).toBe(1);
@@ -70,7 +69,7 @@ test('initial LONGMODE is consumed as a note rule while timed changes are diagno
     `#OPTION charatbeatHDX:LONGMODE 1\n#CHANGEOPTION01 charatbeatHDX:LONGMODE 0\n#001A6:01\n${PAIR}`,
   );
   const compiled = compileChartOptions(buildChartOptionTimeline(chart));
-  expect(compiled.program).toEqual({ version: 3, initial: {}, cues: [] });
+  expect(compiled.program).toEqual({ version: 0, initial: {}, cues: [] });
   expect(compiled.diagnostics).toEqual([
     { code: 'initial-only-option', declaration: 'charatbeatHDX:LONGMODE 0', key: '01', seconds: 2 },
   ]);
@@ -86,5 +85,17 @@ test('branch selection determines the effective mode before note extraction', ()
   ] as const) {
     const chart = resolveBMSControlFlowWithDraws(source, [{ command: 'RANDOM', range: 2, value }]);
     expect(resolveChart(chart).notes[0]?.lnMode).toBe(mode);
+  }
+});
+
+test('a `5x` / `6x` long note keeps the mode a stitched chart has for it, whatever the chart mode', () => {
+  const chart = parseBMS('#BPM 120\n#LNTYPE 1\n#00151:0101\n#00161:0101');
+  chart.events.find(({ channel }) => channel === '51')!.prepared = { lnMode: 1 };
+  for (const lnMode of [undefined, 2, 3]) {
+    chart.metadata.lnMode = lnMode;
+    expect(resolveChart(chart).notes.map((note) => [note.channel, note.lnMode])).toEqual([
+      ['11', 1],
+      ['21', lnMode ?? 1],
+    ]);
   }
 });

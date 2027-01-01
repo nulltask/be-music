@@ -1,13 +1,13 @@
 import type { Hono } from 'hono';
 import type { AppEnv } from '../context.ts';
 import { listMyCourses } from '../courses/courses.ts';
-import { listMyDrafts } from '../drafts/list.ts';
-import { listMyPackages } from '../packages/listing.ts';
+import { trackOverview } from '../drafts/tracks.ts';
+import { packageOverview } from '../packages/listing.ts';
 import { listMyTables } from '../tables/tables.ts';
 import { browseText } from './browse-text.ts';
 import { STUDIO_TRACKS_PATH, STUDIO_PATH } from './layout.ts';
 import { authorOrSignIn, frameFor, page } from './page-kit.ts';
-import { studioBody } from './studio-pages.ts';
+import { STUDIO_ROWS, studioBody } from './studio-pages.ts';
 
 /**
  * Studio's overview (docs/registry-spec.md section 3.1): what the Publisher the Account acts as is working on. An
@@ -21,9 +21,9 @@ export function mountStudioPages(pages: Hono<AppEnv>): void {
     const context = frame.context;
     if (context === undefined) return c.redirect(STUDIO_TRACKS_PATH, 302);
     const publisherId = context.current.id;
-    const [drafts, packages, courses, tables] = await Promise.all([
-      listMyDrafts(c, author.actor, { publisherId, includePublication: true }),
-      listMyPackages(c, author.actor, publisherId),
+    const [tracks, packages, courses, tables] = await Promise.all([
+      trackOverview(c, author.actor, publisherId, STUDIO_ROWS),
+      packageOverview(c, author.actor, publisherId, STUDIO_ROWS),
       frame.showCoursesAndTables ? listMyCourses(c, author.actor, publisherId) : [],
       frame.showCoursesAndTables ? listMyTables(c, author.actor, publisherId) : [],
     ]);
@@ -35,7 +35,7 @@ export function mountStudioPages(pages: Hono<AppEnv>): void {
         issuer: c.env.AUTH_ISSUER,
         showCoursesAndTables: frame.showCoursesAndTables,
         context,
-        drafts,
+        tracks,
         packages,
         courses,
         tables,

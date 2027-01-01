@@ -6,10 +6,14 @@ import type { BrowseSnapshot, LibraryChart, LibraryCourse, LibraryFolder } from 
 import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-import { COURSE_TABLE_URLS_STORAGE_KEY, DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
+import { COURSE_TABLE_URLS_STORAGE_KEY } from '../course-table-import.ts';
 import { LibraryService } from './library.ts';
 import type { LibraryServiceOptions } from './library-options.ts';
+import { ScoreboardCaches } from './scoreboard-caches.ts';
 import { LIBRARY_SUBSCRIPTIONS_PATH } from './registry-library.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
 
 // The loading overlay draws with Lit, which needs a DOM: a load here only reports its progress to it.
 vi.mock('../loading-overlay.ts', async (importOriginal) => ({
@@ -141,7 +145,7 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     elements,
     resolveChartHashes: async () => undefined,
     courseMaker: { courses: [] },
-    showDiscovery: () => {},
+    scoreboardCaches: new ScoreboardCaches(),
     selectView: () => undefined,
     showing: () => showing.current,
     setStatus: (text) => {
@@ -159,6 +163,8 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     selectSkin: () => undefined,
     resultSkin: () => undefined,
     beatorajaTheme: () => undefined,
+    skinFamily: () => 'default',
+    restoreSkin: vi.fn(),
     confirmSkinDrop: vi.fn(async (families) => [...families][0]),
     applyDroppedSkin: vi.fn(),
     ...overrides,
@@ -232,8 +238,7 @@ describe('LibraryService difficulty tables', () => {
     // A new library, so the select screen takes it as one rather than redrawing the old one.
     expect(library.collection).not.toBe(before);
     expect(shown).toEqual([library.collection]);
-    // The first remembered table joins the well-known ones, which were the list until then.
-    expect(JSON.parse(stored.get(COURSE_TABLE_URLS_STORAGE_KEY)!)).toEqual([...DEFAULT_COURSE_TABLE_URLS, TABLE_PAGE]);
+    expect(JSON.parse(stored.get(COURSE_TABLE_URLS_STORAGE_KEY)!)).toEqual([TABLE_PAGE]);
 
     // The same table imported again replaces its folder.
     await library.importCourseTables([TABLE_PAGE], false);
@@ -403,23 +408,26 @@ describe('LibraryService missing course stages', () => {
   });
 });
 
-describe('LibraryService well-known difficulty tables', () => {
-  // A stored empty list is what earlier builds left with every Options save (and synced to the account).
+describe('LibraryService remembered difficulty tables', () => {
   test.each([
-    ['a first visit', {}],
-    ['a visit with an empty list stored', { [COURSE_TABLE_URLS_STORAGE_KEY]: '[]' }],
-  ])('imports the well-known tables on %s, through the same-origin proxy', async (_visit, stored) => {
-    // No Bemuse servers: their defaults would load first.
+    ['none on a first visit', {}, []],
+    ['none with an empty list stored', { [COURSE_TABLE_URLS_STORAGE_KEY]: '[]' }, []],
+    [
+      'the stored ones, through the same-origin proxy',
+      { [COURSE_TABLE_URLS_STORAGE_KEY]: JSON.stringify([TABLE_HEADER]) },
+      [TABLE_HEADER],
+    ],
+  ])('imports %s', async (_case, stored, tables) => {
+    // No Bemuse servers: the default would load first.
     stubStorage({ ...stored, [BEMUSE_SERVER_URLS_STORAGE_KEY]: '[]' });
     vi.stubGlobal('location', { href: 'https://play.example/' });
-    const fetch = stubFetch({ [DEFAULT_COURSE_TABLE_URLS[0]!]: tableHeader() });
+    const fetch = stubFetch({ [TABLE_HEADER]: tableHeader() });
     const { library, folders } = harness();
     await library.autoLoad('https://play.example/', Promise.resolve());
     const requested = requestedURLs(fetch);
-    expect(requested.map(proxiedURL)).toEqual(DEFAULT_COURSE_TABLE_URLS);
+    expect(requested.map(proxiedURL)).toEqual(tables);
     expect(requested.every((url) => url.startsWith('https://play.example/__url-load-proxy?url='))).toBe(true);
-    // The tables that could not be fetched are skipped; the one that answered lists its courses.
-    expect(folders()).toContain('Insane');
+    expect(folders().includes('Insane')).toBe(tables.length > 0);
   });
 });
 
@@ -439,6 +447,55 @@ describe('LibraryService drops', () => {
     expect(folders()).toEqual([]);
     expect(shown).toEqual([]);
     expect(options.loadTheme).not.toHaveBeenCalled();
+  });
+
+  test('loads remembered skins without asking for a drop decision', async () => {
+    const { library, options } = harness();
+    await library.processIncomingFiles([dropped('theme/select.lr2skin', '#INFORMATION,5,Example')], { startup: true });
+    expect(options.confirmSkinDrop).not.toHaveBeenCalled();
+    expect(options.loadTheme).toHaveBeenCalledOnce();
+    expect(options.restoreSkin).toHaveBeenCalledWith(new Set(['lr2']));
+    expect(options.applyDroppedSkin).not.toHaveBeenCalled();
+  });
+
+  test('reconnects a folder without a prompt, a jump or a replay started', async () => {
+    const { library, options, shown } = harness();
+    await library.processIncomingFiles(
+      [
+        dropped('pack/a.bms', '#TITLE A\n#BPM 120\n#00111:01\n'),
+        dropped('theme/select.lr2skin', '#INFORMATION,5,Example'),
+        dropped('pack/old.bmplay.json', '{}'),
+      ],
+      { reconnect: true },
+    );
+    expect(library.collection.charts).toHaveLength(1);
+    expect(options.confirmSkinDrop).not.toHaveBeenCalled();
+    expect(options.restoreSkin).toHaveBeenCalledWith(new Set(['lr2']));
+    expect(options.browseTo).not.toHaveBeenCalled();
+    expect(options.startReplayReplayFromFile).not.toHaveBeenCalled();
+    expect(shown).toHaveLength(1);
+  });
+
+  test('leaves a play on the stage when a folder is reconnected during it', async () => {
+    const { library, options, shown } = harness({ showing: () => 'play' });
+    await library.processIncomingFiles([dropped('theme/select.lr2skin', '#INFORMATION,5,Example')], {
+      reconnect: true,
+    });
+    expect(options.restoreSkin).toHaveBeenCalledOnce();
+    expect(shown).toEqual([]);
+  });
+
+  test('counts the skins of a folder listed from its snapshot as loading until they are restored', async () => {
+    const { library, options } = harness({ skinFamily: () => 'lr2' });
+    let after!: () => void;
+    await library.processIncomingFiles([dropped('theme/select.lr2skin', '#INFORMATION,5,Example')], {
+      startup: true,
+      readAuxiliaryAfter: new Promise((resolve) => (after = resolve)),
+    });
+    expect(library.startupSkins.pending).toBe(true);
+    after();
+    await library.startupSkins.loaded();
+    expect(options.restoreSkin).toHaveBeenCalledOnce();
   });
 
   test('offers a standalone JSON theme by its skin header instead of requiring a skin/ ancestor', async () => {

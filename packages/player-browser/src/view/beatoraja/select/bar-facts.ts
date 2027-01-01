@@ -64,9 +64,8 @@ function chartFeatures({ chart }: LibraryChart): ChartFeatures {
 
 function longNoteKind(chart: LibraryChart['chart']): 0 | 1 | 2 | 'player' {
   const mode = resolveChartLongNoteMode(chart);
-  const declared = chart.sourceFormat === 'bms' ? chart.bms.lnMode : chart.bmson.info.lnType;
   // LN is also what an undeclared mode resolves to.
-  if (mode === 1) return isLongNoteMode(declared) ? 0 : 'player';
+  if (mode === 1) return isLongNoteMode(chart.metadata.lnMode) ? 0 : 'player';
   // HLN, which beatoraja does not have, ticks the gauge like HCN.
   return mode === 2 ? 1 : 2;
 }

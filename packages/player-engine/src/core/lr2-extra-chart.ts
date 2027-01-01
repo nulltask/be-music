@@ -24,7 +24,7 @@ export function convertLR2ExtraChart(
     keyMode: Number(mode) as 5 | 7 | 9 | 10 | 14,
     level: options.level,
     initialBPM: source.source.metadata.bpm * tempo,
-    soundFamilies: resolveLR2SoundFamilies(source.source, source.randomDraws),
+    soundFamilies: resolveLR2SoundFamilies(source.source),
   });
   const notes: ResolvedNote[] = [],
     shadowedNotes: ResolvedNote[] = [],

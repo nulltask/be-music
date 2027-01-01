@@ -14,6 +14,7 @@ import { pageText } from './text.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel } from './entity-icon.ts';
+import { previewFacts, type PublicPageMeta } from './link-preview.ts';
 import { contextPublisherField, STUDIO_PATH, STUDIO_TRACKS_PATH, type PageContent } from './layout.ts';
 import { packageText } from './package-text.ts';
 import { takeDownControl } from './take-down.ts';
@@ -267,6 +268,21 @@ ${tableTSV(draft.entries)}</textarea>
   return { crumbs, body };
 }
 
+/** What a table's pages tell link previews, and search engines where `listed`: both name the page for readers. */
+export const tableMeta = (
+  locale: Locale,
+  { table, entries }: { table: TableView; entries: readonly unknown[] },
+  listed: boolean,
+): Omit<PublicPageMeta, 'origin'> => ({
+  path: `/difficulty-tables/${table.slug}`,
+  description: previewFacts([
+    browseText(locale).nav.tables,
+    tableText(locale).charts(entries.length),
+    table.owner.name,
+  ]),
+  listed,
+});
+
 /**
  * The page at a table's URL (section 3.7): what people see, and the `<meta name="bmstable">` the tools read. The
  * charts are grouped by level, in the table's order.
@@ -339,7 +355,7 @@ export function tablePublicBody(
                   : html`<div class="flex max-w-28 flex-wrap justify-end gap-x-2 gap-y-1 sm:max-w-none">
                       ${entry.url === undefined ? nothing : html`<a href=${entry.url} rel="nofollow ugc">${t.source}</a>`}
                       ${entry.url_diff === undefined ? nothing : html`<a href=${entry.url_diff} rel="nofollow ugc">${t.addOn}</a>`}
-                      ${link === undefined ? nothing : html`<a href=${link.tryURL} data-try>${browseText(locale).try}</a>`}
+                      ${link?.tryURL === undefined ? nothing : html`<a href=${link.tryURL} data-try>${browseText(locale).try}</a>`}
                     </div>`,
             });
           }),

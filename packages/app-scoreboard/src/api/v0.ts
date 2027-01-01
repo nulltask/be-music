@@ -40,6 +40,7 @@ import {
   scoreVisibilityResponse,
   submissionBody,
   submissionResponse,
+  type Answer,
 } from './schemas.ts';
 
 /** A JSON response of `schema` for the OpenAPI document. */
@@ -47,6 +48,9 @@ const json = (description: string, schema: Parameters<typeof resolver>[0]) => ({
   description,
   content: { 'application/json': { schema: resolver(schema) } },
 });
+
+/** The answer to a request that needs the player while Accounts cannot confirm them. */
+const ACCOUNTS_UNAVAILABLE = { error: 'accounts-unavailable' } as const;
 
 const signInRequired = json('No session: sign in first (anonymously is enough).', errorResponse(['sign-in-required']));
 const notFound = (what: string) => json(`${what} does not exist.`, errorResponse(['not-found']));
@@ -60,7 +64,8 @@ export const OPENAPI_DOCUMENTATION = {
     description:
       'Version 0 is a Public Beta: it may still change incompatibly (docs/scoreboard.md section 8). Data may be ' +
       'deleted without notice. Requests are authenticated with a host-only OIDC app session or a resource-bound ' +
-      'Accounts access token; reads are public.',
+      'Accounts access token; reads are public. While Accounts cannot confirm a session or token, public reads answer ' +
+      'as they do signed out, and what needs a session answers 503 `accounts-unavailable` instead of 401.',
   },
   servers: [{ url: '/api/v0' }],
 };
@@ -77,10 +82,13 @@ export function createV0API(options: { now: () => number; newId: () => string; c
   v0.use('*', async (c, next) => {
     c.set('db', openDatabase(c.env.DB));
     // Signed-out reads (most of the API's traffic) carry no session cookie and skip the session lookup altogether.
-    const { session, setCookies } = await loadSession(c.env, c.req.raw);
+    const { session, setCookies, accountsUnavailable } = await loadSession(c.env, c.req.raw);
     c.set('userId', session?.user.id);
     c.set('account', session !== null && 'account' in session ? session.account : undefined);
     await next();
+    // To the routes nobody is signed in, so each one that needs the player refused with a 401. The sign-in may be fine:
+    // say that it could not be checked, so that no client signs the player in again or takes them for signed out.
+    if (accountsUnavailable && c.res.status === 401) c.res = Response.json(ACCOUNTS_UNAVAILABLE, { status: 503 });
     passOnSetCookies(c.res, setCookies);
   });
 
@@ -123,7 +131,7 @@ function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): v
       if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
       const account = await loadAccount(c.get('db'), userId);
       if (account === undefined) return c.json({ error: 'not-found' }, 404);
-      return c.json(account);
+      return c.json(account satisfies Answer<typeof accountResponse>);
     },
   );
 
@@ -152,7 +160,7 @@ function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): v
       if (userId === undefined || account === undefined) return c.json({ error: 'sign-in-required' }, 401, headers);
       const summary = await loadPlayerSummary(c.get('db'), { userId, accountId: account.sub, now: now() });
       if (summary === undefined) return c.json({ error: 'not-found' }, 404, headers);
-      return c.json(summary, 200, headers);
+      return c.json(summary satisfies Answer<typeof playerSummaryResponse>, 200, headers);
     },
   );
 
@@ -189,7 +197,7 @@ function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): v
       }
       const account = await loadAccount(c.get('db'), userId);
       if (account === undefined) return c.json({ error: 'not-found' }, 404);
-      return c.json(account);
+      return c.json(account satisfies Answer<typeof accountResponse>);
     },
   );
 
@@ -227,7 +235,7 @@ function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): v
       if (!result.ok) return c.json({ error: result.error }, result.status);
       const account = await loadAccount(c.get('db'), userId);
       if (account === undefined) return c.json({ error: 'not-found' }, 404);
-      return c.json(account);
+      return c.json(account satisfies Answer<typeof accountResponse>);
     },
   );
 
@@ -247,7 +255,7 @@ function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): v
       await removeAvatar(c.get('db'), c.env.BLOBS, userId);
       const account = await loadAccount(c.get('db'), userId);
       if (account === undefined) return c.json({ error: 'not-found' }, 404);
-      return c.json(account);
+      return c.json(account satisfies Answer<typeof accountResponse>);
     },
   );
 }
@@ -361,7 +369,7 @@ function mountScoreSubmissionRoute(
           await refreshChartsetIfUnchecked(c.get('db'), chartsetLookup, rest.chartFingerprint, now());
         });
       }
-      return c.json(rest, status === 'accepted' ? 201 : 200);
+      return c.json(rest satisfies Answer<typeof submissionResponse>, status === 'accepted' ? 201 : 200);
     },
   );
 }
@@ -383,7 +391,7 @@ function mountScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }): voi
       if (detail === undefined || !canSeeScore(detail.score, c.get('userId'))) {
         return c.json({ error: 'not-found' }, 404);
       }
-      return c.json(toScoreResponse(detail));
+      return c.json(toScoreResponse(detail) satisfies Answer<typeof scoreResponse>);
     },
   );
 
@@ -411,7 +419,7 @@ function mountScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }): voi
       const id = c.req.param('id');
       const result = await setScoreHidden(c.get('db'), id, userId, c.req.valid('json').hidden, now());
       if (!result.ok) return c.json({ error: result.error }, result.status);
-      return c.json({ id, hidden: result.hidden });
+      return c.json({ id, hidden: result.hidden } satisfies Answer<typeof scoreVisibilityResponse>);
     },
   );
 
@@ -474,7 +482,7 @@ function mountChartRankingRoutes(v0: Hono<AppEnv>): void {
       tags: ['Rankings'],
       summary: 'A chart’s ranking',
       description:
-        'Players by best EX-Score under one ruleset; ties share a rank. With `rivals`, only my rivals, guests among them included.',
+        'Players by best EX-Score under one ruleset; ties share a rank. With `rivals`, only my rivals, guests among them included. A chart not listed yet has nobody but me on it, or my rivals once I have a record on it.',
       responses: {
         200: json('A page of the ranking.', rankingResponse),
         401: json('`rivals` was asked for without a session.', errorResponse(['sign-in-required'])),
@@ -494,10 +502,11 @@ function mountChartRankingRoutes(v0: Hono<AppEnv>): void {
         // A rival is someone the player picked, guest or not.
         includeAnonymous: rivals || isOn(query.anonymous),
         playedHereOnly: isOn(query.played),
+        viewerId: userId,
         ...(rivals && userId !== undefined ? { rivalsOf: userId } : {}),
       };
       const ranking = await loadRanking(c.get('db'), filter, { offset: query.offset, limit: query.limit });
-      return c.json({ ...ranking, offset: query.offset, limit: query.limit });
+      return c.json({ ...ranking, offset: query.offset, limit: query.limit } satisfies Answer<typeof rankingResponse>);
     },
   );
 
@@ -506,7 +515,8 @@ function mountChartRankingRoutes(v0: Hono<AppEnv>): void {
     describeRoute({
       tags: ['Rankings'],
       summary: 'My rank on a chart',
-      description: 'My best on the chart and my rank among every player, anonymous ones included.',
+      description:
+        'My best on the chart and my rank among every player, anonymous ones included; alone on a chart not listed yet.',
       responses: {
         200: json('My rank.', myRankResponse),
         401: signInRequired,
@@ -525,7 +535,7 @@ function mountChartRankingRoutes(v0: Hono<AppEnv>): void {
         assisted: isOn(query.assisted),
       });
       if (mine === undefined) return c.json({ error: 'not-played' }, 404);
-      return c.json(mine);
+      return c.json(mine satisfies Answer<typeof myRankResponse>);
     },
   );
 }

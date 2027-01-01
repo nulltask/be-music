@@ -81,7 +81,13 @@ const BENCH_SCORE = {
 const BENCH_RESULT = {
   score: BENCH_SCORE,
   maxCombo: 42,
+  missCount: 5,
   gauge: 82,
+  finalGauge: { current: 82, max: 100, border: 80 },
+  lamp: 'NORMAL',
+  assisted: false,
+  savesScore: true,
+  battleMode: 'OFF',
   cleared: true,
   playSeconds: 95,
   chart: BENCH_SONG,
@@ -113,10 +119,7 @@ const BENCH_MOMENT_INPUT = {
   gauge: 84,
   clearThreshold: 80,
   survival: false,
-  judged: 120,
   totalNotes: 400,
-  bad: 0,
-  poor: 0,
 };
 const BENCH_MOMENT_KEY = {};
 const BENCH_AUDIO = {
@@ -666,6 +669,12 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.resolveChartStats(song);
       // From the cache.
       skinSdkAPI.resolveChartStats(song);
+    },
+  });
+  define('player-skin-sdk.describeChartAvailability', {
+    run: () => {
+      skinSdkAPI.describeChartAvailability({ availability: 'online' }, 'ja');
+      skinSdkAPI.describeChartAvailability({ availability: 'unavailable', unavailableReason: 'taken-down' }, 'ja');
     },
   });
   define('player-skin-sdk.describeChartUnavailability', {

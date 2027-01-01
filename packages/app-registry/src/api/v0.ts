@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
 import * as v from 'valibot';
-import { currentActor, requireAccount, type AppContext, type AppEnv } from '../context.ts';
+import { currentActor, requireAccount, signInRequired, type AppContext, type AppEnv } from '../context.ts';
 import { TEAM_ROLES } from '../db/schema.ts';
 import { readJSONBody } from '../http/body.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { Problem, problemResponse } from '../http/problem.ts';
+import { publicRead } from '../http/public-read.ts';
 import {
   artistPatchSchema,
   ensureArtist,
@@ -33,7 +34,7 @@ import {
 } from '../publishers/teams.ts';
 import { DEFAULT_PAGE_SIZE, parseSearchQuery } from '../publishers/publishers.ts';
 import { mountDraftRoutes } from './v0-drafts.ts';
-import { mountReleaseRoutes } from './v0-releases.ts';
+import { deliverOutbox, mountReleaseRoutes } from './v0-releases.ts';
 import { mountCatalogRoutes } from '../catalogs/serve.ts';
 import { mountAdminRoutes } from './v0-admin.ts';
 import { mountPackageRoutes } from './v0-packages.ts';
@@ -78,16 +79,13 @@ export function createV0API() {
     return privateJSON(c, await updateMyArtist(c, actor, await readJSONBody(c.req.raw, artistPatchSchema)));
   });
 
-  // Read by the Dashboard's page from the browser (section 3.1): a 401 carries the CORS headers too, so it can tell a
-  // signed-out Registry from one that does not answer.
+  // Read by the Dashboard's page from the browser (section 3.1): a refusal carries the CORS headers too, so it can tell
+  // a signed-out Registry from one that does not answer.
   v0.get('/me/summary', async (c) => {
     const headers = { ...dashboardCORS(c), 'cache-control': 'private, no-store' };
     const actor = await currentActor(c);
     if (actor === null) {
-      const response = problemResponse(
-        new Problem(401, 'sign-in-required', 'Sign in to the Registry first.'),
-        c.get('requestId'),
-      );
+      const response = problemResponse(signInRequired(c), c.get('requestId'));
       for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
       return response;
     }
@@ -95,14 +93,14 @@ export function createV0API() {
   });
   v0.get('/me/publishers', async (c) => privateJSON(c, await listMyPublishers(c, await requireAccount(c))));
 
-  v0.get('/artists', async (c) => {
+  publicRead(v0, '/artists', async (c) => {
     const query = parseSearchQuery(c.req.query());
     return c.json(await searchArtists(c, query, query.limit ?? DEFAULT_PAGE_SIZE));
   });
 
-  v0.get('/artists/:id', async (c) => c.json(await loadPublicArtist(c, uuidParam(c, 'id'))));
+  publicRead(v0, '/artists/:id', async (c) => c.json(await loadPublicArtist(c, uuidParam(c, 'id'))));
 
-  v0.get('/teams', async (c) => {
+  publicRead(v0, '/teams', async (c) => {
     const query = parseSearchQuery(c.req.query());
     return c.json(await searchTeams(c, query, query.limit ?? DEFAULT_PAGE_SIZE));
   });
@@ -116,12 +114,14 @@ export function createV0API() {
     }));
   });
 
-  v0.get('/teams/:id', async (c) => c.json(await loadPublicTeam(c, uuidParam(c, 'id'))));
+  publicRead(v0, '/teams/:id', async (c) => c.json(await loadPublicTeam(c, uuidParam(c, 'id'))));
 
   v0.patch('/teams/:id', async (c) => {
     const actor = await requireAccount(c);
     const patch = await readJSONBody(c.req.raw, teamPatchSchema);
-    return privateJSON(c, await updateTeam(c, actor, uuidParam(c, 'id'), patch));
+    const team = await updateTeam(c, actor, uuidParam(c, 'id'), patch);
+    deliverOutbox(c);
+    return privateJSON(c, team);
   });
 
   v0.get('/teams/:id/members', async (c) => {

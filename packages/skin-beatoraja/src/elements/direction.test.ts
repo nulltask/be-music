@@ -24,7 +24,7 @@ describe('graph[].angle direction mapping (audit A-5 / B-3 — 2-value semantics
       { id: 'g0', src: 0, x: 0, y: 0, w: 1, h: 1, type: 1, angle: 0 },
       { id: 'g1', src: 0, x: 0, y: 0, w: 1, h: 1, type: 1, angle: 1 },
       { id: 'g2', src: 0, x: 0, y: 0, w: 1, h: 1, type: 1, angle: 2 },
-      { id: 'g3', src: 0, x: 0, y: 0, w: 1, h: 1, type: 1, angle: 3 },
+      { id: 'g0', src: 0, x: 0, y: 0, w: 1, h: 1, type: 1, angle: 3 },
     ]);
     expect(graphs.map((g) => g.angle)).toEqual(['horizontal', 'vertical', 'horizontal', 'horizontal']);
   });

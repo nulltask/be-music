@@ -47,7 +47,7 @@
 
 プレイの判定には、`PlayerOptions.judgeRuleset` で選んだ互換ルールセットを使います。選べる値は `lr2`（既定）、`beatoraja`、`dx`、`plugout` です。判定幅、打鍵で判定するノート、ロングノート、空 POOR、ゲージの種類とカーブ、スコア計算式はルールセットごとに決まります。定数と出典は [`packages/player-engine/src/ruleset/definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts)、比較表 3 つは [`docs/replay.ja.md`](./replay.ja.md) を参照してください。
 
-実プレイとリプレイのシミュレーターは同じ判定テーブルを使います。等価性テストでは、同じ入力列を与えたときに判定が一つずつ一致することを確認します。
+実プレイもリプレイの再判定も、同じ判定コアと同じ判定テーブルを使います（[ADR 0078](./adr/0078-one-judge-for-plays-and-replays.ja.md)）。等価性テストでは、同じ入力列を与えたときに判定が一つずつ一致することを確認します。
 
 `plugout` は LRX 譜面のプレイヤーである plugout4 -ARCADE EDITION- に従います。ランクごとに固定の判定幅、終点を
 離して判定するチャージノーツ、EX 版を持つ NORMAL / EASY / HARD / HAZARD のゲージ、100,000 点満点のスコア、PERFECT
@@ -64,7 +64,9 @@
 beatoraja はスクラッチを判定ごとに 10 ms 広げ、ロングノート終端に専用テーブルを持ちます。
 
 LR2 は時刻を整数のミリ秒で比べます。Be-Music は、LR2 を含むすべてのルールセットでマイクロ秒で比べます。リプレイが
-マイクロ秒で記録し、lr2oraja も LR2 の窓をマイクロ秒で判定するためで、両者の差は 1 ms を超えません。
+マイクロ秒で記録し、lr2oraja も LR2 の窓をマイクロ秒で判定するためで、両者の差は 1 ms を超えません。ノートの時刻と
+入力の時刻は、それぞれマイクロ秒に丸めてから比べます。そのため、窓の境界ちょうどの入力も、プレイとそのリプレイで同じ
+判定になります。
 
 ### 基準幅
 
@@ -101,7 +103,7 @@ iidx.org にある「±120、±160、±200、{+220, -280}」という離しの�
 BMS では、再生開始時点の判定幅を次の優先順位で決めます。
 
 1. `#DEFEXRANK`
-2. `metadata.rank` (`#RANK`)
+2. `metadata.rank`。`#RANK`（`index`）か、`#DEFEXRANK` と同じ基準の百分率（`percent`）
 3. 既定値 `#RANK 2`
 
 `#DEFEXRANK` はパーセンテージ値として扱います。
@@ -109,7 +111,7 @@ BMS では、再生開始時点の判定幅を次の優先順位で決めます�
 player は `#DEFEXRANK` を `Number.parseFloat()` で解釈し、有限かつ `0` より大きい値だけを採用します。
 
 `#RANK` は内部の judgerank パーセント軸 `[25, 50, 75, 100, 75]`（`VERY HARD`=25 / `HARD`=50 / `NORMAL`=75 / `EASY`=100 / `VERY EASY`=`NORMAL` 扱い）へ写像します。
-`metadata.rank` は整数へ切り捨てて解釈し、範囲外の値は無効として既定値へフォールバックします。
+`#RANK` は整数へ切り捨てて解釈し、範囲外の値は無効として既定値へフォールバックします。
 
 ### BMS の換算式
 
@@ -145,12 +147,11 @@ player は `A0` チャンネルのイベント値を `#EXRANKxx` のキーとし
 
 bmson では次の優先順位で判定幅を決めます。
 
-1. `bmson.info.judgeRank`
-2. `metadata.rank`
-3. 既定値 `100`
+1. 単位が `percent` の `metadata.rank`（`info.judge_rank`）
+2. 既定値 `100`
 
-bmson の `judgeRank` は `#DEFEXRANK` と同じ「`100` = `NORMAL`」基準の百分率として扱いますが、`#RANK 2` の判定幅を倍率で伸縮するのではなく、LR2 のアンカー補間で判定幅へ換算します。両者は `100` で一致し、それ以外では異なります。`judgeRank` が `120` なら `±19.8/±52/±112ms`、`#DEFEXRANK 120` なら `±21.6/±48/±120ms` です。
-そのため `judgeRank=100` は `NORMAL`（`±18/±40/±100/±200ms`）そのままです。
+bmson の `judge_rank` は `#DEFEXRANK` と同じ「`100` = `NORMAL`」基準の百分率として扱いますが、`#RANK 2` の判定幅を倍率で伸縮するのではなく、LR2 のアンカー補間で判定幅へ換算します。両者は `100` で一致し、それ以外では異なります。`judge_rank` が `120` なら `±19.8/±52/±112ms`、`#DEFEXRANK 120` なら `±21.6/±48/±120ms` です。
+そのため `judge_rank: 100` は `NORMAL`（`±18/±40/±100/±200ms`）そのままです。
 `beatoraja` ruleset は `judge_rank` をそのまま judgerank として使い、`judge_rank` のない bmson 譜面は
 `judge_rank: 100`（bmson の既定値。7 KEY の PGREAT は `±20ms`）として判定します。BMS の `#RANK 2` 扱いにはなりません。
 
@@ -203,6 +204,7 @@ bmson の `judgeRank` は `#DEFEXRANK` と同じ「`100` = `NORMAL`」基準の�
 - combo を 0 に戻す。
 - score を更新する。
 - 通常ノートの `BAD` では、ゲージの `BAD` の増減を適用する（`GROOVE` なら `-4`）。
+- [POOR 画像](#poor-画像)を表示する。
 
 ### `POOR`
 
@@ -214,8 +216,17 @@ bmson の `judgeRank` は `#DEFEXRANK` と同じ「`100` = `NORMAL`」基準の�
 - `summary.poor` を加算する。
 - combo を 0 に戻す。
 - ゲージの `POOR` の増減を適用する（`GROOVE` なら `-6`）。
-- POOR BGA を発火する。miss レイヤーの表示時間は 500ms（LR2 同梱 `config.xml` の既定値 `<poorbga>500</poorbga>`、beatoraja の `misslayerDuration` の既定値に一致）。beatoraja スキンでは、その間に何が判定されてもミスから 500ms 表示し、それ以外のときは `BGAProcessor` と同じく base の上に layer を重ねる。
+- [POOR 画像](#poor-画像)を表示する。
 - judge/combo 表示を `POOR` に更新する。
+
+### POOR 画像
+
+BAD、POOR、空 POOR は POOR 画像（譜面のチャンネル `06`）を表示します。表示するかどうかは判定コア（`showPoorBGA`）だけが決め、`trigger-poor-bga` ですべてのホストに伝えます。bmson の `miss` イベントと `#TEXT00` も同じ合図で始まります。ホストは表示時間を計るだけです。
+
+- 判定から 500ms 表示します。LR2 の同梱 `config.xml` の既定値（`<poorbga>500</poorbga>`）と、beatoraja の `misslayerDuration` の既定値に一致します。次の合図が来ると、そこから計り直します。どちらの本家とも同じく、良い判定では消えません。シークでは消えます（`clear-poor-bga`）。
+- LR2 は 3 つのどれでも表示します（OpenLR2 `ApplyJudgeNote`、`LR2f.cpp:1937-1943`）。`dx` と `plugout` もこれに従います。beatoraja は判定後のコンボが 0 のときに表示します（`BMSPlayer.update`）。そのため `beatoraja` では、コンボが切れない空 POOR では表示しません（`poorBGAOnlyWithoutCombo`）。5 鍵と PMS の規則ではコンボが切れるので、空 POOR でも必ず表示します。
+- 地雷では、どちらの本家も表示しません。
+- beatoraja スキンでは、表示時間の外では `BGAProcessor` と同じく base の上に layer を重ねます。
 
 ### 空打鍵（candidate なし）— LR2 互換 空POOR
 
@@ -254,6 +265,7 @@ flowchart TD
 - BAD はほかのモードと同じくゲージを減らしてコンボを切りますが、ノートはレーンに残ります。ロングノートの保持も始まりません。空 POOR は、まだミスのついていない未判定のノートのうち最も近いものにつきます。
 - ミスのついたノートを取れるのは、GOOD 以内の押下だけです。それより離れた押下は、範囲内の次のノートに向かいます。
 - どの押下も取らなければ、ノートは POOR なしで通り過ぎます。CN と HCN の終点は、その場合も 1 回だけ見逃しになります。
+- BAD も判定なので、`#CONDITIONAL` ブロックより前に BAD のついた `#DEFAULT` のノートは、ブロックがほかの分岐を採ってもレーンに残ります。空 POOR のついたノートは、分岐とともに外れます。
 - 判定数から判定済みのノート数がわからなくなるため、`summary.judgedNotes` に数えます。BAD のあとに取ったノートには判定が 2 つ、空 POOR のあとに通り過ぎたノートには判定が 1 つもありません。
 - 続いているコンボが全ノートに届けば FULL COMBO です。最初のノートで早い BAD を出しても、FULL COMBO にできます。
 
@@ -263,7 +275,7 @@ flowchart TD
 - EX-SCORE とスコアは **変化させない**。
 - combo はルールセットが指示する場合のみ切る（`comboBreaksOnEmptyPoor`）。beatoraja の 5 鍵 / PMS のみ切れ、LR2・DX Mode・plugout では切れません。
 - ゲージには `EMPTY_POOR` を適用する。デルタはルールセットのゲージ表（[`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts)）にあり、`lr2` では GROOVE `-2`、HARD `-2`（TOTAL 補正対象）、EASY `-1.6`、DEATH `0`。GROOVE / EASY ではほぼ無害だが、HARD では実害が出る。
-- **POOR BGA を発火する** (`trigger-poor-bga`)。
+- [POOR 画像](#poor-画像)を表示する。`beatoraja` ではコンボが続いていないときだけ表示する。
 - **押したレーンの側の judge 表示に `POOR` を出す**。表示する長さはほかの判定と同じ（スキンが決める。ターミナルでは 1 秒）（`publishJudgeCombo` にレーンの `channel` と `poor: 'empty'`、範囲内で最も近いノートとのずれ `emptyPoorDeltaMs` を渡す。ずれは押下が遅いと正、早いと負で、FAST / SLOW には数えない）。2P 側のレーンを押した空POOR は、2 人プレイでも 1 人の DP でも 2P 側に出る。この点は LR2 と beatoraja で一致している。LR2 は空POOR を押したレーンとともに適用し、そのレーンから側を決める（OpenLR2 `LR2f.cpp:7525`、`7585`、`ApplyJudgeNote`）。beatoraja はレーンとともに `updateMicro` に渡し、レーンから判定表示の領域を選ぶ（`JudgeManager.java:440`、`452`、`458`、`677-692`）。1 回の押下が複数のレーンに届くときは、範囲内にノートがある最初のレーンとする。beatoraja スキンでは、[MISS の画像](./beatoraja-skin.ja.md#判定プレートの判定画像)を出し、そのレーンで押さえている LN を終わらせず、レーンの[判定値](./beatoraja-skin.ja.md#レーンの判定値)を 10 か 11 にする。画像が 2 枚のキービームは最初の画像に戻る。LR2 spec 上は op 246 (1P 空POOR) / 266 (2P 空POOR) と op 245 / 265 (見逃しPOOR) が分岐するが、本実装では NOWJUDGE index 0 / 1 を同じ `'poor'` skin slot に解決しているため、視覚上は同一の POOR 表示になる。
 
 ノートを判定しない押下も、LR2 や beatoraja と同じく音を鳴らします。
@@ -322,7 +334,7 @@ EX-SCORE は 名前を言ってはいけないあのゲーム互換です。
 
 スコアの定義はルールセットのもので、`@be-music/player-engine/ruleset` が公開します。`ScoreSummary`、`JudgmentKind`、
 `createEmptyScore`、`computeScoreRate`、DJ ランク（`resolveDXRankIndexFromScore`、`resolveDXRankLabel`、
-`DX_RANK_LABELS`）、`resolveLR2MoneyScore`、`resolveDisplayedPoor` です。
+`DX_RANK_LABELS`）、`resolveLR2MoneyScore`、`resolveDisplayedPoor`、`poorCountsEmptyPoors` です。
 
 ### 空 POOR
 
@@ -330,10 +342,10 @@ EX-SCORE は 名前を言ってはいけないあのゲーム互換です。
 そのため EX-SCORE には入らず、`summary.poor` ではなく `summary.emptyPoor` に数えます。LR2 の miss 窓は早い側だけ（`{0, 1 s}`）で、ノートの 1 秒前までの押下は空 POOR になり、ノートを過ぎた後の押下はなりません。beatoraja の miss 窓は早い側 500 ms、遅い側 150 ms（9 KEY は 175 ms）です。
 コンボが切れるかどうかはルールセットが決めます。beatoraja の 5 鍵と PMS では切れ、LR2、DX Mode、plugout では切れません。
 
-POOR カウンタに `poor` と `emptyPoor` の合計を表示するかは提示側の選択で、ルールセットが
-`emptyPoorCountsInPoorDisplay` として持ちます。LR2 のカウンタは合算します（OpenLR2 `ApplyJudgeNote` が
-空POOR 分岐でも `playerstat.poor` を加算し、LR2 に独立した統計は無いため）。そのため Web のプレイのセッションは `lr2` では
-表示用コピーで合算し、POOR 行・BP・判定別レートがすべて追従します。beatoraja は独自の空POOR 表示を持ち、
+POOR カウンタに `poor` と `emptyPoor` の合計を表示するかは提示側の選択で、
+`poorCountsEmptyPoors` がルールセットごとに決めます。LR2 のカウンタは合算します（OpenLR2 `ApplyJudgeNote` が
+空POOR 分岐でも `playerstat.poor` を加算し、LR2 に独立した統計は無いため）。そのため `lr2` では、プレイ中の POOR 行と判定別レート、
+1 曲とコースのリザルト、ターミナル版のすべてが合計を表示します。リザルトは、エンジンが数えた値も `judgedPoor` として持ちます。beatoraja は独自の空POOR 表示を持ち、
 名前を言ってはいけないあのゲームは未測定で、`plugout` も合算しないため、この 3 つは分けたままです。`PlayerSummary` は常に分けて報告します。
 
 ## Groove Gauge
@@ -450,7 +462,7 @@ FREE ZONE はロングノートではなく、`#LNMODE` の対象外です。描
 手動演奏では、ロングノートの始点入力時に始点側の判定を計算します。
 ただし、最終的に確定するタイミングは、プレイオプションを適用したあとのノートのモードによります。
 
-- モード `1`（LN）: 始点判定を保持し、終点到達時に 1 回だけ確定します。終点より前に離した場合はレーン音を止め、ルールセットの規則（`lnEarlyRelease`）で判定します。`lr2` は終点より `GOOD` 窓を超えて早い離しを `BAD` とし、それ以外は始点判定のまま確定します（OpenLR2 `ProcLongnote`）。`beatoraja` は始点判定と、離した時点を LN 終端の判定窓で判定した結果の悪い方を取り、それが `BAD` 以下なら `BAD` とします。離した時点で判定が確定しますが、`beatoraja` だけは beatoraja 0.9.0（[`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/8223d81755b929438257edcc008d662747d85fbe/src/bms/player/beatoraja/play/JudgeManager.java)）に従います。`GOOD` 以上の離しは終点を過ぎてから確定し（`lnReleaseWaitsForTail`）、それまでにレーンを押し直すと取り消されて、始点判定のままになります。譜面が LN の途中や終点に別のノートを置いている場合、beatoraja はそのノートを捨てるため、これに当たる規則がありません。Be-Music はノートを残します。そのような LN では `GOOD` 以上の離しがその場で確定し、次の押下でそのノートを判定できます。`BAD` は離しマージン（PMS のキーは 200 ms、ほかは 0）が過ぎるか、終点を過ぎるか、早い方で確定します。beatoraja 0.8.9 では、`GOOD` 以上はすぐに確定し、マージンの途中で終点を過ぎたときは始点判定になりました。この規則でプレイしたリプレイは、再判定でも同じ規則を使います（`play.beatorajaRules`、[バージョニング](./replay.ja.md#バージョニング)）。`lr2` の始点には遅い `BAD` がなく、遅れ側の `GOOD` 窓を過ぎた時点で見逃しになり、その後の押下は届く範囲の別のノートを判定します（OpenLR2 `ProcLongnote`、LR2f.cpp:7542）。
+- モード `1`（LN）: 始点判定を保持し、終点到達時に 1 回だけ確定します。終点より前に離した場合はレーン音を止め、ルールセットの規則（`lnEarlyRelease`）で判定します。`lr2` は終点より `GOOD` 窓を超えて早い離しを `BAD` とし、それ以外は始点判定のまま確定します（OpenLR2 `ProcLongnote`）。`beatoraja` は始点判定と、離した時点を LN 終端の判定窓で判定した結果の悪い方を取り、それが `BAD` 以下なら `BAD` とします。離した時点で判定が確定しますが、`beatoraja` だけは beatoraja 0.9.0（[`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/8223d81755b929438257edcc008d662747d85fbe/src/bms/player/beatoraja/play/JudgeManager.java)）に従います。`GOOD` 以上の離しは終点を過ぎてから確定し（`lnReleaseWaitsForTail`）、それまでにレーンを押し直すと取り消されて、始点判定のままになります。譜面が LN の途中や終点に別のノートを置いている場合、beatoraja はそのノートを捨てるため、これに当たる規則がありません。Be-Music はノートを残します。そのような LN では `GOOD` 以上の離しがその場で確定し、次の押下でそのノートを判定できます。`BAD` は離しマージン（PMS のキーは 200 ms、ほかは 0）が過ぎるか、終点を過ぎるか、早い方で確定します。beatoraja 0.8.9 では、`GOOD` 以上はすぐに確定し、マージンの途中で終点を過ぎたときは始点判定になりました。リプレイは従った版を `play.rules.versions` に記録します（[バージョニング](./replay.ja.md#バージョニング)）。`lr2` の始点には遅い `BAD` がなく、遅れ側の `GOOD` 窓を過ぎた時点で見逃しになり、その後の押下は届く範囲の別のノートを判定します（OpenLR2 `ProcLongnote`、LR2f.cpp:7542）。
 - モード `2`（CN）: 始点は押下時に即座に加点されます。終点は**離した瞬間**の時刻で判定し（フレーム時刻ではなく
   実際の解放時刻を使います）、2 つ目の判定として加算します。終点を過ぎても押し続けている間はまだ判定になりません —
   終点の遅れ側の窓が閉じるまで離す猶予があります。窓が閉じても押し続けていた場合、終点は見逃し `POOR` です
@@ -488,7 +500,9 @@ FREE ZONE はロングノートではなく、`#LNMODE` の対象外です。描
 
 離鍵はその瞬間に確定します。例外はルールセットのロングノート離鍵マージン（`longNoteReleaseMarginUs`、beatoraja の
 `longnoteMargin` / `longscratchMargin`）で、beatoraja の PMS ルールでは、終点より前の離鍵が早い側の `BAD` 以下になる場合に
-確定を 200 ms 待ち（LN では始点の方が離鍵よりずれていれば始点のタイミングを使うため、遅い `BAD` の始点はすぐ確定します）、その間にレーンを押し直すと離さなかったものとしてホールドを続けます。LR2、DX Mode、plugout、beatoraja の
+確定を 200 ms 待ち（LN では始点の方が離鍵よりずれていれば始点のタイミングを使うため、遅い `BAD` の始点はすぐ確定します）、その間にレーンを押し直すと離さなかったものとしてホールドを続けます。
+モード `2` / `3` の終点の遅れ側の窓がマージンの途中で閉じたときは、押し続けていたときと同じく見逃し `POOR` になります
+（`JudgeManager` L642-L676）。HELLJUDGE は判定窓だけを狭め、マージンは変えないので、これに当たります。LR2、DX Mode、plugout、beatoraja の
 ほかのモードにはマージンがありません。離鍵イベントのない入力（kitty キーボードプロトコルのない端末）では、エンジンが
 離鍵を推定します。キーの最後のリピートから 120 ms 後、リピートがなければロングノートの始点を叩いた押下から 380 ms 後です。
 

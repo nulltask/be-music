@@ -20,7 +20,6 @@ import {
   type PlayOptions,
 } from '@be-music/player-scene-model';
 import { parseReplay } from '@be-music/player-engine/replay';
-import { storeReplayView } from '../../replay-view-settings.ts';
 import type { OptionsDialog } from './index.ts';
 import { buildLR2ManiaRows } from './lr2-mania.ts';
 import { resolveBPMGuideKinds } from '../../app/play-scene-options.ts';
@@ -30,6 +29,7 @@ import {
   gaugeChoices,
   laneOptionItems,
   practiceGaugeItems,
+  rulesetItems,
 } from './play-option-items.ts';
 /**
  * How the player plays: auto play, hi-speed, gauge, lane options and assists.
@@ -69,13 +69,12 @@ export function buildPlayOptionsFolder(this: OptionsDialog): void {
 function buildJudgeRulesetRows(this: OptionsDialog): void {
   // The judge ruleset, above the pages: every judge rule (windows, note selection, empty POOR, long notes, gauge, score —
   // see docs/replay.md) and the choices of several options on the pages follow it. No skin has a counterpart.
+  this.judgeRulesetController = this.place('judgeRuleset').addBinding(this.guiState, 'judgeRuleset', {
+    label: 'Judgment windows',
+    options: rulesetItems(this.guiState.judgeRuleset, this.guiState.showAllOptions),
+  });
   this.trackPlayOption(
-    selectBinding(this.place('judgeRuleset'), this.guiState, 'judgeRuleset', 'Judgment windows', {
-      LR2: 'lr2',
-      beatoraja: 'beatoraja',
-      'DX Mode': 'dx',
-      plugout: 'plugout',
-    }).on('change', () => {
+    this.judgeRulesetController.on('change', () => {
       this.refreshRulesetChoices();
       this.deps.refreshSelectRecords();
     }),
@@ -1023,14 +1022,13 @@ function buildNoteDisplayRows(this: OptionsDialog): void {
  * starts, so disabled during one.
  */
 export function buildReplayViewFolder(this: OptionsDialog): void {
-  const remember = () => storeReplayView(this.guiState.replayView);
   for (const [key, id, label] of [
     ['tempo', 'replayViewTempo', 'Tempo'],
     ['hiSpeed', 'replayViewHiSpeed', 'Hi-speed'],
     ['covers', 'replayViewCovers', 'SUDDEN+ / HIDDEN+'],
     ['lift', 'replayViewLift', 'LIFT'],
   ] as const) {
-    this.trackPlayOption(this.place(id).addBinding(this.guiState.replayView, key, { label }).on('change', remember));
+    this.trackPlayOption(this.place(id).addBinding(this.guiState.replayView, key, { label }));
   }
   // The ghost with the play (`services/ghost.ts`): which replay it plays and how it shows. Disabled during a play like
   // the other options, and on a course bar; "Ghost status" says whether the bar under the cursor would show it.

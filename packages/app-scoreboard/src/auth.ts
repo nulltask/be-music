@@ -1,4 +1,12 @@
-import { handleAuth, readSession, verifyAccess, type Identity, type OIDCEnv } from '@be-music/service-auth-client';
+import {
+  handleAuth,
+  IssuerUnavailableError,
+  readAccess,
+  readLinkedGuests,
+  readSession,
+  type Identity,
+  type OIDCEnv,
+} from '@be-music/service-auth-client';
 import { and, eq } from 'drizzle-orm';
 import type { Env } from './env.ts';
 import { loadSession as loadLegacySession } from './legacy-auth.ts';
@@ -7,7 +15,8 @@ import { oidcIdentity, user } from './db/schema.ts';
 import { syncAccountProfile } from './profile-sync.ts';
 import { claimAccount } from './accounts.ts';
 import { createProfile } from './profiles.ts';
-import { reassignScores } from './scores/reassign.ts';
+import { mergeAccount } from './merge-account.ts';
+import { resolveRivalLimit } from './rivals.ts';
 export { createAuth, authSettings, hasSessionCookie, passOnSetCookies } from './legacy-auth.ts';
 
 export function oidcEnv(env: Env): OIDCEnv {
@@ -36,8 +45,14 @@ async function mirrorUserId(identity: Pick<Identity, 'issuer' | 'sub'>): Promise
   return `oidc_${Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** The identity mapping, not email, connects an issuer/subject to a local player. */
-export async function syncIdentity(env: Env, identity: Identity): Promise<string> {
+/** Names the guests merged into the account of the request, as `readLinkedGuests` does. */
+type LinkedGuests = () => Promise<readonly string[] | undefined>;
+
+/**
+ * The identity mapping, not email, connects an issuer/subject to a local player. `linkedGuests` is asked only when
+ * Accounts has merged more guests into the account than are merged here.
+ */
+export async function syncIdentity(env: Env, identity: Identity, linkedGuests: LinkedGuests): Promise<string> {
   const db = openDatabase(env.DB);
   let mapped = await db.query.oidcIdentity.findFirst({
     where: and(eq(oidcIdentity.issuer, identity.issuer), eq(oidcIdentity.subject, identity.sub)),
@@ -67,31 +82,48 @@ export async function syncIdentity(env: Env, identity: Identity): Promise<string
   if (!mapped) throw new Error('Identity synchronization failed');
   const previous = await db.query.user.findFirst({ where: eq(user.id, mapped.userId) });
   if (previous?.isAnonymous && !identity.anonymous) await claimAccount(db, mapped.userId);
-  await db
-    .update(user)
-    .set({ isAnonymous: identity.anonymous, passkeyCount: identity.passkeys ?? 0 })
-    .where(eq(user.id, mapped.userId));
+  // An account never becomes a guest again: a guest merged during its own request is mapped to the account by now.
+  if (!identity.anonymous)
+    await db
+      .update(user)
+      .set({ isAnonymous: false, passkeyCount: identity.passkeys ?? 0 })
+      .where(eq(user.id, mapped.userId));
   await createProfile(db, mapped.userId, identity.anonymous);
-  for (const subject of identity.linkedGuests ?? []) {
-    const guest = await db.query.oidcIdentity.findFirst({
-      where: and(eq(oidcIdentity.issuer, identity.issuer), eq(oidcIdentity.subject, subject)),
-    });
-    if (!guest || guest.userId === mapped.userId) continue;
-    const account = await db.query.user.findFirst({ where: eq(user.id, guest.userId) });
-    if (account?.isAnonymous !== true) continue;
-    await reassignScores(db, guest.userId, mapped.userId);
-    // Keep the mapping as a tombstone: an old guest token must never recreate the same account. The guest goes in the
-    // same transaction, as a mapping moved on its own would keep the next request from finishing the merge.
-    await db.batch([
-      db
-        .update(oidcIdentity)
-        .set({ userId: mapped.userId })
-        .where(and(eq(oidcIdentity.issuer, identity.issuer), eq(oidcIdentity.subject, subject))),
-      db.delete(user).where(eq(user.id, guest.userId)),
-    ]);
+  if ((identity.linkedGuestCount ?? 0) > (previous?.linkedGuestCount ?? 0)) {
+    try {
+      await mergeLinkedGuests(env, identity.issuer, mapped.userId, linkedGuests);
+    } catch (error) {
+      if (!(error instanceof IssuerUnavailableError)) throw error;
+      // Their plays stay with the guests until the next request, which asks again.
+      console.warn('Accounts did not name the guests to merge', error);
+    }
   }
   await syncAccountProfile(env, identity.sub, mapped.userId);
   return mapped.userId;
+}
+
+/**
+ * Merges the guests Accounts has merged into the account `userId`, then records how many there were, so that later
+ * requests need not ask. One that fails on the way records nothing: the next request does the rest.
+ */
+async function mergeLinkedGuests(env: Env, issuer: string, userId: string, linkedGuests: LinkedGuests): Promise<void> {
+  const subjects = await linkedGuests();
+  // Accounts no longer takes the token of this request. One with a new token does it.
+  if (subjects === undefined) return;
+  const db = openDatabase(env.DB);
+  for (const subject of subjects) {
+    // A guest who never came here is mapped to the account right away. Its token may still arrive, and must not make a
+    // player that nothing would merge any more.
+    await db.insert(oidcIdentity).values({ issuer, subject, userId }).onConflictDoNothing();
+    const guest = await db.query.oidcIdentity.findFirst({
+      where: and(eq(oidcIdentity.issuer, issuer), eq(oidcIdentity.subject, subject)),
+    });
+    if (!guest || guest.userId === userId) continue;
+    const account = await db.query.user.findFirst({ where: eq(user.id, guest.userId) });
+    if (account?.isAnonymous !== true) continue;
+    await mergeAccount(db, guest.userId, userId, { rivalLimit: resolveRivalLimit(env.RIVAL_LIMIT), retire: true });
+  }
+  await db.update(user).set({ linkedGuestCount: subjects.length }).where(eq(user.id, userId));
 }
 
 /**
@@ -113,25 +145,39 @@ export async function currentIdentity(env: Env, identity: Identity): Promise<Ide
   return own ? { ...identity, anonymous: false, passkeys: account.passkeyCount ?? 0 } : null;
 }
 
+/** The player a request's session or access token names, once Accounts has confirmed them; null when it names nobody. */
+async function loadAccountsSession(env: Env, request: Request) {
+  const settings = oidcEnv(env);
+  const bearer = request.headers.get('authorization');
+  const session = bearer === null ? await readSession(request, settings) : null;
+  let identity = bearer === null ? session?.identity : await readAccess(request, settings);
+  if (!identity) return null;
+  identity = await currentIdentity(env, identity);
+  if (!identity) return null;
+  const accessToken = session?.accessToken ?? bearer!.replace(/^Bearer /i, '');
+  const userId = await syncIdentity(env, identity, () => readLinkedGuests(accessToken, settings));
+  return {
+    user: { id: userId, name: identity.name, isAnonymous: identity.anonymous },
+    account: { sub: identity.sub, anonymous: identity.anonymous },
+  };
+}
+
+/**
+ * Who a request is from: `session` is null when nobody is signed in. It is null too while Accounts cannot be asked about
+ * the sign-in the request brings, which `accountsUnavailable` tells: the request then reads what anyone may read, and
+ * whatever needs the player answers that Accounts is unavailable instead of asking them to sign in.
+ */
 export async function loadSession(env: Env, request: Request) {
   if (!env.AUTH_ISSUER) {
     if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(request.url).hostname))
-      return { session: null, setCookies: [] };
-    return loadLegacySession(env, request);
+      return { session: null, setCookies: [], accountsUnavailable: false };
+    return { ...(await loadLegacySession(env, request)), accountsUnavailable: false };
   }
-  const settings = oidcEnv(env);
-  let identity: Identity | null | undefined = request.headers.has('authorization')
-    ? await verifyAccess(request, settings)
-    : (await readSession(request, settings))?.identity;
-  if (!identity) return { session: null, setCookies: [] };
-  identity = await currentIdentity(env, identity);
-  if (!identity) return { session: null, setCookies: [] };
-  const userId = await syncIdentity(env, identity);
-  return {
-    session: {
-      user: { id: userId, name: identity.name, isAnonymous: identity.anonymous },
-      account: { sub: identity.sub, anonymous: identity.anonymous },
-    },
-    setCookies: [],
-  };
+  try {
+    return { session: await loadAccountsSession(env, request), setCookies: [], accountsUnavailable: false };
+  } catch (error) {
+    if (!(error instanceof IssuerUnavailableError)) throw error;
+    console.warn('Accounts could not confirm a sign-in', error);
+    return { session: null, setCookies: [], accountsUnavailable: true };
+  }
 }

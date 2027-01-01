@@ -18,6 +18,7 @@ import { listMyPackages, ownReleaseCandidates, releaseSummaries, suggestReleases
 import { grantPackage, revokePackageGrant } from '../packages/grants.ts';
 import { createPackagePreview } from '../packages/preview.ts';
 import type { PackageEntryInput } from '../packages/rules.ts';
+import { publisherAllows } from '../drafts/access.ts';
 import { listPackageDrafts } from '../drafts/list.ts';
 import { termsVersionOf } from '../drafts/rights.ts';
 import { releaseOfDraft } from '../releases/publish.ts';
@@ -37,6 +38,8 @@ import {
   frameFor,
   generationOf,
   idParam,
+  localeOf,
+  listFrame,
   page,
   parse,
   seeOther,
@@ -111,13 +114,20 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
 
   pages.get('/packages', async (c) => {
     const frame = await frameFor(c, await visitor(c));
-    const result = await searchPackages(c, parseList(c));
+    const result = await searchPackages(c, parseList(c), true);
     const items = await packageRowItems(c, result.items);
     return page(
       c,
-      frame,
+      listFrame(c, frame, '/packages', browseText(frame.locale).packagesLead),
       packageText(frame.locale).packages,
-      packageListBody(frame.locale, { ...listState(c, result.nextCursor), items }),
+      packageListBody(frame.locale, {
+        ...listState(c, result.nextCursor),
+        items,
+        total: result.total!,
+        page: result.page!,
+        pages: result.pages!,
+        previousCursor: result.previousCursor!,
+      }),
     );
   });
 
@@ -133,7 +143,10 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
       packagesBody(frame.locale, {
         issuer: c.env.AUTH_ISSUER,
         context: frame.context,
-        packages: await listMyPackages(c, author.actor, frame.context?.current.id),
+        list: await listMyPackages(c, author.actor, {
+          publisherId: frame.context?.current.id,
+          cursor: c.req.query('cursor') || undefined,
+        }),
       }),
     );
   });
@@ -159,13 +172,14 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     const id = idParam(c);
     const draft = await loadPackageDraft(c, actor, id);
     const pkg = await loadPackage(c, actor, id);
-    const [releases, candidates, uploads] = await Promise.all([
+    const [releases, candidates, uploads, publisher] = await Promise.all([
       releaseSummaries(
         c,
         draft.entries.map((entry) => entry.releaseId),
       ),
       ownReleaseCandidates(c, pkg.owner.id),
       listPackageDrafts(c, id),
+      publisherAllows(c, actor, pkg.owner.id, 'publish'),
     ]);
     const notice = c.req.query('notice');
     const frame = await frameFor(c, actor);
@@ -180,6 +194,7 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
         releases,
         candidates,
         uploads,
+        mayPublish: publisher !== undefined,
         locale: frame.locale,
         termsVersion: termsVersionOf(c),
         draftStates: pageText(frame.locale).states,
@@ -205,7 +220,7 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     await loadPackageDraft(c, actor, idParam(c));
     const releases = await suggestReleases(c, c.req.query('q') ?? '');
     c.header('cache-control', 'private, no-store');
-    return c.json({ items: releases.map((release) => releaseSuggestion(release, c.env.AUTH_ISSUER)) });
+    return c.json({ items: releases.map((release) => releaseSuggestion(localeOf(c), release, c.env.AUTH_ISSUER)) });
   });
 
   pages.post('/packages/:id/draft', async (c) => {
@@ -216,7 +231,8 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     const patch = parse(packageDraftPatchSchema, {
       title: text(form, 'title') ?? '',
       description: text(form, 'description') ?? '',
-      visibility: text(form, 'visibility') ?? '',
+      // A published Package's form leaves it out: its visibility changes on its own.
+      ...(form.has('visibility') ? { visibility: text(form, 'visibility') ?? '' } : {}),
     });
     return packageForm(c, id, () => updatePackageDraft(c, author.actor, id, generationOf(form), patch));
   });

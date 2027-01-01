@@ -1,6 +1,7 @@
-import { LISTED_RELEASE } from '../catalogs/build.ts';
+import { DELIVERED_CHART, LISTED_RELEASE } from '../catalogs/build.ts';
 import type { AppContext } from '../context.ts';
 import { playChartURL } from './browse.ts';
+import type { Cell, Row } from '../db/rows.ts';
 
 /** Where a chart the Registry hosts can be read about and tried: its track's page and Be-Music Play on its Release. */
 export interface ChartLink {
@@ -8,8 +9,8 @@ export interface ChartLink {
   trackTitle: string;
   /** The track's public page. */
   href: string;
-  /** Be-Music Play opened on the chart, in the Release that holds it (`playChartURL`). */
-  tryURL: string;
+  /** Be-Music Play opened on the chart, in the Release that holds it (`playChartURL`), when the Release delivers it. */
+  tryURL?: string;
 }
 
 /** A chart as a Course stage or a difficulty table entry names it. */
@@ -26,19 +27,13 @@ export interface ChartLinks {
   of(reference: ChartReference, from?: string): ChartLink | undefined;
 }
 
-interface LinkRow {
-  md5: string;
-  sha256: string;
-  track_id: string;
-  title: string;
-  release_id: string;
-  chart_id: string;
-}
+type LinkRow = Row<'chart_revisions', 'md5' | 'sha256' | 'chart_id'> &
+  Row<'tracks', 'title'> & { track_id: Cell<'tracks', 'id'>; release_id: Cell<'releases', 'id'>; playable: number };
 
 /**
  * The listed Releases that hold the charts `references` name, for the pages of Courses and difficulty tables: a chart
  * found by its SHA-256, else by its MD5, in the current Release of a track that is published, public and not held.
- * A chart in several tracks links to the one published first.
+ * A chart in several tracks links to the one published first, of those that deliver it when any does.
  */
 export async function listedChartLinks(c: AppContext, references: readonly ChartReference[]): Promise<ChartLinks> {
   const md5s = [...new Set(references.flatMap((reference) => (reference.md5 === undefined ? [] : [reference.md5])))];
@@ -49,17 +44,18 @@ export async function listedChartLinks(c: AppContext, references: readonly Chart
   const bySHA256 = new Map<string, LinkRow>();
   if (md5s.length > 0 || sha256s.length > 0) {
     const rows = await c.env.DB.prepare(
-      `select cr.md5, cr.sha256, cr.chart_id, t.id as track_id, t.title, r.id as release_id
+      `select cr.md5, cr.sha256, cr.chart_id, t.id as track_id, t.title, r.id as release_id,
+         ${DELIVERED_CHART} as playable
        from chart_revisions cr join release_charts rc on rc.chart_revision_id = cr.id
          join releases r on r.id = rc.release_id join distributions d on d.current_release_id = r.id
-         join tracks t on t.id = d.track_id join publishers p on p.id = t.publisher_id
+         join tracks t on t.id = d.track_id
        where (cr.md5 in (select value from json_each(?1)) or cr.sha256 in (select value from json_each(?2)))
-         and p.status = 'active' and ${LISTED_RELEASE}
-       order by r.published_at desc, r.id desc`,
+         and ${LISTED_RELEASE}
+       order by playable, r.published_at desc, r.id desc`,
     )
       .bind(JSON.stringify(md5s), JSON.stringify(sha256s))
       .all<LinkRow>();
-    // Newest first, so the Release published first is the one left in the maps.
+    // Newest first, and the ones that deliver the chart last, so the first published of those is left in the maps.
     for (const row of rows.results) {
       byMD5.set(row.md5, row);
       bySHA256.set(row.sha256, row);
@@ -75,11 +71,15 @@ export async function listedChartLinks(c: AppContext, references: readonly Chart
         trackId: row.track_id,
         trackTitle: row.title,
         href: `/tracks/${row.track_id}`,
-        tryURL: playChartURL(c, {
-          releaseId: row.release_id,
-          chartId: row.chart_id,
-          ...(from === undefined ? {} : { from }),
-        }),
+        ...(row.playable === 0
+          ? {}
+          : {
+              tryURL: playChartURL(c, {
+                releaseId: row.release_id,
+                chartId: row.chart_id,
+                ...(from === undefined ? {} : { from }),
+              }),
+            }),
       };
     },
   };

@@ -1,10 +1,11 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import * as v from 'valibot';
 import { auditStatement } from '../audit.ts';
 import { newId, type AccountProfile, type Actor, type AppContext } from '../context.ts';
 import { artists, publishers } from '../db/schema.ts';
 import { hasControlCharacter } from '../http/body.ts';
 import { notFound, Problem } from '../http/problem.ts';
+import { publisherNameStatements } from './names.ts';
 import {
   isUniqueViolation,
   page,
@@ -87,9 +88,43 @@ function checkProfile(profile: AccountProfile): AccountProfile {
 }
 
 /**
+ * Moves another Account's Artist off the slug `handle`, which Accounts now gives to `sub`. A handle belongs to one
+ * account at a time, so that Artist shows one its Account has left: the Account changed its handle, or is gone, and has
+ * not opened the Registry since (docs/adr/0071-handle-changes.md). The Artist takes the handle Accounts names for it
+ * now, or its own ID when there is none to take. Returns whether the slug is free.
+ */
+async function moveStaleArtist(c: AppContext, handle: string, sub: string): Promise<boolean> {
+  const db = c.get('db');
+  const [stale] = await db
+    .select({ id: publishers.id, accountSub: artists.accountSub })
+    .from(artists)
+    .innerJoin(publishers, eq(publishers.id, artists.publisherId))
+    .where(and(eq(publishers.kind, 'artist'), eq(publishers.slug, handle), ne(artists.accountSub, sub)));
+  if (stale === undefined) return true;
+  let profile: AccountProfile | undefined;
+  try {
+    profile = checkProfile(await c.get('deps').fetchProfile(c.env, stale.accountSub));
+  } catch {
+    // Accounts has just answered for `sub`, so the other account no longer exists.
+  }
+  if (profile?.handle === handle) return false;
+  const names = profile === undefined ? {} : { displayName: profile.displayName };
+  const move = (slug: string) => c.env.DB.batch(publisherNameStatements(c, stale.id, { ...names, slug }, handle));
+  try {
+    await move(profile?.handle ?? stale.id);
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    // A third Artist still shows the handle this one moved to; the ID stands in until its Account comes back.
+    await move(stale.id);
+  }
+  return true;
+}
+
+/**
  * The Account's one Artist, created on first use (docs/registry-spec.md section 3.4, AC-19). Concurrent first requests
  * race on `artists.account_sub`; the loser's batch rolls back and it reads the winner's Artist. An existing Artist's
- * slug and display name follow the Accounts profile; if Accounts cannot be reached, the last projection stands.
+ * slug and display name follow the Accounts profile; if Accounts cannot be reached, the last projection stands. Any page
+ * may be the one that finds a new name, so the catalogs take it from the next run of the Cron Trigger, within a minute.
  */
 export async function ensureArtist(c: AppContext, actor: Actor): Promise<ArtistView> {
   return (await ensureArtistWithAvatar(c, actor)).artist;
@@ -125,24 +160,21 @@ async function ensureArtistOf(
   if (existing !== undefined) {
     if (existing.slug === profile.handle && existing.displayName === profile.displayName)
       return { artist: artistView(existing), avatarURL: avatar };
+    const names = { slug: profile.handle, displayName: profile.displayName };
+    const follow = () => c.env.DB.batch(publisherNameStatements(c, existing.id, names));
     try {
-      await db
-        .update(publishers)
-        .set({ slug: profile.handle, displayName: profile.displayName, updatedAt: now })
-        .where(eq(publishers.id, existing.id));
+      await follow();
     } catch (error) {
-      // Another Artist still holds the handle in its stale projection; keep this one's until that one refreshes.
       if (!isUniqueViolation(error)) throw error;
-      return { artist: artistView(existing), avatarURL: avatar };
+      if (!(await moveStaleArtist(c, profile.handle, actor.sub)))
+        return { artist: artistView(existing), avatarURL: avatar };
+      await follow();
     }
-    return {
-      artist: artistView({ ...existing, slug: profile.handle, displayName: profile.displayName }),
-      avatarURL: avatar,
-    };
+    return { artist: artistView({ ...existing, ...names }), avatarURL: avatar };
   }
   const id = newId(c);
-  try {
-    await db.batch([
+  const create = () =>
+    db.batch([
       db.insert(publishers).values({
         id,
         kind: 'artist',
@@ -154,11 +186,15 @@ async function ensureArtistOf(
       db.insert(artists).values({ publisherId: id, accountSub: actor.sub }),
       auditStatement(c, { actorSub: actor.sub, publisherId: id, action: 'artist.create', targetId: id }),
     ]);
+  try {
+    await create();
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     const winner = await loadArtistOfAccount(c, actor.sub);
     if (winner !== undefined) return { artist: artistView(winner), avatarURL: avatar };
-    throw new Problem(409, 'conflict', 'Another Artist still holds this handle; try again later.');
+    if (!(await moveStaleArtist(c, profile.handle, actor.sub)))
+      throw new Problem(409, 'conflict', 'Another Artist still holds this handle; try again later.');
+    await create();
   }
   return {
     artist: artistView({ id, slug: profile.handle, displayName: profile.displayName, bio: '', linksJSON: '[]' }),

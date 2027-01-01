@@ -111,8 +111,7 @@ const replayPresses = (
       { timeUs: atMs * 1000, action: 'down' as const, channels: [channel], source: 0 },
       { timeUs: (atMs + 30) * 1000, action: 'up' as const, channels: [channel], source: 0 },
     ])
-    .sort((left, right) => left.timeUs - right.timeUs)
-    .map((event, seq) => ({ ...event, seq }));
+    .sort((left, right) => left.timeUs - right.timeUs);
 
 const exScores = (state: PlayState): number[] => [...state.scoreHistory].map((sample) => sample.exScore);
 const timings = (state: PlayState) =>
@@ -244,12 +243,7 @@ describe('a two-player play that seeks', () => {
     await straight.advance(3600);
     const reached = [straight.play.playState, straight.play.secondPlayer!.playState] as const;
     await straight.end();
-    // A miss made live samples the graphs twice, for its judgment and for the POOR image; a rebuilt one once.
-    const once = (values: number[]): number[] => values.filter((_value, index) => index !== 2);
-    const samples = [
-      { exScores: once(exScores(reached[0])), gauges: once(gauges(reached[0])) },
-      { exScores: exScores(reached[1]), gauges: gauges(reached[1]) },
-    ] as const;
+    const samples = reached.map((state) => ({ exScores: exScores(state), gauges: gauges(state) }));
     expect(samples.map((side) => side.exScores)).toEqual([
       [0, 0, 2, 4, 6, 8],
       [0, 2, 4, 6],

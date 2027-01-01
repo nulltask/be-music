@@ -29,24 +29,49 @@ const IMAGES = [
   { key: 'favicon', file: '../app-play/public/favicon.svg', extension: 'svg', contentType: 'image/svg+xml' },
   { key: 'play1920', file: 'assets/play-1920.webp', extension: 'webp', contentType: 'image/webp' },
   { key: 'play960', file: 'assets/play-960.webp', extension: 'webp', contentType: 'image/webp' },
-  // The Scoreboard and Registry pages, in each language and colour scheme.
-  ...['scoreboard', 'registry'].flatMap((page) =>
-    ['ja', 'en'].flatMap((locale) =>
-      ['light', 'dark'].map((scheme) => ({
-        key: `${page}-${locale}-${scheme}`,
-        file: `assets/${page}-${locale}-${scheme}.webp`,
-        extension: 'webp',
-        contentType: 'image/webp',
-      })),
+  // Play's smaller screenshots, and the ones they open enlarged.
+  ...['play-select-ja', 'play-select-en', 'play-practice-ja', 'play-practice-en', 'play-result']
+    .flatMap((key) => [key, `${key}-large`])
+    .map((key) => ({ key, file: `assets/${key}.webp`, extension: 'webp', contentType: 'image/webp' })),
+  // The Scoreboard and Registry pages, for wide and narrow screens, in each language and colour scheme.
+  ...[
+    'scoreboard',
+    'scoreboard-plays',
+    'scoreboard-score',
+    'scoreboard-player',
+    'registry',
+    'registry-tracks',
+    'registry-package',
+    'registry-register',
+  ]
+    .flatMap((page) => [page, `${page}-mobile`])
+    .flatMap((page) =>
+      ['ja', 'en'].flatMap((locale) =>
+        ['light', 'dark'].map((scheme) => ({
+          key: `${page}-${locale}-${scheme}`,
+          file: `assets/${page}-${locale}-${scheme}.webp`,
+          extension: 'webp',
+          contentType: 'image/webp',
+        })),
+      ),
     ),
-  ),
 ];
+
+/** The size of a lossy WebP file, which its first frame's header holds. */
+function webPSize(bytes: Buffer) {
+  if (bytes.toString('latin1', 12, 16) !== 'VP8 ') throw new Error('Only lossy WebP files without alpha are supported');
+  return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+}
 
 const images = await Promise.all(
   IMAGES.map(async ({ key, file, extension, contentType }) => {
     const bytes = await readFile(file);
     const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
-    return [key, { path: `/assets/${key}.${hash}.${extension}`, contentType, base64: bytes.toString('base64') }];
+    const size = extension === 'webp' ? webPSize(bytes) : {};
+    return [
+      key,
+      { path: `/assets/${key}.${hash}.${extension}`, contentType, ...size, base64: bytes.toString('base64') },
+    ];
   }),
 );
 await writeFile(

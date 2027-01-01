@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { createRealtimeAudioCursor } from './play-audio-cursor.ts';
+import { createConditionalRun, type ConditionalPlay } from './conditional-play.ts';
+import { createBackgroundSoundCursor, createRealtimeAudioCursor } from './play-audio-cursor.ts';
 
 const items = [{ seconds: 0 }, { seconds: 0.5 }, { seconds: 0.5 }, { seconds: 1 }, { seconds: 2 }];
 
@@ -92,5 +93,60 @@ describe('createRealtimeAudioCursor', () => {
     expect(fired).toEqual([0, 0.5, 0.5]);
     cursor.seek(0.2);
     expect(fired).toEqual([0, 0.5, 0.5, 0]);
+  });
+});
+
+describe('createBackgroundSoundCursor', () => {
+  const sound = (measure: number, seconds: number, branch?: number) => ({
+    event: {
+      measure,
+      channel: '01',
+      position: [0, 1] as const,
+      value: '01',
+      ...(branch !== undefined ? { prepared: { conditional: { block: 0, branch } } } : {}),
+    },
+    seconds,
+  });
+  const played = (
+    sounds: ReturnType<typeof sound>[],
+    chartInPlay: { reversal: { seconds: number; beat: number } | undefined },
+    conditional?: ConditionalPlay,
+  ) => {
+    const fired: number[] = [];
+    const passed: number[] = [];
+    const cursor = createBackgroundSoundCursor(sounds, conditional, chartInPlay, ({ event }) =>
+      fired.push(event.measure),
+    );
+    cursor.triggerUntil(10);
+    expect(cursor.done).toBe(true);
+    cursor.seek(10, ({ event }) => passed.push(event.measure));
+    return { fired, passed };
+  };
+
+  test('neither fires nor passes in a seek what a negative-BPM reversal cuts', () => {
+    const chartInPlay = { reversal: { seconds: 2, beat: 4 } };
+    expect(played([sound(1, 1), sound(2, 2), sound(3, 3)], chartInPlay)).toEqual({ fired: [1, 2], passed: [1, 2] });
+  });
+
+  test('reads the reversal at the time of the sound: a branch taken can move it', () => {
+    const chartInPlay: { reversal: { seconds: number; beat: number } | undefined } = { reversal: undefined };
+    const fired: number[] = [];
+    const cursor = createBackgroundSoundCursor([sound(1, 1), sound(3, 3)], undefined, chartInPlay, ({ event }) =>
+      fired.push(event.measure),
+    );
+    cursor.triggerUntil(1);
+    chartInPlay.reversal = { seconds: 2, beat: 4 };
+    cursor.triggerUntil(5);
+    expect(fired).toEqual([1]);
+  });
+
+  test('neither fires nor passes in a seek the sounds of a branch not taken', () => {
+    const conditional = {
+      blocks: [{ seconds: 1, defaultBranch: 0, closed: true }],
+      run: { ...createConditionalRun(1), selections: [1] },
+    } as unknown as ConditionalPlay;
+    const sounds = [sound(1, 0.5, 0), sound(2, 0.5, 1), sound(3, 2, 0), sound(4, 2, 1), sound(5, 3)];
+    // Ahead of its block the default branch plays, from it on the one taken.
+    expect(played(sounds, { reversal: undefined }, conditional)).toEqual({ fired: [1, 4, 5], passed: [1, 4, 5] });
   });
 });

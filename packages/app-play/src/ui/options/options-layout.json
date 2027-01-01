@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 0,
   "tabs": "options",
   "pages": [
     {
@@ -18,20 +18,62 @@
                   "title": "Judge & gauge",
                   "items": [
                     { "option": "gauge", "kind": "select", "default": "GROOVE" },
-                    { "option": "judgeAlgorithm", "kind": "select", "default": "combo" },
-                    { "option": "bmsonTotalMode", "kind": "select", "default": "beatoraja" },
+                    { "option": "judgeAlgorithm", "kind": "select", "hidden": true, "default": "combo" },
+                    { "option": "bmsonTotalMode", "kind": "select", "hidden": true, "default": "beatoraja" },
                     { "option": "gaugeAutoShift", "kind": "select", "default": "NONE" },
                     { "option": "bottomShiftableGauge", "kind": "select", "default": "ASSIST-EASY" },
-                    { "option": "longNoteMode", "kind": "select", "default": "LN" },
-                    { "option": "lr2Gambol", "kind": "select", "default": 0 },
-                    { "option": "customJudge", "kind": "toggle", "default": false },
-                    { "option": "customJudgeKeyPerfectGreat", "kind": "slider", "default": 400 },
-                    { "option": "customJudgeKeyGreat", "kind": "slider", "default": 400 },
-                    { "option": "customJudgeKeyGood", "kind": "slider", "default": 100 },
-                    { "option": "customJudgeScratchPerfectGreat", "kind": "slider", "default": 400 },
-                    { "option": "customJudgeScratchGreat", "kind": "slider", "default": 400 },
-                    { "option": "customJudgeScratchGood", "kind": "slider", "default": 100 },
-                    { "option": "customJudgeLongNoteMargin", "kind": "slider", "default": 100 },
+                    { "option": "longNoteMode", "kind": "select", "hidden": true, "default": "LN" },
+                    { "option": "lr2Gambol", "kind": "select", "hidden": true, "default": 0 },
+                    { "option": "customJudge", "kind": "toggle", "hidden": true, "default": false },
+                    {
+                      "option": "customJudgeKeyPerfectGreat",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "customJudge",
+                      "default": 400
+                    },
+                    {
+                      "option": "customJudgeKeyGreat",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "customJudge",
+                      "default": 400
+                    },
+                    {
+                      "option": "customJudgeKeyGood",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "customJudge",
+                      "default": 100
+                    },
+                    {
+                      "option": "customJudgeScratchPerfectGreat",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "customJudge",
+                      "default": 400
+                    },
+                    {
+                      "option": "customJudgeScratchGreat",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "customJudge",
+                      "default": 400
+                    },
+                    {
+                      "option": "customJudgeScratchGood",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "customJudge",
+                      "default": 100
+                    },
+                    {
+                      "option": "customJudgeLongNoteMargin",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "customJudge",
+                      "default": 100
+                    },
                     { "option": "judgeTimingAutoAdjust", "kind": "select", "default": "OFF" },
                     { "option": "judgeTimingMs", "kind": "slider", "default": 0 }
                   ]
@@ -41,53 +83,91 @@
                   "items": [
                     { "option": "random1P", "kind": "select", "default": "OFF" },
                     { "option": "random2P", "kind": "select", "default": "OFF" },
-                    { "option": "hRandomThresholdBPM", "kind": "slider", "default": 120 },
-                    { "option": "lr2RandomScratch1P", "kind": "toggle", "default": false },
-                    { "option": "lr2RandomScratch2P", "kind": "toggle", "default": false },
-                    { "option": "randomFixedLane1P", "kind": "slider", "default": 0 },
-                    { "option": "randomFixedLane2P", "kind": "slider", "default": 0 },
-                    { "option": "randomSeed1P", "kind": "text", "default": "-1" },
-                    { "option": "randomSeed2P", "kind": "text", "default": "-1" },
-                    { "option": "sevenToNinePattern", "kind": "select", "default": 0 },
-                    { "option": "sevenToNineType", "kind": "select", "default": 0 },
-                    { "option": "reuseArrangement", "kind": "button" },
-                    { "option": "newArrangement", "kind": "button" },
+                    { "option": "hRandomThresholdBPM", "kind": "slider", "hidden": true, "default": 120 },
+                    { "option": "lr2RandomScratch1P", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "lr2RandomScratch2P", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "randomFixedLane1P", "kind": "slider", "hidden": true, "default": 0 },
+                    { "option": "randomFixedLane2P", "kind": "slider", "hidden": true, "default": 0 },
+                    { "option": "randomSeed1P", "kind": "text", "hidden": true, "default": "-1" },
+                    { "option": "randomSeed2P", "kind": "text", "hidden": true, "default": "-1" },
+                    { "option": "sevenToNinePattern", "kind": "select", "hidden": true, "default": 0 },
+                    {
+                      "option": "sevenToNineType",
+                      "kind": "select",
+                      "hidden": true,
+                      "with": "sevenToNinePattern",
+                      "default": 0
+                    },
+                    { "option": "reuseArrangement", "kind": "button", "hidden": true },
+                    { "option": "newArrangement", "kind": "button", "hidden": true },
                     { "option": "playSide", "kind": "select", "default": "1P" },
                     { "option": "dpFlip", "kind": "toggle", "default": false },
                     { "option": "battleMode", "kind": "select", "default": "OFF" },
                     { "option": "gauge2P", "kind": "select", "default": "GROOVE" },
-                    { "option": "mRan1P", "kind": "toggle", "default": false },
-                    { "option": "mRan2P", "kind": "toggle", "default": false },
-                    { "option": "dBattleScratch", "kind": "toggle", "default": false }
+                    { "option": "mRan1P", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "mRan2P", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "dBattleScratch", "kind": "toggle", "hidden": true, "default": false }
                   ]
                 },
                 {
                   "title": "Modifiers",
+                  "hidden": true,
                   "items": [
-                    { "option": "openingMeasure", "kind": "select", "default": "lr2" },
-                    { "option": "lr2AddNotes", "kind": "slider", "default": 0 },
-                    { "option": "lr2Loudness", "kind": "slider", "default": 0 },
-                    { "option": "lr2AddLongNotes", "kind": "slider", "default": 0 },
-                    { "option": "lr2AddMines", "kind": "slider", "default": 0 },
-                    { "option": "scrollModifier", "kind": "select", "default": "OFF" },
-                    { "option": "scrollSection", "kind": "slider", "default": 4 },
-                    { "option": "scrollRate", "kind": "slider", "default": 0.5 },
-                    { "option": "mineModifier", "kind": "select", "default": "OFF" },
-                    { "option": "longNoteModifier", "kind": "select", "default": "OFF" },
-                    { "option": "longNoteOverride", "kind": "select", "default": "AUTO" },
-                    { "option": "lr2ExtraMode", "kind": "toggle", "default": false },
-                    { "option": "lr2ExtraLevel", "kind": "select", "default": 0 },
-                    { "option": "extraNoteDepth", "kind": "slider", "default": 0 },
-                    { "option": "extraNoteScratch", "kind": "toggle", "default": false },
-                    { "option": "longNoteRate", "kind": "slider", "default": 1 },
+                    { "option": "openingMeasure", "kind": "select", "hidden": true, "default": "lr2" },
+                    { "option": "lr2AddNotes", "kind": "slider", "hidden": true, "default": 0 },
+                    { "option": "lr2Loudness", "kind": "slider", "hidden": true, "default": 0 },
+                    { "option": "lr2AddLongNotes", "kind": "slider", "hidden": true, "default": 0 },
+                    { "option": "lr2AddMines", "kind": "slider", "hidden": true, "default": 0 },
+                    { "option": "scrollModifier", "kind": "select", "hidden": true, "default": "OFF" },
+                    {
+                      "option": "scrollSection",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "scrollModifier",
+                      "default": 4
+                    },
+                    {
+                      "option": "scrollRate",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "scrollModifier",
+                      "default": 0.5
+                    },
+                    { "option": "mineModifier", "kind": "select", "hidden": true, "default": "OFF" },
+                    { "option": "longNoteModifier", "kind": "select", "hidden": true, "default": "OFF" },
+                    { "option": "longNoteOverride", "kind": "select", "hidden": true, "default": "AUTO" },
+                    { "option": "lr2ExtraMode", "kind": "toggle", "hidden": true, "default": false },
+                    {
+                      "option": "lr2ExtraLevel",
+                      "kind": "select",
+                      "hidden": true,
+                      "with": "lr2ExtraMode",
+                      "default": 0
+                    },
+                    { "option": "extraNoteDepth", "kind": "slider", "hidden": true, "default": 0 },
+                    {
+                      "option": "extraNoteScratch",
+                      "kind": "toggle",
+                      "hidden": true,
+                      "with": "extraNoteDepth",
+                      "default": false
+                    },
+                    {
+                      "option": "longNoteRate",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "longNoteModifier",
+                      "default": 1
+                    },
                     {
                       "folder": "nanasigroove",
                       "title": "nanasigroove",
+                      "hidden": true,
                       "items": [
-                        { "option": "crazyJudge", "kind": "select", "default": "OFF" },
-                        { "option": "crazyHellJudge", "kind": "toggle", "default": false },
-                        { "option": "crazyAddMine", "kind": "toggle", "default": false },
-                        { "option": "crazyNotes", "kind": "select", "default": "OFF" }
+                        { "option": "crazyJudge", "kind": "select", "hidden": true, "default": "OFF" },
+                        { "option": "crazyHellJudge", "kind": "toggle", "hidden": true, "default": false },
+                        { "option": "crazyAddMine", "kind": "toggle", "hidden": true, "default": false },
+                        { "option": "crazyNotes", "kind": "select", "hidden": true, "default": "OFF" }
                       ]
                     }
                   ]
@@ -98,8 +178,8 @@
                     { "option": "autoPlay", "kind": "toggle", "default": false },
                     { "option": "autoScratch1P", "kind": "toggle", "default": false },
                     { "option": "autoScratch2P", "kind": "toggle", "default": false },
-                    { "option": "guideSE", "kind": "toggle", "default": false },
-                    { "option": "anyKey", "kind": "toggle", "default": false }
+                    { "option": "guideSE", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "anyKey", "kind": "toggle", "hidden": true, "default": false }
                   ]
                 },
                 {
@@ -107,13 +187,13 @@
                   "items": [
                     { "option": "practice", "kind": "toggle", "default": false },
                     { "option": "practiceStartGauge", "kind": "slider", "default": 20 },
-                    { "option": "practiceJudgeRank", "kind": "slider", "default": 0 },
-                    { "option": "practiceTotal", "kind": "slider", "default": 0 },
+                    { "option": "practiceJudgeRank", "kind": "slider", "hidden": true, "default": 0 },
+                    { "option": "practiceTotal", "kind": "slider", "hidden": true, "default": 0 },
                     { "option": "practiceRestBefore", "kind": "slider", "default": 1 },
                     { "option": "practiceRestAfter", "kind": "slider", "default": 1 },
-                    { "option": "practiceCarriedLongNotes", "kind": "toggle", "default": true },
+                    { "option": "practiceCarriedLongNotes", "kind": "toggle", "hidden": true, "default": true },
                     { "option": "practiceGauge", "kind": "select", "default": "NORMAL" },
-                    { "option": "practiceGaugeCategory", "kind": "select", "default": "MODE" },
+                    { "option": "practiceGaugeCategory", "kind": "select", "hidden": true, "default": "MODE" },
                     {
                       "folder": "tempo",
                       "title": "Tempo",
@@ -121,7 +201,7 @@
                         { "option": "tempoEnabled", "kind": "toggle", "default": false },
                         { "option": "tempoPercent", "kind": "slider", "default": 0 },
                         { "option": "tempoPitchMode", "kind": "select", "default": "pitch" },
-                        { "option": "tempoStretchAlgorithm", "kind": "select", "default": "wsola" }
+                        { "option": "tempoStretchAlgorithm", "kind": "select", "hidden": true, "default": "wsola" }
                       ]
                     }
                   ]
@@ -133,10 +213,10 @@
                       "folder": "replayView",
                       "title": "Replay / ghost",
                       "items": [
-                        { "option": "replayViewTempo", "kind": "toggle", "default": true },
-                        { "option": "replayViewHiSpeed", "kind": "toggle", "default": true },
-                        { "option": "replayViewCovers", "kind": "toggle", "default": true },
-                        { "option": "replayViewLift", "kind": "toggle", "default": true },
+                        { "option": "replayViewTempo", "kind": "toggle", "hidden": true, "default": true },
+                        { "option": "replayViewHiSpeed", "kind": "toggle", "hidden": true, "default": true },
+                        { "option": "replayViewCovers", "kind": "toggle", "hidden": true, "default": true },
+                        { "option": "replayViewLift", "kind": "toggle", "hidden": true, "default": true },
                         { "option": "scoreTarget", "kind": "select", "default": "RATE_AAA" },
                         { "option": "scoreTargetRate", "kind": "slider", "default": 90 },
                         { "option": "ghost", "kind": "select", "default": "OFF" },
@@ -167,21 +247,33 @@
                   "title": "Hi-speed",
                   "items": [
                     { "option": "hsFix", "kind": "select", "default": "OFF" },
-                    { "option": "windowHold", "kind": "toggle", "default": false },
-                    { "option": "normalHiSpeed", "kind": "toggle", "default": false },
-                    { "option": "normalHiSpeedLevel", "kind": "select", "default": 3 },
-                    { "option": "fixedDisplayArea", "kind": "toggle", "default": false },
+                    { "option": "windowHold", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "normalHiSpeed", "kind": "toggle", "hidden": true, "default": false },
+                    {
+                      "option": "normalHiSpeedLevel",
+                      "kind": "select",
+                      "hidden": true,
+                      "with": "normalHiSpeed",
+                      "default": 3
+                    },
+                    { "option": "fixedDisplayArea", "kind": "toggle", "hidden": true, "default": false },
                     { "option": "floatingHiSpeed", "kind": "toggle", "default": false },
                     { "option": "floatingSpeed", "kind": "slider", "default": 2 },
-                    { "option": "classicHiSpeed", "kind": "toggle", "default": false },
-                    { "option": "classicSpeed", "kind": "select", "default": 2 },
+                    { "option": "classicHiSpeed", "kind": "toggle", "hidden": true, "default": false },
+                    {
+                      "option": "classicSpeed",
+                      "kind": "select",
+                      "hidden": true,
+                      "with": "classicHiSpeed",
+                      "default": 2
+                    },
                     { "option": "hiSpeed", "kind": "slider", "default": 2 }
                   ]
                 },
                 {
                   "title": "Cover & LIFT",
                   "items": [
-                    { "option": "displayAreaInfo", "kind": "select", "default": "OFF" },
+                    { "option": "displayAreaInfo", "kind": "select", "hidden": true, "default": "OFF" },
                     { "option": "hiddenSudden1P", "kind": "select", "default": "OFF" },
                     { "option": "hiddenSudden2P", "kind": "select", "default": "OFF" },
                     { "option": "laneCover", "kind": "toggle", "default": false },
@@ -198,40 +290,53 @@
                     { "option": "bga", "kind": "select", "default": "ON" },
                     { "option": "bgaSize", "kind": "select", "default": "EXTEND" },
                     { "option": "scoreGraph", "kind": "toggle", "default": true },
-                    { "option": "bpmGuide", "kind": "toggle", "default": false },
-                    { "option": "guideStop", "kind": "toggle", "default": false },
-                    { "option": "guideScroll", "kind": "toggle", "default": false },
-                    { "option": "guideSpeed", "kind": "toggle", "default": false },
-                    { "option": "bpmChangeWarning", "kind": "toggle", "default": false },
-                    { "option": "visualConstant", "kind": "toggle", "default": false },
-                    { "option": "noteDurationMs", "kind": "slider", "default": 500 },
-                    { "option": "constantFadeMs", "kind": "slider", "default": 100 },
+                    { "option": "bpmGuide", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "guideStop", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "guideScroll", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "guideSpeed", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "bpmChangeWarning", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "visualConstant", "kind": "toggle", "hidden": true, "default": false },
+                    {
+                      "option": "noteDurationMs",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "visualConstant",
+                      "default": 500
+                    },
+                    {
+                      "option": "constantFadeMs",
+                      "kind": "slider",
+                      "hidden": true,
+                      "with": "visualConstant",
+                      "default": 100
+                    },
                     { "option": "laneBrightness", "kind": "slider", "default": 100 },
-                    { "option": "judgeDetail", "kind": "select", "default": "OFF" },
-                    { "option": "judgeDetailSplit", "kind": "toggle", "default": false },
-                    { "option": "judgeTargetDiff", "kind": "toggle", "default": false },
+                    { "option": "judgeDetail", "kind": "select", "default": "FAST_SLOW" },
+                    { "option": "judgeDetailSplit", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "judgeTargetDiff", "kind": "toggle", "hidden": true, "default": false },
                     { "option": "judgeCounts", "kind": "toggle", "default": true },
                     { "option": "judgePosition", "kind": "slider", "default": 0 },
-                    { "option": "judgeDisplay", "kind": "select", "default": "SKIN" },
-                    { "option": "showJudgeArea", "kind": "toggle", "default": false },
-                    { "option": "markProcessedNotes", "kind": "toggle", "default": false },
-                    { "option": "autoScratchNotes", "kind": "select", "default": "SHOW" },
-                    { "option": "showInvisibleNotes", "kind": "toggle", "default": false },
+                    { "option": "judgeDisplay", "kind": "select", "hidden": true, "default": "SKIN" },
+                    { "option": "showJudgeArea", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "markProcessedNotes", "kind": "toggle", "hidden": true, "default": false },
+                    { "option": "autoScratchNotes", "kind": "select", "hidden": true, "default": "SHOW" },
+                    { "option": "showInvisibleNotes", "kind": "toggle", "hidden": true, "default": false },
                     {
                       "folder": "lr2Mania",
                       "title": "LR2 mania options",
+                      "hidden": true,
                       "items": [
-                        { "option": "lr2Acceleration", "kind": "select", "default": "OFF" },
-                        { "option": "lr2Earthquake", "kind": "slider", "default": 0 },
-                        { "option": "lr2Tornado", "kind": "slider", "default": 0 },
-                        { "option": "lr2SuperLoop", "kind": "slider", "default": 0 },
-                        { "option": "lr2Char", "kind": "slider", "default": 0 },
-                        { "option": "lr2Heartbeat", "kind": "slider", "default": 0 },
-                        { "option": "lr2Nabeatsu", "kind": "slider", "default": 0 },
-                        { "option": "lr2SinCurve", "kind": "slider", "default": 0 },
-                        { "option": "lr2Wave", "kind": "slider", "default": 0 },
-                        { "option": "lr2SpiralEffect", "kind": "slider", "default": 0 },
-                        { "option": "lr2SideJump", "kind": "slider", "default": 0 }
+                        { "option": "lr2Acceleration", "kind": "select", "hidden": true, "default": "OFF" },
+                        { "option": "lr2Earthquake", "kind": "slider", "hidden": true, "default": 0 },
+                        { "option": "lr2Tornado", "kind": "slider", "hidden": true, "default": 0 },
+                        { "option": "lr2SuperLoop", "kind": "slider", "hidden": true, "default": 0 },
+                        { "option": "lr2Char", "kind": "slider", "hidden": true, "default": 0 },
+                        { "option": "lr2Heartbeat", "kind": "slider", "hidden": true, "default": 0 },
+                        { "option": "lr2Nabeatsu", "kind": "slider", "hidden": true, "default": 0 },
+                        { "option": "lr2SinCurve", "kind": "slider", "hidden": true, "default": 0 },
+                        { "option": "lr2Wave", "kind": "slider", "hidden": true, "default": 0 },
+                        { "option": "lr2SpiralEffect", "kind": "slider", "hidden": true, "default": 0 },
+                        { "option": "lr2SideJump", "kind": "slider", "hidden": true, "default": 0 }
                       ]
                     }
                   ]
@@ -486,7 +591,7 @@
           "title": "Advanced",
           "items": [
             { "option": "workers", "kind": "slider", "default": { "use": "workers" } },
-            { "option": "autoPauseOnBlur", "kind": "toggle", "default": false },
+            { "option": "autoPauseOnBlur", "kind": "toggle", "default": true },
             { "option": "showFPS", "kind": "toggle", "default": false },
             { "option": "fps", "kind": "monitor" },
             {

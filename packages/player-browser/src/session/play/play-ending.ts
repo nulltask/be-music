@@ -13,7 +13,6 @@ import type { BeMusicReplay, PlayedTempo } from '@be-music/player-engine/replay'
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import {
   countJudgmentTotals,
-  gaugePercent,
   playResultFromPlayState,
   type DisplayedScore,
   type LibraryChart,
@@ -31,7 +30,9 @@ import { resolvePostChartResultDelayMs } from './result-delay.ts';
  *
  * - A play that reaches its end holds the scene for a lead-out after the last note (`resolvePostChartResultDelayMs`,
  *   in chart time), then runs the theme / skin fade-out (LR2 timer 2, beatoraja `TIMER_FADEOUT`), then shows the
- *   result. Escape and F5 run the same fade-out. Escape once every note is judged ({@link isEveryNoteJudged}) ends the
+ *   result. On the built-in and LR2 families the lead-out also lasts until the chart's last background sound starts
+ *   (`lastBackgroundSoundSeconds`), as LR2's play does, so an outro cut into several sounds plays to its last one.
+ *   Escape and F5 run the same fade-out. Escape once every note is judged ({@link isEveryNoteJudged}) ends the
  *   play this way too, skipping what is left of the lead-out, rather than giving it up.
  * - A play cut short by its gauge emptying (a course stage, a HARD gauge ending on failure) stops at once, as LR2 and
  *   beatoraja do: no lead-out and no fade-out timer; the failure moment (LR2 timer 3, beatoraja `TIMER_FAILED`) starts,
@@ -65,6 +66,11 @@ export interface PlayEndingInput {
   finishMarginMs?: number;
   /** AUTO's last chart event; manual play defaults to its last judged note/tail. */
   chartEndSeconds?: number;
+  /**
+   * When the chart's last background sound starts, for a play still open to sound it. The lead-out waits for it unless
+   * the family times its own music end (`musicEndDelayMs`).
+   */
+  lastBackgroundSoundSeconds?: number;
 }
 
 export interface PlayEnding {
@@ -74,6 +80,8 @@ export interface PlayEnding {
   leadOutMs: number;
   musicEndAtSeconds?: number;
   finishMarginMs?: number;
+  /** The chart second the lead-out waits for, when a background sound starts after it would have ended. */
+  lastSoundAtSeconds?: number;
 }
 
 export function resolvePlayEnding(input: PlayEndingInput): PlayEnding {
@@ -104,10 +112,16 @@ export function resolvePlayEnding(input: PlayEndingInput): PlayEnding {
         chartToElapsedSeconds(Math.max(0, (musicEndAtSeconds - currentSeconds) * 1000), input.tempo) + finishMarginMs,
     };
   }
-  return {
-    failed,
-    leadOutMs: chartToElapsedSeconds(resolvePostChartResultDelayMs(notes, input.timing, currentSeconds), input.tempo),
-  };
+  const leadOutChartMs = resolvePostChartResultDelayMs(notes, input.timing, currentSeconds);
+  const lastSoundAtSeconds = input.lastBackgroundSoundSeconds;
+  if (lastSoundAtSeconds !== undefined && (lastSoundAtSeconds - currentSeconds) * 1000 > leadOutChartMs) {
+    return {
+      failed,
+      lastSoundAtSeconds,
+      leadOutMs: chartToElapsedSeconds((lastSoundAtSeconds - currentSeconds) * 1000, input.tempo),
+    };
+  }
+  return { failed, leadOutMs: chartToElapsedSeconds(leadOutChartMs, input.tempo) };
 }
 
 /**
@@ -139,7 +153,7 @@ export interface PlayEndingContext {
   readonly audioBus: AudioBusHandle | undefined;
   readonly chart: LibraryChart | undefined;
   readonly score: DisplayedScore;
-  /** The engine's gauge as of its last frame: its clear border and the TOTAL it runs on. */
+  /** The engine's gauge as of its last frame. */
   readonly gaugeState: PlayerGaugeSummary;
   playState: PlayState;
   secondPlayer?: SecondPlayerState;
@@ -151,9 +165,9 @@ export interface PlayEndingContext {
   readonly practice?: boolean;
   /** The tempo the play ran at, which turns its chart time into the time played. */
   readonly playedTempo: PlayedTempo;
-  /** The chart as prepared for the engine, which says the scroll modifier it was prepared with and what that drew. */
+  /** The chart as prepared for the engine, which says the BATTLE and scroll modifiers it was prepared with. */
   readonly preparedChart?:
-    | Pick<PreparedPlaybackChartData, 'scrollModifierApplied' | 'scrollModifierTimeline'>
+    | Pick<PreparedPlaybackChartData, 'modifiers' | 'scrollModifierTimeline' | 'battleMode'>
     | undefined;
   /** The ruleset's judge windows for the chart, once the engine told them. */
   readonly judgeWindows?: { readonly note: PlayJudgeWindows } | undefined;
@@ -265,8 +279,7 @@ export function cancelPendingHandOver(ctx: Pick<PlayEndingContext, 'exitFadeOutH
  * The play as a result (`PlaySession.getResultData`): read off the play state (`playResultFromPlayState`), with the
  * graphs ending at the playhead so they reach the right edge even when the last judgment came well before the chart's
  * end, the clear lamp by the one clear-lamp rule, and each player's scores as the readouts show them (under LR2 with the
- * POOR judgments alone beside them, `judgedPoor`, so a record's BP counts each empty POOR once); with the gauge's clear
- * border (in percent) and TOTAL, which a beatoraja result skin shows.
+ * POOR judgments alone beside them, `judgedPoor`, so a record's BP counts each empty POOR once).
  */
 export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
   if (!ctx.chart) {
@@ -274,6 +287,8 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
   }
   const gauge = ctx.gaugeState;
   const judgeWindows = ctx.judgeWindows !== undefined ? { judgeWindows: ctx.judgeWindows.note } : {};
+  const battleMode = ctx.preparedChart?.battleMode;
+  const battle = battleMode !== undefined ? { battleMode } : {};
   const result = playResultFromPlayState(ctx.playState, {
     chart: ctx.chart,
     ...(ctx.practice === true ? { practice: true } : {}),
@@ -284,14 +299,13 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
     fast: ctx.fastCount,
     slow: ctx.slowCount,
     ...(ctx.replay !== undefined ? { replay: ctx.replay } : {}),
-    ...(ctx.options.replay !== undefined ? { fromReplay: true } : {}),
+    ...(ctx.options.replay !== undefined ? { playedReplay: ctx.options.replay } : {}),
     ...(ctx.options.autoPlay === true ? { autoPlay: true } : {}),
-    ...(ctx.preparedChart?.scrollModifierApplied !== undefined
-      ? { scrollModifier: ctx.preparedChart.scrollModifierApplied }
-      : {}),
+    ...(ctx.preparedChart !== undefined ? { scrollModifier: ctx.preparedChart.modifiers.scrollModifier } : {}),
     ...(ctx.preparedChart?.scrollModifierTimeline !== undefined
       ? { scrollModifierTimeline: ctx.preparedChart.scrollModifierTimeline }
       : {}),
+    ...battle,
     ...judgeWindows,
   });
   const second = ctx.secondPlayer;
@@ -306,6 +320,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
             tempo: ctx.playedTempo,
             judgeRuleset: ctx.resolveJudgeRuleset(),
             ...(ctx.options.autoPlay === true ? { autoPlay: true } : {}),
+            ...battle,
             ...judgeWindows,
           }),
         }
@@ -342,8 +357,5 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
           },
         }
       : {}),
-    ...(gauge.max > 0 ? { gaugeBorder: gaugePercent({ current: gauge.clearThreshold, max: gauge.max }) } : {}),
-    // The TOTAL the engine reports; the placeholder gauge before its first frame has none.
-    ...(gauge.effectiveTotal > 0 ? { gaugeTotal: gauge.effectiveTotal } : {}),
   };
 }

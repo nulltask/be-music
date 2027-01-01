@@ -38,8 +38,6 @@ export interface ChartLaneArrangementOptions {
   readonly ruleset?: RulesetId;
   /** The player's DP FLIP. */
   readonly dpFlip?: boolean;
-  /** The battle mode the player picked; the prepared chart holds the effective one. */
-  readonly battleMode?: string;
   /** Each side's lane random seed (`-1` draws a new one). */
   readonly randomSeed1P?: string;
   readonly randomSeed2P?: string;
@@ -115,7 +113,7 @@ export function arrangeChartLanes(
 
   const lr2Sort = collectLR2SortInput(prepared, lanes, ruleset, playVariant, options.course === true, arrays);
   const conditionalBlocks = resolveConditionalPlayBlocks(
-    prepared.resolvedChart.source.bms.conditionalBlocks ?? [],
+    prepared.resolvedChart.source.prepared?.conditionalBlocks ?? [],
     prepared.resolvedChart,
   );
   for (const side of ['1P', '2P'] as const) {
@@ -190,7 +188,7 @@ function applyDPFlip(
   const chartCopied = prepared.chartNotes === 'COPY' || prepared.chartNotes === 'DBLCOPY';
   const flipVariant =
     prepared.battleMode === 'SP-TO-DP'
-      ? options.battleMode === 'SP-TO-DP-CORRECTED'
+      ? prepared.modifiers.battleMode === 'SP-TO-DP-CORRECTED'
         ? undefined
         : prepared.battleSourceVariant
       : prepared.resolvedChart.playVariant;

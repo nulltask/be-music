@@ -1,6 +1,6 @@
 {
   "name": "@be-music/shared-utils",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Shared utilities with browser-safe and Node.js-specific entry points",
   "license": "MIT",
   "files": [
@@ -34,11 +34,6 @@
       "source": "./src/optional-node-module.ts",
       "types": "./dist/optional-node-module.d.ts",
       "default": "./dist/optional-node-module.js"
-    },
-    "./path": {
-      "source": "./src/path.ts",
-      "types": "./dist/path.d.ts",
-      "default": "./dist/path.js"
     },
     "./pcm": {
       "source": "./src/pcm.ts",

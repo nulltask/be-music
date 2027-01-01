@@ -1,4 +1,5 @@
-import { bindingHashes, chartHashKey, type ChartHash } from '@be-music/registry-schema';
+import { bindingHashes, chartHashKey } from '@be-music/registry-schema';
+import type { Row } from './db/rows.ts';
 
 export type { ChartHash } from '@be-music/registry-schema';
 
@@ -17,7 +18,7 @@ export async function chartFingerprintsByHash(db: D1Database, hashes: unknown): 
        order by a.kind, a.hash, a.chart_fingerprint`,
     )
     .bind(JSON.stringify(valid))
-    .all<{ kind: ChartHash['kind']; hash: string; chart_fingerprint: string }>();
+    .all<Row<'confirmed_chart_file', 'kind' | 'hash' | 'chart_fingerprint'>>();
   const found: Record<string, string[]> = {};
   for (const row of rows.results) (found[chartHashKey(row)] ??= []).push(row.chart_fingerprint);
   return found;

@@ -51,9 +51,9 @@ describe('resolveCourseTarget', () => {
     expect(of('RANK_NEXT', 300)).toEqual({ name: 'NEXT RANK', exScore: 320 });
   });
 
-  test('reads NO DATA with a score of 0 for a target the course has no score for', () => {
+  test('gives none for a target the course has no score for', () => {
     const options = { scoreTarget: 'IR_RANK_1', scoreTargetRate: 90 } as const;
-    expect(resolveCourseTarget(options, { totalNotes: 270 })).toEqual({ name: 'NO DATA', exScore: 0 });
+    expect(resolveCourseTarget(options, { totalNotes: 270 })).toBeUndefined();
   });
 });
 
@@ -64,17 +64,17 @@ describe('courseBestRecordKey', () => {
     expect(a).toBe(`course:grade:gauge_lr2+grade_mirror:${MD5.join(',')}`);
   });
 
-  test('separates revised stage layouts without moving legacy course records', () => {
+  test('separates revised stage layouts from the records of an ordinary course', () => {
     const original = course();
     const revised = course();
     revised.stages[1]!.chart!.chart.bms.keyMode = 4;
     const other = course();
     other.stages[0]!.chart!.chart.bms.keyMode = 4;
-    const legacy = courseBestRecordKey(original);
+    const ordinary = courseBestRecordKey(original);
     const key = courseBestRecordKey(revised);
-    expect(key).not.toBe(legacy);
+    expect(key).not.toBe(ordinary);
     expect(key).not.toBe(courseBestRecordKey(other));
-    const records = new Map<string, BeMusicChartBestRecord>([[legacy, { lamp: 'HARD' }]]);
+    const records = new Map<string, BeMusicChartBestRecord>([[ordinary, { lamp: 'HARD' }]]);
     expect(lookupCourseBestRecord(revised, records)).toBeUndefined();
     records.set(key, { lamp: 'NORMAL' });
     expect(lookupCourseBestRecord(revised, records)?.lamp).toBe('NORMAL');
@@ -86,7 +86,7 @@ describe('courseBestRecordKey', () => {
     seedPlaceholderChartFingerprint(entry.stages[1]!.chart!.chart, 'bmfp0:x');
     delete entry.stages[2]!.chart;
     expect(courseBestRecordKey(entry)).toBe(
-      courseBestRecordKey(course()).replace(`${MD5[1]},${MD5[2]}`, `v1:?:${MD5[1]},v1:?:${MD5[2]}`),
+      courseBestRecordKey(course()).replace(`${MD5[1]},${MD5[2]}`, `v0:?:${MD5[1]},v0:?:${MD5[2]}`),
     );
   });
 

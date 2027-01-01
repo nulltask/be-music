@@ -1,9 +1,10 @@
 import { normalizeCourseConstraints } from '@be-music/player-engine/course';
-import type {
-  BeMusicCourseReplay,
-  BeMusicReplay,
-  ReplayCourseResult,
-  ReplayRulesetResult,
+import {
+  isReplayGivenUp,
+  type BeMusicCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  type ReplayRulesetResult,
 } from '@be-music/player-engine/replay';
 
 /** Why a course run that passed `checkCourseReplayEligibility` is still refused. */
@@ -12,7 +13,10 @@ export type CourseRunRejection =
   | 'course-ruleset-mismatch'
   /** A stage did not play under the course's constraints (gauge set, judge constraint, lane option). */
   | 'course-constraint-mismatch'
-  /** A stage's recorded carry-in is not the state the previous stage, re-simulated, left; or a stage was played after one that ended the run. */
+  /**
+   * A stage's recorded carry-in is not the state the previous stage, re-simulated, left; a stage was played after one
+   * that ended the run; or a NONSTOP run's one play says it began in another state than a play's own.
+   */
   | 'course-carry-in-mismatch'
   /** The run stopped before the last stage though its last stage played neither failed nor was given up. */
   | 'aborted';
@@ -69,20 +73,25 @@ function stageFailed(result: ReplayRulesetResult): boolean {
  *   arrangement (`chart.chartPlayOptions.options.random`, which wins over the lock);
  * - every stage after the first carried in exactly the state the previous stage, re-simulated, left (gauge, course
  *   combo and max combo), and the first carried in nothing;
- * - no stage was played after one that ended the run: one that failed, or one given up (ESC, `play.aborted`) where the
+ * - no stage was played after one that ended the run: one that failed, or one given up (`isReplayGivenUp`) where the
  *   course gauge does not go on past it (`courseGoesOnAfterGivingUp`: LR2's does while it holds);
  * - a run that stopped before the last stage stopped because its last stage played failed or was given up. A course with
  *   a stage given up is a failed run, as LR2 records it.
  *
- * A NONSTOP run was one play of the stitched chart: only that play's settings are checked against the constraints. It
- * carried nothing in, and wherever it stopped (cleared, failed, or given up with ESC) the re-simulation scores it.
+ * A NONSTOP run was one play of the stitched chart: that play's settings are checked against the constraints. It
+ * carried nothing in and ran on the gauge of its own notes, so it may record neither (`carryIn`, `gaugeNotes`), which
+ * the re-simulation would start from. Wherever it stopped (cleared, failed, or given up with ESC) the re-simulation
+ * scores it.
  */
 export function checkCourseRun(courseLog: BeMusicCourseReplay, simulated: ReplayCourseResult): CourseRunCheck {
   const expected = expectedStageSettings(courseLog.course.constraints);
   if (courseLog.nonstop !== undefined) {
-    return playsUnderConstraints(courseLog.nonstop.replay, expected)
+    const { replay } = courseLog.nonstop;
+    if (!playsUnderConstraints(replay, expected)) return { ok: false, reason: 'course-constraint-mismatch' };
+    const { carryIn, gaugeNotes } = replay.play.course!;
+    return carryIn === undefined && gaugeNotes === undefined
       ? { ok: true }
-      : { ok: false, reason: 'course-constraint-mismatch' };
+      : { ok: false, reason: 'course-carry-in-mismatch' };
   }
   const played = courseLog.stages.filter((entry) => entry.played).map((entry) => entry.replay);
   for (const [index, stage] of played.entries()) {
@@ -113,7 +122,8 @@ export function checkCourseRun(courseLog: BeMusicCourseReplay, simulated: Replay
     }
   }
   const last = simulated.stages.at(-1);
-  const givenUp = played.at(-1)?.play.aborted === true;
+  const lastPlayed = played.at(-1);
+  const givenUp = lastPlayed !== undefined && isReplayGivenUp(lastPlayed.play);
   if (played.length < courseLog.stages.length && !givenUp && (last === undefined || !stageFailed(last))) {
     return { ok: false, reason: 'aborted', stage: played.length - 1 };
   }

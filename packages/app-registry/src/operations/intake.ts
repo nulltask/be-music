@@ -1,7 +1,9 @@
 import * as v from 'valibot';
 import { auditStatement } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
+import type { Row } from '../db/rows.ts';
 import { registrySettings } from '../db/schema.ts';
+import { INTAKE_REASON_PATH } from '../http/problem-text.ts';
 import { Problem } from '../http/problem.ts';
 
 /**
@@ -28,7 +30,7 @@ export async function readIntake(db: D1Database): Promise<Intake> {
   const row = await db
     .prepare('select value_json, updated_at, updated_by_sub from registry_settings where key = ?')
     .bind(INTAKE_KEY)
-    .first<{ value_json: string; updated_at: number; updated_by_sub: string }>();
+    .first<Row<'registry_settings', 'value_json' | 'updated_at' | 'updated_by_sub'>>();
   if (row === null) return { paused: false };
   try {
     const value = v.parse(intakeSchema, JSON.parse(row.value_json));
@@ -51,6 +53,8 @@ export async function assertIntakeOpen(c: AppContext): Promise<void> {
       503,
       'intake-paused',
       `The Registry is not accepting new uploads or jobs for now${intake.reason ? `: ${intake.reason}` : '.'}`,
+      // Apart too, so a page can show the reason after its own explanation (src/http/problem-text.ts).
+      intake.reason === undefined ? undefined : [{ path: INTAKE_REASON_PATH, message: intake.reason }],
     );
   }
 }

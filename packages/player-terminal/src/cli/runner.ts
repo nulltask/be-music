@@ -2,6 +2,7 @@ import { resolveChart } from '@be-music/chart-model';
 import { isCLIEntryPoint } from '@be-music/shared-utils/cli';
 import { stat } from 'node:fs/promises';
 import { dirname, extname, relative } from 'node:path';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import { resolveCLIPath } from '@be-music/shared-utils/cli-path';
 import {
   createFileLogger,
@@ -23,6 +24,7 @@ import {
 } from '@be-music/player-engine';
 import { loadStageFileANSIImage, type StageFileANSIImage } from '../bga.ts';
 import { runNodeGameplayRuntime } from '../node/node-gameplay-runtime.ts';
+import type { NodeGameplayWorkerPlayOptions } from '../node/node-gameplay-worker-protocol.ts';
 import { ensureSEAEmbeddedNodeModules } from '../node/sea-embedded-modules.ts';
 import { supportsKittyGraphicsProtocol } from '../tui/kitty-graphics.ts';
 import {
@@ -101,55 +103,43 @@ export {
 } from './play-loading-screen.ts';
 export { createMusicSelectSelectedMetadataLines, createMusicSelectControlLines } from './music-select-screen.ts';
 
+/**
+ * Where the player is on the select screen, carried through a play and its result so that they come back to it. Each
+ * field is always written, so that a step cannot drop one.
+ */
+interface SelectPosition {
+  focusKey: string | undefined;
+  playMode: PlayMode;
+  highSpeed: number;
+  difficultyFilter: MusicSelectDifficultyFilter | undefined;
+}
+
 type DirectorySceneState =
-  | {
-      kind: 'select';
-      focusKey?: string;
-      playMode: PlayMode;
-      highSpeed: number;
-      difficultyFilter?: MusicSelectDifficultyFilter;
-    }
-  | {
-      kind: 'play';
-      chartPath: string;
-      focusKey?: string;
-      playMode: PlayMode;
-      highSpeed: number;
-      difficultyFilter?: MusicSelectDifficultyFilter;
-    }
-  | {
-      kind: 'result';
-      played: PlayedChartResult;
-      focusKey?: string;
-      playMode: PlayMode;
-      highSpeed: number;
-      difficultyFilter?: MusicSelectDifficultyFilter;
-    }
-  | {
-      kind: 'exit';
-      exitCode: number;
-    };
+  | ({ kind: 'select' } & SelectPosition)
+  | ({ kind: 'play'; chartPath: string } & SelectPosition)
+  | ({ kind: 'result'; played: PlayedChartResult } & SelectPosition)
+  | { kind: 'exit'; exitCode: number };
 
 type ResultScreenExitAction = Exclude<ResultScreenAction, 'replay'>;
 const DIRECTORY_CHART_EXTENSIONS_LABEL = '.bms, .bme, .bml, .pms, .bmc, .bmd, .bmson, .n2s, .lrs';
 let activePlayerLogger: Logger = createNoopLogger();
 
 export async function main(): Promise<void> {
-  const rawArgs = process.argv.slice(2);
-  if (rawArgs.includes('--help') || rawArgs.includes('-h')) {
-    printUsage();
-    return;
-  }
-  const overrideFlags = resolveCLIConfigOverrideFlags(rawArgs);
   let args: CLIArgs;
   try {
-    args = parseArgs(rawArgs);
+    args = parseArgs(process.argv.slice(2));
   } catch (error) {
     process.stdout.write(`${formatCLIParseError(error)}\n\n`);
     printUsage();
     process.exitCode = 1;
     return;
   }
+  if (args.help) {
+    printUsage();
+    return;
+  }
+  for (const option of args.ignored) process.stderr.write(`Warning: ${option} no longer has any effect.\n`);
+  const overrideFlags = resolveCLIConfigOverrideFlags(args);
 
   let persistedConfig = createDefaultPersistedPlayerConfig();
   try {
@@ -252,6 +242,8 @@ async function runDirectoryInput(
   let persistedConfig = persistMusicSelectConfig(initialConfig, rootDir, {
     playMode: initialConfig.playMode,
     highSpeed: initialConfig.highSpeed,
+    selectedChartFile: undefined,
+    focusKey: undefined,
   });
   let candidates: string[];
   const startupLoadingAbortCapture = beginLoadingAbortCapture();
@@ -492,8 +484,8 @@ function persistMusicSelectConfig(
   state: {
     playMode: PlayMode;
     highSpeed: number | undefined;
-    selectedChartFile?: string;
-    focusKey?: string;
+    selectedChartFile: string | undefined;
+    focusKey: string | undefined;
   },
 ): PersistedPlayerConfig {
   return resolvePersistedConfigForMusicSelect(
@@ -759,13 +751,7 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
         onLoadProgress: reportPlayLoadingProgress
           ? (progress: PlayerLoadProgress): void => {
               const mappedRatio = 0.22 + Math.max(0, Math.min(1, progress.ratio)) * 0.76;
-              reportPlayLoadingProgress({
-                ratio: mappedRatio,
-                message: progress.message,
-                detail: progress.detail,
-                audioStatus: progress.audioStatus,
-                graphicsStatus: progress.graphicsStatus,
-              });
+              reportPlayLoadingProgress({ ...progress, ratio: mappedRatio });
             }
           : undefined,
         onLoadComplete: () => {
@@ -908,8 +894,27 @@ async function renderPlayPreviewAudio(
   });
 }
 
-function createPlayOptionsFromCLIArgs(args: CLIArgs, chartPath: string) {
-  return {
+/** The arguments that the command line reads itself. Every other one is an option of the play, under the same name. */
+type CommandLineArg =
+  | 'input'
+  | 'help'
+  | 'given'
+  | 'ignored'
+  | 'logFile'
+  | 'auto'
+  | 'autoScratch'
+  | 'chartCompatibility'
+  | 'openingMeasure'
+  | 'renderAudioPath';
+
+/**
+ * The options of a play that the command line sets. An argument added to {@link CLIArgs} does not compile until it is
+ * named here, as an option of the play, or in {@link CommandLineArg}.
+ */
+function createPlayOptionsFromCLIArgs(args: CLIArgs, chartPath: string): NodeGameplayWorkerPlayOptions {
+  return withoutUndefined<
+    Pick<NodeGameplayWorkerPlayOptions, Exclude<keyof CLIArgs, CommandLineArg> | 'audioBaseDir' | 'laneModeExtension'>
+  >({
     inferBmsLNTypeWhenMissing: args.inferBmsLNTypeWhenMissing,
     showInvisibleNotes: args.showInvisibleNotes,
     compressor: args.compressor,
@@ -949,7 +954,7 @@ function createPlayOptionsFromCLIArgs(args: CLIArgs, chartPath: string) {
     tui: args.tui,
     kittyGraphics: args.kittyGraphics,
     videoBGAStreaming: args.videoBGAStreaming,
-  };
+  });
 }
 
 export function resolveEffectivePlayModeFromCLIArgs(args: Pick<CLIArgs, 'auto' | 'autoScratch' | 'tui'>): PlayMode {

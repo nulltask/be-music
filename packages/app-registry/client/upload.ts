@@ -1,11 +1,10 @@
 import { chartFolders, runBatch, type BulkItem } from './bulk.ts';
-import { Check, Pause, Play, RotateCw } from 'lucide-static';
-import { unsafeHTML } from 'lit/directives/unsafe-html.js';
+import { Check, Clock, ExternalLink, LoaderCircle, TriangleAlert, Play, RotateCw, Upload } from 'lucide-static';
 import { zipSync, type Zippable } from 'fflate';
 import { progressTemplate } from '@be-music/service-web-theme/client';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { html, nothing } from 'lit';
-import { problemText } from '../src/http/problem-text.ts';
+import { problemExplanation } from '../src/http/problem-text.ts';
 import { WAITING_RING_CLASS, waitingStatusClass } from '../src/pages/waiting-status.ts';
 import { claimProofPrefix } from '../src/drafts/claim-proof.ts';
 import { localModifiedAt } from '../src/drafts/modified-time.ts';
@@ -16,9 +15,14 @@ import { renderOwned } from './owned.ts';
 import { RATE_LIMITED_WAIT_MS, sendWithinLimit } from './rate-limit-wait.ts';
 import { protectUpload } from './upload-guard.ts';
 import { messages } from './messages.ts';
-import { holdRegistrationWhileUploading, isRegistrationForm } from './registration.ts';
-import { isDocked, keepUpload, uploadsPending, type LiveUpload } from './upload-dock.ts';
+import { keepRegistration } from './registration.ts';
+import { reloadLoses } from './reload.ts';
+import { isDocked, keepUpload, type LiveUpload } from './upload-dock.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
+import { PickedBMS } from './upload-align.ts';
+import { restView } from './upload-rest.ts';
+import { uploadIcon } from './upload-icon.ts';
+import { reviewTracks } from './bulk-review.ts';
 import {
   bytesInParts,
   claimBatchLength,
@@ -28,14 +32,11 @@ import {
   planSends,
   planUploads,
   prepareUploadPaths,
-  UNSUPPORTED_ARCHIVES,
   uploadProgress,
   type ExistingUpload,
   type UploadStep,
 } from './upload-plan.ts';
-
-const uploadIcon = (svg: string) =>
-  html`<span class="inline-flex [&>svg]:size-4" aria-hidden="true">${unsafeHTML(svg)}</span>`;
+import { keepSkippedArchives, skippedArchivesNote, withoutArchives } from './skipped-archives.ts';
 
 /** A ZIP is read whole in the page; a larger one is extracted by the author and picked as a folder. */
 /** A live status with a visual indicator, as the server pages draw it (src/pages/draft-pages.ts). */
@@ -80,33 +81,64 @@ interface UploadState {
   files: FileProgress[];
   running: boolean;
   notice?: string;
+  /** The archives the pick held, which are not uploaded. */
+  skipped: string[];
   /** The files the Registry held already, which were not sent (section 5.1). */
   reused: { files: number; bytes: number };
-  error?: string;
+  error?: ReturnType<typeof uploadFailure>;
   /** The session ended and could not be renewed: the upload waits for the author to sign in again. */
   signedOut?: boolean;
   committing: boolean;
 }
 
+const emptyUpload = (): UploadState => ({
+  files: [],
+  running: false,
+  committing: false,
+  skipped: [],
+  reused: { files: 0, bytes: 0 },
+});
+
 class RequestError extends Error {
   readonly status: number;
   /** The problem's code, when the answer carried one. */
   readonly code: string | undefined;
-  constructor(status: number, message: string, code?: string) {
+  /** What the code means, in the page's language. */
+  readonly explanation: string | undefined;
+  constructor(status: number, message: string, code?: string, explanation?: string) {
     super(message);
     this.status = status;
     this.code = code;
+    this.explanation = explanation;
   }
 }
 
 /** A refused response as an error the page can show: its code explained in the page's language, or its detail. */
 async function requestError(response: Response): Promise<RequestError> {
-  const problem = (await response.json().catch(() => ({}))) as { detail?: string; code?: string };
+  const problem = (await response.json().catch(() => ({}))) as {
+    detail?: string;
+    code?: string;
+    issues?: { path: string; message: string }[];
+  };
   const locale = document.documentElement.lang === 'ja' ? 'ja' : 'en';
-  const explained = problem.code === undefined ? undefined : problemText(locale, problem.code);
+  const explained = problemExplanation(locale, problem);
   // In English the detail says more than the code's explanation; in Japanese only the explanation is readable.
   const message = locale === 'ja' ? (explained ?? problem.detail) : (problem.detail ?? explained);
-  return new RequestError(response.status, message ?? `HTTP ${response.status}`, problem.code);
+  return new RequestError(response.status, message ?? `HTTP ${response.status}`, problem.code, explained);
+}
+
+function uploadFailure(cause: unknown): { error: string; detail?: string } {
+  const t = messages();
+  const message = cause instanceof Error ? cause.message : String(cause);
+  if (cause instanceof RequestError) {
+    const error =
+      cause.explanation ||
+      (cause.status === 403 ? t.denied : cause.status >= 500 ? t.serverError : t.registrationFailed);
+    const status = `HTTP ${cause.status}`;
+    return { error, detail: message === error || message === status ? status : `${status} · ${message}` };
+  }
+  if (cause instanceof TypeError) return { error: t.networkError, detail: message };
+  return { error: message || t.failedUpload };
 }
 
 const renewSession = sharedRenewal(renewInFrame);
@@ -220,44 +252,38 @@ async function unzipFile(file: File): Promise<DistributionFile[]> {
 }
 
 /**
- * Commits a draft's uploaded files at its current generation, which queues the scan. Returns why it failed, or
+ * Removes the files in `removing`, then commits a draft's uploaded files at its current generation, which queues the scan. Returns why it failed, or
  * nothing; a draft committed already (another tab, or the registration sent with every file in) is not a failure.
  */
-async function commitFiles(draftId: string): Promise<string | undefined> {
+async function commitFiles(draftId: string, removing: readonly string[], state: UploadState) {
   try {
+    await removeFiles(draftId, removing);
     const draft = (await (await call(`/v0/drafts/${draftId}`)).json()) as { generation: number };
     await postJSON(`/v0/drafts/${draftId}/inventory/commit`, {}, { 'if-match': `"${draft.generation}"` });
   } catch (error) {
     if (error instanceof RequestError && error.status === 409) return undefined;
-    return error instanceof Error ? error.message : String(error);
+    if (error instanceof RequestError && error.status === 401) state.signedOut = true;
+    return uploadFailure(error);
   }
   return undefined;
 }
 
-/**
- * The registration form beside the upload: sent in place while `busy()` holds, so the upload goes on, and watched for
- * text the author is typing but has not sent.
- */
-function watchRegistration(busy: () => boolean, changed: () => void) {
-  let typing = false;
-  document.addEventListener('input', (event) => {
-    const form = (event.target as Element | null)?.closest('form');
-    if (form instanceof HTMLFormElement && isRegistrationForm(form)) typing = true;
-  });
-  holdRegistrationWhileUploading(document, busy, (saved) => {
-    if (saved) typing = false;
-    changed();
-  });
-  return { typing: () => typing };
+/** The files of a BMS from a pick or a drop, and the archives left out of it: only a single ZIP is opened. */
+async function distributionFiles(given: readonly DistributionFile[]) {
+  const sorted = withoutArchives(await openedFiles(given));
+  if ('refused' in sorted) throw new Error(messages().unsupportedArchive(sorted.refused));
+  return sorted;
 }
 
-/** The files of a BMS from a pick or a drop: a single ZIP is opened, other archives are refused. */
-async function distributionFiles(files: readonly DistributionFile[]): Promise<DistributionFile[]> {
-  const archive = files.find((entry) => UNSUPPORTED_ARCHIVES.test(entry.path));
-  if (archive !== undefined) throw new Error(messages().unsupportedArchive(archive.path));
+async function openedFiles(files: readonly DistributionFile[]): Promise<DistributionFile[]> {
+  if (files.length > 1 && files.some(({ path }) => /^[^/]+\.zip$/i.test(path))) throw new Error(messages().oneZip);
   if (files.length === 1 && /\.zip$/i.test(files[0]!.path)) return unzipFile(files[0]!.file as File);
   return files.filter((entry) => !/(^|\/)\.DS_Store$/.test(entry.path));
 }
+
+/** Whether a pick is a folder or a ZIP, which holds a whole BMS more often than not. */
+const isPacked = (given: readonly DistributionFile[]) =>
+  given.some(({ path }) => path.includes('/') || /\.zip$/i.test(path));
 
 /** The same settings submission as a single registration, with track fields left for the scan. */
 async function registerFolder(draftId: string, settings: FormData) {
@@ -280,6 +306,26 @@ async function registerFolder(draftId: string, settings: FormData) {
   if (response.status === 204) return;
   const page = new DOMParser().parseFromString(await response.text(), 'text/html');
   throw new Error(page.querySelector('[data-form-error]')?.textContent?.trim() || messages().registrationFailed);
+}
+
+/** Submits the registration of one folder of a bulk upload, once its files are in. */
+async function submitFolder(draftId: string, settings: FormData, state: UploadState, update: () => void) {
+  state.committing = true;
+  state.notice = messages().startingScan;
+  update();
+  try {
+    await protectUpload(() => registerFolder(draftId, settings));
+    return 'submitted';
+  } catch (error) {
+    if (error instanceof RequestError && error.status === 401) {
+      state.signedOut = true;
+      return 'paused';
+    }
+    return uploadFailure(error);
+  } finally {
+    state.committing = false;
+    state.notice = undefined;
+  }
 }
 
 /** Bind every request, including retries, to one folder's draft and abort signal. */
@@ -558,16 +604,31 @@ async function claimFiles(
   await asking;
 }
 
-async function transferFiles(transfer: Transfer) {
-  const { draftId, picked, controller, state, update } = transfer;
+/** The files a draft holds, sent or partly sent. */
+async function draftFiles(draftId: string, signal: AbortSignal): Promise<ExistingUpload[]> {
+  signal.throwIfAborted();
+  const { items } = (await (await call(`/v0/drafts/${draftId}/uploads`, { signal })).json()) as {
+    items: ExistingUpload[];
+  };
+  signal.throwIfAborted();
+  return items;
+}
+
+/** One request removes at most this many files (`UPLOAD_REMOVAL_FILES`). */
+const REMOVAL_FILES = 1000;
+
+async function removeFiles(draftId: string, ids: readonly string[]) {
+  for (let start = 0; start < ids.length; start += REMOVAL_FILES) {
+    await postJSON(`/v0/drafts/${draftId}/upload-removals`, { uploads: ids.slice(start, start + REMOVAL_FILES) });
+  }
+}
+
+async function transferFiles(transfer: Transfer, existing: readonly ExistingUpload[]) {
+  const { picked, controller, state, update } = transfer;
   const { sendFile, sendBundle, retrying } = fileSender(transfer);
-  controller.signal.throwIfAborted();
-  const uploads = await call(`/v0/drafts/${draftId}/uploads`, { signal: controller.signal });
-  const existing = (await uploads.json()) as { items: ExistingUpload[] };
-  controller.signal.throwIfAborted();
   const steps = planUploads(
     picked.map((entry) => ({ path: entry.path, size: entry.file.size, lastModified: entry.lastModified })),
-    existing.items,
+    existing,
     Date.now(),
   );
   steps.forEach((step, index) => {
@@ -631,12 +692,27 @@ async function transferFiles(transfer: Transfer) {
         for (const index of job.indices) {
           state.files[index]!.state = 'failed';
         }
-        state.error ??= error instanceof Error ? error.message : String(error);
+        state.error ??= uploadFailure(error);
       }
       update();
     }
   };
   await Promise.all([claims, ...Array.from({ length: CONCURRENT_SENDS }, worker)]);
+}
+
+/** The files under paths the Registry takes, or an error that says why it refuses one. */
+function sendableFiles(files: readonly DistributionFile[]): DistributionFile[] {
+  const paths = prepareUploadPaths(files);
+  if (paths.kind === 'invalid') throw new Error(messages().invalidPath(paths.path, paths.problem));
+  if (paths.kind === 'collision') throw new Error(messages().pathCollision(paths.path, paths.previous));
+  return paths.entries;
+}
+
+/** The files a stopped upload was sending wait for it to go on. */
+function stopSending(state: UploadState) {
+  for (const file of state.files) {
+    if (file.state === 'sending' || file.state === 'packing' || file.state === 'checking') file.state = 'waiting';
+  }
 }
 
 async function createRegistration(root: HTMLElement) {
@@ -654,6 +730,87 @@ async function createRegistration(root: HTMLElement) {
   return draft;
 }
 
+const visibleTracks = new WeakMap<HTMLElement, Element>();
+
+function renderUploadProgress(
+  upload: LiveUpload,
+  target: HTMLElement,
+  running: boolean,
+  content: ReturnType<typeof statusView>,
+  count = 0,
+) {
+  const modal = upload.root.closest('dialog');
+  const close = modal?.querySelector<HTMLButtonElement>('form[method="dialog"] button');
+  if (close) close.disabled = running;
+  const t = messages();
+  const heading = count ? t.uploadingTracks(count) : t.uploading;
+  const title = modal?.querySelector<HTMLElement>('[data-progress-title]');
+  const original = modal?.querySelector<HTMLElement>('[data-static-title]');
+  if (title && original) {
+    original.hidden = running && count > 0;
+    renderOwned(original.hidden ? html`${heading}` : html``, title);
+  }
+  const view = html`<div class="flex h-full min-w-0 flex-col gap-3">
+    ${running ? html`<p class="bg-muted flex items-start gap-2 rounded-md p-3 text-sm font-medium" role="status">${uploadIcon(TriangleAlert)} ${t.bulkRunning}</p>` : nothing}
+    ${content}
+  </div>`;
+  if (running && !modal && !isDocked(upload)) {
+    renderOwned(
+      html`<dialog class="dialog" aria-label=${heading} @cancel=${(event: Event) => event.preventDefault()}>
+        <div class="w-full max-w-2xl overflow-y-auto">
+          <header><h2>${heading}</h2></header>
+          <section>${view}</section>
+        </div>
+      </dialog>`,
+      target,
+    );
+    const dialog = target.querySelector('dialog')!;
+    if (!dialog.open && dialog.isConnected) dialog.showModal();
+  } else renderOwned(view, target);
+  const current = target.querySelector('[data-current-track]');
+  const list = current?.parentElement;
+  if (current && list && visibleTracks.get(target) !== current) {
+    visibleTracks.set(target, current);
+    list.scrollTop +=
+      current.getBoundingClientRect().top -
+      list.getBoundingClientRect().top -
+      (list.clientHeight - current.clientHeight) / 2;
+  }
+}
+
+/** Coalesce frequent transfer updates into one render per frame. */
+function scheduleProgress(draw: () => void) {
+  let scheduled = false;
+  return () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      draw();
+    });
+  };
+}
+
+function bindUploadDialog(root: HTMLElement, busy: () => boolean, onClose: () => void) {
+  const dialog = root.closest('dialog');
+  dialog?.addEventListener('cancel', (event) => {
+    if (busy()) event.preventDefault();
+  });
+  dialog?.addEventListener('close', onClose);
+}
+
+/** Closing the dialog of a finished bulk upload makes room for the next, and the page lists what was registered. */
+function leaveBatch(upload: LiveUpload, form: HTMLFormElement | null) {
+  form?.reset();
+  reloadInto(upload);
+}
+
+function clearBatchList(list: HTMLElement | null) {
+  if (!list) return;
+  renderOwned(html``, list);
+  list.hidden = true;
+}
+
 export function mountUpload(root: HTMLElement): void {
   // A draft page uploads into its draft; the registrations page starts one with the first files chosen.
   let draftId = root.dataset['draftId'] ?? '';
@@ -662,7 +819,9 @@ export function mountUpload(root: HTMLElement): void {
   const list = document.querySelector<HTMLElement>('[data-bulk-progress]');
   let items: BulkItem<DistributionFile>[] = [];
   let active: BulkItem<DistributionFile> | undefined;
-  let settings: FormData | undefined;
+  let settings: Map<string, FormData> | undefined;
+  let review: ReturnType<typeof reviewTracks> | undefined;
+  let resumedProgress = 0;
   let batch: 'running' | 'paused' | 'failed' | 'done' | undefined;
   /** Whether the files sent were committed, after which the Registry carries on without the page. */
   let committed = false;
@@ -682,12 +841,11 @@ export function mountUpload(root: HTMLElement): void {
 
   const picker = root.querySelector<HTMLElement>('[data-upload-picker]')!;
   const status = root.querySelector<HTMLElement>('[data-upload-status]')!;
-  let picked: DistributionFile[] = [];
+  let pick = new PickedBMS<DistributionFile>([]);
   let controller: AbortController | undefined;
-  const state: UploadState = { files: [], running: false, committing: false, reused: { files: 0, bytes: 0 } };
+  const state = emptyUpload();
   let choosing = false;
   const isBusy = () => choosing || state.running || state.committing;
-  const registration = watchRegistration(isBusy, () => update());
   const upload = keepUpload({
     root,
     list,
@@ -697,62 +855,54 @@ export function mountUpload(root: HTMLElement): void {
     home: () => ({ draftId: items.length > 0 ? '' : draftId, path: startPath }),
   });
 
-  /** Renders at most once a frame: the requests report their progress far more often than the page can show it. */
-  let scheduled = false;
-  const update = () => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(() => {
-      scheduled = false;
-      renderNow();
-    });
-  };
+  const update = scheduleProgress(() => renderNow());
+  const busy = () => isBusy() || batch === 'running';
+  bindUploadDialog(root, busy, () => {
+    if (batch === 'done') leaveBatch(upload, form);
+  });
   const renderNow = () => {
-    picker.hidden = isBusy() || items.length > 0;
-    if (batch !== undefined) {
-      const target = list ?? status;
-      target.hidden = false;
-      const resume = () => void sendBatch();
-      renderOwned(
-        batchView(items, active, batch === 'failed', state, {
-          pause: () => controller?.abort(),
-          start: resume,
-          commit: resume,
-        }),
-        target,
-      );
-      return;
-    }
-    renderOwned(
-      statusView(state, { pause: () => controller?.abort(), start: () => void start(), commit: () => void commit() }),
-      status,
-    );
+    const modal = root.closest('dialog');
+    const running = busy();
+    picker.hidden = running || items.length > 0 || pick.rest !== undefined;
+    const target = batch !== undefined && !modal && list ? list : status;
+    target.hidden = false;
+    const resume = () => void sendBatch();
+    const more = () => form?.reset();
+    const content =
+      batch !== undefined
+        ? batchView(items, active, batch === 'failed', state, { start: resume, commit: resume }, resumedProgress, more)
+        : pick.rest !== undefined
+          ? restView(pick, () => (pick.files.length > 0 ? void start() : chooseAgain()))
+          : statusView(state, { start: () => void start(), commit: () => void commit() });
+    // A bulk upload named them in its review, before the author sent it.
+    const skipped = batch === undefined ? skippedArchivesNote(state.skipped) : nothing;
+    renderUploadProgress(upload, target, running, html`${skipped}${content}`, batch ? items.length : 0);
   };
 
   async function start() {
-    if (isBusy() || picked.length === 0) return;
+    if (isBusy() || pick.files.length === 0) return;
     controller = new AbortController();
     state.running = true;
     state.error = undefined;
     state.signedOut = false;
     renderNow();
     try {
-      const paths = prepareUploadPaths(picked);
-      if (paths.kind === 'invalid') throw new Error(messages().invalidPath(paths.path, paths.problem));
-      if (paths.kind === 'collision') throw new Error(messages().pathCollision(paths.path, paths.previous));
+      pick.files = sendableFiles(pick.files);
       const current = controller;
       await protectUpload(async () => {
         await ensureDraft(current.signal);
-        await transferFiles({ draftId, picked: paths.entries, controller: current, state, update });
+        const existing = await draftFiles(draftId, current.signal);
+        // A track of a bulk upload goes into a draft of its own, which holds its files alone.
+        if (!active && !pick.settle(existing)) return;
+        pick.files.forEach((file, index) => (state.files[index]!.path = file.path));
+        await transferFiles({ draftId, picked: pick.files, controller: current, state, update }, existing);
       });
     } catch (error) {
       if (error instanceof RequestError && error.status === 401) state.signedOut = true;
-      else if (!controller.signal.aborted) state.error = error instanceof Error ? error.message : String(error);
+      else if (!controller.signal.aborted) state.error = uploadFailure(error);
     } finally {
       state.running = false;
-      for (const file of state.files) {
-        if (file.state === 'sending' || file.state === 'packing' || file.state === 'checking') file.state = 'waiting';
-      }
+      stopSending(state);
       update();
     }
     if (!active && state.files.length > 0 && state.files.every((file) => file.state === 'done')) void commit();
@@ -760,15 +910,16 @@ export function mountUpload(root: HTMLElement): void {
 
   /**
    * Commits the uploaded files, which starts the scan: from here the Registry carries on without the page, to the
-   * preparation and the visibility once the registration is sent. The page then opens the draft, unless the author is
-   * still typing the registration, which a reload would lose.
+   * preparation and the visibility once the registration is sent. The page then opens the draft, unless that would lose
+   * something, such as a registration the author is still typing.
    */
   async function commit() {
     state.committing = true;
     state.error = undefined;
     state.notice = messages().startingScan;
     renderNow();
-    const error = await protectUpload(() => commitFiles(draftId));
+    state.signedOut = false;
+    const error = await protectUpload(() => commitFiles(draftId, pick.removing, state));
     if (error !== undefined) {
       state.committing = false;
       state.notice = undefined;
@@ -777,25 +928,32 @@ export function mountUpload(root: HTMLElement): void {
       return;
     }
     committed = true;
+    keepSkippedArchives(draftId, state.skipped);
     // The draft page opens the registration while it waits.
-    if (registration.typing() || !reloadInto(upload, `/drafts/${draftId}`)) {
+    if (!reloadInto(upload, `/drafts/${draftId}`)) {
       state.committing = false;
       state.notice = isDocked(upload) ? messages().scanStartedElsewhere : messages().scanStarted;
       renderNow();
     }
   }
 
-  function selectFiles(files: DistributionFile[]) {
-    picked = files;
+  function selectFiles(files: DistributionFile[], packed = false) {
+    pick = new PickedBMS(files, packed);
     committed = false;
     state.files = files.map((entry) => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
     state.reused = { files: 0, bytes: 0 };
     state.notice = undefined;
   }
 
+  const chooseAgain = () => {
+    selectFiles([]);
+    state.skipped = [];
+    renderNow();
+  };
+
   async function sendBatch() {
     if (batch === 'running' || !settings) return;
-    const common = settings;
+    const byFolder = settings;
     batch = 'running';
     batch = await runBatch(items, async (item) => {
       active = item;
@@ -803,38 +961,35 @@ export function mountUpload(root: HTMLElement): void {
       selectFiles(item.files);
       await start();
       if (state.signedOut || controller?.signal.aborted) return 'paused';
-      if (state.error !== undefined) return { error: state.error };
+      if (state.error !== undefined) return state.error;
       if (!state.files.every((file) => file.state === 'done')) return 'paused';
-      state.committing = true;
-      state.notice = messages().startingScan;
-      update();
-      try {
-        await protectUpload(() => registerFolder(draftId, common));
-        return 'submitted';
-      } catch (error) {
-        if (error instanceof RequestError && error.status === 401) {
-          state.signedOut = true;
-          return 'paused';
-        }
-        return { error: error instanceof Error ? error.message : String(error) };
-      } finally {
-        state.committing = false;
-        state.notice = undefined;
-      }
+      return submitFolder(draftId, byFolder.get(item.folder)!, state, update);
     });
     if (batch !== 'paused') active = undefined;
-    if (batch !== 'done' || !reloadInto(upload)) renderNow();
+    resumedProgress = active ? batchProgress(items, state, resumedProgress).overall : 0;
+    renderNow();
   }
 
   if (form)
-    bindBulkForm(form, list, {
+    bindBulkForm(form, {
+      change: () => review?.changed(),
       reset: () => {
+        if (batch === 'done') {
+          batch = undefined;
+          draftId = '';
+          settings = undefined;
+          controller = undefined;
+          selectFiles([]);
+          clearBatchList(list);
+        }
+        review = undefined;
         items = [];
+        state.skipped = [];
         renderNow();
       },
       submit: () => {
-        if (!items.length || batch !== undefined) return false;
-        settings = new FormData(form);
+        if (!items.length || batch !== undefined || !review?.ready()) return false;
+        settings = review.snapshot();
         void sendBatch();
         return true;
       },
@@ -848,23 +1003,23 @@ export function mountUpload(root: HTMLElement): void {
     try {
       state.notice = messages().readingFiles;
       state.error = undefined;
+      state.skipped = [];
       renderNow();
-      const files = await protectUpload(async () => distributionFiles(await read()));
+      const given = await protectUpload(async () => read());
+      const { files, skipped } = await protectUpload(() => distributionFiles(given));
+      state.skipped = skipped;
       if (form && draftId === '') {
         const groups = chartFolders(files);
         if (groups.length > 1) {
           items = groups;
-          renderOwned(
-            groups.map((group) => html`<li class="break-all">${group.folder}</li>`),
-            form.querySelector<HTMLElement>('[data-bulk-folders]')!,
-          );
+          review = reviewTracks(form, groups, skipped);
           form.hidden = false;
           return;
         }
       }
-      selectFiles(files);
+      selectFiles(files, isPacked(given));
     } catch (error) {
-      state.error = error instanceof Error ? error.message : String(error);
+      state.error = uploadFailure(error);
       return;
     } finally {
       choosing = false;
@@ -879,25 +1034,23 @@ export function mountUpload(root: HTMLElement): void {
 
 /**
  * Opens the page at `path` (or reloads it) to show what the upload started, and says whether it did. An upload away
- * from its page, or beside another upload that a reload would stop, shows where to go on instead. The history entry
- * keeps its state, by which htmx restores pages.
+ * from its page, or on a page a reload would lose something of, shows where to go on instead. The history entry keeps
+ * its state, by which htmx restores pages.
  */
 function reloadInto(upload: LiveUpload, path?: string): boolean {
-  if (isDocked(upload) || uploadsPending(upload)) return false;
+  // Files added from a dialog lead to a new check, which the page has to show; what was typed comes back after it.
+  const kept = upload.root.closest('dialog') !== null && !isDocked(upload) && keepRegistration(document);
+  if (isDocked(upload) || reloadLoses(upload, kept)) return false;
   if (path !== undefined) history.replaceState(history.state, '', path);
   location.reload();
   return true;
 }
 
-/**
- * The bulk settings form of a pick of many chart folders: sending it starts the batch, which shows its progress in
- * the list beside the upload while the dialog that held the form closes.
- */
 function bindBulkForm(
   form: HTMLFormElement,
-  list: HTMLElement | null,
-  actions: { reset: () => void; submit: () => boolean },
+  actions: { change: () => void; reset: () => void; submit: () => boolean },
 ) {
+  form.addEventListener('change', actions.change);
   form.addEventListener('reset', () => {
     form.hidden = true;
     actions.reset();
@@ -906,12 +1059,6 @@ function bindBulkForm(
     event.preventDefault();
     if (!actions.submit()) return;
     form.hidden = true;
-    if (!list) return;
-    form.closest('[data-upload]')?.closest('dialog')?.close();
-    for (const opener of document.querySelectorAll<HTMLElement>('[data-dialog-open="new-track-dialog"]'))
-      opener.hidden = true;
-    const empty = document.querySelector<HTMLElement>('[data-empty-registrations]');
-    if (empty) empty.hidden = true;
   });
 }
 
@@ -934,8 +1081,16 @@ function bindPicker(
     root.querySelector('input[data-folder]')?.closest('label')?.setAttribute('hidden', '');
   }
   const zone = root.querySelector<HTMLElement>('[data-drop-zone]');
-  zone?.addEventListener('dragover', (event) => event.preventDefault());
+  zone?.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    zone.toggleAttribute('data-dragging', true);
+  });
+  zone?.addEventListener('dragleave', (event) => {
+    if (!(event.relatedTarget instanceof Node && zone.contains(event.relatedTarget)))
+      zone.removeAttribute('data-dragging');
+  });
   zone?.addEventListener('drop', (event) => {
+    zone.removeAttribute('data-dragging');
     event.preventDefault();
     const items = [...(event.dataTransfer?.items ?? [])];
     const entries = items.map((item) => item.webkitGetAsEntry?.()).filter((entry) => entry != null);
@@ -950,9 +1105,29 @@ function bindPicker(
 }
 
 interface StatusActions {
-  pause: () => void;
   start: () => void;
   commit: () => void;
+}
+
+// Rechecking a track starts its file counters at zero. Keep the last overall value until it catches up.
+function batchProgress(items: BulkItem<DistributionFile>[], state: UploadState, resumedProgress: number) {
+  const done = items.filter((item) => item.submitted).length;
+  const bar = uploadProgress(state.files);
+  return { done, bar, overall: Math.max(resumedProgress, done + (bar.max ? Math.min(0.99, bar.value / bar.max) : 0)) };
+}
+
+function failureReason(error: string, detail?: string) {
+  return html`<div class="grid gap-1 text-sm break-words [overflow-wrap:anywhere]">
+    <p role="alert">${error}</p>
+    ${
+      detail
+        ? html`<details class="text-muted-foreground">
+            <summary class="cursor-pointer">${messages().technical}</summary>
+            <code class="block max-h-24 overflow-auto whitespace-pre-wrap">${detail}</code>
+          </details>`
+        : nothing
+    }
+  </div>`;
 }
 
 function batchView(
@@ -961,30 +1136,105 @@ function batchView(
   failed: boolean,
   state: UploadState,
   actions: StatusActions,
+  resumedProgress: number,
+  uploadMore: () => void,
 ) {
   const t = messages();
-  return html`<div class="grid gap-3">
-    <p class="text-sm" role="status">
-      ${t.bulkProgress(items.filter((item) => item.submitted).length, items.length)} ${failed ? nothing : t.bulkRunning}
-    </p>
-    <ol class="grid gap-2 text-sm">
-      ${items.map(
-        (item) =>
-          html`<li class="grid min-w-0 gap-1">
-            <div class="flex flex-wrap items-center gap-2">
-              ${item.draftId ? html`<a class="underline break-all" href=${`/drafts/${item.draftId}`} target="_blank" rel="noopener">${item.folder}</a>` : html`<span class="break-all">${item.folder}</span>`}
-              ${item.submitted ? t.submitted : item.error ? html`<span role="alert" class="text-destructive">${item.error}</span>` : item === active ? nothing : t.queued}
+  const { done, bar, overall: progress } = batchProgress(items, state, resumedProgress);
+  const overall = active && !active.submitted ? progress : done;
+  const percent = Math.floor((overall / items.length) * 100);
+  const failures = items.length - done;
+  const trackPercent = bar.max ? Math.floor((100 * bar.value) / bar.max) : 0;
+  return html`<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+    <div class="flex justify-between text-sm font-medium"><span>${t.overall}</span><span>${percent}%</span></div>
+    ${progressTemplate({ value: overall, max: items.length, label: t.overall, className: 'h-3! shrink-0' })}
+    ${
+      failures === 0
+        ? html`<div class="flex items-start gap-2" role="status">
+            <span class="inline-flex text-emerald-600 dark:text-emerald-400">${uploadIcon(Check)}</span>
+            <div class="grid gap-1">
+              <strong>${t.accepted(done)}</strong>
+              <p class="text-muted-foreground text-sm">${t.processing}</p>
             </div>
-            ${item === active ? statusView(state, actions) : nothing}
-          </li>`,
-      )}
+          </div>`
+        : html`<p class="text-muted-foreground text-sm" role="status">${t.bulkProgress(done, items.length)}</p>`
+    }
+    <ol
+      data-batch-list
+      class="min-h-0 flex-auto divide-y overflow-y-auto text-sm [dialog:not([data-wide])_&]:max-h-[42vh]"
+    >
+      ${items.map((item) => {
+        const current = item === active;
+        const busy = current && (state.running || state.committing);
+        const icon = item.submitted
+          ? Check
+          : item.error
+            ? TriangleAlert
+            : busy
+              ? LoaderCircle
+              : current
+                ? TriangleAlert
+                : Clock;
+        return html`<li ?data-current-track=${current} class="grid min-w-0 gap-2 py-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span
+              class=${item.error ? 'inline-flex text-destructive' : busy ? 'inline-flex animate-spin' : 'inline-flex'}
+              >${uploadIcon(icon)}</span
+            >
+            <span class="min-w-0 flex-1 break-all"
+              >${item.draftId ? html`<a class="underline" href=${`/drafts/${item.draftId}`} target="_blank" rel="noopener">${item.folder}</a>` : item.folder}</span
+            >
+            ${item.submitted ? t.submitted : item.error ? nothing : !current ? t.queued : state.committing ? t.registering : state.running ? `${t.uploading} ${trackPercent}%` : t.paused}
+          </div>
+          ${item.error ? html`<div class="pl-6">${failureReason(item.error, item.detail)}</div>` : nothing}
+          ${current ? statusView(state, actions, item.folder) : nothing}
+        </li>`;
+      })}
     </ol>
-    ${failed ? html`<button class="btn w-fit" type="button" @click=${actions.start}>${t.retryUploads}</button>` : nothing}
+    ${
+      failures === 0
+        ? html`<footer class="flex flex-col justify-end gap-2 border-t pt-3 sm:flex-row">
+            <button type="button" class="btn" data-variant="outline" @click=${uploadMore}>
+              ${uploadIcon(Upload)} ${t.uploadMore}
+            </button>
+            <a class="btn" href="/studio/tracks">${t.manageTracks}</a>
+          </footer>`
+        : nothing
+    }
+    ${active && !state.running && !state.committing ? resumePanel(state, actions.start) : nothing}
+    ${
+      failed
+        ? html`<footer class="grid gap-2 border-t pt-3 text-sm">
+            <strong role="status">${t.failedCount(failures, items.length)}</strong>
+            ${done ? html`<p class="text-muted-foreground">${t.retryHint}</p>` : nothing}
+            <button class="btn justify-self-end" type="button" @click=${actions.start}>
+              ${uploadIcon(RotateCw)} ${t.retryUploads(failures, items.length)}
+            </button>
+          </footer>`
+        : nothing
+    }
+  </div>`;
+}
+
+function resumePanel(state: UploadState, resume: () => void) {
+  const t = messages();
+  return html`<div class="grid gap-3 border-t pt-3">
+    <div class="flex items-start gap-2 text-sm" role="alert">
+      ${uploadIcon(TriangleAlert)}
+      <div class="grid gap-1">
+        <strong>${state.signedOut ? t.expired : t.interrupted}</strong>
+        <p class="text-muted-foreground">${state.signedOut ? t.signedOut : t.resumeHint}</p>
+      </div>
+    </div>
+    <div class="flex flex-wrap justify-end gap-2">
+      ${state.signedOut ? html`<a class="btn" data-variant="outline" href=${SIGN_IN_AGAIN_PATH} target="_blank" rel="noopener">${t.uploadLogin} ${uploadIcon(ExternalLink)}</a>` : nothing}
+      <button class="btn" type="button" @click=${resume}>${uploadIcon(Play)} ${t.resume}</button>
+    </div>
   </div>`;
 }
 
 /** The upload's progress and controls, rendered by Lit into the section's empty status root. */
-function statusView(state: UploadState, actions: StatusActions) {
+function statusView(state: UploadState, actions: StatusActions, folder?: string) {
   const t = messages();
   const total = state.files.reduce((sum, file) => sum + file.size, 0);
   const sent = Math.round(state.files.reduce((sum, file) => sum + file.sent, 0));
@@ -1005,29 +1255,28 @@ function statusView(state: UploadState, actions: StatusActions) {
       )?.path
     : undefined;
   return html`
-    ${state.error === undefined ? nothing : html`<div class="alert" data-variant="destructive" role="alert"><section>${state.error}</section></div>`}
     ${
-      state.signedOut
-        ? html`<div class="alert" data-variant="destructive" role="alert">
-            <section>
-              <p>
-                ${t.signedOut}
-                <a href=${SIGN_IN_AGAIN_PATH} target="_blank" rel="noopener">${t.signInAgain}</a>
-              </p>
-            </section>
+      folder || state.signedOut || state.error === undefined
+        ? nothing
+        : html`<div class="flex gap-2 text-sm">
+            <span class="text-destructive">${uploadIcon(TriangleAlert)}</span>
+            <div class="min-w-0">
+              <strong>${t.failedUpload}</strong>${failureReason(state.error.error, state.error.detail)}
+            </div>
           </div>`
-        : nothing
     }
     ${state.notice === undefined || state.committing ? nothing : waitingStatus(state.notice, true)}
     ${
-      state.files.length === 0
+      state.files.length === 0 || (folder && !state.running)
         ? nothing
         : html`<div class="grid gap-2">
-            ${progressTemplate({ value: bar.value, max: bar.max, label: summary })}
+            ${progressTemplate({ value: bar.value, max: bar.max, label: folder ?? summary, className: folder ? 'h-1.5!' : 'h-3!' })}
             ${
-              state.committing || state.running
-                ? waitingStatus(state.committing ? (state.notice ?? summary) : summary, true)
-                : html`<p class="text-muted-foreground text-sm" role="status">${summary}</p>`
+              folder
+                ? html`<span class="text-muted-foreground text-sm">${t.transfer(sent, total)}</span>`
+                : state.committing || state.running
+                  ? waitingStatus(state.committing ? (state.notice ?? summary) : summary, true)
+                  : html`<p class="text-muted-foreground text-sm" role="status">${summary}</p>`
             }
             ${
               state.running || state.committing
@@ -1047,33 +1296,34 @@ function statusView(state: UploadState, actions: StatusActions) {
                     ${t.reused(state.reused.files, state.reused.bytes)}
                   </p>`
             }
-            <div class="flex flex-wrap gap-2">
-              ${
-                state.running
-                  ? html`<button
-                      class="btn"
-                      data-variant="outline"
-                      data-size="sm"
-                      type="button"
-                      @click=${actions.pause}
-                    >
-                      ${uploadIcon(Pause)} ${t.pause}
-                    </button>`
-                  : done
-                    ? html`<button
-                        class="btn"
-                        data-size="sm"
-                        type="button"
-                        ?disabled=${state.committing}
-                        @click=${actions.commit}
-                      >
-                        ${uploadIcon(Check)} ${t.commit}
-                      </button>`
-                    : html`<button class="btn" data-size="sm" type="button" @click=${actions.start}>
-                        ${uploadIcon(failed > 0 ? RotateCw : Play)} ${failed > 0 ? t.retry(failed) : t.resume}
-                      </button>`
-              }
-            </div>
+            ${
+              folder || state.running
+                ? nothing
+                : state.signedOut || (!done && !failed && !state.error)
+                  ? resumePanel(state, done ? actions.commit : actions.start)
+                  : html`<div class="flex flex-wrap gap-2">
+                      ${
+                        done && !state.error
+                          ? html`<button
+                              class="btn"
+                              data-size="sm"
+                              type="button"
+                              ?disabled=${state.committing}
+                              @click=${actions.commit}
+                            >
+                              ${uploadIcon(Check)} ${t.commit}
+                            </button>`
+                          : html`<button
+                              class="btn"
+                              data-size="sm"
+                              type="button"
+                              @click=${done ? actions.commit : actions.start}
+                            >
+                              ${uploadIcon(RotateCw)} ${t.retry}
+                            </button>`
+                      }
+                    </div>`
+            }
           </div>`
     }
   `;

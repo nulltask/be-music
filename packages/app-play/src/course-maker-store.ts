@@ -20,15 +20,14 @@ import {
   type RandomMixConditions,
   withNonstopConnection,
 } from '@be-music/player-engine/course';
+import { DATABASES } from './player-storage.ts';
+import { openPlayerDatabase } from './services/library-owner.ts';
 
 /**
  * The stored record's revision. `0` while the shape is still being defined: it may change incompatibly without the
- * number moving. Any other stamp is unreadable. IndexedDB's database version stays {@link DB_VERSION}: `open` cannot
- * be 0.
+ * number moving. Any other stamp is unreadable.
  */
-const STORE_VERSION = 0;
-const DB_NAME = 'be-music';
-const DB_VERSION = 1;
+const STORE_VERSION = DATABASES['be-music'].records;
 const STORE_NAME = 'courses';
 const RECORD_KEY = 'made';
 
@@ -105,10 +104,7 @@ function readConnections(values: readonly unknown[], count: number): NonstopConn
   );
 }
 
-/**
- * `course` with its kept connections, in its hash as well: a RANDOM MIX was once saved with FADE there after stage 6
- * and later, whatever it was drawn with.
- */
+/** `course` with its kept connections, in its hash as well. */
 function withConnections(course: CourseDefinition, connections: NonstopConnection[]): CourseDefinition {
   const [first] = connections;
   return first === undefined ? course : withNonstopConnection({ ...course, connections }, 0, first);
@@ -168,66 +164,15 @@ export function parseMadeCourses(value: unknown): MadeCourses {
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = openPlayerDatabase('be-music');
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE_NAME)) request.result.createObjectStore(STORE_NAME);
     };
     request.onsuccess = () => {
-      const db = request.result;
-      void migrateLegacyCourses(db).then(
-        () => resolve(db),
-        (error) => {
-          db.close();
-          reject(error);
-        },
-      );
+      resolve(request.result);
     };
     request.onerror = () => reject(request.error ?? new Error('indexedDB open failed'));
   });
-}
-
-/** Move the old database's course record without overwriting courses already saved under the current name. */
-async function migrateLegacyCourses(db: IDBDatabase): Promise<void> {
-  const previous = await new Promise<IDBDatabase | undefined>((resolve, reject) => {
-    const request = indexedDB.open('be-music-demo');
-    let missing = false;
-    request.onupgradeneeded = () => {
-      missing = true;
-      request.transaction?.abort();
-    };
-    request.onerror = () => (missing ? resolve(undefined) : reject(request.error));
-    request.onsuccess = () => resolve(request.result);
-  });
-  if (!previous) return;
-  try {
-    if (!previous.objectStoreNames.contains(STORE_NAME)) return;
-    const value = await new Promise<unknown>((resolve, reject) => {
-      const transaction = previous.transaction(STORE_NAME, 'readonly');
-      const request = transaction.objectStore(STORE_NAME).get(RECORD_KEY);
-      transaction.oncomplete = () => resolve(request.result);
-      transaction.onabort = () => reject(transaction.error);
-    });
-    if (value === undefined) return;
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.get(RECORD_KEY);
-      request.onsuccess = () => {
-        if (request.result === undefined) store.put(value, RECORD_KEY);
-      };
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
-    });
-    // Remove the source only after the destination transaction commits, so clearing courses cannot resurrect it.
-    await new Promise<void>((resolve, reject) => {
-      const transaction = previous.transaction(STORE_NAME, 'readwrite');
-      transaction.objectStore(STORE_NAME).delete(RECORD_KEY);
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
-    });
-  } finally {
-    previous.close();
-  }
 }
 
 /** What makes a made course itself: two tabs hold their own objects of one course. */

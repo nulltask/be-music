@@ -5,8 +5,9 @@
  * one rule that lamps a play or a course run.
  */
 export * from './clear-lamp.ts';
+export * from './gauge-id.ts';
 export * from './gauge-type.ts';
-export * from './bmson-total.ts';
+export { isBmsonRecoveryDisabled, type BmsonTotalMode } from './bmson-total.ts';
 export * from './option-source.ts';
 export {
   clampCustomJudgeRate,
@@ -16,23 +17,31 @@ export {
 } from './custom-judge.ts';
 export * from './practice-gauge.ts';
 export { resolveGaugeShiftLadder } from './gauge-shift.ts';
-export { resolveGaugeBorders, resolveGaugeClearPercent, type GaugeBorder } from './gauge-clear.ts';
+export {
+  gaugeBorderPercent,
+  gaugePercent,
+  resolveGaugeBorders,
+  resolveGaugeClearPercent,
+  type GaugeBorder,
+} from './gauge-clear.ts';
 export {
   isRulesetId,
   RULESET_IDS,
+  RULESET_REVISIONS,
   type BeatorajaGaugeCategory,
   type JudgeWindowSetUs,
   type RulesetId,
   type RulesetWindowTables,
   type WindowPairUs,
 } from './definitions.ts';
-export { resolveJudgeWindowsMs, type JudgeWindowsMs } from '../core/judge-window.ts';
+export { resolveJudgeRankPercent, resolveJudgeWindowsMs, type JudgeWindowsMs } from '../core/judge-window.ts';
 export { resolveChartGaugeType } from './chart-gauge.ts';
 export { resolvePlugoutScore } from './plugout.ts';
 export * from './judgment-totals.ts';
 export {
   computeScoreRate,
   createEmptyScore,
+  poorCountsEmptyPoors,
   DX_RANK_LABELS,
   resolveDisplayedPoor,
   resolveDXRankIndexFromScore,

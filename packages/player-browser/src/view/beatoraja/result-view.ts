@@ -32,13 +32,12 @@ import {
   type BeatorajaResultInput,
   type BMZFacts,
 } from '@be-music/skin-beatoraja/scene';
+import { resolveChartTotal } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import {
   resolveLibraryChartPlayVariant,
   scrollCourseStages,
   type LibraryChart,
-  type PlayOptions,
   type PlayResult,
   type ReplaySlotState,
 } from '@be-music/player-scene-model';
@@ -213,7 +212,12 @@ function resultModeGauges({
 }: Pick<PlayResult, 'replay' | 'judgeRuleset'>): readonly GaugeBorder[] | undefined {
   if (replay === undefined) return undefined;
   const ruleset = isRulesetId(judgeRuleset) ? judgeRuleset : 'lr2';
-  return changedModeGauges(replay.play, resolveGaugePickSource(replay.play.gauge, ruleset), replay.chart.laneMode);
+  const { sevenToNine, battle, gauge } = replay.play;
+  return changedModeGauges(
+    { sevenToNineApplied: sevenToNine?.applied, battleMode: battle?.mode },
+    resolveGaugePickSource(gauge.p1, ruleset),
+    replay.chart.laneMode,
+  );
 }
 
 /** The result a skin is loaded for ({@link createBeatorajaResultLoadState}): what its {@link ResultFrame} will hold. */
@@ -477,14 +481,12 @@ export class BeatorajaResultView implements ResultView {
   }
 }
 
-/** Whether the play could better the record's score: a practice could not, nor one with an assist on. */
-function savesScore({ practice, replay }: PlayResult): boolean {
-  return practice !== true && (replay === undefined || resolveReplayRecordPolicy(replay).updatesScore);
-}
+/** beatoraja always compares a course run with a target: one without a score for the course reads NO DATA at 0. */
+const NO_COURSE_TARGET = { name: 'NO DATA', exScore: 0 } as const;
 
-/** The BATTLE mode a result was played in: two players', the one its replay recorded, else the option's. */
-function battleModeOf({ secondPlayer, replay, playOptions }: PlayResult): PlayOptions['battleMode'] | undefined {
-  return secondPlayer !== undefined ? 'TWO-PLAYER' : (replay?.play.battleMode ?? playOptions?.battleMode);
+/** Whether `result` is of a whole course: an EXPERT / GRADE run or a NONSTOP one, and no stage of one. */
+function isCourseRun(result: PlayResult): boolean {
+  return result.run === 'course' || result.run === 'nonstop';
 }
 
 /**
@@ -515,6 +517,8 @@ export function readBeatorajaResult(
   const { playOptions } = result;
   const { chartFacts, playerName } = player;
   const previousBest = player.previousBest ?? chartFacts?.record;
+  const target = result.target ?? (isCourseRun(result) ? NO_COURSE_TARGET : undefined);
+  const chartTotal = playChart === undefined ? undefined : resolveChartTotal(playChart).value;
   const hostInputs = beatorajaHostInputs(chartFacts, playerName);
   const input: BeatorajaResultInput = {
     result,
@@ -525,13 +529,13 @@ export function readBeatorajaResult(
     ...(playOptions !== undefined
       ? { playConfig: playOptions, options: playOptions, bga: showsChartBGA(playOptions.bga, playOptions.autoPlay) }
       : {}),
-    savesScore: savesScore(result),
-    playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(result.chart), battleModeOf(result)),
+    savesScore: result.savesScore,
+    playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(result.chart), result.battleMode),
     ...(result.judgeRuleset !== undefined ? { judgeRuleset: result.judgeRuleset } : {}),
     ...(previousBest !== undefined ? { previousBest } : {}),
-    ...(result.target !== undefined ? { target: result.target } : {}),
+    ...(target !== undefined ? { target } : {}),
     ...(playerName !== undefined ? { playerName } : {}),
-    ...(playChart?.metadata.total !== undefined ? { chartTotal: playChart.metadata.total } : {}),
+    ...(chartTotal !== undefined ? { chartTotal } : {}),
     get breakdown(): BeatorajaNoteBreakdown | undefined {
       const { chart } = graphs;
       if (chart === undefined) return undefined;

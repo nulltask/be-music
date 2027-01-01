@@ -5,6 +5,7 @@
 @import './basecoat.generated.css';
 @import '../../service-web-theme/src/skeleton.css';
 @import '../../service-web-theme/src/tooltip.css';
+@import '../../service-web-theme/src/disclosure.css';
 /* Imports come first, so a plain CSS pipeline (the browser tests) reads every one. */
 @source './';
 @source '../../service-web-theme/src/footer.ts';

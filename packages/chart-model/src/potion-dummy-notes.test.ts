@@ -108,7 +108,7 @@ describe('KaleidBeat dummy notes', () => {
 
   test('Jx and Kx objects pair up into dummy long notes with the chart long-note mode', () => {
     const json = chart([event(1, 'J1'), event(2, 'J1'), event(3, 'J1'), event(1, 'K2'), event(4, 'K2')]);
-    json.bms.lnMode = 3;
+    json.metadata.lnMode = 3;
     expect(
       resolveChart(json).dummyNotes.map((note) => [note.kind, note.channel, note.beat, note.endBeat, note.lnMode]),
     ).toEqual([
@@ -122,10 +122,28 @@ describe('KaleidBeat dummy notes', () => {
   test("a bmson dummy long note's own type wins over the chart's", () => {
     const json = chart([{ ...event(1, 'J1'), bmson: { t: 4 } }, event(2, 'J1'), event(1, 'J2'), event(2, 'J2')]);
     json.sourceFormat = 'bmson';
-    json.bmson.info.lnType = 2;
+    json.metadata.lnMode = 2;
     expect(resolveChart(json).dummyNotes.map((note) => [note.channel, note.lnMode])).toEqual([
       ['11', 4],
       ['12', 2],
+    ]);
+  });
+
+  test('the mode a stitched chart keeps for a dummy long note wins over the chart mode', () => {
+    const json = chart([
+      { ...event(1, 'J1'), prepared: { lnMode: 1 } },
+      event(2, 'J1'),
+      event(1, 'J2'),
+      event(2, 'J2'),
+      // No mode a chart can name.
+      { ...event(1, 'J3'), prepared: { lnMode: 9 } },
+      event(2, 'J3'),
+    ]);
+    json.metadata.lnMode = 2;
+    expect(resolveChart(json).dummyNotes.map((note) => [note.channel, note.lnMode])).toEqual([
+      ['11', 1],
+      ['12', 2],
+      ['13', 2],
     ]);
   });
 

@@ -46,24 +46,18 @@ export interface ChartPlayOptions {
 }
 
 /**
- * The recorded form: versioned, so a later profile never reinterprets an older replay. `notes` joined version 1 without a
- * bump. Version 2 records the chart’s BASE-SPEED while keeping the player tempo relative to it. Version 3 reads the
- * CRAZY gameplay options as nanasigroove 1.552 plays them: GOOD2BAD / GREAT2BAD change the gauge instead of the judge
- * windows, HELLJUDGE narrows each judgment by its own ratio, ADDMINE places nanasigroove's mines, and NOTES DOUBLE /
- * COPY / DBLCOPY convert the chart as nanasigroove does. Versions 1 and 2
- * keep their earlier readings (`isLegacyChartPlayOptionProgram`). `strictMine` joined without a bump: a build that
- * did not know the word never recorded it, so no older replay gains it.
+ * The version of the gameplay program a play records, and the only one it reads: the CRAZY gameplay options as
+ * nanasigroove 1.552 plays them (GOOD2BAD / GREAT2BAD change the gauge, HELLJUDGE narrows each judgment by its own ratio,
+ * ADDMINE places nanasigroove's mines, NOTES DOUBLE / COPY / DBLCOPY convert the chart as nanasigroove does), the
+ * chart's BASE-SPEED and KaleidBeat's `STRICTMINE`. `0` while the program is still being defined: it may change without
+ * the number moving. A program of another version is not read.
  */
+export const CHART_PLAY_OPTION_PROGRAM_VERSION = 0;
+
+/** The recorded form of a play's gameplay options. */
 export interface ChartPlayOptionProgram {
-  version: 1 | 2 | 3;
+  version: typeof CHART_PLAY_OPTION_PROGRAM_VERSION;
   options: ChartPlayOptions;
-}
-
-export const CHART_PLAY_OPTION_PROGRAM_VERSION = 3;
-
-/** Whether `program` predates version 3, so its CRAZY gameplay options keep their earlier Be-Music readings. */
-export function isLegacyChartPlayOptionProgram(program: ChartPlayOptionProgram): boolean {
-  return program.version < 3;
 }
 
 type Patch = (options: ChartPlayOptions) => ChartPlayOptions;
@@ -114,7 +108,7 @@ export function parseChartPlayOption(declaration: string): Patch | undefined {
       return (options) => ({ ...options, addMine: true });
     case 'OFF':
       return (options) => without(options, 'judge', 'hellJudge', 'addMine');
-    default:
+    case undefined:
       return undefined;
   }
 }
@@ -136,12 +130,7 @@ export function compileChartPlayOptions(timeline: Pick<ChartOptionTimeline, 'ini
     const patch = parseChartPlayOption(resolveChartLegacyOptionAlias(declaration) ?? declaration);
     if (patch !== undefined) options = patch(options);
   }
-  const crazy =
-    options.judge !== undefined ||
-    options.hellJudge === true ||
-    options.addMine === true ||
-    options.notes !== undefined;
-  return { version: crazy ? CHART_PLAY_OPTION_PROGRAM_VERSION : options.baseSpeed === undefined ? 1 : 2, options };
+  return { version: CHART_PLAY_OPTION_PROGRAM_VERSION, options };
 }
 
 /**
@@ -153,7 +142,7 @@ export type PlayerChartPlayOptions = Pick<ChartPlayOptions, 'judge' | 'hellJudge
 /**
  * `program` with the player's CRAZY gameplay selections added where the chart sets none: the chart's own choice wins
  * within each family (GOOD2BAD / GREAT2BAD, HELLJUDGE, NOTES), as nanasigroove lets a chart's `#OPTION` override the
- * player's. A program that gains a selection is version 3, whose readings are nanasigroove's.
+ * player's.
  */
 export function withPlayerChartPlayOptions(
   program: ChartPlayOptionProgram,

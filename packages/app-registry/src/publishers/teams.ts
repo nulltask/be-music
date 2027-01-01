@@ -1,11 +1,13 @@
 import { and, eq, sql } from 'drizzle-orm';
 import * as v from 'valibot';
-import { auditIfChangedStatement, auditStatement } from '../audit.ts';
+import { auditRecord, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
+import { runChange } from '../db/change.ts';
 import { artists, teamMembers, teams, publishers, type TeamRole } from '../db/schema.ts';
 import { displayNameSchema } from '../http/body.ts';
 import { forbidden, notFound, Problem } from '../http/problem.ts';
+import { publisherNameStatements } from './names.ts';
 import {
   isUniqueViolation,
   page,
@@ -171,6 +173,7 @@ export async function createTeam(
 
 const slugTaken = () => new Problem(409, 'slug-taken', 'Another Team already uses this slug.');
 
+/** Changes a Team's slug and name. A caller delivers the outbox after it, so the catalogs take a new name at once. */
 export async function updateTeam(
   c: AppContext,
   actor: Actor,
@@ -179,20 +182,19 @@ export async function updateTeam(
 ): Promise<TeamView> {
   const { team } = await requireTeamRole(c, teamId, actor, TEAM_PERMISSIONS.editSettings);
   const next = { slug: patch.slug ?? team.slug, displayName: patch.displayName ?? team.displayName };
-  const db = c.get('db');
   try {
-    await db.batch([
-      db
-        .update(publishers)
-        .set({ ...next, updatedAt: c.get('deps').now() })
-        .where(eq(publishers.id, teamId)),
-      auditStatement(c, {
-        actorSub: actor.sub,
-        publisherId: teamId,
-        action: 'team.update',
-        targetId: teamId,
-        detail: { fields: Object.keys(patch) },
-      }),
+    await c.env.DB.batch([
+      ...publisherNameStatements(c, teamId, next),
+      toStatement(
+        c,
+        auditStatement(c, {
+          actorSub: actor.sub,
+          publisherId: teamId,
+          action: 'team.update',
+          targetId: teamId,
+          detail: { fields: Object.keys(patch) },
+        }),
+      ),
     ]);
   } catch (error) {
     if (isUniqueViolation(error)) throw slugTaken();
@@ -272,17 +274,19 @@ export async function changeMemberRole(
     eq(teamMembers.accountSub, targetSub),
     notLastOwner(teamId, targetSub),
   );
-  const [updated] = await c.env.DB.batch([
-    toStatement(c, db.update(teamMembers).set({ role }).where(where)),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: teamId,
-      action: 'team.member.role',
-      targetId: teamId,
-      detail: { accountId: targetSub, from: previous, to: role },
-    }),
-  ]);
-  if (updated!.meta.changes === 0) throw lastOwner();
+  const updated = await runChange(c.env.DB, {
+    change: toStatement(c, db.update(teamMembers).set({ role }).where(where)),
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: teamId,
+        action: 'team.member.role',
+        targetId: teamId,
+        detail: { accountId: targetSub, from: previous, to: role },
+      }),
+    ],
+  });
+  if (!updated) throw lastOwner();
 }
 
 /**
@@ -301,8 +305,8 @@ export async function removeMember(c: AppContext, actor: Actor, teamId: string, 
     throw forbidden('An admin removes editors only; an owner removes admins and owners.');
   }
   const db = c.get('db');
-  const [removed] = await c.env.DB.batch([
-    toStatement(
+  const removed = await runChange(c.env.DB, {
+    change: toStatement(
       c,
       db
         .delete(teamMembers)
@@ -310,15 +314,17 @@ export async function removeMember(c: AppContext, actor: Actor, teamId: string, 
           and(eq(teamMembers.teamId, teamId), eq(teamMembers.accountSub, targetSub), notLastOwner(teamId, targetSub)),
         ),
     ),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: teamId,
-      action: leaving ? 'team.member.leave' : 'team.member.remove',
-      targetId: teamId,
-      detail: { accountId: targetSub, role: targetRole },
-    }),
-  ]);
-  if (removed!.meta.changes === 0) throw lastOwner();
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: teamId,
+        action: leaving ? 'team.member.leave' : 'team.member.remove',
+        targetId: teamId,
+        detail: { accountId: targetSub, role: targetRole },
+      }),
+    ],
+  });
+  if (!removed) throw lastOwner();
 }
 
 export interface MyPublishers {

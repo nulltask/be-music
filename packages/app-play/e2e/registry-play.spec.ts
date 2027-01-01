@@ -51,7 +51,7 @@ test('a folder filter stays local until an explicit global search and clears on 
   });
   await player.open({ 'be-music.lang': 'en', 'be-music.built-in-skin': 'native' });
   await player.waitFor((state) => state.library.charts === 2, 'package');
-  await player.openPath(['Library']);
+  await player.openPath(['Library', 'All tracks']);
   const select = page.locator('[data-be-music-screen="select"]');
   await select.getByText('Filter this folder', { exact: true }).click();
   await select.getByLabel('Clear lamp', { exact: true }).selectOption('HARD');
@@ -79,10 +79,7 @@ test('a folder filter stays local until an explicit global search and clears on 
   await select.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(select.getByText('Filter this folder')).toHaveCount(0);
 });
-test('a migrated package and its legacy best record survive a second startup without duplicates', async ({
-  player,
-  page,
-}) => {
+test('a package and its best record survive a second startup without duplicates', async ({ player, page }) => {
   await mockRegistry(page, { subscribed: true });
   const records = {
     version: 0,
@@ -90,7 +87,7 @@ test('a migrated package and its legacy best record survive a second startup wit
   };
   await page.addInitScript((records) => {
     if (!sessionStorage.getItem('seeded')) {
-      localStorage.setItem('be-music-demo.chart-best-records', JSON.stringify(records));
+      localStorage.setItem('be-music.chart-best-records', JSON.stringify(records));
       sessionStorage.setItem('seeded', '1');
     }
   }, records);
@@ -99,7 +96,7 @@ test('a migrated package and its legacy best record survive a second startup wit
     if (startup) await page.reload();
     await player.waitFor(
       (state) => state.library.charts === CHARTS.length && !state.loading,
-      'registered package after upgrade',
+      'registered package',
       15000,
     );
     const first = await player.openPath(['Added from', 'Packages', PACKAGE_NAME]);
@@ -108,11 +105,8 @@ test('a migrated package and its legacy best record survive a second startup wit
     await player.waitFor((state) => state.cursor?.bar?.title === SECOND.title, 'second chart', 5000);
     await player.key('ArrowDown');
     await player.waitFor((state) => state.cursor?.bar?.title === FIRST.title, 'first chart again', 5000);
-    const stored = await page.evaluate(() => ({
-      previous: localStorage.getItem('be-music-demo.chart-best-records'),
-      current: JSON.parse(localStorage.getItem('be-music.chart-best-records') ?? 'null'),
-    }));
-    expect(stored).toEqual({ previous: null, current: records });
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('be-music.chart-best-records') ?? 'null'));
+    expect(stored).toEqual(records);
   }
 });
 
@@ -310,7 +304,7 @@ test('a folder-only Package remains playable from Added from across reloads', as
   await expect(choice).toBeChecked();
   await choice.uncheck();
   await page.keyboard.press('Escape');
-  const library = await player.openPath(['Library']);
+  const library = await player.openPath(['Library', 'All tracks']);
   expect(library.cursor?.bar?.title).toBe(FIRST.title);
 });
 
@@ -386,11 +380,35 @@ test('an IIDX controller retries a failed link and marks the chart without start
 
 test('a missing chart ID never selects another chart of the same release', async ({ player, page }) => {
   await mockRegistry(page);
+  player.expectedErrors.push(/Registry release load failed RegistryReleaseError/);
   await player.open({ 'be-music.lang': 'en' }, { release: RELEASE_ID, chart: UNKNOWN_RELEASE_ID });
   await expect(page.locator('#release-link').getByRole('alert')).toContainText('does not exist');
   const state = await player.state();
   expect(state.scene.kind).toBe('select');
   expect(state.results).toHaveLength(0);
+});
+
+test('a chart file the Registry fails to send says so, and Try again opens the chart', async ({ player, page }) => {
+  const registry = await mockRegistry(page);
+  player.expectedErrors.push(/Registry release load failed FetchStatusError: .* HTTP 503/u);
+  registry.failFiles(503);
+  await player.open({ 'be-music.lang': 'en' }, { release: RELEASE_ID, chart: SECOND.chartId });
+  const dialog = page.locator('#release-link');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByRole('alert')).not.toContainText('does not exist');
+  registry.failFiles(undefined);
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await player.waitFor((state) => state.cursor?.bar?.title === SECOND.title, 'the retried chart', 10000);
+});
+
+test('a play link shows its chart past a key filter saved before', async ({ player, page }) => {
+  await mockRegistry(page, { subscribed: true });
+  await player.open({ 'be-music.lang': 'en' });
+  await player.setOption(['Select'], 'Key filter', 'KEYS_14');
+  await player.waitFor((state) => state.cursor?.list?.keysFilter === 'KEYS_14', 'the key filter');
+  await player.open({ 'be-music.lang': 'en' }, { release: RELEASE_ID, chart: SECOND.chartId });
+  const opened = await player.waitFor((state) => state.cursor?.bar?.title === SECOND.title, 'the linked chart');
+  expect(opened.cursor?.list?.keysFilter).toBe('ALL');
 });
 
 test('three registered level 12 charts are selectable by package, membership and level', async ({ player, page }) => {
@@ -399,7 +417,7 @@ test('three registered level 12 charts are selectable by package, membership and
   await player.waitFor((state) => state.library.charts === 3, 'three registered charts');
   for (const path of [
     ['Added from', 'Packages', PACKAGE_NAME],
-    ['Library'],
+    ['Library', 'All tracks'],
     ['Level', '12'],
     ['Recent', 'Recently added'],
   ]) {

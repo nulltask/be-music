@@ -1,64 +1,139 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, type TemplateResult } from '@be-music/service-web-theme/server';
+import { GUIDE_PATH } from './layout.ts';
+
+interface TermsText {
+  title: string;
+  lead: string;
+  sections: readonly { heading: string; items: readonly string[] }[];
+  recordedHeading: string;
+  recorded: string;
+  guide: string;
+}
 
 /**
  * The terms of use an upload is made under (docs/registry-spec.md section 10.1). Changing what they ask of an
  * uploader means a new `DEFAULT_TERMS_VERSION` (or `TERMS_VERSION`), so a declaration always names the text it was
- * made under.
+ * made under. Liability, governing law and jurisdiction are not written yet: the operator settles them first.
  */
-const TEXT = {
+const TEXT: Record<Locale, TermsText> = {
   en: {
     title: 'Terms of use for uploads',
-    version: (version: string) => `Version ${version}`,
-    lead: 'Uploading to Be-Music Registry means you agree to these terms. The registration form records your Account, the Creator you upload as and the time with the version above.',
-    rulesHeading: 'What you may upload',
-    rules: [
-      'Upload only works you made yourself, or works whose redistribution their rights holders permit. That covers every file you upload: charts, sounds, images and videos.',
-      'Do not upload ripped BMS: charts, sounds or images extracted or converted from commercial games or other commercial releases. Uploading one gets your Account suspended.',
+    lead: 'By uploading a BMS, you agree to these terms.',
+    sections: [
+      {
+        heading: 'What you may upload',
+        items: [
+          'Upload only what you made yourself, or what its rights holders allow to be redistributed. This covers every file: charts, sounds, images and videos.',
+          'Ripped BMS (charts, sounds or images extracted or converted from commercial games or other commercial releases) is not allowed. Uploading it may get your account suspended.',
+        ],
+      },
+      {
+        heading: 'Rights to your work and how it is used',
+        items: [
+          'The rights to a work stay with its rights holders after it is uploaded.',
+          'Be-Music stores, converts and distributes the files and makes previews, only as far as distributing the work requires.',
+          'You choose which uses to allow, such as BMS downloads, when you register the work.',
+        ],
+      },
+      {
+        heading: 'Publishing and taking down',
+        items: [
+          'Once someone with publishing permission registers a work, it is published to the chosen audience as soon as processing finishes.',
+          'You can take down a published track at any time. Files that were already downloaded cannot be recalled.',
+        ],
+      },
+      {
+        heading: 'How reports are handled',
+        items: [
+          'When a track is reported for infringing rights, its distribution stops until the operators finish their review.',
+          'The review may end with the track being taken down.',
+        ],
+      },
     ],
-    usesHeading: 'What Be-Music does with an upload',
-    uses: [
-      'An upload is prepared so that it can be played in the browser, which includes converting its sounds, images and videos and generating previews. Choose which uses to allow in the registration form after uploading.',
-      'When someone with publishing permission submits the registration, the chosen visibility takes effect after processing. A release can be taken down at any time.',
-      'A release that is reported may be held or taken down while it is reviewed.',
-    ],
+    recordedHeading: 'What is recorded',
+    recorded:
+      'When you declare your rights to a work, your account, the creator, the date and time, and the version of these terms are recorded.',
+    guide: 'Guide for authors',
   },
   ja: {
     title: 'アップロードの利用規約',
-    version: (version: string) => `バージョン ${version}`,
-    lead: 'Be-Music Registry にアップロードすると、この規約に同意したことになります。登録フォームの送信時に、アカウント、クリエイター、日時、規約のバージョンを記録します。',
-    rulesHeading: 'アップロードできるもの',
-    rules: [
-      'アップロードできるのは、自分の著作物か、権利者が再配布を許可しているものだけです。譜面・音声・画像・動画など、アップロードするすべてのファイルが対象です。',
-      '解析系 BMS（商用のゲームや作品から抽出・変換した譜面、音声、画像）はアップロードしないでください。アップロードした場合、アカウント停止の対象になります。',
+    lead: 'BMS をアップロードすると、この規約に同意したことになります。',
+    sections: [
+      {
+        heading: 'アップロードできるもの',
+        items: [
+          '自分で制作したものか、権利者が再配布を許可しているものだけをアップロードできます。譜面・音声・画像・動画など、すべてのファイルが対象です。',
+          '解析系 BMS（商用のゲームや作品から抽出・変換した譜面、音声、画像）は禁止です。アップロードすると、アカウント停止の対象になります。',
+        ],
+      },
+      {
+        heading: '作品の権利と利用範囲',
+        items: [
+          '作品の権利は、アップロード後も権利者に残ります。',
+          'Be-Music は、作品の配信に必要な範囲で、ファイルの保存・変換・配信とプレビューの作成を行います。',
+          'BMS のダウンロードなど、許可する用途は登録時に選べます。',
+        ],
+      },
+      {
+        heading: '公開と取り下げ',
+        items: [
+          '公開権限のある人が登録すると、処理が終わりしだい、選んだ範囲に公開されます。',
+          '公開した楽曲は、いつでも取り下げられます。ただし、ダウンロード済みのファイルは回収できません。',
+        ],
+      },
+      {
+        heading: '通報への対応',
+        items: [
+          '権利侵害の通報を受けた楽曲は、運営が確認を終えるまで配信を停止します。',
+          '確認の結果、楽曲を取り下げることがあります。',
+        ],
+      },
     ],
-    usesHeading: 'アップロードされたものの扱い',
-    uses: [
-      'ブラウザでプレイできるように配信準備を行います。配信準備には、音声・画像・動画の変換とプレビューの生成が含まれます。アップロード後の登録フォームで、許可する用途を選べます。',
-      '公開権限のある人が登録フォームを送信すると、処理が完了した時点で選んだ公開範囲が適用されます。リリースはいつでも取り下げられます。',
-      '通報を受けたリリースは、確認のあいだ配信を止めたり、取り下げたりすることがあります。',
-    ],
+    recordedHeading: '記録する情報',
+    recorded: '権利の申告時に、アカウント、クリエイター、日時、規約の版を記録します。',
+    guide: 'BMS を公開する方へ',
   },
-} as const;
+};
 
-export const termsTitle = (locale: Locale) => TEXT[locale === 'ja' ? 'ja' : 'en'].title;
+export const termsTitle = (locale: Locale) => TEXT[locale].title;
 
-/** The terms page: the two rules an upload must meet, and what happens to it. */
+/**
+ * A terms version as people read it. A version that is a date is that calendar day for everyone, whatever their time
+ * zone; any other, such as `draft-2` in an older declaration, reads as it was recorded.
+ */
+export function termsVersionLabel(version: string, locale: Locale): string {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(version) ? new Date(`${version}T00:00:00Z`) : undefined;
+  const label =
+    day === undefined || Number.isNaN(day.getTime())
+      ? version
+      : new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(day);
+  return locale === 'ja' ? `${label}版` : label;
+}
+
+/** The terms page: what may be uploaded, what happens to it, and what a declaration records. */
 export function termsBody(locale: Locale, version: string): TemplateResult {
-  const t = TEXT[locale === 'ja' ? 'ja' : 'en'];
-  const list = (items: readonly string[]) =>
-    html`<ul class="grid list-disc gap-2 pl-6 text-sm">
-      ${items.map((item) => html`<li>${item}</li>`)}
-    </ul>`;
-  return html`<article class="grid max-w-3xl gap-4" data-terms>
-    <div>
+  const t = TEXT[locale];
+  const heading = (text: string) => html`<h2 class="text-lg font-semibold">${text}</h2>`;
+  return html`<article class="grid max-w-prose gap-6" data-terms>
+    <header class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${t.title}</h1>
-      <p class="text-muted-foreground text-sm" data-terms-version>${t.version(version)}</p>
-    </div>
-    <p class="text-sm">${t.lead}</p>
-    <h2 class="font-medium">${t.rulesHeading}</h2>
-    ${list(t.rules)}
-    <h2 class="font-medium">${t.usesHeading}</h2>
-    ${list(t.uses)}
+      <p class="text-muted-foreground text-sm" data-terms-version=${version}>${termsVersionLabel(version, locale)}</p>
+      <p class="text-sm">${t.lead}</p>
+    </header>
+    ${t.sections.map(
+      (section) =>
+        html`<section class="grid gap-2">
+          ${heading(section.heading)}
+          <ul class="grid list-disc gap-2 pl-6 text-sm">
+            ${section.items.map((item) => html`<li>${item}</li>`)}
+          </ul>
+        </section>`,
+    )}
+    <section class="grid gap-2">
+      ${heading(t.recordedHeading)}
+      <p class="text-sm">${t.recorded}</p>
+    </section>
+    <p class="text-sm"><a class="underline underline-offset-4" href=${GUIDE_PATH}>${t.guide}</a></p>
   </article>`;
 }

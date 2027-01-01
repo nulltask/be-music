@@ -5,7 +5,6 @@ import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts'
 import { preparePlaybackChart } from './bootstrap.ts';
 import {
   copyChartNotes,
-  doubleChartNotes,
   resolveChartNotesOption,
   resolveChartNotesPlayVariant,
   resolveEffectiveChartPlayOptions,
@@ -51,16 +50,14 @@ describe('resolveChartNotesOption', () => {
     expect(resolveChartNotesOption(option, { playVariant, course })).toBe(expected);
   });
 
-  test('versions 1 and 2 double every variant with key lanes', () => {
-    expect(resolveChartNotesOption('DOUBLE', { playVariant: '24', course: false }, true)).toBe('DOUBLE');
-    expect(resolveChartNotesOption('DOUBLE', { playVariant: 'generic-6', course: false }, true)).toBeUndefined();
+  test('the effective program drops a DOUBLE its variant cannot take', () => {
     expect(
       resolveEffectiveChartPlayOptions(
-        { version: 3, options: { notes: 'DOUBLE' } },
+        { version: 0, options: { notes: 'DOUBLE' } },
         { playVariant: '24', course: false },
       ),
     ).toEqual({
-      program: { version: 3, options: {} },
+      program: { version: 0, options: {} },
       diagnostics: [{ code: 'unsupported-option', declaration: '774:NOTES_DOUBLE' }],
     });
   });
@@ -74,63 +71,26 @@ describe('resolveChartNotesOption', () => {
   });
 
   test('the effective program narrows NOTES and diagnoses what lost its effect', () => {
-    const program = { version: 1 as const, options: { random: 'MIRROR' as const, notes: 'COPY' as const } };
+    const program = { version: 0 as const, options: { random: 'MIRROR' as const, notes: 'COPY' as const } };
     expect(resolveEffectiveChartPlayOptions(program, { playVariant: '7', course: false })).toEqual({
       program,
       diagnostics: [],
     });
     expect(resolveEffectiveChartPlayOptions(program, { playVariant: '7', course: true })).toEqual({
-      program: { version: 1, options: { random: 'MIRROR' } },
+      program: { version: 0, options: { random: 'MIRROR' } },
       diagnostics: [{ code: 'unsupported-option', declaration: '774:NOTES_COPY' }],
     });
     expect(
       resolveEffectiveChartPlayOptions(
-        { version: 1, options: { notes: 'DBLCOPY' } },
+        { version: 0, options: { notes: 'DBLCOPY' } },
         { playVariant: '14', course: false },
       ),
     ).toEqual({
-      program: { version: 1, options: { notes: 'DOUBLE' } },
+      program: { version: 0, options: { notes: 'DOUBLE' } },
       diagnostics: [{ code: 'unsupported-option', declaration: '774:NOTES_DBLCOPY' }],
     });
-    const plain = { version: 1 as const, options: { hellJudge: true as const } };
+    const plain = { version: 0 as const, options: { hellJudge: true as const } };
     expect(resolveEffectiveChartPlayOptions(plain, { playVariant: '7', course: true }).program).toBe(plain);
-  });
-});
-
-describe('doubleChartNotes (versions 1 and 2)', () => {
-  test('adds each key note on its mirror lane where that lane is free', () => {
-    // 7 KEY: 11↔19, 12↔18, 13↔15; 14 is the middle key; 16 is the scratch.
-    const notes = [note('11', 1), note('14', 1), note('16', 1), note('12', 2), note('18', 2), note('13', 3, 4)];
-    const mines = [mine('15', 3.5)];
-    expect(doubleChartNotes(notes, mines, '7')).toBe(1);
-    expect(lanes(notes)).toEqual(['1:11', '1:14', '1:16', '1:19', '2:12', '2:18', '3:13']);
-    const partner = notes.find((entry) => entry.channel === '19')!;
-    expect(partner.event.channel).toBe('19');
-    expect(partner.event).not.toBe(notes[0]!.event);
-  });
-
-  test('a long note doubles as a long note when its mirror lane is free over its whole span', () => {
-    const notes = [note('13', 1, 2), note('15', 2.5)];
-    notes[0]!.event.channel = '53';
-    notes[0]!.generatedLongNote = true;
-    // The tap at 2.5 s doubles too.
-    expect(doubleChartNotes(notes, [], '7')).toBe(2);
-    const partner = notes.find((entry) => entry.channel === '15' && entry.seconds === 1)!;
-    expect(partner).toMatchObject({ endSeconds: 2, event: { channel: '55' } });
-    expect(partner.generatedLongNote).toBeUndefined();
-    // A tap at the tail's instant blocks it.
-    const blocked = [note('13', 1, 2), note('15', 2)];
-    expect(doubleChartNotes(blocked, [], '7')).toBe(0);
-  });
-
-  test('a double-play chart doubles within each side; 9 KEY across its nine keys', () => {
-    const dp = [note('11', 1), note('21', 1)];
-    expect(doubleChartNotes(dp, [], '14')).toBe(2);
-    expect(lanes(dp)).toEqual(['1:11', '1:19', '1:21', '1:29']);
-    const pms = [note('11', 1)];
-    pms.push({ ...note('22', 2) });
-    expect(doubleChartNotes(pms, [], '9')).toBe(2);
-    expect(lanes(pms)).toEqual(['1:11', '1:25', '2:14', '2:22']);
   });
 });
 
@@ -149,10 +109,7 @@ describe('copyChartNotes', () => {
     expect(mines.map((entry) => entry.channel)).toEqual(['12']);
   });
 
-  test('versions 1 and 2 copy the mines too', () => {
-    const { notes, mines } = objects();
-    copyChartNotes(chart, notes, mines, [], true);
-    expect(mines.map((entry) => entry.channel).sort()).toEqual(['12', '28']);
+  test('takes a single-play chart only', () => {
     expect(() => copyChartNotes(resolveChart(parseBMS('#PLAYER 3\n#00111:01\n#00121:01')), [], [], [])).toThrow();
   });
 });
@@ -215,26 +172,6 @@ describe('preparePlaybackChart with a chart NOTES conversion', () => {
     ]);
   });
 
-  test('versions 1 and 2: DBLCOPY doubles, then copies the doubled side', () => {
-    const prepared = preparePlaybackChart(source, { chartNotes: 'DBLCOPY', chartNotesLegacy: true });
-    expect(prepared.notes.map((entry) => entry.channel).sort()).toEqual([
-      '11',
-      '11',
-      '12',
-      '16',
-      '18',
-      '19',
-      '19',
-      '21',
-      '21',
-      '22',
-      '26',
-      '28',
-      '29',
-      '29',
-    ]);
-  });
-
   test('a course keeps the key mode: COPY does nothing there, and DOUBLE still runs', () => {
     const copied = preparePlaybackChart(source, { chartNotes: 'COPY', course: { kind: 'grade' } });
     expect(copied.resolvedChart.playVariant).toBe('7');
@@ -242,12 +179,6 @@ describe('preparePlaybackChart with a chart NOTES conversion', () => {
     const doubled = preparePlaybackChart(source, { chartNotes: 'DBLCOPY', course: { kind: 'grade' } });
     expect(doubled.chartNotes).toBe('DOUBLE');
     expect(doubled.notes).toHaveLength(9);
-    const legacy = preparePlaybackChart(source, {
-      chartNotes: 'DBLCOPY',
-      chartNotesLegacy: true,
-      course: { kind: 'grade' },
-    });
-    expect(legacy.notes).toHaveLength(7);
   });
 });
 

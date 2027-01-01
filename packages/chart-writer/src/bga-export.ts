@@ -3,7 +3,7 @@ import {
   intToBase36,
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
@@ -41,7 +41,7 @@ export function convertBmsBGAToBmson(
   firstId: number,
   report: ChartExportDiagnosticHandler | undefined,
 ): BmsBGAForBmson | undefined {
-  const base = resolveBMSBase(json);
+  const base = resolveIdBase(json);
   const cues = { base: [] as BeMusicEvent[], layer: [] as BeMusicEvent[], poor: [] as BeMusicEvent[] };
   let layer2Cues = 0;
   let extendedControls = 0;

@@ -4,6 +4,7 @@ import { BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
 import { COURSE_TABLE_URLS_STORAGE_KEY, courseTableList } from '../course-table-import.ts';
 import { LibraryService } from './library.ts';
 import type { LibraryServiceOptions } from './library-options.ts';
+import { ScoreboardCaches } from './scoreboard-caches.ts';
 
 vi.mock('../loading-overlay.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../loading-overlay.ts')>()),
@@ -52,7 +53,7 @@ function harness() {
     },
     resolveChartHashes: async () => undefined,
     courseMaker: { courses: [] },
-    showDiscovery: () => {},
+    scoreboardCaches: new ScoreboardCaches(),
     selectView: () => undefined,
     showing: () => showing.current,
     setStatus: () => {},
@@ -66,6 +67,8 @@ function harness() {
     selectSkin: () => undefined,
     resultSkin: () => undefined,
     beatorajaTheme: () => undefined,
+    skinFamily: () => 'default',
+    restoreSkin: vi.fn(),
     confirmSkinDrop: vi.fn(async (families) => [...families][0]),
     applyDroppedSkin: vi.fn(),
   };

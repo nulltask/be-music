@@ -8,7 +8,7 @@ Commands run from the repository root with `.env.cloudflare` filled in, unless a
 
 ## 1. Before the first deployment
 
-Do this once per environment, preview first.
+Do this once per environment, preview first. The official instance now runs both: production opened on 2026-12-29 at `registry.be-music.app`, with published files on `usercontent.be-music.app`. The steps remain for a new environment.
 
 1. Create the D1 databases and R2 buckets, and set the secrets (package README, "Setup"): `SESSION_SECRET` and `MODERATOR_SUBS` for each Worker.
 2. Turn off `r2.dev` and any public custom domain on `registry-staging*` and `registry-artifacts*`. Only the Worker reads them (spec §9.1).
@@ -33,14 +33,14 @@ flowchart LR
   deployProd --> smokeProd["smoke checks"]
 ```
 
-- **Migrations run before the deploy and cannot be rolled back.** Every migration must work with the code that is still running: add first, switch the code, remove later (expand → switch → contract), as for the Scoreboard ([scoreboard.md](./scoreboard.md) §2.1).
-- **A Container image change** (`container/Dockerfile`): a change of FFmpeg changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`; one of Node or of a bundled command's dependencies changes `SOUND_FONT_TOOLCHAIN` or `PREVIEW_TOOLCHAIN`; a new base image digest changes none of them. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid, and drafts prepared with it keep their manifests.
-- **A change to replay or fingerprint semantics** follows [ADR 0019](./adr/0019-source-qualified-option-values.md); published manifests are never rewritten.
+- **Migrations run before the deploy and cannot be rolled back.** Every migration must work with the code that is still running: add first, switch the code, remove later (expand → switch → contract), as for the Scoreboard ([scoreboard.md](./scoreboard.md) §2.1). CI refuses one that takes away what the running code uses ([versioning.md](./versioning.md#6-services) §6).
+- **A Container image change** (`container/Dockerfile`): a change of FFmpeg changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`; one of Node or of a bundled command's dependencies changes `SOUND_FONT_TOOLCHAIN` or `PREVIEW_TOOLCHAIN`; a new base image digest changes none of them. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid and are reused, and drafts prepared with it keep their manifests; if the new image makes files that must replace them, give the recipe a new ID ([Versioning](./versioning.md#6-services)). `recipes.test.ts` fails until the toolchains name what the Dockerfile installs and the recipes' new digests are recorded. Under the Durable Object scheduling policy (§2.4) a running Container is replaced only when one of these toolchains changes; any other change to the image reaches it after it has stopped, which takes 5 minutes without work, or 20 for the video Container.
+- **A change to replay or fingerprint semantics** follows [ADR 0019](./adr/0019-source-qualified-option-values.md); published manifests are never rewritten. Once the new fingerprints are deployed, compute the stored ones again (§5.3).
 
 ### 2.2 Before deploying production
 
 - The preview deploy of the same commit passed the smoke checks.
-- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. In our test a deploy did not stop a running Workflow: a job should finish on the code it started with, so old code can run for minutes after the deploy (spec §5.4). A changed Container image or instance setting replaces the Containers, which can cut a conversion short. A job that stops runs again (§6.1), and a preparation then converts only what is left.
+- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. In our test a deploy did not stop a running Workflow: a job should finish on the code it started with, so old code can run for minutes after the deploy (spec §5.4). A deploy replaces a running Container, and cuts its conversion short, only when it changes a toolchain; the deploy that switches production (§2.4, step 3) may also replace the old ones. A job that stops runs again (§6.1), and a preparation then converts only what is left.
 
 ### 2.3 Smoke checks
 
@@ -53,14 +53,47 @@ Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` i
 | `curl -s $REGISTRY/bemuse/index.json`                  | 200 JSON with `songs`, CORS `*`                                        |
 | `curl -sI $FILES/releases/<release id>/files/<sha256>` | 200 for a published file, `x-content-type-options: nosniff`, no cookie |
 | Sign in on `$REGISTRY`, open the drafts page           | the Artist and the drafts list                                         |
-| Admin page as a moderator                              | the reports, and "Accepting new uploads and jobs." under "Intake"      |
+| Admin page as a moderator                              | the reports, and "Open" under "Uploads"                                |
 | A fixture through upload → scan → prepare → try        | READY, and the preview plays                                           |
+
+While the intake is paused (§4), the admin page shows the pause and its reason instead, and the fixture cannot be uploaded.
+
+### 2.4 Moving the Containers to the Durable Object scheduling policy
+
+Cloudflare has deprecated the default [scheduling policy](https://developers.cloudflare.com/containers/configuration/scheduling-policy/) that `registry-converter` and `registry-video-converter` were created with. It has given no end date. An application cannot change its policy, so two new applications replace them, each with a Durable Object class of its own:
+
+| Default policy                                        | Durable Object policy                                     |
+| ----------------------------------------------------- | --------------------------------------------------------- |
+| `registry-converter`, `ConverterContainer`            | `registry-converter-object`, `ConverterObject`            |
+| `registry-video-converter`, `VideoConverterContainer` | `registry-video-converter-object`, `VideoConverterObject` |
+
+The preview's applications end in `-preview`. Do not add `schedulingPolicy` to an old entry: the deploy fails after the new Worker is live.
+
+1. **Both side by side.** Every environment has all four applications. `objectScheduling` in `cloudflare.config.ts` selects the set that converts; the other set converts nothing.
+2. **Check the preview.** Prepare a draft with WAV sounds, a BMP image, an MPEG video and no `#PREVIEW`, and one with a SoundFont. Both must become READY and play. Then deploy again and prepare another draft. On 2026-12-29 one draft with all of these became READY in 20 seconds and played with its sounds, image and video. Not checked: a new conversion in a Container that was running before a deployment.
+3. **Switch production** (now). `objectScheduling` is `true` for every environment. Step 1 had not reached production before, so its next deployment creates the new applications and switches to them at once, as the preview's did. Deploy it while the intake is paused (§4) and no job is running. A job that is running stays with the old Containers, as its Workflow keeps the version it started with (spec §5.4), but the same deployment may replace those; the job then runs again (§6.1). Afterwards prepare a draft in production as in step 2, and check that the new applications ran it:
+
+   ```bash
+   pnpm --filter @be-music/app-registry exec cf containers applications instances list --application-id <application-id>
+   ```
+
+4. **Remove the old set** once nothing has used it for a few days: delete the old classes from the code and their applications from `containers`, and replace their entries in `exports` with [`deleted` tombstones](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/). The classes store nothing, so no data is lost. The deploy leaves the applications in the account; delete each by its ID _(unverified)_:
+
+   ```bash
+   pnpm --filter @be-music/app-registry exec cf containers applications list
+   ```
+
+   ```bash
+   pnpm --filter @be-music/app-registry exec cf containers applications delete <application-id>
+   ```
+
+**Rolling back** the switch: set `objectScheduling` to `preview || dev` to return production alone, or to `false` to return every environment, and deploy. This works until step 4. Finished conversions are kept in R2 under their recipe and source, whichever Container made them, so a job that runs again converts only what is left. Keep the new classes in `exports`: a deploy that drops a class without a tombstone is refused.
 
 ## 3. Rolling back
 
 Roll back the Worker, not the data.
 
-1. List the versions and roll back to the last good one _(unverified)_:
+1. List the versions and roll back to the last good one _(unverified)_. Cloudflare [refuses a version](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) from before a deployment that created or deleted a Durable Object class, such as steps 1 and 4 of §2.4. Past such a deployment, revert the faulty change in the repository, keep the classes, and deploy:
 
    ```bash
    pnpm --filter @be-music/app-registry exec cf workers versions list --worker registry
@@ -83,28 +116,30 @@ Roll back the Worker, not the data.
 
 Pausing refuses new uploads, scans, preparations and job retries and starts no queued job. Running jobs finish; reading, publishing and taking down go on. Pause first whenever costs or the conversion Container misbehave, then investigate.
 
-- **Admin page**: `/admin` → Intake → give a reason (authors see it) → "Pause intake". "Resume intake" opens it again.
+- **Admin page**: "Moderation" in the account menu (`/admin`) → Uploads → "Pause uploads…" → give a reason (authors see it when they are refused) → "Pause uploads". "Resume uploads…" opens it again.
 - **API**: `PUT /v0/admin/intake` with `{"paused": true, "reason": "…"}`, as a moderator.
 
 Both are audited (`intake.pause`, `intake.resume`), and the setting takes effect at once, with no deploy.
 
+Production opened with its intake paused. Resume it only once the terms and the privacy policy have been reviewed (spec §10.1).
+
 ## 5. Limits
 
-| Limit                             | Value                                                                              | Where                                                                   |
-| --------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Upload sessions                   | 300 a minute per Account                                                           | `UPLOAD_LIMITER` in `cloudflare.config.ts`                              |
-| Publications (all kinds)          | 10 a minute per Account                                                            | `PUBLISH_LIMITER`                                                       |
-| Reports                           | 5 a minute per Account or address                                                  | `REPORT_LIMITER`                                                        |
-| Searches and chart resolution     | 120 a minute per Account or address                                                | `SEARCH_LIMITER`                                                        |
-| New drafts                        | 30 a minute per Account                                                            | `DRAFT_LIMITER`                                                         |
-| New drafts                        | 100 a day per Account                                                              | `DRAFT_QUOTA` in `src/drafts/drafts.ts`                                 |
-| Job retries                       | 10 a minute per Account                                                            | `RETRY_LIMITER`                                                         |
-| Preparations at a time            | 4 in all and 2 per Publisher, retries included                                     | `PREPARES_IN_TOTAL`, `PREPARES_PER_PUBLISHER` in `cloudflare.config.ts` |
-| Files, sizes and charts per draft | spec §9.3                                                                          | `UPLOAD_LIMITS`, `src/scan/analyze.ts`                                  |
-| Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly                                           |
-| Staged files                      | deleted once the draft is published or taken down, or 7 days after its last action | `discardStaleStaging`, hourly                                           |
-| Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly                                   |
-| Conversion Containers             | 16 instances, and 2 for videos, SoundFonts and previews                            | `maxInstances` in `cloudflare.config.ts`                                |
+| Limit                             | Value                                                                              | Where                                                                            |
+| --------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Upload sessions                   | 300 a minute per Account                                                           | `UPLOAD_LIMITER` in `cloudflare.config.ts`                                       |
+| Publications (all kinds)          | 10 a minute per Account                                                            | `PUBLISH_LIMITER`                                                                |
+| Reports                           | 5 a minute per Account or address                                                  | `REPORT_LIMITER`                                                                 |
+| Searches and chart resolution     | 120 a minute per Account or address                                                | `SEARCH_LIMITER`                                                                 |
+| New drafts                        | 30 a minute per Account                                                            | `DRAFT_LIMITER`                                                                  |
+| New drafts                        | 100 a day per Account                                                              | `DRAFT_QUOTA` in `src/drafts/drafts.ts`                                          |
+| Job retries                       | 10 a minute per Account                                                            | `RETRY_LIMITER`                                                                  |
+| Preparations at a time            | 4 in all and 2 per Publisher, retries included                                     | `PREPARES_IN_TOTAL`, `PREPARES_PER_PUBLISHER` in `cloudflare.config.ts`          |
+| Files, sizes and charts per draft | spec §9.3                                                                          | `UPLOAD_LIMITS`, `src/scan/analyze.ts`                                           |
+| Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly                                                    |
+| Staged files                      | deleted once the draft is published or taken down, or left 7 days idle (spec §9.3) | `discardStaleStaging`, hourly                                                    |
+| Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly                                            |
+| Conversion Containers             | 16 instances, and 2 for videos, SoundFonts and previews                            | `CONVERTER_INSTANCES`, `VIDEO_CONVERTER_INSTANCES` in `src/convert/converter.ts` |
 
 Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. The quota counts the drafts an Account started in the last 24 hours, deleted ones included. Changing a rate limit or the Container count takes a deploy.
 
@@ -125,7 +160,7 @@ The response always has `dryRun: true`. Both `blobs` and `archives` give object 
 
 `startedAt` and `cutoff` are Unix timestamps in milliseconds. The cutoff uses the object's upload time. The report cannot tell when the last reference disappeared. Never use the estimate to authorize deletion.
 
-For `409 invalid-state`, retry after jobs and ZIP backfills finish during a quiet period. For `409 artifact-missing`, investigate missing references and storage objects. The report stops with `503` above 100,000 marked hashes. Failed requests return no partial counts.
+For `409 invalid-state`, first check whether a manifest or a ZIP index of another version is stored: the report cannot read it and stops until it is written again. Otherwise retry after the running jobs finish, during a quiet period. For `409 artifact-missing`, investigate missing references and storage objects. The report stops with `503` above 100,000 marked hashes. Failed requests return no partial counts.
 
 ### 5.2 Migrating existing data
 
@@ -155,10 +190,47 @@ await migrateStorage('files');
 
 `objects` counts verified objects. `bytesSaved` measures the reduction in R2 body bytes after subtracting new indexes. During a dry run this is a projection. The migration preserves ZIPs also used as ordinary files and keeps backing bundles whole.
 
-1. Record the §5.1 totals. Let jobs and ZIP backfills finish and pause intake (§4). Avoid publishing, concurrent migrations and direct R2 writes throughout the window.
+1. Record the §5.1 totals. Let the running jobs finish and pause intake (§4). Avoid publishing, concurrent migrations and direct R2 writes throughout the window.
 2. Applying deletes each old ZIP after storing and checking its index. It replaces each standalone copy with a range reference only if the verified ETag still matches. To apply, run `await migrateStorage('archives', true)` followed by `await migrateStorage('files', true)`.
 3. On error, investigate and resume with the last successful page's `after` as the third argument. Partial writes persist. Restarting from the beginning skips completed objects.
 4. Repeat both dry runs, compare the §5.1 totals and check SHA-256 and range downloads for representative ZIPs before resuming intake.
+
+### 5.3 Computing fingerprints again
+
+When a deploy changes what a chart fingerprint covers, the stored ones keep the old value until a moderator has them computed again. Until then, looking up a chart by its new fingerprint does not find it. The last such change is the one of the bmson charts ([ADR 0077](./adr/0077-bmson-judge-rank-in-fingerprints.md)).
+
+Sign in to the target Registry as a moderator and run these dry runs in the browser console. Each request reads the chart files of one Release, or the stages of up to 50 Courses. `format` limits the Releases to the charts of one format; leave it out when the change reaches them all.
+
+```js
+async function recomputeFingerprints(kind, { format, apply = false, after } = {}) {
+  let changed = 0;
+  do {
+    const response = await fetch('/v0/admin/fingerprints/recompute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, format, apply, after }),
+    });
+    if (!response.ok) throw new Error(await response.text());
+    const page = await response.json();
+    changed += page.changed.length;
+    for (const problem of page.problems ?? []) console.warn(page.releaseId, problem);
+    for (const course of page.unresolved ?? []) console.warn(course);
+    after = page.next;
+    console.log({ kind, changed, after });
+  } while (after);
+}
+await recomputeFingerprints('releases', { format: 'bmson' });
+await recomputeFingerprints('courses');
+```
+
+1. Apply the Releases first with `await recomputeFingerprints('releases', { format: 'bmson', apply: true })`. This updates the charts' rows and the catalogs, and stores a copy of each manifest with the new fingerprints. The published manifest stays as it is under its own URL (spec §4.6).
+2. Then apply the Courses with `await recomputeFingerprints('courses', { apply: true })`. They take the fingerprints of their stages from the Releases, so a dry run made before step 1 finds nothing to change. The latest revision keeps its number and gets a new course fingerprint, under which its ranking starts empty.
+3. Look into what the console warns about. A `problem` names a chart file that is missing or cannot be read, or a manifest of another version; that part keeps the old fingerprint. `unresolved` lists the stages, counted from 1, whose chart file has to be identified again, and leaves their Course unchanged.
+4. Repeat both dry runs. They should report no change.
+
+The Registry keeps no file of a chart identified only for Courses and tables, so it cannot compute that fingerprint. The migration that comes with the change marks such charts as outdated, and no lookup finds them until someone chooses the file again on the edit page of a Course or a table. Then repeat step 2.
+
+The intake can stay open, and stopping halfway does no harm: every page is complete in itself, and running it again skips what is done. A draft scanned before the deploy still carries the old fingerprints when it is published, so repeat the steps once such drafts are out.
 
 ## 6. Incidents
 
@@ -174,6 +246,21 @@ Start every incident by writing down when it began, what users see and what you 
 ### 6.2 A release must come down now
 
 Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The Registry stops serving the release at once, though a client may reuse a response it already has for up to 60 seconds, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
+
+Until the rights report is decided, the release's distribution takes no new revision and nobody publishes the same chart file (spec §10.1), so decide it promptly: a registration that waits for the decision is published within a minute of a dismissal, or once the intake resumes. After a takedown the same files can be registered again, because the review for that is not built; watch for it and take the new release down too.
+
+The hold covers the reported release alone. Other revisions of the distribution, and other publishers' releases, that already contain the same chart file stay available. List them, and take down those that infringe as well:
+
+```sql
+select distinct r.id, r.distribution_id, r.revision, r.visibility
+from releases held
+  join release_charts hc on hc.release_id = held.id
+  join chart_revisions hcr on hcr.id = hc.chart_revision_id
+  join chart_revisions cr on cr.sha256 = hcr.sha256
+  join release_charts rc on rc.chart_revision_id = cr.id
+  join releases r on r.id = rc.release_id
+where held.id = '<release ID>' and r.id <> held.id and r.state = 'published';
+```
 
 If the catalogs still list it a few minutes later, check the outbox: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`. An event `failed` after 8 attempts waits for an operator: fix the cause, then set it back to `pending` with `attempts = 0`.
 

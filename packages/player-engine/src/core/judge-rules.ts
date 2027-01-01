@@ -11,6 +11,7 @@ import type { RulesetConfig } from '../ruleset/definitions.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgmentKind } from './scoring.ts';
 import type { PlayerUILongNoteMode } from './ui-signal-bus.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Pure judgment rules of the live engine: timing classification, long-note judgment merging and a long
@@ -20,16 +21,24 @@ import type { PlayerUILongNoteMode } from './ui-signal-bus.ts';
 /**
  * `noteTime - inputTime` in whole microseconds, the unit of the replay's clock and of the ruleset window tables.
  * The difference of two float second values can land a hair outside a window edge that an exact delta sits on (a
- * press 150 ms late reading as 150.0000001 ms), so every window comparison of the judge core goes through this.
+ * press 150 ms late reading as 150.0000001 ms), so every window comparison of the judge core goes through this. Each
+ * instant is rounded on its own, as the replay holds them.
  */
 export function judgeDeltaUs(noteSeconds: number, inputSeconds: number): number {
-  return Math.round((noteSeconds - inputSeconds) * 1e6);
+  return toMicroseconds(noteSeconds) - toMicroseconds(inputSeconds);
+}
+
+/** How late (positive) or early an input is, in milliseconds that are whole microseconds like {@link judgeDeltaUs}. */
+export function judgeDeltaMs(dueSeconds: number, inputSeconds: number): number {
+  return (0 - judgeDeltaUs(dueSeconds, inputSeconds)) / 1000;
 }
 
 /** A judgment with the signed timing it was made at (positive = the press was LATE). */
 export interface TimedManualJudge {
   kind: JudgmentKind;
   signedDeltaMs: number;
+  /** No key was timed: {@link signedDeltaMs} is how far the time had run when the judgment was given up on. */
+  untimed?: true;
 }
 
 /** Judgment indices, best to worst, in the order the ruleset window sets use. */

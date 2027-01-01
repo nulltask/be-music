@@ -9,6 +9,10 @@ import type { LoadingOverlayElements } from '../../loading-overlay.ts';
 import { nameJingle } from '../../test-hook.ts';
 import { LR2ThemeService, type LR2ThemeServiceOptions } from './lr2.ts';
 
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
+
 vi.mock('@be-music/skin-lr2', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@be-music/skin-lr2')>();
   return { ...actual, loadLR2ThemeSkinsFromFiles: vi.fn() };
@@ -76,6 +80,13 @@ beforeEach(() => {
 });
 
 describe('LR2ThemeService.loadTheme', () => {
+  test('restores the selected theme before falling back to alphabetical order', async () => {
+    const { service } = harness();
+    await service.loadTheme([...ALPHA, ...ZETA].map(dropped), false, 'Zeta');
+    service.activatePendingTheme();
+    expect(service.activeLR2ThemeName).toBe('Zeta');
+  });
+
   test("mounts the drop's first theme with the LR2files folders outside Theme/, and lists every theme", async () => {
     const { service, options } = harness();
     await service.loadTheme(
@@ -194,6 +205,54 @@ test('preloads without replacing the active LR2 theme, then activates without pa
   expect(service.selectSkin).toBe(replacement.selectSkin);
   expect(service.hasPendingTheme()).toBe(false);
   expect(loadThemeSkins).toHaveBeenCalledTimes(count);
+});
+
+describe('LR2ThemeService with themes that load out of order', () => {
+  /** Each load waits until its theme is given: `finish(call)` ends the `call`-th. */
+  function slowLoads() {
+    const loads: ((theme: LR2ThemeSkins) => void)[] = [];
+    loadThemeSkins.mockImplementation(() => new Promise((resolve) => loads.push(resolve)));
+    return (call: number) => loads[call]!(themeSkins({ selectSkin: skin(`select ${call}`) }));
+  }
+
+  test('the theme picked last stays, whichever loads last', async () => {
+    const finish = slowLoads();
+    const { service } = harness();
+    const heavy = service.mountLR2Theme(ALPHA.map(dropped), 'Alpha');
+    const light = service.mountLR2Theme(BETA.map(dropped), 'Beta');
+    finish(1);
+    await light;
+    finish(0);
+    await heavy;
+    expect([service.activeLR2ThemeName, service.selectSkin?.name]).toEqual(['Beta', 'select 1']);
+  });
+
+  test('a theme dropped and confirmed stays over one picked before it', async () => {
+    const finish = slowLoads();
+    const { service } = harness();
+    const picked = service.mountLR2Theme(ALPHA.map(dropped), 'Alpha');
+    const drop = service.loadTheme(BETA.map(dropped), false);
+    finish(1);
+    await drop;
+    service.activatePendingTheme();
+    finish(0);
+    await picked;
+    expect(service.activeLR2ThemeName).toBe('Beta');
+  });
+
+  test('a theme picked after a drop is not replaced by it', async () => {
+    const finish = slowLoads();
+    const { service } = harness();
+    const drop = service.loadTheme(BETA.map(dropped), false);
+    const picked = service.mountLR2Theme(ALPHA.map(dropped), 'Alpha');
+    finish(1);
+    await picked;
+    finish(0);
+    await drop;
+    service.activatePendingTheme();
+    expect(service.activeLR2ThemeName).toBe('Alpha');
+    expect(service.hasPendingTheme()).toBe(false);
+  });
 });
 
 describe('LR2ThemeService skin picks', () => {

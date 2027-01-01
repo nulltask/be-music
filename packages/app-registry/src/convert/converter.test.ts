@@ -8,7 +8,6 @@ import {
   CONVERTER_REST_MAX_MS,
   CONVERTER_REST_MS,
   CONVERTER_WAIT_MS,
-  isConverterUnavailable,
   VIDEO_POLL_MS,
   videoPollDelayMs,
   type BatchConverter,
@@ -133,11 +132,6 @@ describe('batchingConverter', () => {
       sleep: () => Promise.reject(new Error('It must not rest.')),
     });
     await expect(converter.convert('opus', 'wav', new Uint8Array([1]))).rejects.toBe(broken);
-    expect(isConverterUnavailable(broken)).toBe(false);
-    expect(isConverterUnavailable(new Error('There is no container instance that can be provided'))).toBe(true);
-    // An instance of before a deployment, which does not know a recipe yet.
-    expect(isConverterUnavailable(new Error('No such recipe: web-webp-3'))).toBe(true);
-    expect(isConverterUnavailable(new Error('ffmpeg exited with 1: No such recipe: x'))).toBe(false);
   });
 
   test('keeps a batch to its files and bytes, and lets a file larger than the limit go alone', async () => {

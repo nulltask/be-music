@@ -109,12 +109,13 @@ interface Harness {
   play: { current: PlayScene | undefined };
 }
 
-function harness(): Harness {
+function harness(paths: Record<string, string> = {}): Harness {
   const calls: string[] = [];
   const owners: AudioOwner[] = [];
   const select: Harness['select'] = { current: undefined };
   const play: Harness['play'] = { current: undefined };
   const options: BeatorajaThemeServiceOptions = {
+    skinPaths: () => paths,
     elements: {} as LoadingOverlayElements,
     audio: {
       setTheme: vi.fn(() => void calls.push('setTheme')),
@@ -158,6 +159,15 @@ beforeEach(() => {
 });
 
 describe('BeatorajaThemeService.loadBeatorajaTheme', () => {
+  test('restores only skin paths matching the saved scene type', async () => {
+    const { service } = harness({
+      [BEATORAJA_SKIN_TYPE.DECIDE]: DECIDE_B.entryPath,
+      [BEATORAJA_SKIN_TYPE.RESULT]: DECIDE_B.entryPath,
+    });
+    await drop(service, FULL());
+    expect(service.beatorajaSkinOverridesByType).toEqual(new Map([[BEATORAJA_SKIN_TYPE.DECIDE, DECIDE_B.entryPath]]));
+  });
+
   test('a new theme lets the previous one go, hands its files to the audio service and rebuilds the pickers', async () => {
     const { service, options, calls } = harness();
     service.beatorajaSkinOverridesByType.set(BEATORAJA_SKIN_TYPE.DECIDE, DECIDE_B.entryPath);
@@ -511,4 +521,33 @@ test('preloads without changing the active beatoraja theme or audio, then activa
   expect(service.beatorajaTheme).toBe(replacement);
   expect(service.hasPendingTheme()).toBe(false);
   expect(loadTheme).toHaveBeenCalledTimes(loads);
+});
+
+describe('BeatorajaThemeService with themes that load out of order', () => {
+  test('the theme dropped last is the one that waits', async () => {
+    const { service } = harness();
+    const [heavy, light] = [FULL(), FULL()];
+    const loads: ((theme: BeatorajaThemeBundle) => void)[] = [];
+    loadTheme.mockImplementation(() => new Promise((resolve) => loads.push(resolve)));
+    const drops = [service.loadBeatorajaTheme([], false), service.loadBeatorajaTheme([], false)];
+    loads[1]!(light);
+    await drops[1];
+    loads[0]!(heavy);
+    await drops[0];
+    await service.activatePendingTheme();
+    expect(service.beatorajaTheme).toBe(light);
+  });
+
+  test('a theme keeps its own BGM when the theme before it finds its BGM later', async () => {
+    const { service } = harness();
+    const [first, second] = [{ clear: new Uint8Array([1]) }, { clear: new Uint8Array([2]) }];
+    let findFirst!: (bgm: typeof first) => void;
+    findBGM.mockImplementationOnce(() => new Promise((resolve) => (findFirst = resolve))).mockResolvedValueOnce(second);
+    const slow = drop(service, FULL());
+    await vi.waitFor(() => expect(findBGM).toHaveBeenCalledOnce());
+    await drop(service, FULL());
+    findFirst(first);
+    await slow;
+    expect(service.beatorajaThemeBGM).toBe(second);
+  });
 });

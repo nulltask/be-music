@@ -1,3 +1,4 @@
+import { clearLampAtRank } from '@be-music/player-engine/ruleset';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { createApp } from './app.ts';
 import { loadRecentCourseRuns } from './courses/runs.ts';
@@ -29,7 +30,6 @@ const recentOf = ({ handle }: Player, limit: number) =>
     limit,
     ruleset: 'lr2',
     includeAnonymous: true,
-    includeUnlisted: true,
     handle,
   });
 
@@ -47,7 +47,7 @@ describe('recent plays', () => {
     const older = await addPlay(me, chart, { ex: 20, at: 2 });
     await addPlay(me, chart, { ex: 30, at: 3, outcome: 'truncated' });
     await addPlay(me, chart, { ex: 40, at: 4, unranked: 'tempo' });
-    await addPlay(me, chart, { ex: 50, at: 5, outcome: 'legacy-long-notes' });
+    await addPlay(me, chart, { ex: 50, at: 5, outcome: 'from-another-version' });
 
     expect((await recentOf(me, 2)).map(({ scoreId }) => scoreId)).toEqual([older, oldest]);
   });
@@ -63,6 +63,38 @@ describe('recent plays', () => {
     expect(newest!.previous?.exScore).toBe(50);
     expect(first).toMatchObject({ exScore: 50 });
     expect(first!.previous).toBeUndefined();
+  });
+
+  test('take the best earlier lamp by the lamps’ order, not by the rank a lamp is stored by', async () => {
+    const me = await signIn();
+    const chart = await addChart('recent-previous-lamp', 100);
+    const lamps = ['LIGHT_ASSIST_EASY', 'ASSIST_EASY', 'EASY', 'FAILED'] as const;
+    for (const [index, lamp] of lamps.entries()) await addPlay(me, chart, { ex: 10, lamp, at: index + 1 });
+
+    const newestFirst = await recentOf(me, 5);
+    expect(newestFirst.map(({ previous }) => previous && clearLampAtRank(previous.clearLamp))).toEqual([
+      'EASY',
+      'LIGHT_ASSIST_EASY',
+      'LIGHT_ASSIST_EASY',
+      undefined,
+    ]);
+  });
+
+  test('count the viewer in the place of their own play while guests are left out', async () => {
+    const [me, guest, named] = [await signIn(), await signIn(), await signIn()];
+    await env.DB.prepare('update user set is_anonymous = 0 where id = ?').bind(named.userId).run();
+    const chart = await addChart('recent-place', 100);
+    const mine = await addPlay(me, chart, { ex: 50, at: 1 });
+    await addPlay(guest, chart, { ex: 90, at: 2 });
+    await addPlay(named, chart, { ex: 70, at: 3 });
+    const plays = await loadRecentScores(openDatabase(env.DB), {
+      limit: 5,
+      ruleset: 'lr2',
+      includeAnonymous: false,
+      ownerUserId: me.userId,
+      handle: me.handle,
+    });
+    expect(plays).toMatchObject([{ scoreId: mine, rank: 2, players: 2 }]);
   });
 
   test('fill the page of course runs the same way', async () => {

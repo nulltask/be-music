@@ -31,6 +31,55 @@ export interface PlayOptionItem<T> {
   disabled?: boolean;
 }
 
+/**
+ * The choices a list offers: those `common` takes, or every one with `showAll`. The ones `selected`
+ * stay in either case, so a list always shows what is picked.
+ */
+export function offeredItems<T>(
+  items: readonly PlayOptionItem<T>[],
+  common: (value: T) => boolean,
+  selected: readonly T[],
+  showAll: boolean,
+): PlayOptionItem<T>[] {
+  return items.filter((item) => showAll || common(item.value) || selected.includes(item.value));
+}
+
+/** Whether a lane option is offered without `showAll`: S-RANDOM is the judge ruleset's own. */
+export function isCommonLaneOption(mode: RandomMode, ruleset: RulesetId): boolean {
+  return (
+    ['OFF', 'MIRROR', 'RANDOM', 'R-RANDOM'].includes(mode) ||
+    mode === (ruleset === 'beatoraja' ? 'beatoraja:S-RANDOM' : 'lr2:S-RANDOM')
+  );
+}
+
+/** The BATTLE of each judge ruleset; plugout's two-player play is LR2's. */
+const OWN_BATTLE: Readonly<Record<RulesetId, PlayOptions['battleMode']>> = {
+  lr2: 'TWO-PLAYER',
+  beatoraja: 'beatoraja:BATTLE',
+  dx: 'dx:BATTLE',
+  plugout: 'TWO-PLAYER',
+};
+
+/** Whether a battle mode is offered without `showAll`. */
+export function isCommonBattleMode(mode: PlayOptions['battleMode'], ruleset: RulesetId): boolean {
+  return mode === 'OFF' || mode === 'D-BATTLE' || mode === OWN_BATTLE[ruleset];
+}
+
+/** Whether a gauge is offered without `showAll`: the judge ruleset's own, which no source qualifies. */
+export function isCommonGauge(pick: GaugePick | PracticeGaugePick): boolean {
+  return !pick.includes(':');
+}
+
+/** The judge rulesets "Judgment windows" offers; plugout only with `showAll` or while it is `selected`. */
+export function rulesetItems(selected: RulesetId, showAll: boolean): PlayOptionItem<RulesetId>[] {
+  return offeredItems(
+    RULESET_IDS.map((value) => ({ text: SOURCE_LABELS[value], value })),
+    (value) => value !== 'plugout',
+    [selected],
+    showAll,
+  );
+}
+
 /** How the Options dialog names each source. */
 const SOURCE_LABELS: Readonly<Record<RulesetId, string>> = {
   lr2: 'LR2',
@@ -155,13 +204,17 @@ const PLUGOUT_GAUGE_NAMES: Partial<Readonly<Record<GaugeType, string>>> = {
   'EX-EASY': 'EX EASY',
 };
 
+/** The gauges each source names other than {@link formatGaugeLabel} does. */
+const GAUGE_NAMES: Readonly<Record<RulesetId, Readonly<Partial<Record<GaugeType, string>>>>> = {
+  lr2: { 'ASSIST-EASY': 'ASSIST EASY' },
+  beatoraja: { 'ASSIST-EASY': 'ASSIST EASY', GROOVE: 'NORMAL', DEATH: 'HAZARD' },
+  dx: { 'ASSIST-EASY': 'ASSISTED EASY', GROOVE: 'NORMAL' },
+  plugout: PLUGOUT_GAUGE_NAMES,
+};
+
 /** A gauge's name as its source spells it: beatoraja's and AC's GROOVE is NORMAL, beatoraja's DEATH its HAZARD. */
 function gaugeName(source: RulesetId, type: GaugeType): string {
-  if (source === 'plugout') return PLUGOUT_GAUGE_NAMES[type] ?? formatGaugeLabel(type) ?? type;
-  if (type === 'ASSIST-EASY') return source === 'dx' ? 'ASSISTED EASY' : 'ASSIST EASY';
-  if (type === 'DEATH' && source === 'beatoraja') return 'HAZARD';
-  if (type === 'GROOVE' && source !== 'lr2') return 'NORMAL';
-  return formatGaugeLabel(type) ?? type;
+  return GAUGE_NAMES[source][type] ?? formatGaugeLabel(type) ?? type;
 }
 
 /**
@@ -245,21 +298,17 @@ export function practiceGaugeItems(
   ];
 }
 
-/**
- * The lowest auto-shift gauge under `ruleset`, named as the ruleset's own gauges (#933). LR2 and plugout have no ASSIST
- * EASY (the engine reads it as EASY), so their lowest choice is EASY.
- */
+/** LR2 and plugout have no ASSIST EASY (the engine reads it as EASY), so their lowest choice is EASY. */
+const BOTTOM_SHIFTABLE_GAUGES: Readonly<Record<RulesetId, readonly PlayOptions['bottomShiftableGauge'][]>> = {
+  lr2: ['EASY', 'GROOVE'],
+  beatoraja: ['ASSIST-EASY', 'EASY', 'GROOVE'],
+  dx: ['ASSIST-EASY', 'EASY', 'GROOVE'],
+  plugout: ['EASY', 'GROOVE'],
+};
+
+/** The lowest auto-shift gauge under `ruleset`, named as the ruleset's own gauges (#933). */
 export function bottomShiftableGaugeItems(ruleset: RulesetId): PlayOptionItem<PlayOptions['bottomShiftableGauge']>[] {
-  if (ruleset === 'lr2' || ruleset === 'plugout')
-    return [
-      { text: 'EASY', value: 'EASY' },
-      { text: ruleset === 'lr2' ? 'GROOVE' : 'NORMAL', value: 'GROOVE' },
-    ];
-  return [
-    { text: ruleset === 'dx' ? 'ASSISTED EASY' : 'ASSIST EASY', value: 'ASSIST-EASY' },
-    { text: 'EASY', value: 'EASY' },
-    { text: 'NORMAL', value: 'GROOVE' },
-  ];
+  return BOTTOM_SHIFTABLE_GAUGES[ruleset].map((value) => ({ text: gaugeName(ruleset, value), value }));
 }
 
 /**

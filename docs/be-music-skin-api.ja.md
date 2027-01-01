@@ -152,7 +152,7 @@ flowchart LR
 - `invisibleNotes`: レーンを押すと鳴るだけで判定されない不可視ノート `{ kind, x, w, y }`。`y` は下端です。9 KEY では `mines` と同じく `button` も付きます。スキンが `gameplay.drawsInvisibleNotes`（後述）を設定したときだけ渡され、プレイヤーが不可視ノートを表示していないときは空です。
 - `bombs`: 生きているヒットエフェクト。`elapsedMs`、固定の `seed`、発生させた判定 `judge` を持ちます。
 - `measureLines`: 小節線 `{ side, x, w, y }`。横切るレーンランごとに 1 本です。スキンが `gameplay.drawsMeasureLines` を設定したときだけ中身が入ります。
-- `bga`: 合成する BGA のレイヤー（`{ base?, layer?, layer2?, poor?, poorActive, poorOverlays?, opacity?, origins?, stacks? }`）。スキンが `gameplay.drawsBGA` を設定したとき以外は `undefined` です。
+- `bga`: 合成する BGA のレイヤー（`{ videoFile?, base?, layer?, layer2?, poor?, poorActive, poorOverlays?, opacity?, origins?, stacks? }`）。スキンが `gameplay.drawsBGA` を設定したとき以外は `undefined` です。
 - `runtime`: HUD の値（下記）。
 - `beatPhase`、`nowMs`、`effects`、`audio`。
 - `settings` と `chartImage`: [スキン設定](#スキン設定)と[譜面の画像](#譜面の画像)を参照。
@@ -177,6 +177,8 @@ flowchart LR
 
 どのフラグも既定は `false` で、解禁されるフレームのフィールドは設定するまで空（または `undefined`）のままです。既存のスキンの見た目は変わりません。`drawsBGA` では、`layer` と `layer2` の画像は 07 → 0A の順に描く BMS のレイヤーの慣習どおり純粋な黒が透明になった状態で渡され、`base` と `poor` は黒を残した状態です。通常のアルファブレンドで描き、`poorActive` の間は、`poorOverlays` が `true`（`#POORBGA 1`）なら通常のレイヤーの上に `poor` を描き、それ以外は他の代わりに `poor` を表示してください。`#POORBGA 2` ではミス画像を渡しません。bmson のレイヤー（仕様で黒は不透明のまま）と動画のレイヤーは作者が作ったとおりに渡されます。画像は `ImageBitmap`、動画の BGA なら再生中の `<video>` 要素です。`#BGA` の部分領域は切り出した画像として渡されます（切り出しが終わるまでの最初の 1〜2 フレームは渡されません）。ホストが A1〜A4 の RGB 乗算を画像に適用し、面ごとのアルファを `opacity` で渡します。キー入力連動 A5 SWBGA は、透過色を適用済みの画像として `stacks` の最後に入り、通常面と POOR の上に重なります。スタックの順番で描画してください。透過処理した動画は更新される canvas で渡され、動画全体は BGA 領域を埋め、部分領域は指定位置を保ちます。
 
+`videoFile` は、譜面の `#VIDEOFILE` が指す動画です。`poor` がほかの画像に置き換わるときも含めて、すべての画像より先に描いてください。`videoFile` があるときは、`base` と `poor` の静止画も黒が透明になった状態で渡されるので、下の動画が見えます。`opacity` に `videoFile` の値はありません。`#MOVIE` の動画は `base` として渡されます。
+
 `origins` は BGA 切り出し画像の面別の配置 `{ base?, layer?, layer2?, poor? }` で、各値は256×256キャンバス上のピクセル座標 `{ x, y }` です。指定された面は中央・上端に寄せず、この位置に配置してください。NONSTOP の各 `stack` にも含まれます。標準 Canvas UI は配置を反映します。
 
 `opacity` は `{ base, layer, layer2, poor }` の各面について 0〜1 の値を持ち、省略時はすべて 1 です。NONSTOP の `stacks` は奥から手前の順に各ステージの画像、`poorActive` / `poorOverlays`、`opacity`、クロスフェードの `alpha` を持ちます。各面には Canvas の既存 `globalAlpha × stack.alpha × stack.opacity[面]` を適用してください。最上位の画像は既存スキン向けに優勢なステージを引き続き示しますが、NONSTOP 全体を描くには `stacks` を使います。標準 UI の `paintPlayfieldParts` はこれらを反映します。
@@ -196,7 +198,7 @@ flowchart LR
 - **イベント時刻:** `judgeAtMs`、`impulseAtMs`、`impulseKind`（直近の判定とキー入力。パンチやインパルスの演出用）
 - **入力:** `keyBeams`（レーンチャンネルごとのキービームの明るさ、0〜1）と `scratchInputs`（スクラッチのチャンネルごとの、ターンテーブルの `angle`、`direction`、`atMs`）
 - **快適性とサウンド:** `effects`、`audio`
-- **譜面:** `chart`（プレイ中の `LibraryChart`。レベル、難易度、`#RANK`、`#TOTAL` は `chart.chart.metadata` にあります）、`minBPM`、`maxBPM`、`mainBPM`（最も多くのノートが置かれた BPM。HS-FIX `AVERAGE` とリプレイが使う値）、`playVariant`（5 / 7 / 9 / 10 / 14 / 24 / 48 KEY）、`laneCount`、`laneChannels`（表示順のレーンチャンネル）
+- **譜面:** `chart`（プレイ中の `LibraryChart`。レベル、難易度、`#RANK`、`#TOTAL` は `chart.chart.metadata` にあります。`rank` と `total` は `{ value, unit }` の形で、譜面に指定がなければありません）、`minBPM`、`maxBPM`、`mainBPM`（最も多くのノートが置かれた BPM。HS-FIX `AVERAGE` とリプレイが使う値）、`playVariant`（5 / 7 / 9 / 10 / 14 / 24 / 48 KEY）、`laneCount`、`laneChannels`（表示順のレーンチャンネル）
 - **タイミング:** `lastJudgeDeltaMs` と `judgeTimings`（タイミング付きの直近 64 判定、古い順）。[判定タイミング](#判定タイミング)を参照。`judgeWindows` はルールセットの判定幅をノーツの種類（`note`、`scratch`、`longNoteEnd`）ごとに ms で表します。プレイ開始時に `#RANK` から決まり、途中の `#EXRANK` の変更は反映されません。`hidesJudgeCounts` はプレイヤーが判定数の表示をオフにしたとき `true` です。判定数、FAST / SLOW の数、タイミングメーターを描かないでください。
 - **レーンカバー:** `laneCovers`（サイドごとの `sudden`、`hidden`、`lift`。レーンの高さに対する割合）、`visibleMs`（現在の BPM・ハイスピード・`#SCROLL` × `#SPEED` でノーツが画面に見えている時間。beatoraja と同じく、逆向きのスクロール中や停止中は 0）、`greenNumber`（`visibleMs × 0.6`）
 - **曲の経過時間:** `songLengthMs` と `songElapsedMs`。オーディオのクロックで、曲の開始とともに 0 から進み、ポーズ中は止まります。残り時間は `songLengthMs - songElapsedMs` です。`chartMs` は譜面の最初の拍から測り、カウントイン中は負になる点が異なります。
@@ -238,7 +240,7 @@ runtime のフィールドはすべて省略可能です。ホストが提供で
 
 `result.draw(surface, frame)` は `BeMusicResultFrame` を受け取ります。
 
-- `result`（`BeMusicResultData`）: スコア、判定数、ゲージとスコアの推移、リプレイ。ホストが提供する場合は、`lamp`（クリアランプ: `FAILED`、クリアしたゲージ、`FULL_COMBO`、`PERFECT`、`MAX`）、`gaugeType`、`judgeRuleset`、`judgedPoor`（LR2 で、`score.poor` に含まれる空 POOR を除いた POOR の数）、`fast` / `slow`、`judgeTimings`（プレイ中のタイミング付き判定すべて）、`run`（`'single'`、コースのステージなら `'stage'`、ステージを合計した EXPERT / GRADE コース全体なら `'course'`、`'nonstop'`）、`course`（ステージやコースの実行が属するコース）、`courseRun`（コースの実行で遊んだステージ数、トロフィー、BP）も入ります。
+- `result`（`BeMusicResultData`）: スコア、判定数、ゲージとスコアの推移、リプレイ。ホストが提供する場合は、`lamp`（クリアランプ: `FAILED`、クリアしたゲージ、`FULL_COMBO`、`PERFECT`、`MAX`）、`missCount`（BP）、`finalGauge`（ゲージの元の目盛りでの値: `current`、`max`、`border`、`total`）、`assisted`（アシスト系のオプションを使ったか）、`savesScore`（スコアが記録の更新の対象になるか）、`battleMode`、`gaugeType`、`judgeRuleset`、`judgedPoor`（LR2 で、`score.poor` に含まれる空 POOR を除いた POOR の数）、`fast` / `slow`、`judgeTimings`（プレイ中のタイミング付き判定すべて）、`run`（`'single'`、コースのステージなら `'stage'`、ステージを合計した EXPERT / GRADE コース全体なら `'course'`、`'nonstop'`）、`course`（ステージやコースの実行が属するコース）、`courseRun`（コースの実行で遊んだステージ数、トロフィー、BP）も入ります。
 - `rankLabel`（名前を言ってはいけないあのゲームの DJ LEVEL）、`ratePercent`。
 - `elapsedMs`: シーン開始からの経過。登場演出をスキップした後は `Infinity`。
 - `shownMs`: シーン開始からの経過。登場演出の後も進みます。リザルトを表示している間ずっと動くものに使います。
@@ -248,7 +250,7 @@ runtime のフィールドはすべて省略可能です。ホストが提供で
 
 `resolveResultCourseCard` はコースの実行のカード（コースとすべてのステージの譜面）を返します。ステージを通常の高さで並べるとカードからはみ出すときは、`resolveResultCourseScroll(overflowPx, frame.shownMs)` がリストを上へスクロールした量（`offsetPx`）と不透明度（`alpha`）を返します。先頭で止まり、最後のステージがいちばん下に来るまでスクロールし、止まってからフェードアウトし、先頭でフェードインして最初に戻ります。組み込みスキンもこのとおりに動きます。
 
-`resolveResultVerdict`（`STAGE CLEAR` / `FAILED`、コースの実行なら `COURSE CLEAR` / `COURSE FAILED`）、`resolveResultLamp`、`resolveResultTrackRows` が、組み込みスキンの表示する見出し、クリアランプ（唯一のクリアランプの規則で、beatoraja のランプで決めたもの）、トラック行を返します。`binJudgmentTimings(result.judgeTimings, binMs, rangeMs?)` でタイミングをヒストグラムにできます。
+`resolveResultVerdict`（`STAGE CLEAR` / `FAILED`、コースの実行なら `COURSE CLEAR` / `COURSE FAILED`）、`resolveResultLamp`、`resolveResultTrackRows` が、組み込みスキンの表示する見出し、クリアランプ、トラック行を返します。`resolveResultLamp` は結果の `lamp` に表示名を付けます。すべて PGREAT のプレイは、最上位のランプが FULL COMBO である LR2 でも PERFECT と表示します。スコアとゲージからランプを計算し直さないでください。どのオプションがプレイをアシストしたかは、スコアとゲージからは分かりません。`binJudgmentTimings(result.judgeTimings, binMs, rangeMs?)` でタイミングをヒストグラムにできます。
 
 ### 決定画面
 
@@ -311,10 +313,10 @@ settings: [
 | スコアグラフ | `resolveScorePace`、`formatScoreDiff`、`resolveStageLabel`、`resolveDifficultyName`                                                                                                                                                                                                                                                                                                                                                              |
 | レイアウト   | `resolveGameplayLayout`、`resolveLaneRuns`、`resolveMilestoneArea`（高さ 480 px のステージを前提にしているため横向きステージ専用）、`MILESTONE_MIN_WIDTH`、`PLAYFIELD`、`resolveGameplayLaneGeometry`、`resolveTouchLaneLayout`、`supportsTouchLayout`、`TOUCH_PLAYFIELD`、`resolvePortraitLaneLayout`、`supportsPortraitLayout`、`PORTRAIT_PLAYFIELD`、`resolveBeMusicSelectLayout`                                                             |
 | 判定         | `judgeDisplayWord`（PERFECT は GREAT と表示）、`isFlashingGreat`、`flashingGreatColor`、`FLASHING_GREAT_STEP_MS`、`resolveRuntimeJudgmentTotals`（判定済みのノーツ数、コンボ切れの数、BP）                                                                                                                                                                                                                                                       |
-| 演出         | `trackMoments` / `createMomentState` + `updateMoments`（100 コンボごと、クリアライン、フルコンボ、コンボ切れ。`judged` と `poor` には runtime の `judgedNotes` と `notePoor` を渡す。カウントインは `runtime.chartMs` が負かどうかで判定）、`COMBO_MILESTONE`、`COMBO_BREAK_MIN`、`comboTier`、`momentProgress`、`impulse`、`punchScale`、`effectProfile`                                                                                        |
+| 演出         | `trackMoments` / `createMomentState` + `updateMoments`（100 コンボごと、クリアライン、フルコンボ、コンボ切れ。runtime に `fullCombo` があれば一緒に渡す。カウントインは `runtime.chartMs` が負かどうかで判定）、`COMBO_MILESTONE`、`COMBO_BREAK_MIN`、`comboTier`、`momentProgress`、`impulse`、`punchScale`、`effectProfile`                                                                                                                    |
 | ホールド演出 | `holdSparks`、`holdSeed`（押し続けているロングノートの火花）、`resolveLongNoteMarks`、`isBackSpinScratchLongNote`、`hellChargeZigzag`、`releaseTriangle`、`backSpinChevron`、`fillTailMark`、`TAIL_MARK_COLOR`、`TAIL_MARK_RIM`（形によるロングノートの種類）、`resolveHellChargeLook`（ヘルチャージノートの状態）                                                                                                                               |
 | ロード中     | `LOADING_WORD`、`loadingDots(nowMs)`、`LOADING_DOT_MS`                                                                                                                                                                                                                                                                                                                                                                                           |
-| 選曲リスト   | `selectListRows`、`browseEntryTitle`、`browseEntryCount`、`browseEntryBadge`、`describeCourseCard`、`describeBestRecord`、`resolveClearLampLight`                                                                                                                                                                                                                                                                                                |
+| 選曲リスト   | `selectListRows`、`browseEntryTitle`、`browseEntryCount`、`browseEntryBadge`、`CHART_AVAILABILITY_LABELS`、`describeChartAvailability`、`describeChartUnavailability`、`COURSE_KIND_LABELS`、`describeCourseCard`、`describeBestRecord`、`resolveClearLampLight`                                                                                                                                                                                 |
 | サウンド     | `audioDrive`、`bandAt`、`bandLevel`、`AUDIO_BAND_COUNT`、`SILENT_AUDIO`。[音楽に反応させる](#音楽に反応させる)を参照                                                                                                                                                                                                                                                                                                                             |
 | リザルト     | `resolveResultVerdict`、`resolveResultLamp`、`resolveResultTrackRows`                                                                                                                                                                                                                                                                                                                                                                            |
 | タイミング   | `binJudgmentTimings`。[判定タイミング](#判定タイミング)を参照                                                                                                                                                                                                                                                                                                                                                                                    |

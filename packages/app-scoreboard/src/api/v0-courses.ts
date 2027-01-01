@@ -33,6 +33,7 @@ import {
   myRankQuery,
   rankingQuery,
   scoreVisibilityResponse,
+  type Answer,
 } from './schemas.ts';
 
 const json = (description: string, schema: Parameters<typeof resolver>[0]) => ({
@@ -62,7 +63,6 @@ const COURSE_REJECTIONS = [
   'stage-chart-invalid',
   'stage-chart-fingerprint-mismatch',
   'course-stage-facts-mismatch',
-  'nonstop-stitch-unsupported',
   'nonstop-chart-mismatch',
   'nonstop-stage-mismatch',
   'course-constraint-mismatch',
@@ -167,7 +167,7 @@ function mountCourseSubmissionRoute(v0: Hono<AppEnv>, options: { now: () => numb
       if (status === 'accepted') {
         afterResponse(c, () => confirmByRegistry(c.get('db'), c.env, now(), { userId }));
       }
-      return c.json(rest, status === 'accepted' ? 201 : 200);
+      return c.json(rest satisfies Answer<typeof courseSubmissionResponse>, status === 'accepted' ? 201 : 200);
     },
   );
 }
@@ -187,7 +187,7 @@ function mountCourseScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }
     async (c) => {
       const detail = await loadCourseScoreDetail(c.get('db'), c.req.param('id'), c.get('userId'));
       if (detail === undefined) return c.json({ error: 'not-found' }, 404);
-      return c.json(detail);
+      return c.json(detail satisfies Answer<typeof courseScoreResponse>);
     },
   );
 
@@ -211,7 +211,7 @@ function mountCourseScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }
         ...(userId !== undefined ? { ownerUserId: userId } : {}),
         ...(query.player !== undefined ? { handle: query.player.toLowerCase() } : {}),
       });
-      return c.json({ runs });
+      return c.json({ runs } satisfies Answer<typeof courseRunsResponse>);
     },
   );
 
@@ -251,7 +251,7 @@ function mountCourseScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }
       const id = c.req.param('id');
       const result = await setCourseScoreHidden(c.get('db'), id, userId, c.req.valid('json').hidden, now());
       if (!result.ok) return c.json({ error: result.error }, result.status);
-      return c.json({ id, hidden: result.hidden });
+      return c.json({ id, hidden: result.hidden } satisfies Answer<typeof scoreVisibilityResponse>);
     },
   );
 
@@ -305,7 +305,7 @@ function mountCourseRankingRoutes(v0: Hono<AppEnv>): void {
     async (c) => {
       const detail = await loadCourseDetail(c.get('db'), c.req.param('courseFingerprint'));
       if (detail === undefined) return c.json({ error: 'not-found' }, 404);
-      return c.json(detail);
+      return c.json(detail satisfies Answer<typeof courseResponse>);
     },
   );
 
@@ -341,7 +341,9 @@ function mountCourseRankingRoutes(v0: Hono<AppEnv>): void {
         },
         { offset: query.offset, limit: query.limit },
       );
-      return c.json({ ...ranking, offset: query.offset, limit: query.limit });
+      return c.json({ ...ranking, offset: query.offset, limit: query.limit } satisfies Answer<
+        typeof courseRankingResponse
+      >);
     },
   );
 
@@ -369,7 +371,7 @@ function mountCourseRankingRoutes(v0: Hono<AppEnv>): void {
         assisted: isOn(query.assisted),
       });
       if (mine === undefined) return c.json({ error: 'not-played' }, 404);
-      return c.json(mine);
+      return c.json(mine satisfies Answer<typeof myCourseRankResponse>);
     },
   );
 }

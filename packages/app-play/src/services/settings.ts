@@ -1,33 +1,19 @@
-// The settings the player remembers across visits (`localStorage`, under `be-music.*` keys). Every read falls back
-// to the default and every write is skipped when storage is blocked (a private window), so a setting still applies
-// for the visit. The keys are part of the player's contract with returning players and with the end-to-end suite, which
-// seeds them: never rename one.
+// The state a visit starts with: the player's stored settings (`option-settings.ts`) over the defaults, and the URL's
+// compressor flag.
 
 import { parseCompressorMode, type CompressorMode } from '@be-music/player-browser/audio';
-import { readStoredHiSpeed } from '../hi-speed-storage.ts';
-import { readStoredPlayTempoSettings } from '../play-tempo-settings.ts';
+import { DEFAULT_PLAY_TEMPO_SETTINGS } from '../play-tempo-settings.ts';
 import { parseRecordingFormatKey, recordingFormatKey } from '../recording-format-choice.ts';
-import {
-  DEFAULT_RENDER_RESOLUTION,
-  nearestRenderResolution,
-  readStoredRenderResolution,
-  renderResolutionSteps,
-} from '../render-resolution.ts';
-import { readStoredReplayView } from '../replay-view-settings.ts';
-import { overlayOptionSettings, readStoredOptionSettings } from '../option-settings.ts';
-import { readPlayInSilentMode } from '../silent-mode-playback.ts';
+import { DEFAULT_RENDER_RESOLUTION, nearestRenderResolution, renderResolutionSteps } from '../render-resolution.ts';
+import { parseStoredReplayView } from '../replay-view-settings.ts';
+import { overlayOptionSettings, type OptionSettings } from '../option-settings.ts';
+import type { PlayerStorage } from '../player-storage.ts';
 import type { PlayerGUIState } from '../types.ts';
 import { optionDefault } from '../option-defaults.ts';
-import {
-  readDeviceSignals,
-  resolveDefaultSkinEffects,
-  type DeviceSignals,
-  type PlayLayoutChoice,
-  type SkinEffectsLevel,
-} from '../device-profile.ts';
+import { resolveDefaultSkinEffects, type DeviceSignals } from '../device-profile.ts';
 
 /** Where the settings are kept: `localStorage`, or a stand-in. */
-export type SettingStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type SettingStorage = Pick<PlayerStorage, 'getItem' | 'setItem'>;
 
 /** `localStorage`, or `undefined` where there is none or it is blocked. */
 export function defaultSettingStorage(): SettingStorage | undefined {
@@ -38,202 +24,39 @@ export function defaultSettingStorage(): SettingStorage | undefined {
   }
 }
 
-export const BUILT_IN_SKIN_STORAGE_KEY = 'be-music.built-in-skin';
-
-export function readStoredBuiltInSkinId(
-  storage: SettingStorage | undefined = defaultSettingStorage(),
-): string | undefined {
-  try {
-    return storage?.getItem(BUILT_IN_SKIN_STORAGE_KEY) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function storeBuiltInSkinId(id: string, storage: SettingStorage | undefined = defaultSettingStorage()): void {
-  try {
-    storage?.setItem(BUILT_IN_SKIN_STORAGE_KEY, id);
-  } catch {
-    // Private windows / blocked storage: the pick still applies for this session.
-  }
-}
-
-export const SKIN_EFFECTS_STORAGE_KEY = 'be-music.skin-effects';
-
-/** Stored effect level, else `'reduced'` on a phone / tablet or when the OS asks for reduced motion, else `'full'`. */
-export function readStoredSkinEffects(
-  storage: SettingStorage | undefined = defaultSettingStorage(),
-  signals: DeviceSignals = readDeviceSignals(),
-): SkinEffectsLevel {
-  let stored: string | null = null;
-  try {
-    stored = storage?.getItem(SKIN_EFFECTS_STORAGE_KEY) ?? null;
-  } catch {
-    // Storage blocked — fall back to the device default.
-  }
-  return resolveDefaultSkinEffects(stored, signals);
-}
-
-export function storeSkinEffects(
-  level: SkinEffectsLevel,
-  storage: SettingStorage | undefined = defaultSettingStorage(),
-): void {
-  try {
-    storage?.setItem(SKIN_EFFECTS_STORAGE_KEY, level);
-  } catch {
-    // Private windows / blocked storage: the pick still applies for this session.
-  }
-}
-
-export const RENDERER_STORAGE_KEY = 'be-music.renderer';
-
-/** The renderer the player draws with: WebGL 2 or WebGPU. */
-export type RendererChoice = 'webgl' | 'webgpu';
-
-/**
- * Stored renderer pick, else WebGL 2: on a laptop's integrated GPU the WebGPU path drew the built-in skin at 1920 × 1080
- * well under the display's rate where WebGL 2 kept up.
- */
-export function readStoredRenderer(storage: SettingStorage | undefined = defaultSettingStorage()): RendererChoice {
-  try {
-    const renderer = storage?.getItem(RENDERER_STORAGE_KEY);
-    return renderer === 'webgl' || renderer === 'webgpu' ? renderer : optionDefault('renderer');
-  } catch {
-    // Storage blocked — the default.
-    return optionDefault('renderer');
-  }
-}
-
-/** Remembers the renderer pick; it takes effect when the player next loads. */
-export function storeRenderer(
-  renderer: RendererChoice,
-  storage: SettingStorage | undefined = defaultSettingStorage(),
-): void {
-  try {
-    storage?.setItem(RENDERER_STORAGE_KEY, renderer);
-  } catch {
-    // Private windows / blocked storage: the pick lasts for this session only.
-  }
-}
-
-export const PLAY_LAYOUT_STORAGE_KEY = 'be-music.play-layout';
-
-/** Stored Options dialog play-layout pick, `'auto'` when none. */
-export function readStoredPlayLayout(storage: SettingStorage | undefined = defaultSettingStorage()): PlayLayoutChoice {
-  try {
-    const stored = storage?.getItem(PLAY_LAYOUT_STORAGE_KEY);
-    if (stored === 'auto' || stored === 'standard' || stored === 'touch') return stored;
-  } catch {
-    // Storage blocked — use the default.
-  }
-  return optionDefault('playLayout');
-}
-
-export function storePlayLayout(
-  choice: PlayLayoutChoice,
-  storage: SettingStorage | undefined = defaultSettingStorage(),
-): void {
-  try {
-    storage?.setItem(PLAY_LAYOUT_STORAGE_KEY, choice);
-  } catch {
-    // Private windows / blocked storage: the pick still applies for this session.
-  }
-}
-
-export const RECORDING_FORMAT_STORAGE_KEY = 'be-music.recording-format';
-
-/** The remembered "Video format" (`mp4/avc`, `webm/vp9`, …); MP4 · H.264 when none is stored or it is unknown. */
-export function readStoredRecordingFormat(storage: SettingStorage | undefined = defaultSettingStorage()): string {
-  try {
-    return recordingFormatKey(parseRecordingFormatKey(storage?.getItem(RECORDING_FORMAT_STORAGE_KEY) ?? null));
-  } catch {
-    // Storage blocked — use the default.
-    return recordingFormatKey(parseRecordingFormatKey(null));
-  }
-}
-
-export function storeRecordingFormat(key: string, storage: SettingStorage | undefined = defaultSettingStorage()): void {
-  try {
-    storage?.setItem(RECORDING_FORMAT_STORAGE_KEY, key);
-  } catch {
-    // Storage blocked — the choice lasts for this visit only.
-  }
-}
-
-export const VOLUME_STORAGE_KEY = 'be-music.volumes';
-
-export interface StoredVolumes {
-  masterVolume: number;
-  muted: boolean;
-  keyVolume: number;
-  bgmVolume: number;
-}
-
-/** Master / keysound / BGM volumes in percent, as last set in the Options dialog (all 100 when nothing is stored). */
-export function readStoredVolumes(storage: SettingStorage | undefined = defaultSettingStorage()): StoredVolumes {
-  const fallback: StoredVolumes = {
-    masterVolume: optionDefault('masterVolume'),
-    muted: optionDefault('muted'),
-    keyVolume: optionDefault('keyVolume'),
-    bgmVolume: optionDefault('bgmVolume'),
-  };
-  try {
-    const raw = storage?.getItem(VOLUME_STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<Record<keyof StoredVolumes, unknown>>;
-    const percent = (value: unknown, otherwise: number) =>
-      typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : otherwise;
-    return {
-      masterVolume: percent(parsed.masterVolume, fallback.masterVolume),
-      muted: typeof parsed.muted === 'boolean' ? parsed.muted : fallback.muted,
-      keyVolume: percent(parsed.keyVolume, fallback.keyVolume),
-      bgmVolume: percent(parsed.bgmVolume, fallback.bgmVolume),
-    };
-  } catch {
-    return fallback;
-  }
-}
-
-export function storeVolumes(
-  volumes: Pick<StoredVolumes, 'masterVolume' | 'keyVolume' | 'bgmVolume'> & Partial<Pick<StoredVolumes, 'muted'>>,
-  storage: SettingStorage | undefined = defaultSettingStorage(),
-): void {
-  try {
-    storage?.setItem(VOLUME_STORAGE_KEY, JSON.stringify({ ...volumes, muted: volumes.muted ?? false }));
-  } catch {
-    // Private windows / blocked storage: the volumes still apply for this session.
-  }
-}
-
 /** What {@link createPlayerGUIState} reads besides the stored settings: the device, and the Options dialog's buttons. */
 export interface PlayerGUIStateInputs {
-  /** Where the remembered settings are read from; `localStorage` when left out. */
-  readonly storage?: SettingStorage;
+  /** The settings the page starts from (`readPageOptionSettings`). */
+  readonly settings: Partial<OptionSettings>;
   /** The device, for the skin effect level it starts with. */
   readonly signals: DeviceSignals;
   /** The display's pixel ratio, for the render resolutions offered. */
   readonly devicePixelRatio: number;
-  /** The built-in skin to start with for the remembered id (`undefined` when none is stored). */
+  /** The built-in skin to start with for the stored id (`undefined` when none is). */
   readonly builtInSkinId: (stored: string | undefined) => string;
   /** The Options dialog's buttons. */
   readonly actions: Pick<PlayerGUIState, 'openFolder' | 'openFiles' | 'screenshot'>;
 }
 
 /**
- * The state the Options dialog's controllers read and write, as a visit starts: the remembered settings over the defaults.
+ * The state the Options dialog's controllers read and write, as a visit starts: the stored settings over the defaults.
  */
 export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUIState {
-  const storage = inputs.storage ?? defaultSettingStorage();
+  const { settings } = inputs;
   const state: PlayerGUIState = {
     autoPlay: optionDefault('autoPlay'),
     autoPauseOnBlur: optionDefault('autoPauseOnBlur'),
     showFPS: optionDefault('showFPS'),
+    showAllOptions: false,
     // Compressor stack ON by default — without it, multiple simultaneous `#WAV` samples sum past full scale and
     // digital- clip at the destination. The `MIXER_HEADROOM_GAIN_LINEAR` attenuation in `audio-bus.ts` buys a little
     // headroom but the master limiter is what reliably prevents audible clipping on dense charts. Power users wanting
     // an unprocessed signal path can still flip it via `?compressor=off` or the GUI.
-    ...readStoredVolumes(storage),
-    playInSilentMode: readPlayInSilentMode(storage),
+    masterVolume: optionDefault('masterVolume'),
+    muted: optionDefault('muted'),
+    keyVolume: optionDefault('keyVolume'),
+    bgmVolume: optionDefault('bgmVolume'),
+    playInSilentMode: optionDefault('playInSilentMode'),
     // Loudness normalization is off until the Options dialog turns it on, so a play loads and sounds as before.
     loudnessNormalization: optionDefault('loudnessNormalization'),
     // With normalization on, the target stays at −18 LUFS until the Options dialog moves it.
@@ -283,10 +106,10 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     replaySlotAutoSave4: optionDefault('replaySlotAutoSave4'),
     courseAutoAdvance: optionDefault('courseAutoAdvance'),
     nonstopPlacement: optionDefault('nonstopPlacement'),
-    // The play tempo, its pitch handling and the keep-pitch stretcher, remembered from the last visit.
-    ...readStoredPlayTempoSettings(storage),
-    // What a replay reproduces of the recorded view, remembered from the last visit.
-    replayView: readStoredReplayView(storage),
+    // The play tempo, its pitch handling and the keep-pitch stretcher.
+    ...DEFAULT_PLAY_TEMPO_SETTINGS,
+    // What a replay reproduces of the recorded view.
+    replayView: parseStoredReplayView(undefined),
     // Scoreboard submission is opt-in: a play is only sent once the player turns it on.
     submitToScoreboard: optionDefault('submitToScoreboard'),
     // Once on, a play is sent when it improves the player's EX-SCORE on the chart (its first play always).
@@ -407,7 +230,7 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     sort: optionDefault('sort'),
     keysFilter: optionDefault('keysFilter'),
     difficultyFilter: optionDefault('difficultyFilter'),
-    hiSpeed: readStoredHiSpeed(storage),
+    hiSpeed: optionDefault('hiSpeed'),
     hsFix: optionDefault('hsFix'),
     displayAreaInfo: optionDefault('displayAreaInfo'),
     bga: optionDefault('bga'),
@@ -422,26 +245,33 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     // in the dropdown only when their theme is loaded (see `rebuildSkinFamilyPicker` in `ui/options/skin.ts`).
     confirmDroppedSkin: optionDefault('confirmDroppedSkin'),
     skipDroppedSkin: false,
+    lr2ThemeName: '',
+    beatorajaSkinPaths: {},
     skinFamilyOverride: optionDefault('skinFamilyOverride'),
-    builtInSkin: inputs.builtInSkinId(readStoredBuiltInSkinId(storage)),
-    skinEffects: readStoredSkinEffects(storage, inputs.signals),
-    renderResolution: nearestRenderResolution(
-      renderResolutionSteps(inputs.devicePixelRatio),
-      readStoredRenderResolution(storage) ?? DEFAULT_RENDER_RESOLUTION,
-    ),
-    playLayout: readStoredPlayLayout(storage),
-    renderer: readStoredRenderer(storage),
+    builtInSkin: inputs.builtInSkinId(undefined),
+    // `'reduced'` on a phone or tablet, or when the OS asks for reduced motion, else `'full'`.
+    skinEffects: resolveDefaultSkinEffects(undefined, inputs.signals),
+    renderResolution: DEFAULT_RENDER_RESOLUTION,
+    playLayout: optionDefault('playLayout'),
+    // WebGL 2 until the player picks WebGPU: on a laptop's integrated GPU the WebGPU path drew the built-in skin at
+    // 1920 × 1080 well under the display's rate where WebGL 2 kept up.
+    renderer: optionDefault('renderer'),
     status: 'Ready',
     openFolder: inputs.actions.openFolder,
     openFiles: inputs.actions.openFiles,
-    recordingFormat: readStoredRecordingFormat(storage),
+    recordingFormat: recordingFormatKey(parseRecordingFormatKey(null)),
     recordingQuality: optionDefault('recordingQuality'),
     recordGameplay: false,
     recordingResultSeconds: optionDefault('recordingResultSeconds'),
     screenshot: inputs.actions.screenshot,
   };
-  const saved = readStoredOptionSettings(storage);
-  if (saved) overlayOptionSettings(state, saved.settings);
+  overlayOptionSettings(state, settings);
+  // A stored skin may not be on this page, and a stored resolution may come from another display.
+  if (settings.builtInSkin !== undefined) state.builtInSkin = inputs.builtInSkinId(settings.builtInSkin);
+  state.renderResolution = nearestRenderResolution(
+    renderResolutionSteps(inputs.devicePixelRatio),
+    state.renderResolution,
+  );
   return state;
 }
 

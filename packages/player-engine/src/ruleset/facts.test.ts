@@ -1,3 +1,4 @@
+import { createReplayRules } from '../replay/rules.ts';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import type { BeMusicReplay } from '../replay/format.ts';
@@ -22,9 +23,9 @@ import {
 function facts(overrides: Partial<RulesetChartFacts> = {}): RulesetChartFacts {
   return {
     sourceFormat: 'bms',
-    laneMode: '7keys',
+    laneMode: '7 KEY SP',
     lnMode: 1,
-    judgeRank: { percent: 75, sourceRank: 2 },
+    judgeRank: { rank: { value: 2, unit: 'index' } },
     notes: { ...createEmptyRulesetNoteCounts(), normal: 100 },
     ...overrides,
   };
@@ -106,7 +107,7 @@ describe('ruleset/facts', () => {
 
   test('LR2 resolves dynamic #EXRANK windows from the timeline, other rulesets ignore it', () => {
     const chart = facts({
-      judgeRank: { percent: 75, sourceRank: 2, timeline: [{ timeUs: 5_000_000, exRankValue: 48 }] },
+      judgeRank: { rank: { value: 2, unit: 'index' }, timeline: [{ timeUs: 5_000_000, exRankValue: 48 }] },
     });
     const lr2 = resolveRuleset(chart, 'lr2');
     expect(lr2.windowsAt(0).note.judges[0]).toEqual(lr2.windows.note.judges[0]);
@@ -121,8 +122,7 @@ describe('ruleset/facts', () => {
     // An EASY chart whose `#EXRANKxx` widens the windows at 5 s and whose second NONSTOP stage starts at 10 s.
     const chart = facts({
       judgeRank: {
-        percent: 100,
-        sourceRank: 3,
+        rank: { value: 3, unit: 'index' },
         timeline: [{ timeUs: 5_000_000, exRankValue: 200 }],
         stageRanks: [{ timeUs: 10_000_000, rank: 3, table: 'lr2-nonstop' }],
       },
@@ -146,25 +146,37 @@ describe('ruleset/facts', () => {
 describe('ruleset/beatoraja bmson judge_rank default', () => {
   test('a bmson chart without `judge_rank` judges like `judge_rank: 100` (the bmson default), not like #RANK 2', () => {
     const json = createEmptyJSON('bmson');
-    expect(json.bmson.info.judgeRank).toBeUndefined();
+    expect(json.metadata.rank).toBeUndefined();
     const chart = { scorableNotes: [], laneDisplayMode: '7 KEY SP' };
     const absent = resolveRuleset(rulesetChartFactsFromChart(json, chart), 'beatoraja').windows;
-    json.bmson.info.judgeRank = 100;
+    json.metadata.rank = { value: 100, unit: 'percent' };
     const explicit = resolveRuleset(rulesetChartFactsFromChart(json, chart), 'beatoraja').windows;
     expect(absent).toEqual(explicit);
     // beatoraja 7 KEY PGREAT at judgerank 100 is ±20 ms (it was ±15 ms, the NORMAL-rule rank-2 value of 75).
     expect(absent.note.judges[0]).toEqual([-20_000, 20_000]);
   });
 
-  test('the replay adapter, which records `sourceExRank` only when the chart sets it, resolves the same default', () => {
-    const recorded = resolveRuleset(facts({ sourceFormat: 'bmson', judgeRank: { percent: 75 } }), 'beatoraja');
+  test('plugout judges a bmson chart by its judge_rank, not as the #RANK of that number', () => {
+    const json = createEmptyJSON('bmson');
+    const chart = { scorableNotes: [], laneDisplayMode: '7 KEY SP' };
+    const goodMs = (value?: number) => {
+      if (value !== undefined) json.metadata.rank = { value, unit: 'percent' };
+      const goodWindow = resolveRuleset(rulesetChartFactsFromChart(json, chart), 'plugout').windows.note.judges[2]!;
+      return goodWindow[1] / 1000;
+    };
+    // The GOOD windows of plugout's ranks 2, 2, 0 and 3.
+    expect([goodMs(), goodMs(100), goodMs(33), goodMs(133)]).toEqual([100, 100, 50, 120]);
+  });
+
+  test('the replay adapter, which records a rank only when the chart sets one, resolves the same default', () => {
+    const recorded = resolveRuleset(facts({ sourceFormat: 'bmson', judgeRank: {} }), 'beatoraja');
     const explicit = resolveRuleset(
-      facts({ sourceFormat: 'bmson', judgeRank: { percent: 75, sourceExRank: 100 } }),
+      facts({ sourceFormat: 'bmson', judgeRank: { rank: { value: 100, unit: 'percent' } } }),
       'beatoraja',
     );
     expect(recorded.windows).toEqual(explicit.windows);
     // A BMS chart without #DEFEXRANK / #RANK still falls back to beatoraja's rank-2 judgerank.
-    const bms = resolveRuleset(facts({ judgeRank: { percent: 75 } }), 'beatoraja');
+    const bms = resolveRuleset(facts({ judgeRank: {} }), 'beatoraja');
     expect(bms.windows.note.judges[0]).toEqual([-15_000, 15_000]);
   });
 });
@@ -182,53 +194,55 @@ describe('effective TOTAL', () => {
   });
 
   test('LR2 keeps TOTAL in an int: #TOTAL and the default are truncated, below 1 is the default (#1081)', () => {
-    expect(resolveRuleset(facts({ total: 179.68 }), 'lr2').effectiveTotal).toBe(179);
-    expect(resolveRuleset(facts({ total: 0.5 }), 'lr2').effectiveTotal).toBe(176);
+    expect(resolveRuleset(facts({ total: { value: 179.68, unit: 'absolute' } }), 'lr2').effectiveTotal).toBe(179);
+    expect(resolveRuleset(facts({ total: { value: 0.5, unit: 'absolute' } }), 'lr2').effectiveTotal).toBe(176);
     // 123 notes: (123 / 5 + 200) × 0.8 = 179.68, kept as 179.
     expect(resolveLR2DefaultTotal(123)).toBeCloseTo(179.68, 9);
     expect(
       resolveRuleset(facts({ notes: { ...createEmptyRulesetNoteCounts(), normal: 123 } }), 'lr2').effectiveTotal,
     ).toBe(179);
     // The other rulesets keep the fraction.
-    expect(resolveRuleset(facts({ total: 179.68 }), 'beatoraja').effectiveTotal).toBe(179.68);
+    expect(resolveRuleset(facts({ total: { value: 179.68, unit: 'absolute' } }), 'beatoraja').effectiveTotal).toBe(
+      179.68,
+    );
   });
 
   for (const id of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
     describe(id, () => {
       test('BMS #TOTAL is an absolute TOTAL', () => {
-        expect(resolveRuleset(facts({ total: 300 }), id).effectiveTotal).toBe(300);
+        expect(resolveRuleset(facts({ total: { value: 300, unit: 'absolute' } }), id).effectiveTotal).toBe(300);
       });
 
       test('BMS without #TOTAL (or with #TOTAL <= 0) uses the ruleset default', () => {
         expect(resolveRuleset(facts(), id).effectiveTotal).toBeCloseTo(defaults[id], 9);
-        expect(resolveRuleset(facts({ total: 0 }), id).effectiveTotal).toBeCloseTo(defaults[id], 9);
+        expect(resolveRuleset(facts({ total: { value: 0, unit: 'absolute' } }), id).effectiveTotal).toBeCloseTo(
+          defaults[id],
+          9,
+        );
       });
 
       test('bmson total is a percentage of the ruleset default', () => {
         // The parser pins an absent bmson `total` to the spec default 100, so 100 and "absent" must agree.
         expect(resolveRuleset(facts({ sourceFormat: 'bmson' }), id).effectiveTotal).toBeCloseTo(defaults[id], 9);
-        expect(resolveRuleset(facts({ sourceFormat: 'bmson', total: 100 }), id).effectiveTotal).toBeCloseTo(
-          defaults[id],
-          9,
-        );
-        expect(resolveRuleset(facts({ sourceFormat: 'bmson', total: 150 }), id).effectiveTotal).toBeCloseTo(
-          defaults[id] * 1.5,
-          9,
-        );
+        expect(
+          resolveRuleset(facts({ sourceFormat: 'bmson', total: { value: 100, unit: 'percent' } }), id).effectiveTotal,
+        ).toBeCloseTo(defaults[id], 9);
+        expect(
+          resolveRuleset(facts({ sourceFormat: 'bmson', total: { value: 150, unit: 'percent' } }), id).effectiveTotal,
+        ).toBeCloseTo(defaults[id] * 1.5, 9);
       });
 
       test('bmson total 0 falls back to 100 % of the ruleset default (beatoraja BMSPlayerRule)', () => {
-        expect(resolveRuleset(facts({ sourceFormat: 'bmson', total: 0 }), id).effectiveTotal).toBeCloseTo(
-          defaults[id],
-          9,
-        );
+        expect(
+          resolveRuleset(facts({ sourceFormat: 'bmson', total: { value: 0, unit: 'percent' } }), id).effectiveTotal,
+        ).toBeCloseTo(defaults[id], 9);
       });
     });
   }
 
   test('the lr2 GROOVE gauge recovers from the effective TOTAL of a bmson chart', () => {
     // 100 % of the LR2 default over 100 notes: +1.76 per PGREAT, not +1.00 (an absolute TOTAL 100).
-    const gauge = resolveRuleset(facts({ sourceFormat: 'bmson', total: 100 }), 'lr2').gauge;
+    const gauge = resolveRuleset(facts({ sourceFormat: 'bmson', total: { value: 100, unit: 'percent' } }), 'lr2').gauge;
     // LR2 divides in float32: `total / (float)notes` (#1090).
     expect(gauge.values[0]).toBe(Math.fround(lr2Default / 100));
   });
@@ -238,34 +252,40 @@ describe('ruleset chart-facts adapters agree', () => {
   test('the engine adapter and the replay adapter derive the same facts from one chart', () => {
     // A live play and a replay of that same play must resolve the SAME ruleset, so the two adapters have to agree.
     const json = createEmptyJSON('bms');
-    json.metadata.rank = 2;
-    json.metadata.total = 300;
-    json.bms.lnMode = 2;
+    json.metadata.rank = { value: 2, unit: 'index' };
+    json.metadata.total = { value: 300, unit: 'absolute' };
+    json.metadata.lnMode = 2;
 
     const scorableNotes = [
       { channel: '11', seconds: 1, beat: 0, judged: false, event: {} as never },
       { channel: '12', seconds: 2, endSeconds: 3, beat: 0, judged: false, event: {} as never },
     ] as never;
-    const fromChart = rulesetChartFactsFromChart(json, { scorableNotes, laneDisplayMode: '7keys' });
+    const fromChart = rulesetChartFactsFromChart(json, { scorableNotes, laneDisplayMode: '7 KEY SP' });
 
     const replay: BeMusicReplay = {
       format: 'be-music-replay',
-      version: 0,
+      version: '0.0.0',
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bms',
-        laneMode: '7keys',
-        total: 300,
+        laneMode: '7 KEY SP',
+        total: { value: 300, unit: 'absolute' },
         lnMode: 2,
-        judgeRank: { percent: 75, sourceRank: 2 },
-        noteCount: 2,
+        judgeRank: { rank: { value: 2, unit: 'index' } },
         notes: [
-          { id: 0, channel: '11', type: 'normal', timeUs: 1_000_000 },
-          { id: 1, channel: '12', type: 'long', timeUs: 2_000_000, endTimeUs: 3_000_000, lnMode: 2 },
+          { channel: '11', type: 'normal', timeUs: 1_000_000 },
+          { channel: '12', type: 'long', timeUs: 2_000_000, endTimeUs: 3_000_000, lnMode: 2 },
         ],
       },
       inputs: [],
-      play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE', beatorajaRules: '0.9.0' },
+      play: {
+        inputSources: [],
+        mode: 'manual',
+        autoScratch: { p1: false, p2: false },
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        gauge: { p1: 'GROOVE' },
+      },
     };
     const fromReplay = rulesetChartFactsFromReplay(replay);
 
@@ -279,24 +299,30 @@ describe('ruleset chart-facts adapters agree', () => {
 
   test('a bmson play and its replay resolve the same effective TOTAL', () => {
     const json = createEmptyJSON('bmson');
-    json.metadata.total = 150;
+    json.metadata.total = { value: 150, unit: 'percent' };
     const scorableNotes = [{ channel: '11', seconds: 1, beat: 0, judged: false, event: {} as never }] as never;
-    const fromChart = rulesetChartFactsFromChart(json, { scorableNotes, laneDisplayMode: '7keys' });
+    const fromChart = rulesetChartFactsFromChart(json, { scorableNotes, laneDisplayMode: '7 KEY SP' });
     const replay: BeMusicReplay = {
       format: 'be-music-replay',
-      version: 0,
+      version: '0.0.0',
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bmson',
-        laneMode: '7keys',
-        total: 150,
+        laneMode: '7 KEY SP',
+        total: { value: 150, unit: 'percent' },
         lnMode: 1,
-        judgeRank: { percent: fromChart.judgeRank.percent },
-        noteCount: 1,
-        notes: [{ id: 0, channel: '11', type: 'normal', timeUs: 1_000_000 }],
+        judgeRank: {},
+        notes: [{ channel: '11', type: 'normal', timeUs: 1_000_000 }],
       },
       inputs: [],
-      play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE', beatorajaRules: '0.9.0' },
+      play: {
+        inputSources: [],
+        mode: 'manual',
+        autoScratch: { p1: false, p2: false },
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        gauge: { p1: 'GROOVE' },
+      },
     };
     const fromReplay = rulesetChartFactsFromReplay(replay);
     expect(fromChart).toEqual(fromReplay);
@@ -325,7 +351,7 @@ describe('LR2 and beatoraja TOTAL counts charge tails', () => {
     [{ normal: 0, long: { 1: 0, 2: 0, 3: 100, 4: 0 } }, 200],
     [{ normal: 100, long: { 1: 100, 2: 200, 3: 100, 4: 0 } }, 800],
   ] as const)('uses every judgment note for recovery: %j', (notes, count) => {
-    const chart = facts({ notes, total: 165 });
+    const chart = facts({ notes, total: { value: 165, unit: 'absolute' } });
     const rule = resolveRuleset(chart, 'beatoraja');
     expect(rule.noteCount).toBe(count);
     // beatoraja's TOTAL modifier rounds to float32 (#1090).
@@ -342,9 +368,10 @@ describe('LR2 and beatoraja TOTAL counts charge tails', () => {
   test('uses judgment notes for default TOTAL and bmson percentage TOTAL', () => {
     const notes = { normal: 0, long: { 1: 0, 2: 500, 3: 0, 4: 0 } };
     expect(resolveRuleset(facts({ notes }), 'beatoraja').effectiveTotal).toBe(resolveBeatorajaDefaultTotal(1000));
-    expect(resolveRuleset(facts({ notes, sourceFormat: 'bmson', total: 150 }), 'beatoraja').effectiveTotal).toBe(
-      resolveBeatorajaDefaultTotal(1000) * 1.5,
-    );
+    expect(
+      resolveRuleset(facts({ notes, sourceFormat: 'bmson', total: { value: 150, unit: 'percent' } }), 'beatoraja')
+        .effectiveTotal,
+    ).toBe(resolveBeatorajaDefaultTotal(1000) * 1.5);
     expect(resolveRuleset(facts({ notes }), 'lr2').effectiveTotal).toBe(Math.trunc(resolveLR2DefaultTotal(1000)));
   });
 });
@@ -384,8 +411,8 @@ test('uses each source ASSIST EASY border and damage without changing input assi
   expect(beatoraja.values.slice(3)).toEqual([-1.5, -3, -0.5]);
   expect(ac).toMatchObject({ id: 'ASSISTED-EASY', initial: 22, border: 60, survival: false });
   expect(ac.values.slice(3)).toEqual([-1.6, -4.8, -1.6]);
-  expect(resolveRuleset(facts({ laneMode: '5keys' }), 'beatoraja', { selectedGauge: 'ASSIST-EASY' }).gauge.border).toBe(
-    50,
-  );
+  expect(
+    resolveRuleset(facts({ laneMode: '5 KEY SP' }), 'beatoraja', { selectedGauge: 'ASSIST-EASY' }).gauge.border,
+  ).toBe(50);
   expect(() => resolveRuleset(facts(), 'lr2', { selectedGauge: 'ASSIST-EASY' })).toThrow(/no ASSIST-EASY/);
 });

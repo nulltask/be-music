@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -5,11 +6,19 @@ import {
   parseReplay,
   serializeReplay,
   type BeMusicReplay,
+  type ReplayNote,
 } from './format.ts';
 import { splitNonstopReplay, type ReplayNonstopStage } from './nonstop.ts';
 
-const FIRST: ReplayNonstopStage = { offsetUs: 0, windowStartUs: 0, windowEndUs: 5_000_000, rate: 1 };
+const FIRST: ReplayNonstopStage = {
+  chart: { title: 'A' },
+  offsetUs: 0,
+  windowStartUs: 0,
+  windowEndUs: 5_000_000,
+  rate: 1,
+};
 const SECOND: ReplayNonstopStage = {
+  chart: { title: 'B' },
   offsetUs: 4_000_000,
   windowStartUs: 5_000_000,
   rate: 1,
@@ -31,25 +40,26 @@ function stitchedReplay(
       bpmRange: { min: 120, max: 200 },
       playFingerprint: 'bmfp0:stitched',
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 2,
+      judgeRank: {},
       notes: [
-        { id: 0, channel: '11', type: 'normal', timeUs: 1_000_000 },
-        { id: 1, channel: '12', type: 'normal', timeUs: 6_000_000 },
+        { channel: '11', type: 'normal', timeUs: 1_000_000 },
+        { channel: '12', type: 'normal', timeUs: 6_000_000 },
       ],
       ...chart,
     },
     inputs: [
-      { seq: 0, timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 },
-      { seq: 1, timeUs: 6_000_000, action: 'down', channels: ['12'], source: 0 },
+      { timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 },
+      { timeUs: 6_000_000, action: 'down', channels: ['12'], source: 0 },
     ],
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
-      autoScratch: false,
-      gauge: 'GROOVE',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
       course: { kind: 'nonstop' },
       ...play,
     },
@@ -59,7 +69,6 @@ function stitchedReplay(
 function cut(replay: BeMusicReplay): [BeMusicReplay, BeMusicReplay] {
   const [first, second] = splitNonstopReplay(
     { replay, stages: [FIRST, SECOND], noteStages: [0, 1] },
-    [{ title: 'A' }, { title: 'B' }],
     { ruleset: 'lr2' },
   );
   // Whatever a cut-out stage holds can be read back.
@@ -77,7 +86,7 @@ describe('a stage cut out of a NONSTOP play', () => {
   });
 
   test('keeps the chart options the play was judged by', () => {
-    const chartPlayOptions = { version: 3 as const, options: { judge: 'GOOD2BAD' as const, hellJudge: true as const } };
+    const chartPlayOptions = { version: 0 as const, options: { judge: 'GOOD2BAD' as const, hellJudge: true as const } };
     const playerChartPlayOptions = { judge: 'GOOD2BAD' as const };
     for (const log of cut(stitchedReplay({ chartPlayOptions }, { playerChartPlayOptions }))) {
       expect(log.chart.chartPlayOptions).toEqual(chartPlayOptions);
@@ -126,6 +135,35 @@ describe('a stage cut out of a NONSTOP play', () => {
     });
   });
 
+  test('scrolls from the speed in force at its start, with the speeds drawn in its window', () => {
+    const timeline = [
+      { timeUs: 0, speed: 0.75 },
+      { timeUs: 3_000_000, speed: 1.25 },
+      { timeUs: 6_000_000, speed: 0.5 },
+    ];
+    const drawn = { modifier: 'ADD', section: 1, rate: 0.5 } as const;
+    const [first, second] = cut(stitchedReplay({}, { scroll: { ...drawn, timeline } }));
+    expect(first.play.scroll).toEqual({ ...drawn, timeline: timeline.slice(0, 2) });
+    expect(second.play.scroll).toEqual({
+      ...drawn,
+      timeline: [
+        { timeUs: 0, speed: 1.25 },
+        { timeUs: 2_000_000, speed: 0.5 },
+      ],
+    });
+    // The second stage starts at 4 s and its window opens at 5 s: it scrolls as the stitched play did by then.
+    const between = [...timeline.slice(0, 2), { timeUs: 4_500_000, speed: 2 }, timeline[2]!];
+    expect(cut(stitchedReplay({}, { scroll: { ...drawn, timeline: between } }))[1]!.play.scroll).toEqual({
+      ...drawn,
+      timeline: [
+        { timeUs: 0, speed: 2 },
+        { timeUs: 2_000_000, speed: 0.5 },
+      ],
+    });
+    const removal = { modifier: 'REMOVE', changed: true } as const;
+    expect(cut(stitchedReplay({}, { scroll: removal })).map(({ play }) => play.scroll)).toEqual([removal, removal]);
+  });
+
   test('has no settings the play recorded none of', () => {
     for (const log of cut(stitchedReplay()))
       for (const key of ['options', 'optionChanges', 'view', 'viewChanges', 'tempo', 'tempoChanges', 'controlInputs'])
@@ -133,8 +171,7 @@ describe('a stage cut out of a NONSTOP play', () => {
   });
 
   test('gets the START / SELECT presses of its window, a release with its press', () => {
-    const press = (seq: number, timeUs: number, action: 'down' | 'up', code: string) => ({
-      seq,
+    const press = (timeUs: number, action: 'down' | 'up', code: string) => ({
       timeUs,
       action,
       button: '1P-start',
@@ -145,38 +182,62 @@ describe('a stage cut out of a NONSTOP play', () => {
         {},
         {
           controlInputs: [
-            press(0, 4_900_000, 'down', 'KeyQ'),
-            press(1, 5_100_000, 'down', 'Digit1'),
-            press(2, 5_200_000, 'up', 'KeyQ'),
-            press(3, 5_300_000, 'up', 'Digit1'),
+            press(4_900_000, 'down', 'KeyQ'),
+            press(5_100_000, 'down', 'Digit1'),
+            press(5_200_000, 'up', 'KeyQ'),
+            press(5_300_000, 'up', 'Digit1'),
           ],
         },
       ),
     );
-    expect(first.play.controlInputs).toEqual([press(0, 4_900_000, 'down', 'KeyQ'), press(1, 5_200_000, 'up', 'KeyQ')]);
-    expect(second.play.controlInputs).toEqual([
-      press(0, 1_100_000, 'down', 'Digit1'),
-      press(1, 1_300_000, 'up', 'Digit1'),
-    ]);
+    expect(first.play.controlInputs).toEqual([press(4_900_000, 'down', 'KeyQ'), press(5_200_000, 'up', 'KeyQ')]);
+    expect(second.play.controlInputs).toEqual([press(1_100_000, 'down', 'Digit1'), press(1_300_000, 'up', 'Digit1')]);
   });
 
   test('has every time of its notes, inputs, judge rank and blocks on its own clock', () => {
     const replay = stitchedReplay({
       judgeRank: {
-        percent: 75,
         timeline: [{ timeUs: 6_100_000, exRankValue: 100 }],
         stageRanks: [{ timeUs: 5_000_000, rank: 3, table: 'chart' }],
       },
       reversalTimeUs: 8_000_000,
       reversalActivationUs: 8_010_000,
       conditionalBlocks: [
-        { timeUs: 5_500_000, defaultBranch: 0, branch: 1, secondPlayer: { branch: 0, timeUs: 5_600_000 } },
+        {
+          timeUs: 5_500_000,
+          defaultBranch: 0,
+          branch: 1,
+          secondPlayer: { branch: 0, timeUs: 5_600_000, earlierTimes: [{ timeUs: 5_650_000, until: 0 }] },
+        },
+        {
+          timeUs: 5_700_000,
+          defaultBranch: 0,
+          branch: 1,
+          previousReversal: { timeUs: 7_500_000 },
+          parent: { block: 0, branch: 1 },
+          earlierTimes: [{ timeUs: 5_900_000, until: 0 }],
+        },
+        { timeUs: 5_800_000, defaultBranch: 0, branch: 1, previousReversal: {} },
       ],
-      conditionalLamp: 0,
-      arrangedNotes: [
-        { id: 0, channel: '11', type: 'normal', timeUs: 1_000_000 },
-        { id: 1, channel: '12', type: 'normal', timeUs: 6_500_000, conditional: { block: 0, branch: 0 } },
-      ],
+      conditionalLamp: 'NO_PLAY',
+      arrangedNotes: {
+        removed: [1],
+        added: [
+          {
+            channel: '12',
+            type: 'long',
+            timeUs: 6_500_000,
+            endTimeUs: 6_700_000,
+            conditional: { block: 0, branch: 0 },
+            deciding: { blocks: [0, 1] },
+            changes: [
+              { block: 0, timeUs: 6_600_000, endTimeUs: 6_800_000 },
+              { block: 1, inPlay: false },
+            ],
+          },
+        ],
+        changesRecorded: true,
+      },
     });
     Object.assign(replay.chart.notes[1]!, {
       type: 'long',
@@ -195,18 +256,65 @@ describe('a stage cut out of a NONSTOP play', () => {
       },
       reversalTimeUs: 4_000_000,
       reversalActivationUs: 4_010_000,
-      conditionalBlocks: [{ timeUs: 1_500_000, branch: 1, secondPlayer: { branch: 0, timeUs: 1_600_000 } }],
-      conditionalLamp: 0,
-      notes: [{ id: 0, timeUs: 2_000_000, endTimeUs: 3_000_000, playedEndTimeUs: 3_100_000, movedAtUs: 1_500_000 }],
-      arrangedNotes: [{ id: 0, timeUs: 2_500_000 }],
+      conditionalBlocks: [
+        {
+          timeUs: 1_500_000,
+          branch: 1,
+          secondPlayer: { branch: 0, timeUs: 1_600_000, earlierTimes: [{ timeUs: 1_650_000, until: 0 }] },
+        },
+        {
+          timeUs: 1_700_000,
+          branch: 1,
+          previousReversal: { timeUs: 3_500_000 },
+          parent: { block: 0, branch: 1 },
+          earlierTimes: [{ timeUs: 1_900_000, until: 0 }],
+        },
+        { timeUs: 1_800_000, branch: 1, previousReversal: {} },
+      ],
+      conditionalLamp: 'NO_PLAY',
+      notes: [{ timeUs: 2_000_000, endTimeUs: 3_000_000, playedEndTimeUs: 3_100_000, movedAtUs: 1_500_000 }],
+      arrangedNotes: {
+        removed: [0],
+        added: [
+          {
+            timeUs: 2_500_000,
+            endTimeUs: 2_700_000,
+            deciding: { blocks: [0, 1] },
+            changes: [
+              { block: 0, timeUs: 2_600_000, endTimeUs: 2_800_000 },
+              { block: 1, inPlay: false },
+            ],
+          },
+        ],
+        changesRecorded: true,
+      },
     });
-    expect(inputs).toMatchObject([{ seq: 0, timeUs: 2_000_000, undecided: { waited: true, noteTimeUs: 2_500_000 } }]);
+    expect(inputs).toMatchObject([{ timeUs: 2_000_000, undecided: { waited: true, noteTimeUs: 2_500_000 } }]);
+  });
+
+  test('leaves out the beat of an added mine, which counts from the start of the course', () => {
+    const replay = stitchedReplay();
+    Object.assign(replay.chart.notes[1]!, { type: 'mine', damage: 10, silent: true, beat: 9 });
+    const [note] = cut(replay)[1].chart.notes;
+    expect(note).toMatchObject({ type: 'mine', damage: 10, silent: true });
+    expect(note).not.toHaveProperty('beat');
+  });
+
+  test('has the long notes and mines added to its background scratch', () => {
+    const backgroundNotes: ReplayNote[] = [
+      { channel: '16', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 1, generatedLongNote: true },
+      { channel: '16', type: 'mine', timeUs: 7_000_000, damage: 10, silent: true },
+    ];
+    const [first, second] = cut(stitchedReplay({ backgroundNotes }));
+    expect(first.chart.backgroundNotes).toEqual([backgroundNotes[0]]);
+    expect(second.chart.backgroundNotes).toEqual([{ ...backgroundNotes[1], timeUs: 3_000_000 }]);
   });
 
   test('is given up only where the play was', () => {
-    const givenUp = { aborted: true, abortedAtUs: 6_500_000, exitedReversal: true };
-    const [first, second] = cut(stitchedReplay({}, givenUp));
-    for (const key of Object.keys(givenUp)) expect(first.play).not.toHaveProperty(key);
-    expect(second.play).toMatchObject({ aborted: true, abortedAtUs: 2_500_000, exitedReversal: true });
+    const [first, second] = cut(
+      stitchedReplay({ reversalTimeUs: 5_000_000 }, { end: { reason: 'quit-after-reversal', timeUs: 6_500_000 } }),
+    );
+    expect(first.play.end).toEqual({ reason: 'complete' });
+    expect(second.play.end).toEqual({ reason: 'quit-after-reversal', timeUs: 2_500_000 });
   });
 });

@@ -3,7 +3,7 @@
 
 import type { BuiltInKit } from '@be-music/player-browser/host';
 import type { BeMusicSkin } from '@be-music/player-skin-sdk';
-import { storedSkinSettings } from '../../skin-settings.ts';
+import type { SkinSettingsStore } from '../../skin-settings.ts';
 import { playerLang } from '../../player-copy.ts';
 import type { PlayerGUIState } from '../../types.ts';
 import { BE_MUSIC_SKINS, loadSkinFonts } from '../built-in-skins.ts';
@@ -11,6 +11,7 @@ import { BE_MUSIC_SKINS, loadSkinFonts } from '../built-in-skins.ts';
 export interface BuiltInThemeServiceOptions {
   /** The Options dialog's state: the built-in skin picked (`builtInSkin`) and how much motion skins show (`skinEffects`). */
   readonly guiState: Pick<PlayerGUIState, 'builtInSkin' | 'skinEffects'>;
+  readonly skinSettings: SkinSettingsStore;
   readonly setStatus: (text: string) => void;
   /** Switches to the skin `id`: it is stored, and the select screen is made again with it. */
   readonly handleBuiltInSkinChange: (id: string) => void;
@@ -18,14 +19,15 @@ export interface BuiltInThemeServiceOptions {
 
 /** The Be-Music Skin the built-in screens draw with, the player's settings for each skin, and adding skins. */
 export class BuiltInThemeService {
-  /** Each Be-Music Skin's `settings` values by skin id, persisted in `localStorage` and handed to its scenes. */
-  public readonly skinSettings = storedSkinSettings();
+  /** Each Be-Music Skin's `settings` values by skin id, handed to its scenes. */
+  public readonly skinSettings: SkinSettingsStore;
   private readonly guiState: BuiltInThemeServiceOptions['guiState'];
   private readonly setStatus: BuiltInThemeServiceOptions['setStatus'];
   private readonly handleBuiltInSkinChange: BuiltInThemeServiceOptions['handleBuiltInSkinChange'];
 
   public constructor(options: BuiltInThemeServiceOptions) {
     this.guiState = options.guiState;
+    this.skinSettings = options.skinSettings;
     this.setStatus = options.setStatus;
     this.handleBuiltInSkinChange = options.handleBuiltInSkinChange;
   }

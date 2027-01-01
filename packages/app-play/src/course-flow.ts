@@ -19,6 +19,11 @@ import {
   type CourseReplayStageChart,
   type CourseReplayStagePlayback,
   type ReplayCourseResult,
+  isReplayGivenUp,
+  listCoursePlays,
+  type CoursePlays,
+  type StagedCourseReplay,
+  resolveReplayNativeResult,
 } from '@be-music/player-engine/replay';
 import {
   canStartCourse,
@@ -159,18 +164,29 @@ export function settleEndlessCourse(active: ActiveCourse): void {
 
 /** A course replay being played back as a course run. */
 export interface ActiveCourseReplay {
-  log: BeMusicCourseReplay;
+  log: StagedCourseReplay;
   stages: CourseReplayStagePlayback[];
 }
 
 /** A stage of a running course as the player plays it: the run's plan, with the course as the skins show it there. */
-export interface CourseStagePlay extends CourseRunStagePlan<LibraryChart> {
+interface CourseStageFacts extends CourseRunStagePlan<LibraryChart> {
   courseInfo: CourseView;
   /** The course the stage is of. */
   definition: CourseDefinition;
-  /** The stage's recorded replay, when the run plays a course replay back: it plays with the state it carried in. */
-  replay?: BeMusicReplay;
 }
+
+/** A stage the player, or AUTO, plays. */
+export interface LiveCourseStage extends CourseStageFacts {
+  replay?: undefined;
+}
+
+/** A stage of a run that plays a course replay back. */
+export interface ReplayedCourseStage extends CourseStageFacts {
+  /** The stage's recorded replay: it plays with the state it carried in. */
+  replay: BeMusicReplay;
+}
+
+export type CourseStagePlay = LiveCourseStage | ReplayedCourseStage;
 
 /**
  * Starts a run of a course whose stages are all in the collection (`CourseRun` refuses one with a stage missing), or,
@@ -178,7 +194,7 @@ export interface CourseStagePlay extends CourseRunStagePlan<LibraryChart> {
  */
 export function startCourseRun(
   course: LibraryCourse,
-  replay?: BeMusicCourseReplay,
+  replay?: StagedCourseReplay,
   options: { endless?: EndlessRandomMix; unkept?: boolean } = {},
 ): ActiveCourse {
   const { endless } = options;
@@ -210,25 +226,24 @@ export function nextCourseStagePlay(active: ActiveCourse): CourseStagePlay | und
 
 /**
  * Records a finished stage on the run. A course replay's stage records its recorded replay (the replay played back
- * records none), and a stage the recorded run gave up is recorded as given up, so the run goes on or ends as it did.
+ * records none), and the run goes on or ends as the recorded one did.
  */
 export function recordCourseStage(active: ActiveCourse, result: PlayResult): void {
   const recorded = active.replay?.stages[active.run.stagesPlayed];
   if (recorded === undefined) {
     // A stage given up with ESC whose result shows comes here too: it is recorded as given up.
-    if (result.replay?.play.aborted === true) active.run.giveUp(result.replay, result);
+    if (result.replay !== undefined && isReplayGivenUp(result.replay.play)) active.run.giveUp(result.replay, result);
     else active.run.recordStage(result.replay, result);
     return;
   }
-  if (recorded.replay.play.aborted === true) active.run.giveUp(recorded.replay, result);
-  else active.run.recordStage(recorded.replay, result);
+  active.run.playBackStage(recorded, result);
 }
 
 /** Whether the run goes on after this stage ({@link recordCourseStage} leaving it unfinished). */
 export function courseGoesOnAfter(active: ActiveCourse, result: PlayResult): boolean {
   const recorded = active.replay?.stages[active.run.stagesPlayed];
   if (recorded === undefined) return active.run.goesOnAfter(result.replay, result.stageOutcome);
-  return recorded.end === 'next' && active.run.goesOnAfter(recorded.replay, result.stageOutcome);
+  return recorded.goesOn;
 }
 
 /**
@@ -236,9 +251,9 @@ export function courseGoesOnAfter(active: ActiveCourse, result: PlayResult): boo
  * gauge's rule (`givenUpCourseStageShowsResult`), read from the stage's replay or, without one, its live outcome.
  */
 export function givenUpStageShowsResult(replay: BeMusicReplay | undefined, result: PlayResult | undefined): boolean {
-  const native = replay?.results?.native ?? result?.stageOutcome;
-  if (native === undefined) return false;
-  return givenUpCourseStageShowsResult(replay?.play.judgeRuleset ?? native.ruleset, native);
+  const outcome = replay !== undefined ? resolveReplayNativeResult(replay) : result?.stageOutcome;
+  if (outcome === undefined) return false;
+  return givenUpCourseStageShowsResult(replay?.play.rules.ruleset ?? outcome.ruleset, outcome);
 }
 
 /**
@@ -247,7 +262,7 @@ export function givenUpStageShowsResult(replay: BeMusicReplay | undefined, resul
  */
 export function courseReplayStageGivenUp(active: ActiveCourse | undefined, result?: PlayResult): boolean {
   const recorded = active?.replay?.stages[active.run.stagesPlayed]?.replay;
-  return recorded?.play.aborted === true && !givenUpStageShowsResult(recorded, result);
+  return recorded !== undefined && isReplayGivenUp(recorded.play) && !givenUpStageShowsResult(recorded, result);
 }
 
 /**
@@ -256,7 +271,7 @@ export function courseReplayStageGivenUp(active: ActiveCourse | undefined, resul
  * fingerprint.
  */
 export async function matchCourseReplayCharts(
-  courseLog: Pick<BeMusicCourseReplay, 'stages'>,
+  courseLog: CoursePlays,
   charts: readonly LibraryChart[],
   keysOf: (
     chartEntry: LibraryChart,
@@ -384,15 +399,14 @@ export function describeNonstopPrepareFailure(
  * rulesets.
  */
 export function resolveCourseBestRecordUpdate(
-  courseLog: Pick<BeMusicCourseReplay, 'stages' | 'nonstop'>,
+  courseLog: CoursePlays,
   result: ReplayCourseResult,
   key: string,
 ): { key: string; play: RecordPlay } | undefined {
   const ruleset = resolveCoursePlayedRuleset(courseLog);
   if (ruleset === undefined || !courseRunKeepsRecord(courseLog)) return undefined;
   // The options a course was cleared with are its last stage's, as LR2 reads them at the course's result.
-  const lastReplay =
-    courseLog.nonstop?.replay ?? [...courseLog.stages].reverse().find((entry) => entry.played === true)?.replay;
+  const lastReplay = listCoursePlays(courseLog).at(-1);
   return {
     key: rulesetRecordKey(ruleset, key),
     play: {
@@ -410,7 +424,7 @@ export function resolveCourseBestRecordUpdate(
  */
 export function resolveCourseDanRankUpdate(
   course: Pick<LibraryCourse, 'definition' | 'stages'>,
-  courseLog: Pick<BeMusicCourseReplay, 'stages' | 'nonstop'>,
+  courseLog: CoursePlays,
   result: Pick<ReplayCourseResult, 'lamp'>,
 ): { key: string; rank: DanRank } | undefined {
   const ruleset = resolveCoursePlayedRuleset(courseLog);
@@ -425,44 +439,6 @@ export function resolveCourseDanRankUpdate(
     },
     ruleset,
   );
-}
-
-/** What a play is, for the gameplay exits below. */
-export interface CoursePlayKind {
-  /** A stage of a running EXPERT / GRADE course. */
-  courseStage: boolean;
-  /** A NONSTOP course's stitched play. */
-  nonstop: boolean;
-}
-
-/**
- * Where ESC leads: a running course is given up and ends as a failed run (its course result shows), a NONSTOP run shows
- * its result as it stands, and a single chart goes back to the select screen.
- */
-export function resolveGameplayExit(play: CoursePlayKind): 'give-up-course' | 'nonstop-result' | 'select' {
-  if (play.courseStage) return 'give-up-course';
-  return play.nonstop ? 'nonstop-result' : 'select';
-}
-
-/**
- * Where F5 (restart) leads: a NONSTOP course is stitched and played again, as LR2 allows quick retry there; in a course
- * stage it gives the course up, since quick retry is off there; a single chart plays again.
- */
-export function resolveGameplayRestart(play: CoursePlayKind): 'restitch' | 'abandon-course' | 'replay' {
-  if (play.nonstop) return 'restitch';
-  return play.courseStage ? 'abandon-course' : 'replay';
-}
-
-/**
- * The overrides a single chart plays again with (F5): the play's own AUTO and replay, not the Options dialog's. Without
- * them an AUTO play started from a skin's AUTO button would start again as a manual play, and a replay as a live play
- * that keeps a record.
- */
-export function playAgainOverrides<L>(play: { autoPlay: boolean; replay?: L | undefined }): {
-  autoPlay: boolean;
-  replay?: L;
-} {
-  return { autoPlay: play.autoPlay, ...(play.replay !== undefined ? { replay: play.replay } : {}) };
 }
 
 /**

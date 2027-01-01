@@ -1,13 +1,14 @@
 // Builds the Options dialog's containers from its validated layout and places controls by id.
 import type { OptionContainer } from '../options-controls.ts';
-import type {
-  OptionDefault,
-  OptionDefaultValue,
-  OptionLayoutItem,
-  OptionLayoutTabs,
-  OptionRowKind,
-  OptionsLayout,
-  RuntimeDefaultResolver,
+import {
+  walkOptionLayout,
+  type OptionDefault,
+  type OptionDefaultValue,
+  type OptionLayoutItem,
+  type OptionLayoutTabs,
+  type OptionRowKind,
+  type OptionsLayout,
+  type RuntimeDefaultResolver,
 } from '../../options-layout-schema.ts';
 
 export * from '../../options-layout-schema.ts';
@@ -41,7 +42,15 @@ export interface LayoutSlot<C> {
   /** An option's kind; `undefined` for a group. */
   readonly kind: OptionRowKind | undefined;
   readonly hidden: boolean;
+  /** The option it shows with while hidden. */
+  readonly with?: string;
   readonly default?: OptionDefault;
+}
+
+/** A tab set, page or folder the layout hides, which shows while any option or group in it does. */
+export interface HiddenContainer {
+  readonly ids: readonly string[];
+  readonly omit: (omitted: boolean) => void;
 }
 
 /** A page of tabs on the way to an item: the tabs' id and the page's index. */
@@ -66,6 +75,14 @@ export interface AssembledOptionsLayout<C extends LayoutContainer> {
   /** The pages to select, outermost first, to show each item. */
   readonly paths: ReadonlyMap<string, readonly LayoutStep[]>;
   readonly sections: ReadonlyMap<LayoutContainer, LayoutSection>;
+  readonly hiddenContainers: readonly HiddenContainer[];
+}
+
+/** The ids of every option and group among `items` and inside them. */
+function slotIds(items: readonly OptionLayoutItem[]): string[] {
+  return [...walkOptionLayout(items)].flatMap((item) =>
+    'option' in item ? [item.option] : 'group' in item ? [item.group] : [],
+  );
 }
 
 /**
@@ -81,6 +98,11 @@ export function assembleOptionsLayout<C extends LayoutContainer>(
   const slots = new Map<string, LayoutSlot<LayoutContainer>>();
   const paths = new Map<string, readonly LayoutStep[]>();
   const sections = new Map<LayoutContainer, { ids: Set<string>; lastRank: number }>();
+  const hiddenContainers: HiddenContainer[] = [];
+  const hide = (items: readonly OptionLayoutItem[], omit: (omitted: boolean) => void): void => {
+    hiddenContainers.push({ ids: slotIds(items), omit });
+    omit(true);
+  };
   const sectionOf = (container: LayoutContainer) => {
     const section = { ids: new Set<string>(), lastRank: -1 };
     sections.set(container, section);
@@ -89,11 +111,16 @@ export function assembleOptionsLayout<C extends LayoutContainer>(
   const addTabs = (parent: LayoutContainer, spec: OptionLayoutTabs, rank: number, path: readonly LayoutStep[]) => {
     const made = parent.addTab({ pages: spec.pages.map((page) => ({ title: page.title })) });
     parent.placeAt(made, rank);
-    made.omitted = spec.hidden;
+    if (spec.hidden) {
+      hide(
+        spec.pages.flatMap((page) => page.items),
+        (omitted) => (made.omitted = omitted),
+      );
+    }
     tabs.set(spec.tabs, made);
     paths.set(spec.tabs, path);
     spec.pages.forEach((page, index) => {
-      made.omitPage(index, page.hidden);
+      if (page.hidden) hide(page.items, (omitted) => made.omitPage(index, omitted));
       const container = made.pages[index];
       if (container === undefined) return;
       fill(container, page.items, [...path, { tabs: spec.tabs, page: index }]);
@@ -108,6 +135,7 @@ export function assembleOptionsLayout<C extends LayoutContainer>(
           rank,
           kind: item.kind,
           hidden: item.hidden,
+          ...(item.with === undefined ? {} : { with: item.with }),
           ...(item.default === undefined ? {} : { default: item.default }),
         });
         paths.set(item.option, path);
@@ -121,7 +149,7 @@ export function assembleOptionsLayout<C extends LayoutContainer>(
       } else if ('folder' in item) {
         const folder = container.addFolder({ title: item.title });
         container.placeAt(folder, rank);
-        folder.omitted = item.hidden;
+        if (item.hidden) hide(item.items, (omitted) => (folder.omitted = omitted));
         folders.set(item.folder, folder);
         paths.set(item.folder, path);
         fill(folder, item.items, path);
@@ -137,13 +165,18 @@ export function assembleOptionsLayout<C extends LayoutContainer>(
     slots,
     paths,
     sections,
+    hiddenContainers,
   };
 }
 
 /** A row the code made, as the layout checks it. */
 export interface PlacedRow extends LayoutRow {
   readonly kind: OptionRowKind | 'folder' | 'tabs';
+  /** Whether the other options make it meaningless now, so its value does nothing. */
+  readonly unavailable?: boolean;
   resetToDefault?(value: OptionDefaultValue): void;
+  /** Whether its value is `value`. */
+  holds?(value: OptionDefaultValue): boolean;
 }
 
 /** The ways a container makes rows, which {@link OptionPlacement} passes on. */
@@ -166,6 +199,11 @@ export class OptionLayout<C extends LayoutContainer = LayoutContainer> {
   public readonly spec: OptionsLayout;
   private readonly assembled: AssembledOptionsLayout<C>;
   private readonly claimed = new Map<string, PlacedRow>();
+  /** The rows of each hidden group. */
+  private readonly hiddenGroupRows = new Map<string, PlacedRow[]>();
+  private showAll = false;
+  /** The options and groups {@link reveal} shows for now. */
+  private revealed: ReadonlySet<string> = new Set();
   private readonly resetters = new Map<string, (resolve: RuntimeDefaultResolver) => void>();
   private readonly reportKindMismatch: KindMismatchReporter;
 
@@ -185,6 +223,48 @@ export class OptionLayout<C extends LayoutContainer = LayoutContainer> {
     return new OptionPlacement(slot.container as unknown as RowMaker & LayoutContainer, slot.rank, (row) =>
       this.claim(id, slot, row),
     );
+  }
+
+  /**
+   * Shows or leaves off what the layout hides: everything shows with `showAll`, and otherwise only the options whose
+   * value is not their default, those that belong to them, and the folders and pages holding any of these. It is read
+   * as the dialog opens rather than on each edit, so a row set back to its default does not go from under the player.
+   */
+  public refreshHidden(showAll: boolean): void {
+    this.showAll = showAll;
+    const shown = new Set<string>();
+    for (const [id, slot] of this.assembled.slots) {
+      if (!slot.hidden || showAll || this.revealed.has(id) || this.isChanged(id, slot)) shown.add(id);
+    }
+    for (const [id, slot] of this.assembled.slots) if (slot.with !== undefined && shown.has(slot.with)) shown.add(id);
+    for (const [id, slot] of this.assembled.slots) {
+      if (!slot.hidden) continue;
+      const rows = slot.kind === undefined ? this.hiddenGroupRows.get(id) : [this.claimed.get(id)];
+      for (const row of rows ?? []) if (row !== undefined) row.omitted = !shown.has(id);
+    }
+    for (const { ids, omit } of this.assembled.hiddenContainers) omit(!showAll && !ids.some((id) => shown.has(id)));
+  }
+
+  /** Shows everything in the folder `id`, hidden or not, until {@link endReveal}: a screen's key opens it by name. */
+  public reveal(id: string): void {
+    const folder = [...walkOptionLayout(this.spec.pages.flatMap((page) => page.items))].find(
+      (item) => 'folder' in item && item.folder === id,
+    );
+    if (folder === undefined || !('folder' in folder)) return;
+    this.revealed = new Set(slotIds(folder.items));
+    this.refreshHidden(this.showAll);
+  }
+
+  /** Ends {@link reveal}; the next {@link refreshHidden} hides the folder again. */
+  public endReveal(): void {
+    this.revealed = new Set();
+  }
+
+  /** Whether an option's value is in force and not its default. No hidden option has a runtime default. */
+  private isChanged(id: string, slot: LayoutSlot<LayoutContainer>): boolean {
+    const row = this.claimed.get(id);
+    if (row === undefined || row.unavailable === true) return false;
+    return slot.default !== undefined && typeof slot.default !== 'object' && row.holds?.(slot.default) === false;
   }
 
   /** Supplies the reset for a group whose controls are built from runtime data. */
@@ -235,8 +315,11 @@ export class OptionLayout<C extends LayoutContainer = LayoutContainer> {
   }
 
   private claim(id: string, slot: LayoutSlot<LayoutContainer>, row: PlacedRow): void {
-    row.omitted = slot.hidden;
-    if (slot.kind === undefined) return;
+    row.omitted = slot.hidden && !this.showAll;
+    if (slot.kind === undefined) {
+      if (slot.hidden) this.hiddenGroupRows.set(id, [...(this.hiddenGroupRows.get(id) ?? []), row]);
+      return;
+    }
     const previous = this.claimed.get(id);
     const container = slot.container as unknown as { readonly children?: readonly unknown[] };
     if (previous !== undefined && previous !== row && container.children?.includes(previous) === true) {

@@ -1,4 +1,3 @@
-import { optionDefault } from './option-defaults.ts';
 import { html, nothing, render } from 'lit';
 // The player's "Play in silent mode" setting: whether the page asks the platform audio session (`navigator.audioSession`,
 // Safari / iOS) for `'playback'`, so sound plays with the Ring / Silent switch on — at the cost of pausing music
@@ -7,22 +6,14 @@ import { html, nothing, render } from 'lit';
 // iPad users at the setting when sound starts with it off.
 
 import type { PlayerLang } from './player-copy.ts';
+import type { PlayerStorage } from './player-storage.ts';
+import { storageKey } from './services/library-owner.ts';
 import { applySilentModePlayback, type SystemAudioSessionHost } from '@be-music/player-browser/audio';
 
-export const PLAY_IN_SILENT_MODE_STORAGE_KEY = 'be-music.play-in-silent-mode';
 export const SILENT_MODE_HINT_SEEN_STORAGE_KEY = 'be-music.silent-mode-hint-seen';
 
-/** Parses the stored setting: only `'off'` turns it off, anything else (nothing stored, junk) keeps the default on. */
-export function parseStoredPlayInSilentMode(raw: string | null | undefined): boolean {
-  return raw === 'off' ? false : raw === 'on' ? true : optionDefault('playInSilentMode');
-}
-
-export function serializePlayInSilentMode(enabled: boolean): string {
-  return enabled ? 'on' : 'off';
-}
-
 /** Storage the player reads settings from: `localStorage`, or a stand-in in tests. */
-export type SettingStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type SettingStorage = Pick<PlayerStorage, 'getItem' | 'setItem'>;
 
 function defaultStorage(): SettingStorage | undefined {
   try {
@@ -32,26 +23,9 @@ function defaultStorage(): SettingStorage | undefined {
   }
 }
 
-/** The stored setting; on when nothing is stored or storage is blocked. */
-export function readPlayInSilentMode(storage: SettingStorage | undefined = defaultStorage()): boolean {
-  try {
-    return parseStoredPlayInSilentMode(storage?.getItem(PLAY_IN_SILENT_MODE_STORAGE_KEY));
-  } catch {
-    return optionDefault('playInSilentMode');
-  }
-}
-
-export function storePlayInSilentMode(enabled: boolean, storage: SettingStorage | undefined = defaultStorage()): void {
-  try {
-    storage?.setItem(PLAY_IN_SILENT_MODE_STORAGE_KEY, serializePlayInSilentMode(enabled));
-  } catch {
-    // Private windows / blocked storage: the choice still applies for this session.
-  }
-}
-
 export function readSilentModeHintSeen(storage: SettingStorage | undefined = defaultStorage()): boolean {
   try {
-    return storage?.getItem(SILENT_MODE_HINT_SEEN_STORAGE_KEY) === '1';
+    return storage?.getItem(storageKey(SILENT_MODE_HINT_SEEN_STORAGE_KEY)) === '1';
   } catch {
     // Unreadable storage: treat as seen, so a blocked store never shows the hint on every visit.
     return true;
@@ -60,7 +34,7 @@ export function readSilentModeHintSeen(storage: SettingStorage | undefined = def
 
 export function storeSilentModeHintSeen(storage: SettingStorage | undefined = defaultStorage()): void {
   try {
-    storage?.setItem(SILENT_MODE_HINT_SEEN_STORAGE_KEY, '1');
+    storage?.setItem(storageKey(SILENT_MODE_HINT_SEEN_STORAGE_KEY), '1');
   } catch {
     // Blocked storage: the hint stays hidden for this session anyway.
   }

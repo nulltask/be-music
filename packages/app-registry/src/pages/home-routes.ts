@@ -1,6 +1,7 @@
+import { readIntake } from '../operations/intake.ts';
 import type { Hono } from 'hono';
 import { browseArtists, browseTracks } from '../browse/browse.ts';
-import { registryCounts } from '../browse/counts.ts';
+import { registryCounts, type RegistryCounts } from '../browse/counts.ts';
 import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import { searchCourses } from '../courses/courses.ts';
 import { searchPackages } from '../packages/packages.ts';
@@ -8,8 +9,8 @@ import { parseSearchQuery } from '../publishers/publishers.ts';
 import { searchTables } from '../tables/tables.ts';
 import { browseText } from './browse-text.ts';
 import { courseRowItems, packageRowItems, trackRowItems, visitor } from './browse-routes.ts';
-import { landingBody, searchBody, SEARCH_PATH, type HomeLists } from './home-pages.ts';
-import { frameFor, page } from './page-kit.ts';
+import { homeLead, landingBody, searchBody, SEARCH_PATH, type HomeLists } from './home-pages.ts';
+import { frameFor, page, publicFrame } from './page-kit.ts';
 
 /** How many of the newest tracks and Packages the front page shows; the side lists show fewer. */
 const HOME_MAIN_ROWS = 8;
@@ -23,31 +24,22 @@ async function homeLists(
   q: string | undefined,
   main: number,
   side: number,
-): Promise<{ lists: HomeLists; more: Set<keyof HomeLists> }> {
+): Promise<{ lists: HomeLists; totals: RegistryCounts }> {
   const query = q === undefined ? {} : { q };
   const showCoursesAndTables = c.env.SHOW_COURSES_AND_TABLES === 'true';
-  const empty = { items: [], nextCursor: null };
+  const empty = { items: [], total: 0 };
+  const includeTotal = q !== undefined;
   const [tracks, packages, courses, tables, artists] = await Promise.all([
-    browseTracks(c, query, main),
-    searchPackages(c, { ...query, limit: main }),
-    showCoursesAndTables ? searchCourses(c, { ...query, limit: side }) : empty,
-    showCoursesAndTables ? searchTables(c, { ...query, limit: side }) : empty,
-    browseArtists(c, query, side),
+    browseTracks(c, query, main, includeTotal),
+    searchPackages(c, { ...query, limit: main }, includeTotal),
+    showCoursesAndTables ? searchCourses(c, { ...query, limit: side }, includeTotal) : empty,
+    showCoursesAndTables ? searchTables(c, { ...query, limit: side }, includeTotal) : empty,
+    browseArtists(c, query, side, includeTotal),
   ]);
   const [trackItems, packageItems] = await Promise.all([
     trackRowItems(c, tracks.items),
     packageRowItems(c, packages.items),
   ]);
-  const more = new Set<keyof HomeLists>();
-  for (const [key, result] of [
-    ['tracks', tracks],
-    ['packages', packages],
-    ['courses', courses],
-    ['tables', tables],
-    ['artists', artists],
-  ] as const) {
-    if (result.nextCursor !== null) more.add(key);
-  }
   return {
     lists: {
       tracks: trackItems,
@@ -56,7 +48,13 @@ async function homeLists(
       tables: tables.items,
       artists: artists.items,
     },
-    more,
+    totals: {
+      tracks: tracks.total ?? tracks.items.length,
+      packages: packages.total ?? packages.items.length,
+      artists: artists.total ?? artists.items.length,
+      courses: courses.total ?? courses.items.length,
+      tables: tables.total ?? tables.items.length,
+    },
   };
 }
 
@@ -67,21 +65,23 @@ async function homeLists(
 export function mountHomePages(pages: Hono<AppEnv>): void {
   pages.get('/', async (c) => {
     const actor = await currentActor(c);
-    const [frame, { lists }, counts] = await Promise.all([
+    const [frame, { lists }, counts, intake] = await Promise.all([
       frameFor(c, actor),
       homeLists(c, undefined, HOME_MAIN_ROWS, HOME_SIDE_ROWS),
       registryCounts(c),
+      readIntake(c.env.DB),
     ]);
     const viewer = actor === null ? 'visitor' : actor.anonymous ? 'guest' : 'author';
     return page(
       c,
-      frame,
+      publicFrame(c, frame, { path: '/', description: homeLead(frame.locale), listed: true }),
       'Be-Music Registry',
       landingBody(frame.locale, {
         ...lists,
         showCoursesAndTables: frame.showCoursesAndTables,
         issuer: c.env.AUTH_ISSUER,
         viewer,
+        intakePaused: intake.paused,
         counts,
       }),
     );
@@ -104,7 +104,7 @@ export function mountHomePages(pages: Hono<AppEnv>): void {
         tables: [],
         artists: [],
         ...found?.lists,
-        more: found?.more ?? new Set(),
+        totals: found?.totals,
       }),
     );
   });

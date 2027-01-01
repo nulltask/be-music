@@ -4,15 +4,22 @@ import {
   type BrowserChartCollection,
 } from '@be-music/player-browser/collection';
 import { EMPTY_PLAYER_TOTALS, type RecordPlay } from '@be-music/player-engine/records';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { createEmptyScore, type RulesetId } from '@be-music/player-engine/ruleset';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseBMS } from '@be-music/chart-parser';
+import { CHART_BEST_RECORDS_STORAGE_KEY } from '../chart-best-records.ts';
+import { DAN_RANKS_STORAGE_KEY } from '../dan-ranks.ts';
+import { LOCAL_STORAGE } from '../player-storage.ts';
 import { PLAYER_TOTALS_STORAGE_KEY } from '../player-totals.ts';
 import { seedPlaceholderChartFingerprint } from './library-chart-fingerprint.ts';
 import { RecordsService } from './records.ts';
+import { flushSharedStores } from '../shared-store.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
 
 vi.mock('@be-music/player-browser/collection', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@be-music/player-browser/collection')>();
@@ -65,6 +72,15 @@ function records(
   ruleset: { current: RulesetId } = { current: 'lr2' },
 ): RecordsService {
   return new RecordsService({ collection: () => collection, judgeRuleset: () => ruleset.current, now: () => NOW });
+}
+
+/** A page whose turn to store ({@link withPageLock}) never comes: other tabs hold every lock. */
+function neverMyTurn(asked?: (name: string) => void): void {
+  const request = (name: string) => {
+    asked?.(name);
+    return new Promise(() => {});
+  };
+  vi.stubGlobal('navigator', { locks: { request } });
 }
 
 /** The clock of the records under test. */
@@ -183,7 +199,7 @@ describe('RecordsService records of charts not read yet', () => {
     const played = listed('played', ABC_SHA256);
     const unplayed = listed('unplayed', 'f'.repeat(64));
     const service = records(library({}));
-    service.chartBestRecords.set(`lr2:v1:generic-4:sha256:${ABC_SHA256}`, { lamp: 'HARD' });
+    service.chartBestRecords.set(`lr2:v0:generic-4:sha256:${ABC_SHA256}`, { lamp: 'HARD' });
     expect(service.lookupChartBestRecord(unplayed)).toBeUndefined();
     expect(read).not.toHaveBeenCalled();
     expect(service.lookupChartBestRecord(played)?.lamp).toBe('HARD');
@@ -200,7 +216,7 @@ describe('RecordsService records of charts not read yet', () => {
     seedPlaceholderChartFingerprint(row.chart, 'bmfp0:x');
     service.chartBestRecords.set(`lr2:sha256:${ABC_SHA256}`, { lamp: 'EASY' });
     expect(service.lookupChartBestRecord(row)?.lamp).toBe('EASY');
-    service.chartBestRecords.set(`lr2:v1:generic-4:sha256:${ABC_SHA256}`, { lamp: 'HARD' });
+    service.chartBestRecords.set(`lr2:v0:generic-4:sha256:${ABC_SHA256}`, { lamp: 'HARD' });
     expect(service.lookupChartBestRecord(row)?.lamp).toBe('HARD');
     expect(service.peekChartBestRecord(row)?.lamp).toBe('HARD');
     ruleset.current = 'beatoraja';
@@ -218,29 +234,29 @@ describe('RecordsService records of charts not read yet', () => {
     const service = records(library({}));
     const course = (stages: string) => `lr2:course:grade::${stages}`;
     const failed: RecordPlay = { ...PLAY, lamp: 'FAILED' };
-    service.recordCourseResult({ key: course('v1:7:a,v1:?:b,v1:?:c'), play: failed });
-    service.recordCourseResult({ key: course('v1:7:a,b,v1:?:c'), play: failed });
-    expect([...service.chartBestRecords.keys()]).toEqual([course('v1:7:a,b,v1:?:c')]);
-    const kept = service.recordCourseResult({ key: course('v1:7:a,b,v1:fp17:c'), play: PLAY });
+    service.recordCourseResult({ key: course('v0:7:a,v0:?:b,v0:?:c'), play: failed });
+    service.recordCourseResult({ key: course('v0:7:a,b,v0:?:c'), play: failed });
+    expect([...service.chartBestRecords.keys()]).toEqual([course('v0:7:a,b,v0:?:c')]);
+    const kept = service.recordCourseResult({ key: course('v0:7:a,b,v0:fp17:c'), play: PLAY });
     expect(kept?.previous).toMatchObject({ lamp: 'FAILED', playCount: 2 });
     expect([...service.chartBestRecords]).toEqual([
-      [course('v1:7:a,b,v1:fp17:c'), expect.objectContaining({ lamp: 'HARD', playCount: 3 })],
+      [course('v0:7:a,b,v0:fp17:c'), expect.objectContaining({ lamp: 'HARD', playCount: 3 })],
     ]);
     // A later run that ends early goes to the same record.
-    service.recordCourseResult({ key: course('v1:7:a,v1:?:b,v1:?:c'), play: failed });
+    service.recordCourseResult({ key: course('v0:7:a,v0:?:b,v0:?:c'), play: failed });
     expect([...service.chartBestRecords]).toEqual([
-      [course('v1:7:a,b,v1:fp17:c'), expect.objectContaining({ lamp: 'HARD', playCount: 4 })],
+      [course('v0:7:a,b,v0:fp17:c'), expect.objectContaining({ lamp: 'HARD', playCount: 4 })],
     ]);
-    expect(service.currentRulesetRecords().get('course:grade::v1:?:a,v1:?:b,v1:?:c')?.lamp).toBe('HARD');
+    expect(service.currentRulesetRecords().get('course:grade::v0:?:a,v0:?:b,v0:?:c')?.lamp).toBe('HARD');
   });
 
   test('leaves a legacy course record alone when a stage played is scored in a revised way', () => {
     stubStorage();
     const service = records(library({}));
     service.chartBestRecords.set('lr2:course:grade::a,b', { lamp: 'HARD', playCount: 1 });
-    service.recordCourseResult({ key: 'lr2:course:grade::v1:7:a,v1:?:b', play: { ...PLAY, lamp: 'FAILED' } });
+    service.recordCourseResult({ key: 'lr2:course:grade::v0:7:a,v0:?:b', play: { ...PLAY, lamp: 'FAILED' } });
     expect(service.chartBestRecords.get('lr2:course:grade::a,b')).toEqual({ lamp: 'HARD', playCount: 1 });
-    expect(service.currentRulesetRecords().get('course:grade::v1:?:a,v1:?:b')?.lamp).toBe('FAILED');
+    expect(service.currentRulesetRecords().get('course:grade::v0:?:a,v0:?:b')?.lamp).toBe('FAILED');
   });
 });
 
@@ -276,7 +292,14 @@ describe('RecordsService records a result is compared with', () => {
   const replayOf = (play: object): BeMusicReplay =>
     ({
       chart: { notes: [] },
-      play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
+      play: {
+        rules: createReplayRules('lr2'),
+        mode: 'manual',
+        end: { reason: 'complete' },
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        ...play,
+      },
     }) as unknown as BeMusicReplay;
 
   test("answers the chart's record under the play's own judge ruleset, writing and hashing nothing", async () => {
@@ -305,7 +328,13 @@ describe('RecordsService records a result is compared with', () => {
     service.chartBestRecords.set('lr2:d-battle:path:a.bms', { lamp: 'EASY' });
     const chartEntry = chart('a');
     expect(service.peekPlayRecord(chartEntry, 'lr2', replayOf({}))?.lamp).toBe('HARD');
-    expect(service.peekPlayRecord(chartEntry, 'lr2', replayOf({ battleMode: 'D-BATTLE' }))?.lamp).toBe('EASY');
+    expect(
+      service.peekPlayRecord(
+        chartEntry,
+        'lr2',
+        replayOf({ battle: { mode: 'D-BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } } }),
+      )?.lamp,
+    ).toBe('EASY');
   });
 
   test('answers the records LR2 keeps apart, and the hashes, as far as they are known', async () => {
@@ -419,12 +448,19 @@ describe('RecordsService record latches', () => {
     const assisted = (play: object): BeMusicReplay =>
       ({
         chart: { notes: [] },
-        play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
+        play: {
+          rules: createReplayRules('lr2'),
+          mode: 'manual',
+          end: { reason: 'complete' },
+          autoScratch: { p1: false, p2: false },
+          gauge: { p1: 'GROOVE' },
+          ...play,
+        },
       }) as unknown as BeMusicReplay;
     // beatoraja: H-RANDOM is LIGHT_ASSIST, so a HARD clear is LIGHT ASSIST EASY and the score fields stay.
     service.chartBestRecords.set('beatoraja:path:a.bms', previous);
     service.activePlayRecordKey = 'beatoraja:path:a.bms';
-    service.recordActivePlay(PLAY, assisted({ randomLane: { p1: 'H-RANDOM' }, judgeRuleset: 'beatoraja' }));
+    service.recordActivePlay(PLAY, assisted({ randomLane: { p1: 'H-RANDOM' }, rules: createReplayRules('beatoraja') }));
     expect(service.chartBestRecords.get('beatoraja:path:a.bms')).toEqual({
       ...previous,
       playCount: 3,
@@ -433,7 +469,7 @@ describe('RecordsService record latches', () => {
     });
     // LR2: AUTO SCRATCH caps the lamp at EASY.
     service.activePlayRecordKey = 'lr2:path:b.bms';
-    service.recordActivePlay(PLAY, assisted({ autoScratch1P: true }));
+    service.recordActivePlay(PLAY, assisted({ autoScratch: { p1: true, p2: false } }));
     expect(service.chartBestRecords.get('lr2:path:b.bms')).toEqual({
       lamp: 'EASY',
       playCount: 1,
@@ -444,7 +480,10 @@ describe('RecordsService record latches', () => {
     });
     // LR2 D-BATTLE keeps its own lamp slot.
     service.activePlayRecordKey = 'lr2:path:c.bms';
-    service.recordActivePlay(PLAY, assisted({ battleMode: 'D-BATTLE' }));
+    service.recordActivePlay(
+      PLAY,
+      assisted({ battle: { mode: 'D-BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } } }),
+    );
     expect(service.chartBestRecords.get('lr2:d-battle:path:c.bms')).toEqual({
       lamp: 'HARD',
       playCount: 1,
@@ -454,11 +493,19 @@ describe('RecordsService record latches', () => {
     expect(service.chartBestRecords.has('lr2:path:c.bms')).toBe(false);
     // That-Which-Must-Not-Be-Named's BATTLE saves nothing.
     service.activePlayRecordKey = 'dx:path:d.bms';
-    expect(service.recordActivePlay(PLAY, assisted({ battleMode: 'BATTLE', judgeRuleset: 'dx' }))).toBeUndefined();
+    expect(
+      service.recordActivePlay(
+        PLAY,
+        assisted({
+          battle: { mode: 'BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+          rules: createReplayRules('dx'),
+        }),
+      ),
+    ).toBeUndefined();
     expect(service.chartBestRecords.has('dx:path:d.bms')).toBe(false);
     // An assisted course stage writes nothing into its chart's record.
     service.activeStageRecordKey = 'lr2:path:e.bms';
-    service.recordActiveCourseStage(PLAY, assisted({ autoScratch1P: true }));
+    service.recordActiveCourseStage(PLAY, assisted({ autoScratch: { p1: true, p2: false } }));
     expect(service.chartBestRecords.has('lr2:path:e.bms')).toBe(false);
   });
 
@@ -504,7 +551,15 @@ describe('RecordsService player totals', () => {
     cleared: true,
     playSeconds: 90.5,
     judgeRuleset: 'lr2',
-    replay: { play: { mode: 'manual', gauge: 'GROOVE' } } as unknown as BeMusicReplay,
+    replay: {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        gauge: { p1: 'GROOVE' },
+      },
+    } as unknown as BeMusicReplay,
     ...over,
   });
 
@@ -540,10 +595,35 @@ describe('RecordsService player totals', () => {
   test.each([
     ['a practice play', { practice: true }],
     ['a replay', { fromReplay: true }],
-    ['an AUTO play', { replay: { play: { mode: 'auto' } } }],
+    [
+      'an AUTO play',
+      {
+        replay: {
+          play: {
+            autoScratch: { p1: false, p2: false },
+            gauge: { p1: 'GROOVE' },
+            mode: 'auto',
+            rules: createReplayRules('lr2'),
+            end: { reason: 'complete' },
+          },
+        },
+      },
+    ],
     [
       'a play that saves nothing',
-      { judgeRuleset: 'dx', replay: { play: { mode: 'manual', battleMode: 'BATTLE', judgeRuleset: 'dx' } } },
+      {
+        judgeRuleset: 'dx',
+        replay: {
+          play: {
+            autoScratch: { p1: false, p2: false },
+            gauge: { p1: 'GROOVE' },
+            mode: 'manual',
+            end: { reason: 'complete' },
+            battle: { mode: 'BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+            rules: createReplayRules('dx'),
+          },
+        },
+      },
     ],
   ])('leaves %s out', (_what, over) => {
     stubStorage();
@@ -555,7 +635,20 @@ describe('RecordsService player totals', () => {
   test('counts a play at another tempo, as LR2 does', () => {
     stubStorage();
     const service = records(library({}));
-    service.countPlay(played({ replay: { play: { mode: 'manual', gauge: 'GROOVE', tempo: 0.8 } } }));
+    service.countPlay(
+      played({
+        replay: {
+          play: {
+            autoScratch: { p1: false, p2: false },
+            mode: 'manual',
+            rules: createReplayRules('lr2'),
+            end: { reason: 'complete' },
+            gauge: { p1: 'GROOVE' },
+            tempo: 0.8,
+          },
+        },
+      }),
+    );
     expect(service.playerTotals.plays).toBe(1);
   });
 });
@@ -592,7 +685,15 @@ describe('RecordsService in several tabs', () => {
     cleared,
     playSeconds: 60,
     judgeRuleset: 'lr2',
-    replay: { play: { mode: 'manual', gauge: 'GROOVE' } } as unknown as BeMusicReplay,
+    replay: {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        gauge: { p1: 'GROOVE' },
+      },
+    } as unknown as BeMusicReplay,
   });
 
   test("keeps the records of every tab, and merges the plays of one chart into the other tab's record", () => {
@@ -664,18 +765,15 @@ describe('RecordsService in several tabs', () => {
   test('waits for its turn to store what it kept, and stores it at once when the page is put away', () => {
     const stored = stubStorage();
     const waiting: string[] = [];
-    const service = new RecordsService({
-      collection: () => library({}),
-      judgeRuleset: () => 'lr2',
-      exclusive: (name) => void waiting.push(name),
-    });
+    neverMyTurn((name) => waiting.push(name));
+    const service = records(library({}));
     service.recordPlayUnder('lr2:path:a.bms', PLAY);
     service.recordDanRank({ key: 'lr2:7', rank: 'dan-5' });
     service.countPlay(played(true));
     expect(service.chartBestRecords.size).toBe(1);
     expect(new Set(waiting).size).toBe(3);
     expect(stored.size).toBe(0);
-    service.flush();
+    flushSharedStores();
     expect([...stored.keys()].sort()).toEqual(waiting.sort());
     const reopened = records(library({}));
     expect(reopened.chartBestRecords.size).toBe(1);
@@ -685,15 +783,12 @@ describe('RecordsService in several tabs', () => {
 
   test('counts a play that waits for its turn once, also when a text that cannot be read is stored meanwhile', () => {
     const stored = stubStorage();
-    const service = new RecordsService({
-      collection: () => library({}),
-      judgeRuleset: () => 'lr2',
-      exclusive: () => {},
-    });
+    neverMyTurn();
+    const service = records(library({}));
     service.countPlay(played(true));
     stored.set(PLAYER_TOTALS_STORAGE_KEY, '{"version":99}');
     service.takeOtherTabs();
-    service.flush();
+    flushSharedStores();
     expect(service.playerTotals.plays).toBe(1);
   });
 
@@ -713,5 +808,35 @@ describe('RecordsService in several tabs', () => {
     first.countPlay(played(true));
     expect([...first.chartBestRecords.keys()]).toEqual(['lr2:path:b.bms', 'lr2:path:c.bms']);
     expect(first.playerTotals.plays).toBe(2);
+    // They stay for the player that wrote them.
+    expect(new Set(stored.values())).toEqual(new Set(['{"version":99}']));
+  });
+
+  /** A play of each kind the three documents hold. */
+  const playOfEach = (service: RecordsService): void => {
+    service.recordPlayUnder('lr2:path:a.bms', PLAY);
+    service.recordDanRank({ key: 'lr2:7', rank: 'dan-5' });
+    service.countPlay(played(true));
+  };
+
+  test.each([CHART_BEST_RECORDS_STORAGE_KEY, DAN_RANKS_STORAGE_KEY, PLAYER_TOTALS_STORAGE_KEY] as const)(
+    'leaves the %s of a newer player as it is, and keeps the visit in memory',
+    (key) => {
+      const { version, firstStable } = LOCAL_STORAGE[key].document;
+      const newer = JSON.stringify({ version: Math.max(version + 1, firstStable), records: {} });
+      const stored = stubStorage({ [key]: newer });
+      const service = records(library({}));
+      playOfEach(service);
+      flushSharedStores();
+      expect(stored.get(key)).toBe(newer);
+      expect(stored.size).toBe(3);
+      expect([service.chartBestRecords.size, service.danRanks.size, service.playerTotals.plays]).toEqual([1, 1, 1]);
+    },
+  );
+
+  test('replaces the best records of a version from before versions started at 0', () => {
+    const stored = stubStorage({ [CHART_BEST_RECORDS_STORAGE_KEY]: '{"version":3,"records":{}}' });
+    playOfEach(records(library({})));
+    expect(JSON.parse(stored.get(CHART_BEST_RECORDS_STORAGE_KEY)!)).toMatchObject({ version: 0 });
   });
 });

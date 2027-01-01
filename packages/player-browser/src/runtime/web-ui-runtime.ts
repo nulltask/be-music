@@ -30,8 +30,8 @@ export interface WebUIRuntimeCallbacks {
    * - `flash-lane` — judged note's lane should pulse (manual judge / auto judge).
    * - `hold-lane-until-beat` — LN start: keep the lane laser lit until the chart reaches `beat`.
    * - `press-lane` / `release-lane` — manual key press / release on this lane.
-   * - `trigger-poor-bga` — POOR BGA window started (the host typically draws `#xxx06` until `clear-poor-bga`).
-   * - `clear-poor-bga` — POOR BGA window ended (next note hit, or the timeout elapsed).
+   * - `trigger-poor-bga` — a judgment showed the POOR BGA: the host draws `#xxx06` for the 0.5-second window.
+   * - `clear-poor-bga` — a seek left the miss behind: the window ends at once.
    * - `long-note-start` / `long-note-end` — a long note's hold began (with the mode it plays in) / finished
    *   (`complete` or `dropped`).
    * - `hell-charge` — a hell charge note passing the judgement line started gaining or draining the gauge, or passed.

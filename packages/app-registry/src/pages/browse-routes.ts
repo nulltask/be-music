@@ -1,3 +1,5 @@
+import { readIntake } from '../operations/intake.ts';
+import { EMBED_JS_HASH } from './client.generated.ts';
 import { serviceOrigins } from '@be-music/service-web-theme';
 import type { Hono } from 'hono';
 import {
@@ -8,6 +10,7 @@ import {
   embedCatalogURL,
   embedReleaseURL,
   playChartURL,
+  playEntryURL,
   playCourseURL,
   publisherPath,
   teamMemberArtists,
@@ -25,6 +28,7 @@ import { pageSlug } from '../browse/page-subject.ts';
 import { summarizeCharts } from '../browse/chart-summary.ts';
 import { formatBytes } from './format.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { ADD_ON_POLICIES } from '../db/schema.ts';
 import { addOnBaseForTrack, pendingAddOns, reviewAddOn, setAddOnPolicy } from '../drafts/add-ons.ts';
 import { publisherAllows } from '../drafts/access.ts';
@@ -36,18 +40,30 @@ import { scoreboardOrigin } from '../http/scoreboard-origin.ts';
 import { agreedChartset, scoreboardChartSummaries, scoreboardChartsets } from '../scoreboard/lookups.ts';
 import {
   artistsBody,
+  chartSummaryDetails,
   publicBody,
   trackBody,
   tracksBody,
   type LibraryStatus,
-  type ListState,
   type PackageRowActions,
   type TrackRowItem,
 } from './browse-pages.ts';
+import type { ListState } from './list-pagination.ts';
 import type { PublicEntry, PublicPageInput } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
-import { libraryReasons, type LibraryTarget } from '../library/contains.ts';
-import { authorOrSignIn, frameFor, generationOf, idParam, page, seeOther, text } from './page-kit.ts';
+import { previewFacts } from './link-preview.ts';
+import { libraryReasons, libraryTrackIds, type LibraryTarget } from '../library/contains.ts';
+import {
+  authorOrSignIn,
+  frameFor,
+  generationOf,
+  idParam,
+  listFrame,
+  page,
+  publicFrame,
+  seeOther,
+  text,
+} from './page-kit.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -112,7 +128,7 @@ export async function packageRowItems(
       const archive = originalArchive ?? compactArchive;
       return archive === undefined
         ? []
-        : [{ label: `${release.title} (ZIP, ${formatBytes(archive.size)})`, href: archive.url }];
+        : [{ label: release.title, size: formatBytes(archive.size), href: archive.url }];
     }),
   }));
 }
@@ -133,11 +149,12 @@ async function publicationsOf(
   const query = { ownerPublisherId, limit: MAX_PAGE_SIZE };
   const showCoursesAndTables = c.env.SHOW_COURSES_AND_TABLES === 'true';
   const [packages, courses, tables] = await Promise.all([
-    searchPackages(c, query),
+    searchPackages(c, query, true),
     showCoursesAndTables ? searchCourses(c, query) : { items: [] },
     showCoursesAndTables ? searchTables(c, query) : { items: [] },
   ]);
   return {
+    packageCount: packages.total!,
     packages: await packageRowItems(c, packages.items),
     courses: courseRowItems(c, courses.items),
     tables: tables.items,
@@ -186,11 +203,21 @@ async function publisherOfPath(c: AppContext, kind: 'artist' | 'team', slug: str
   }
 }
 
-async function publicPage(c: AppContext, actor: Actor | null, input: Omit<PublicPageInput, 'scoreboardOrigin'>) {
-  const frame = await frameFor(c, actor);
+async function publicPage(
+  c: AppContext,
+  actor: Actor | null,
+  input: Omit<PublicPageInput, 'scoreboardOrigin'>,
+  meta: { path: string; listed: boolean; facts: (t: ReturnType<typeof browseText>) => (string | null)[] },
+) {
+  const viewed = await frameFor(c, actor);
+  const frame = publicFrame(c, viewed, {
+    path: meta.path,
+    listed: meta.listed,
+    description: input.description?.trim() || previewFacts(meta.facts(browseText(viewed.locale))),
+  });
   return page(
     c,
-    frame,
+    actor === null ? { ...frame, embedScript: `/assets/embed.js?v=${EMBED_JS_HASH}` } : frame,
     input.name,
     publicBody(frame.locale, {
       ...input,
@@ -208,25 +235,39 @@ async function publicPage(c: AppContext, actor: Actor | null, input: Omit<Public
  */
 export function mountBrowsePages(pages: Hono<AppEnv>): void {
   pages.get('/artists', async (c) => {
-    const result = await browseArtists(c, listQuery(c));
+    const result = await browseArtists(c, listQuery(c), undefined, true);
     const frame = await frameFor(c, await visitor(c));
     return page(
       c,
-      frame,
+      listFrame(c, frame, '/artists', browseText(frame.locale).artistsLead),
       browseText(frame.locale).artists,
-      artistsBody(frame.locale, { ...listState(c, result.nextCursor), items: result.items }),
+      artistsBody(frame.locale, {
+        ...listState(c, result.nextCursor),
+        items: result.items,
+        total: result.total!,
+        page: result.page!,
+        pages: result.pages!,
+        previousCursor: result.previousCursor!,
+      }),
     );
   });
 
   pages.get('/tracks', async (c) => {
-    const result = await browseTracks(c, listQuery(c));
+    const result = await browseTracks(c, listQuery(c), undefined, true);
     const frame = await frameFor(c, await visitor(c));
     const items = await trackRowItems(c, result.items);
     return page(
       c,
-      frame,
+      listFrame(c, frame, '/tracks', browseText(frame.locale).tracksLead),
       browseText(frame.locale).tracks,
-      tracksBody(frame.locale, { ...listState(c, result.nextCursor), items }),
+      tracksBody(frame.locale, {
+        ...listState(c, result.nextCursor),
+        items,
+        total: result.total!,
+        page: result.page!,
+        pages: result.pages!,
+        previousCursor: result.previousCursor!,
+      }),
     );
   });
 
@@ -296,6 +337,16 @@ async function packagePage(c: AppContext) {
     return seeOther(c, `/packages/${pkg.id}/edit`);
   }
   const entries = await catalogEntries(c, { kind: 'package', id: pkg.id });
+  const library = await libraryStatus(c, actor, { kind: 'package', id: pkg.id });
+  const added = library.reasons.length > 0;
+  const included =
+    actor && !actor.anonymous && !added
+      ? await libraryTrackIds(
+          { env: c.env, now: c.get('deps').now },
+          actor.sub,
+          entries.map((entry) => entry.trackId),
+        )
+      : undefined;
   const releaseIds = entries.map((entry) => entry.releaseId);
   const [archives, proxies] = await Promise.all([releaseArchives(c, releaseIds), proxyUploadedReleases(c, releaseIds)]);
   const owners = new Map(
@@ -304,37 +355,47 @@ async function packagePage(c: AppContext) {
         `select id,slug from publishers where id in (select value from json_each(?)) and status='active'`,
       )
         .bind(JSON.stringify([...new Set(entries.map((e) => e.publisher.id))]))
-        .all<{ id: string; slug: string }>()
+        .all<Row<'publishers', 'id' | 'slug'>>()
     ).results.map((row) => [row.id, row.slug]),
   );
-  return publicPage(c, actor, {
-    kind: 'package',
-    id: pkg.id,
-    name: pkg.title,
-    description: pkg.description,
-    owner: pkg.owner,
-    edition: pkg.currentEdition.revision,
-    library: await libraryStatus(c, actor, { kind: 'package', id: pkg.id }),
-    catalogURL: pkg.catalogURL!,
-    bemuseURL: pkg.bemuseURL!,
-    ...(entries.length === 0 ? {} : { embedURL: embedCatalogURL(c, pkg.catalogURL!) }),
-    entries: entries.map((entry): PublicEntry => ({
-      trackId: entry.trackId,
-      title: entry.title,
-      artist: entry.artist,
-      publisherName: entry.publisher.name,
-      ...(owners.has(entry.publisher.id)
-        ? { publisher: { ...entry.publisher, slug: owners.get(entry.publisher.id)! } }
-        : {}),
-      ...(entry.position === undefined ? {} : { position: entry.position }),
-      href: `/tracks/${entry.trackId}`,
-      addURL: libraryAddURL(c, 'track', entry.trackId),
-      tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `package:${pkg.id}` }),
-      archives: archives.get(entry.releaseId),
-      proxyUpload: proxies.has(entry.releaseId),
-      charts: summarizeCharts(entry.charts ?? []),
-    })),
-  });
+  return publicPage(
+    c,
+    actor,
+    {
+      kind: 'package',
+      id: pkg.id,
+      name: pkg.title,
+      description: pkg.description,
+      owner: pkg.owner,
+      packageRevision: pkg.currentEdition,
+      library,
+      catalogURL: pkg.catalogURL!,
+      bemuseURL: pkg.bemuseURL!,
+      ...(entries.length === 0 ? {} : { embedURL: embedCatalogURL(c, pkg.catalogURL!) }),
+      entries: entries.map((entry): PublicEntry => ({
+        trackId: entry.trackId,
+        inLibrary: added || included?.has(entry.trackId) === true,
+        title: entry.title,
+        artist: entry.artist,
+        publisherName: entry.publisher.name,
+        ...(owners.has(entry.publisher.id)
+          ? { publisher: { ...entry.publisher, slug: owners.get(entry.publisher.id)! } }
+          : {}),
+        ...(entry.position === undefined ? {} : { position: entry.position }),
+        href: `/tracks/${entry.trackId}`,
+        addURL: libraryAddURL(c, 'track', entry.trackId),
+        tryURL: playEntryURL(c, entry, `package:${pkg.id}`),
+        archives: archives.get(entry.releaseId),
+        proxyUpload: proxies.has(entry.releaseId),
+        charts: summarizeCharts(entry.charts ?? []),
+      })),
+    },
+    {
+      path: `/packages/${pkg.slug}`,
+      listed: pkg.visibility === 'public',
+      facts: (t) => [pkg.owner.name, t.packageTracks(entries.length)],
+    },
+  );
 }
 
 /** An Artist's or a Team's page with its tracks. */
@@ -354,38 +415,49 @@ async function publisherProfilePage(c: AppContext, kind: 'artist' | 'team') {
           where a.publisher_id=? and p.kind='team' and p.status='active'
           order by p.display_name collate nocase, p.slug`)
           .bind(publisher.id)
-          .all<{ slug: string; name: string }>()
+          .all<Row<'publishers', 'slug'> & { name: Cell<'publishers', 'display_name'> }>()
       : undefined,
     libraryStatus(c, actor, { kind, id: publisher.id }),
     publicationsOf(c, publisher.id),
   ]);
   const releaseIds = entries.map((entry) => entry.releaseId);
   const [archives, proxies] = await Promise.all([releaseArchives(c, releaseIds), proxyUploadedReleases(c, releaseIds)]);
-  return publicPage(c, actor, {
-    kind,
-    id: publisher.id,
-    name: publisher.name,
-    slug,
-    publications,
-    ...(teams === undefined ? {} : { teams: teams.results }),
-    ...(artist === undefined ? {} : { description: artist.bio, links: artist.links }),
-    ...(members === undefined ? {} : { members: members.get(publisher.id) ?? [] }),
-    library,
-    catalogURL: `${origin(c)}/v0/catalogs/${kind}/${publisher.id}`,
-    bemuseURL: `${origin(c)}/bemuse/${kind}s/${publisher.id}/index.json`,
-    entries: entries.map((entry): PublicEntry => ({
-      trackId: entry.trackId,
-      title: entry.title,
-      artist: entry.artist,
-      publisherName: entry.publisher.name,
-      href: trackPath({ kind, slug }, entry.trackId),
-      addURL: libraryAddURL(c, 'track', entry.trackId),
-      tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `creator:${publisher.id}` }),
-      archives: archives.get(entry.releaseId),
-      proxyUpload: proxies.has(entry.releaseId),
-      charts: summarizeCharts(entry.charts ?? []),
-    })),
-  });
+  return publicPage(
+    c,
+    actor,
+    {
+      kind,
+      id: publisher.id,
+      name: publisher.name,
+      slug,
+      publications,
+      ...(teams === undefined ? {} : { teams: teams.results }),
+      ...(artist === undefined ? {} : { description: artist.bio, links: artist.links }),
+      ...(members === undefined ? {} : { members: members.get(publisher.id) ?? [] }),
+      library,
+      catalogURL: `${origin(c)}/v0/catalogs/${kind}/${publisher.id}`,
+      bemuseURL: `${origin(c)}/bemuse/${kind}s/${publisher.id}/index.json`,
+      entries: entries.map((entry): PublicEntry => ({
+        trackId: entry.trackId,
+        title: entry.title,
+        artist: entry.artist,
+        publisherName: entry.publisher.name,
+        href: trackPath({ kind, slug }, entry.trackId),
+        addURL: libraryAddURL(c, 'track', entry.trackId),
+        tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `creator:${publisher.id}` }),
+        archives: archives.get(entry.releaseId),
+        proxyUpload: proxies.has(entry.releaseId),
+        charts: summarizeCharts(entry.charts ?? []),
+      })),
+    },
+    {
+      path: publisherPath({ kind, slug }),
+      // Every Account has an Artist: one that publishes nothing is not listed (`browseArtists`), here either.
+      listed:
+        entries.length + publications.packages.length + publications.courses.length + publications.tables.length > 0,
+      facts: (t) => [t.profileTracks(entries.length), t.profilePackages(publications.packageCount)],
+    },
+  );
 }
 
 /** A track's page under its Publisher; another Publisher's path, or an older handle, redirects to it. */
@@ -397,11 +469,20 @@ async function publisherTrackPage(c: AppContext, kind: 'artist' | 'team') {
     return c.redirect(trackPath(track.publisher, track.id), 302);
   }
   const actor = await visitor(c);
-  const frame = await frameFor(c, actor);
+  const viewed = await frameFor(c, actor);
+  const frame = publicFrame(c, viewed, {
+    path: trackPath(track.publisher, track.id),
+    description: previewFacts([
+      track.artist,
+      track.genre,
+      ...chartSummaryDetails(browseText(viewed.locale), track.releases[0]?.summary),
+    ]),
+    listed: true,
+  });
   const fingerprints = [
     ...new Set(track.releases.flatMap((release) => release.charts.map((chart) => chart.chartFingerprint))),
   ];
-  const [baseRelease, canManage, chartSummaries, chartsets, proxies] = await Promise.all([
+  const [baseRelease, canManage, chartSummaries, chartsets, proxies, intake] = await Promise.all([
     addOnBaseForTrack(c.env.DB, track.id),
     actor === null || actor.anonymous ? undefined : publisherAllows(c, actor, track.publisher.id, 'publish'),
     scoreboardChartSummaries(c.env, fingerprints),
@@ -410,13 +491,14 @@ async function publisherTrackPage(c: AppContext, kind: 'artist' | 'team') {
       c,
       track.releases.map((release) => release.id),
     ),
+    readIntake(c.env.DB),
   ]);
   const chartset = agreedChartset(chartsets, fingerprints);
   const manage = canManage !== undefined;
   const pending = manage && baseRelease?.add_on_policy === 'approval' ? await pendingAddOns(c.env.DB, track.id) : [];
   return page(
     c,
-    frame,
+    actor === null ? { ...frame, embedScript: `/assets/embed.js?v=${EMBED_JS_HASH}` } : frame,
     track.title,
     trackBody(frame.locale, {
       issuer: c.env.AUTH_ISSUER,
@@ -426,12 +508,12 @@ async function publisherTrackPage(c: AppContext, kind: 'artist' | 'team') {
       ...(chartset === undefined ? {} : { chartset }),
       library: await libraryStatus(c, actor, { kind: 'track', id: track.id }),
       proxyUploads: proxies,
-      catalogURL: `${origin(c)}/v0/catalogs/track/${track.id}`,
       ...(baseRelease === null
         ? {}
         : {
             addOns: {
               policy: baseRelease.add_on_policy,
+              intakePaused: intake.paused,
               manage,
               pending,
               termsVersion: termsVersionOf(c),

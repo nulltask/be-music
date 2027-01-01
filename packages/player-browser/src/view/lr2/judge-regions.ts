@@ -8,13 +8,10 @@ import type { ChartPlayVariant } from '@be-music/chart-model';
 import type { LR2JudgeRegion, LR2Skin } from '@be-music/skin-lr2';
 import type { LR2TimerUpdate } from '@be-music/skin-lr2/state';
 import { LR2_TIMER } from '@be-music/skin-lr2/ids';
-import type { PlayfieldRuntime } from '../shared/playfield/context.ts';
+import type { JudgeSideState } from '../types.ts';
 
 /** The last judgment of a place, as its plate and combo show it. */
-export type LR2JudgeRegionState = Pick<
-  PlayfieldRuntime['judgeSideState']['1P'],
-  'judge' | 'emptyPoor' | 'combo' | 'courseCombo'
->;
+export type LR2JudgeRegionState = Pick<JudgeSideState, 'judge' | 'emptyPoor' | 'combo' | 'courseCombo'>;
 
 const REGIONS: readonly LR2JudgeRegion[] = ['1P', '2P', '3P'];
 const POPN_LANES = 9;

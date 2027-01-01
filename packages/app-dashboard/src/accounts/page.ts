@@ -1,5 +1,6 @@
 import {
   html,
+  localTimeTemplate,
   nothing,
   renderHTML,
   serviceHeaderTemplate,
@@ -7,6 +8,7 @@ import {
   serviceSkipLinkTemplate,
   authButtonTemplate,
   avatarTemplate,
+  type TemplateResult,
 } from '@be-music/service-web-theme/server';
 import {
   configuredServiceOrigins,
@@ -18,6 +20,7 @@ import {
 } from '@be-music/service-web-theme';
 import { buttonIcon } from '../button-icon.ts';
 import { IMAGES } from '../images.generated.ts';
+import type { HandleChange } from './profiles.ts';
 
 const TEXT = {
   en: {
@@ -28,6 +31,10 @@ const TEXT = {
     openServices: 'Open with this account',
     profileLead: 'Your display name appears in rankings. Your handle is part of your player page URL.',
     handleHelp: 'Use 3–15 English letters, digits or underscores. Letters are saved in lowercase.',
+    handleInterval: 'Once you change your handle, you can’t change it again for 30 days.',
+    handleWait: (date: TemplateResult, previous: string) =>
+      html`You can change your handle again from ${date}. You can go back to @${previous} at any time.`,
+    handleGuest: 'Add a sign-in method to choose your handle.',
     playerPage: 'Player page',
     chooseImage: 'Choose image',
     avatarHelp: 'Choose a PNG, JPEG or WebP image. The center square is saved immediately.',
@@ -85,6 +92,7 @@ const TEXT = {
       displayNameHint: 'Up to 32 characters, in any script.',
       handleHint: 'Use 3–15 letters, digits or underscores. Your player page URL is /players/your-handle.',
       customize: 'Set your handle and avatar',
+      customizeAvatar: 'Set your avatar',
       profileLater: 'Set up later',
       avatarLead: 'Choose an image to replace your avatar. It saves immediately.',
       saveAndNext: 'Save and continue',
@@ -92,7 +100,7 @@ const TEXT = {
       guestLead: 'Your guest account works only in this browser.',
       guestPlay: 'Play now',
       keepTitle: 'Add a sign-in method',
-      keepLead: 'Add a sign-in method to use this account on other devices and join the rankings.',
+      keepLead: 'Add a sign-in method to use this account on other devices, join the rankings and choose your handle.',
       keepPasskey: 'Add a passkey',
       keepWith: (label: string) => `Link ${label}`,
       doneLead: 'One account gives you access to all Be-Music services.',
@@ -110,6 +118,10 @@ const TEXT = {
     openServices: 'このアカウントで開く',
     profileLead: '表示名はランキングに、ユーザー名はプレイヤーページの URL に使われます。',
     handleHelp: '半角英数字と「_」で 3〜15 文字。英字は小文字で保存されます。',
+    handleInterval: 'ユーザー名を変更すると、そのあと 30 日間は変更できません。',
+    handleWait: (date: TemplateResult, previous: string) =>
+      html`次に変更できるのは ${date} 以降です。直前の @${previous} にはいつでも戻せます。`,
+    handleGuest: 'ログイン方法を追加すると、ユーザー名を選べます。',
     playerPage: 'プレイヤーページ',
     chooseImage: '画像を選ぶ',
     avatarHelp: 'PNG・JPEG・WebP の画像を選ぶと、中央を正方形に切り抜いてすぐに保存します。',
@@ -167,6 +179,7 @@ const TEXT = {
       displayNameHint: '32 文字まで。日本語も使えます。',
       handleHint: '半角英数字と「_」で 3〜15 文字にしてください。プレイヤーページの URL は /players/ユーザー名 です。',
       customize: 'ユーザー名とアバターを設定する',
+      customizeAvatar: 'アバターを設定する',
       profileLater: 'あとで設定する',
       avatarLead: '画像を選ぶと、すぐにアバターが変更されます。',
       saveAndNext: '保存して次へ',
@@ -174,7 +187,8 @@ const TEXT = {
       guestLead: 'ゲストアカウントは、このブラウザでのみ利用できます。',
       guestPlay: 'プレイする',
       keepTitle: 'ログイン方法を追加',
-      keepLead: 'ログイン方法を追加すると、ほかの端末でも同じアカウントを使えます。ランキングにも参加できます。',
+      keepLead:
+        'ログイン方法を追加すると、ほかの端末でも同じアカウントを使えます。ランキングへの参加や、ユーザー名の変更もできます。',
       keepPasskey: 'パスキーを追加',
       keepWith: (label: string) => `${label} と連携`,
       doneLead: 'Be-Music のすべてのサービスを、ひとつのアカウントで利用できます。',
@@ -211,10 +225,27 @@ interface AccountProfile {
   displayName: string;
   avatarURL: string;
   customAvatar?: boolean;
+  /** When the player may change the handle, and the one they left last. */
+  handleChange?: HandleChange;
 }
 
-function profileControls(t: (typeof TEXT)[Locale], profile: AccountProfile | undefined, scoreboard?: string) {
+/** When the handle can change: the date an account waits for, or the rule before it changes. */
+function handleNote(t: (typeof TEXT)[Locale], locale: Locale, change: HandleChange | undefined) {
+  if (change?.nextChangeAt === undefined || change.previousHandle === undefined) return t.handleInterval;
+  const intlLocale = locale === 'ja' ? 'ja-JP' : 'en-GB';
+  const utc = new Intl.DateTimeFormat(intlLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+  const date = localTimeTemplate({
+    at: change.nextChangeAt.getTime(),
+    fallback: `${utc.format(change.nextChangeAt)} UTC`,
+    precision: 'datetime',
+    locale: intlLocale,
+  });
+  return t.handleWait(date, change.previousHandle);
+}
+
+function profileControls(locale: Locale, profile: AccountProfile | undefined, guest: boolean, scoreboard?: string) {
   if (!profile) return nothing;
+  const t = TEXT[locale];
   const playerPath = `/players/${encodeURIComponent(profile.handle)}`;
   return html`<div class="grid min-w-0 gap-5 md:row-span-2">
     <section class="card" data-size="sm" aria-labelledby="profile-title">
@@ -250,9 +281,12 @@ function profileControls(t: (typeof TEXT)[Locale], profile: AccountProfile | und
               maxlength="15"
               pattern="[A-Za-z0-9_]{3,15}"
               autocomplete="username"
+              ?disabled=${guest}
               aria-describedby="handle-hint handle-status"
             />
-            <p id="handle-hint" class="text-muted-foreground text-xs">${t.handleHelp}</p>
+            <p id="handle-hint" class="text-muted-foreground text-xs">
+              ${guest ? t.handleGuest : html`${t.handleHelp}<br />${handleNote(t, locale, profile.handleChange)}`}
+            </p>
             <p class="text-sm empty:hidden" id="handle-status" aria-live="polite"></p>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -461,7 +495,12 @@ export function renderAccountPage(input: {
             </nav>
           </section>`;
     const profile = input.profile;
-    const profileSettings = profileControls(t, profile, input.anonymous ? undefined : input.apps?.scoreboard);
+    const profileSettings = profileControls(
+      locale,
+      profile,
+      input.anonymous,
+      input.anonymous ? undefined : input.apps?.scoreboard,
+    );
     const methods = html`<section class="card" data-size="sm" aria-labelledby="methods-title">
       <header>
         <h2 id="methods-title">${t.methods}</h2>
@@ -628,7 +667,12 @@ function accountsDocument(
             accountHref: page.accountHref,
             account: page.account,
             // The Dashboard's sign-out form: Accounts runs in the same Worker.
-            accountMenu: { signOut: { formAction: '/sign-out' } },
+            accountMenu: {
+              links: [
+                { kind: 'dashboard', label: locale === 'ja' ? 'ダッシュボード' : 'Dashboard', href: '/dashboard' },
+              ],
+              signOut: { formAction: '/sign-out' },
+            },
             requestURL: input.requestURL ?? page.requestPath,
           })}
           ${page.main} ${footer}
@@ -781,7 +825,7 @@ export function renderWelcomePage(input: {
   notice?: string;
   locale?: Locale;
   requestURL?: string;
-  profile?: { handle: string; displayName: string; avatarURL: string };
+  profile?: AccountProfile;
   apps?: Record<string, string>;
   showDonateLink?: boolean;
   buildInfo?: BuildInfo;
@@ -829,7 +873,7 @@ export function renderWelcomePage(input: {
             <summary
               class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
             >
-              ${w.customize}
+              ${input.anonymous ? w.customizeAvatar : w.customize}
               <svg
                 aria-hidden="true"
                 class="size-5 shrink-0 group-open:rotate-180"
@@ -842,22 +886,29 @@ export function renderWelcomePage(input: {
               </svg>
             </summary>
             <div class="grid min-w-0 gap-4 pb-4">
-              <div class="field">
-                <label for="welcome-handle">${t.handle}</label
-                ><input
-                  class="input"
-                  id="welcome-handle"
-                  name="handle"
-                  value=${input.profile.handle}
-                  required
-                  minlength="3"
-                  maxlength="15"
-                  pattern="[A-Za-z0-9_]{3,15}"
-                  autocomplete="username"
-                  aria-describedby="welcome-handle-status"
-                />
-                <p class="text-xs" id="welcome-handle-status" aria-live="polite">${w.handleHint}</p>
-              </div>
+              ${
+                input.anonymous
+                  ? nothing
+                  : html`<div class="field">
+                      <label for="welcome-handle">${t.handle}</label
+                      ><input
+                        class="input"
+                        id="welcome-handle"
+                        name="handle"
+                        value=${input.profile.handle}
+                        required
+                        minlength="3"
+                        maxlength="15"
+                        pattern="[A-Za-z0-9_]{3,15}"
+                        autocomplete="username"
+                        aria-describedby="welcome-handle-status welcome-handle-note"
+                      />
+                      <p class="text-xs" id="welcome-handle-status" aria-live="polite">${w.handleHint}</p>
+                      <p class="text-xs" id="welcome-handle-note">
+                        ${handleNote(t, locale, input.profile.handleChange)}
+                      </p>
+                    </div>`
+              }
               <div class="flex items-center gap-4">
                 ${avatarTemplate({ src: input.profile.avatarURL, size: 64, className: 'size-16', alt: t.yourAvatar })}
                 <p class="text-muted-foreground text-sm leading-relaxed">${w.avatarLead}</p>

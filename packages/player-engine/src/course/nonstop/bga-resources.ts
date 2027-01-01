@@ -1,5 +1,5 @@
 import { parseBMSExBMP, parseBmsBGA } from '@be-music/chart-model';
-import { resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { NonstopKeyAllocator } from './ids.ts';
 
 /** One stage's BMP namespace, including image declarations and sub-region dependencies. */
@@ -14,7 +14,7 @@ export function createNonstopBMPAllocator(params: {
   const { source, target, stage, keys, stageKeys, assetPath } = params;
   const visited = new Set<string>();
   const queue: Array<{ key: string; stitched: string }> = [];
-  const base = resolveBMSBase(source);
+  const base = resolveIdBase(source);
   let exhausted = false;
   const allocate = (key: string): string | undefined => {
     const stitched = keys.keyFor(stage, key);

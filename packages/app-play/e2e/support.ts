@@ -4,18 +4,6 @@ import { test as base, type BrowserContext, type Page } from '@playwright/test';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { TestHookBar, TestHookState } from '../src/test-hook.ts';
 
-/** `DEFAULT_COURSE_TABLE_URLS` (`src/course-table-import.ts`), which the player imports until told otherwise. */
-const WELL_KNOWN_COURSE_TABLE_URLS = [
-  'https://rattoto10.jounin.jp/table.html',
-  'https://rattoto10.jounin.jp/table_insane.html',
-  'https://stellabms.xyz/sl/table.html',
-  'https://stellabms.xyz/st/table.html',
-  'https://stellabms.xyz/dp/table.html',
-  'https://mqppppp.neocities.org/StardustTable.html',
-  'https://djkuroakari.github.io/starlighttable.html',
-  'https://ladymade-star.github.io/luminous/table.html',
-];
-
 /**
  * The page helpers the specs share: opening the player with the test hook, dropping fixture folders the way a person
  * drops them (a synthetic `drop` of `File`s with `webkitRelativePath`, as `docs/player-browser.md#browser-verification` describes), keys
@@ -433,7 +421,17 @@ export class Player {
           if (button === null) throw new Error(`${name} is not a button`);
           button.click();
         } else if (value !== undefined && select !== null) {
-          const index = [...select.options].findIndex((option) => option.textContent?.trim() === value);
+          const find = (): number => [...select.options].findIndex((option) => option.textContent?.trim() === value);
+          let index = find();
+          if (index < 0) {
+            // The lists leave the less common choices out until `magic` is typed in the search.
+            const search = root.querySelector<HTMLInputElement>('#options-search');
+            if (search === null) throw new Error('no Options search');
+            search.value = 'magic';
+            search.dispatchEvent(new Event('input'));
+            search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+            index = find();
+          }
           if (index < 0) throw new Error(`${name} has no option ${String(value)}`);
           select.selectedIndex = index;
           select.dispatchEvent(new Event('change'));
@@ -684,19 +682,15 @@ export const test = base.extend<{ player: Player }>({
         errors.push(`console: ${message.text()}`);
       }
     });
-    // An empty Bemuse server list and the well-known difficulty tables marked removed keep every spec off the public
-    // servers and tables; a spec that stores its own list keeps it. They are stored once per tab, so a reload after
-    // Reset settings finds storage empty.
-    await page.addInitScript((tables) => {
+    // An empty Bemuse server list keeps every spec off the public server; a spec that stores its own list keeps it. It is
+    // stored once per tab, so what a spec changes stays changed after a reload.
+    await page.addInitScript(() => {
       if (window.sessionStorage.getItem('e2e.bemuse-server-urls-seeded') !== null) return;
       window.sessionStorage.setItem('e2e.bemuse-server-urls-seeded', '1');
       if (window.localStorage.getItem('be-music.bemuse-server-urls') === null) {
         window.localStorage.setItem('be-music.bemuse-server-urls', '[]');
       }
-      if (window.localStorage.getItem('be-music.course-table-removed-defaults') === null) {
-        window.localStorage.setItem('be-music.course-table-removed-defaults', JSON.stringify(tables));
-      }
-    }, WELL_KNOWN_COURSE_TABLE_URLS);
+    });
     const player = new Player(page);
     await use(player);
     // Checklist item 11: nothing in the flow throws or logs an error.

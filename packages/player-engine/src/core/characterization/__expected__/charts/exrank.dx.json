@@ -30,26 +30,24 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": {
         "sourceFormat": "bms",
         "laneMode": "5 KEY SP",
         "lnMode": 1,
         "judgeRank": {
-          "percent": 75,
-          "sourceRank": 2,
+          "rank": {"value":2,"unit":"index"},
           "timeline": [{"timeUs":1000000,"exRankValue":25},{"timeUs":2000000,"exRankValue":200}]
         },
-        "noteCount": 4,
         "notes": [
-          {"id":0,"channel":"11","type":"normal","timeUs":500000},
-          {"id":1,"channel":"12","type":"normal","timeUs":1500000},
-          {"id":2,"channel":"15","type":"mine","timeUs":1750000,"damage":10},
-          {"id":3,"channel":"16","type":"invisible","timeUs":2250000},
-          {"id":4,"channel":"13","type":"normal","timeUs":2500000},
-          {"id":5,"channel":"14","type":"normal","timeUs":3000000},
-          {"id":6,"channel":"15","type":"mine","timeUs":3250000,"damage":10}
+          {"channel":"11","type":"normal","timeUs":500000},
+          {"channel":"12","type":"normal","timeUs":1500000},
+          {"channel":"15","type":"mine","timeUs":1750000,"damage":10},
+          {"channel":"16","type":"invisible","timeUs":2250000},
+          {"channel":"13","type":"normal","timeUs":2500000},
+          {"channel":"14","type":"normal","timeUs":3000000},
+          {"channel":"15","type":"mine","timeUs":3250000,"damage":10}
         ],
         "headerBPM": 120,
         "bpmRange": {"min":120,"max":120},
@@ -59,14 +57,14 @@
         "artist": "Be-Music Dev Team"
       },
       "inputs": [
-        {"seq":0,"timeUs":535000,"action":"down","channels":["11"],"source":0},
-        {"seq":1,"timeUs":585000,"action":"up","channels":["11"],"source":0},
-        {"seq":2,"timeUs":1535000,"action":"down","channels":["12"],"source":1},
-        {"seq":3,"timeUs":1585000,"action":"up","channels":["12"],"source":1},
-        {"seq":4,"timeUs":2535000,"action":"down","channels":["13"],"source":2},
-        {"seq":5,"timeUs":2585000,"action":"up","channels":["13"],"source":2},
-        {"seq":6,"timeUs":3035000,"action":"down","channels":["14"],"source":3},
-        {"seq":7,"timeUs":3085000,"action":"up","channels":["14"],"source":3}
+        {"timeUs":535000,"action":"down","channels":["11"],"source":0},
+        {"timeUs":585000,"action":"up","channels":["11"],"source":0},
+        {"timeUs":1535000,"action":"down","channels":["12"],"source":1},
+        {"timeUs":1585000,"action":"up","channels":["12"],"source":1},
+        {"timeUs":2535000,"action":"down","channels":["13"],"source":2},
+        {"timeUs":2585000,"action":"up","channels":["13"],"source":2},
+        {"timeUs":3035000,"action":"down","channels":["14"],"source":3},
+        {"timeUs":3085000,"action":"up","channels":["14"],"source":3}
       ],
       "play": {
         "inputSources": [
@@ -76,11 +74,10 @@
           {"id":3,"kind":"key","device":"keyboard","label":"d"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 1,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "dx",
+        "rules": {"ruleset":"dx","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"},
         "endOnFailure": true
       },
       "results": {
@@ -165,22 +162,18 @@
     "ui": [
       "535.000 flash-lane 11",
       "535.000 flash-lane 11",
-      "535.000 clear-poor-bga",
       "535.000 press-lane 11",
       "585.000 release-lane 11",
       "1535.000 flash-lane 12",
       "1535.000 flash-lane 12",
-      "1535.000 clear-poor-bga",
       "1535.000 press-lane 12",
       "1585.000 release-lane 12",
       "2535.000 flash-lane 13",
       "2535.000 flash-lane 13",
-      "2535.000 clear-poor-bga",
       "2535.000 press-lane 13",
       "2585.000 release-lane 13",
       "3035.000 flash-lane 14",
       "3035.000 flash-lane 14",
-      "3035.000 clear-poor-bga",
       "3035.000 press-lane 14",
       "3085.000 release-lane 14"
     ],
@@ -260,7 +253,7 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": "(same as manual)",
@@ -272,11 +265,10 @@
           {"id":3,"kind":"key","device":"keyboard","label":"d"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 1,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "dx",
+        "rules": {"ruleset":"dx","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"},
         "endOnFailure": true
       },
       "results": "(same as manual)"
@@ -303,22 +295,18 @@
       "550.000 press-lane 11",
       "550.000 flash-lane 11",
       "550.000 flash-lane 11",
-      "550.000 clear-poor-bga",
       "600.000 release-lane 11",
       "1550.000 press-lane 12",
       "1550.000 flash-lane 12",
       "1550.000 flash-lane 12",
-      "1550.000 clear-poor-bga",
       "1600.000 release-lane 12",
       "2550.000 press-lane 13",
       "2550.000 flash-lane 13",
       "2550.000 flash-lane 13",
-      "2550.000 clear-poor-bga",
       "2600.000 release-lane 13",
       "3050.000 press-lane 14",
       "3050.000 flash-lane 14",
       "3050.000 flash-lane 14",
-      "3050.000 clear-poor-bga",
       "3100.000 release-lane 14"
     ],
     "frames": {
@@ -378,18 +366,17 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": [],
       "play": {
         "inputSources": [],
         "mode": "auto",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 1,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "dx",
+        "rules": {"ruleset":"dx","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"},
         "endOnFailure": true
       },
       "results": {

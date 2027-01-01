@@ -7,12 +7,12 @@ import { simulateReplay } from './simulate.ts';
 function chart(events: BeMusicJSON['events']): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.events = events;
   return json;
 }
-function down(seq: number, timeUs: number, ...channels: string[]): ReplayInputEvent {
-  return { seq, timeUs, action: 'down', channels, source: 0 };
+function down(timeUs: number, ...channels: string[]): ReplayInputEvent {
+  return { timeUs, action: 'down', channels, source: 0 };
 }
 
 test('BEST CLEAR records the original choice and resolves the highest surviving gauge in live/replay', async () => {
@@ -22,13 +22,17 @@ test('BEST CLEAR records the original choice and resolves the highest surviving 
     // A missed key-6 note makes the chart 7KEY: 5KEY's EX-HARD scales its damage up on a sparse chart, past a POOR.
     { measure: 3, channel: '18', position: [0, 1], value: '01' },
   ]);
-  const run = await runRecordedPlay(json, [down(0, 2000000, '12')], 'beatoraja', {
+  const run = await runRecordedPlay(json, [down(2000000, '12')], 'beatoraja', {
     gauge: 'GROOVE',
     gaugeAutoShift: 'BEST_CLEAR',
     bottomShiftableGauge: 'EASY',
   });
   const replay = parseReplay(serializeReplay(run.replay));
-  expect(replay.play).toMatchObject({ gauge: 'GROOVE', gaugeAutoShift: 'BEST_CLEAR', bottomShiftableGauge: 'EASY' });
+  expect(replay.play).toMatchObject({
+    gauge: { p1: 'GROOVE' },
+    gaugeAutoShift: 'BEST_CLEAR',
+    bottomShiftableGauge: 'EASY',
+  });
   expect(run.summary.gauge).toMatchObject({ type: 'EX-HARD', cleared: true, failedMidPlay: false });
   expect(run.summary.gauge?.values?.HAZARD).toBe(0);
   expect(Object.keys(run.summary.gauge!.values!)).toHaveLength(6);
@@ -46,7 +50,7 @@ test('BEST CLEAR course replays restore every class gauge instead of refilling d
     kind: 'grade' as const,
     carryIn: { gauge: 40, combo: 0, maxCombo: 0, gauges: { CLASS: 60, EXCLASS: 40, EXHARDCLASS: 0 } },
   };
-  const run = await runRecordedPlay(json, [down(0, 1000000, '11'), down(1, 2000000, '12')], 'beatoraja', {
+  const run = await runRecordedPlay(json, [down(1000000, '11'), down(2000000, '12')], 'beatoraja', {
     gauge: 'GROOVE',
     gaugeAutoShift: 'BEST_CLEAR',
     course,
@@ -75,7 +79,7 @@ test('SELECT TO UNDER replay retains the original upper bound independently of t
   });
   const replay = parseReplay(serializeReplay(run.replay));
   expect(replay.play).toMatchObject({
-    gauge: 'GROOVE',
+    gauge: { p1: 'GROOVE' },
     gaugeAutoShift: 'SELECT_TO_UNDER',
     bottomShiftableGauge: 'EASY',
   });

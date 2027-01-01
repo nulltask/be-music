@@ -4,7 +4,8 @@
 import {
   collectBmsWAVPlaybackModifiers,
   collectBmsWAVVolumeMultipliers,
-  firesBeforeTempoReversal,
+  createSoundVoiceResolver,
+  listPlayedVolumeChanges,
   playsAtKeysoundVolume,
   resolveBmsWAVResources,
   type BmsWAVPlaybackModifiers,
@@ -31,6 +32,8 @@ export interface PreviewSounds {
    * in force at its time (`#xxx97` / `#xxx98`), and an LRX note's own.
    */
   gainOf(trigger: Pick<TimedSampleTrigger, 'seconds' | 'channel' | 'event' | 'sampleKey' | 'sampleGain'>): number;
+  /** The voice a trigger plays in, where it cuts the sound before it; `undefined` when it overlaps every other sound. */
+  readonly voiceOf: (trigger: Pick<TimedSampleTrigger, 'event' | 'sampleKey'>) => string | undefined;
 }
 
 /** Times this close count as the same moment. */
@@ -38,7 +41,7 @@ const EPSILON_SECONDS = 1e-6;
 
 /** What `resolved` says about its sounds ({@link PreviewSounds}). */
 export function resolvePreviewSounds(
-  resolved: Pick<ResolvedChart, 'source' | 'volumeChanges' | 'reversal'>,
+  resolved: Pick<ResolvedChart, 'source' | 'sampleTriggers' | 'timing' | 'volumeChanges' | 'reversal'>,
 ): PreviewSounds {
   const chart = resolved.source;
   const wavResources = resolveBmsWAVResources(chart);
@@ -49,10 +52,8 @@ export function resolvePreviewSounds(
     const path = wavResources[key];
     if (frequencyHz !== undefined && path !== undefined) nativeRatePaths.add(path);
   }
-  // Past a negative-BPM reversal no volume change fires, as in a play (`collectRealtimeAudioVolumeEvents`).
-  const changes = resolved.volumeChanges.filter((change) =>
-    firesBeforeTempoReversal(resolved.reversal, change.seconds, change.event.channel),
-  );
+  const changes = listPlayedVolumeChanges(resolved);
+  const voiceOf = createSoundVoiceResolver(resolved);
   const volumeAt = (bus: 'bgm' | 'play', seconds: number): number => {
     let gain = 1;
     for (const change of changes) {
@@ -71,6 +72,7 @@ export function resolvePreviewSounds(
         ? 1
         : volumeAt(playsAtKeysoundVolume(trigger.channel, trigger.event) ? 'play' : 'bgm', trigger.seconds)) *
       (trigger.sampleGain ?? 1),
+    voiceOf: (trigger) => voiceOf(trigger.event, trigger.sampleKey),
   };
 }
 

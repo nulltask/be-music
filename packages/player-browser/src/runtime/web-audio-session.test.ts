@@ -1,4 +1,4 @@
-import { createMIDIFileEvent } from '@be-music/chart-model';
+import { createMIDIFileEvent, resolveChart } from '@be-music/chart-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { createEmptyJSON, type BeMusicEvent } from '../../../chart-source/src/index.ts';
 import type { AudioBusHandle } from './audio-bus.ts';
@@ -141,7 +141,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart,
+      resolvedChart: resolveChart(chart),
       decodedSamples: new Map([
         ['kick.wav', makeMockAudioBuffer(2)],
         [decodedSampleKey('kick.wav', '01'), prepared],
@@ -183,7 +183,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart,
+      resolvedChart: resolveChart(chart),
       decodedSamples: new Map([
         ['extended.wav', extended],
         ['only.wav', only],
@@ -200,7 +200,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([
         ['kick.wav', makeMockAudioBuffer()],
         ['bgm.wav', makeMockAudioBuffer()],
@@ -224,7 +224,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([
         ['bgm.wav', makeMockAudioBuffer(10)],
         ['kick.wav', makeMockAudioBuffer(0.5)],
@@ -244,7 +244,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([
         ['kick.wav', makeMockAudioBuffer()],
         ['bgm.wav', makeMockAudioBuffer()],
@@ -275,7 +275,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([
         ['kick.wav', makeMockAudioBuffer()],
         ['bgm.wav', makeMockAudioBuffer()],
@@ -301,7 +301,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([
         ['kick.wav', makeMockAudioBuffer()],
         ['bgm.wav', makeMockAudioBuffer()],
@@ -333,7 +333,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([['kick.wav', makeMockAudioBuffer()]]),
       wavCmdVolumeMultipliers: new Map(),
     });
@@ -352,7 +352,7 @@ describe('createWebAudioSession', () => {
     const pitched = createWebAudioSession({
       audioContext: pitch.audioContext,
       audioBus: pitch.audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples,
       wavCmdVolumeMultipliers: new Map(),
       playbackRate: 2,
@@ -367,7 +367,7 @@ describe('createWebAudioSession', () => {
     const stretched = createWebAudioSession({
       audioContext: kept.audioContext,
       audioBus: kept.audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples,
       wavCmdVolumeMultipliers: new Map(),
       tempo: 2,
@@ -383,7 +383,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([
         ['kick.wav', makeMockAudioBuffer()],
         ['bgm.wav', makeMockAudioBuffer()],
@@ -439,7 +439,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([
         ['kick.wav', makeMockAudioBuffer()],
         ['bgm.wav', makeMockAudioBuffer()],
@@ -466,7 +466,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map(),
       wavCmdVolumeMultipliers: new Map(),
       playbackRate: 2,
@@ -506,7 +506,7 @@ describe('createWebAudioSession', () => {
       createWebAudioSession({
         audioContext,
         audioBus,
-        chart: makeChartWithSamples(),
+        resolvedChart: resolveChart(makeChartWithSamples()),
         decodedSamples: new Map(),
         wavCmdVolumeMultipliers: new Map(),
         playbackRate: 2,
@@ -524,7 +524,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([['kick.wav', makeMockAudioBuffer()]]),
       wavCmdVolumeMultipliers: new Map([['01', 0.5]]),
     });
@@ -542,7 +542,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([['kick.wav', makeMockAudioBuffer()]]),
       wavCmdVolumeMultipliers: new Map([['01', 0.5]]),
     });
@@ -564,7 +564,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart,
+      resolvedChart: resolveChart(chart),
       decodedSamples: new Map([['kick.wav', makeMockAudioBuffer(5)]]),
       wavCmdVolumeMultipliers: new Map(),
       bmsonSlicePlayback: new Map([
@@ -602,7 +602,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart,
+      resolvedChart: resolveChart(chart),
       decodedSamples: new Map([
         ['kick.wav', makeMockAudioBuffer(1)],
         ['snare.wav', makeMockAudioBuffer(1)],
@@ -644,7 +644,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart,
+      resolvedChart: resolveChart(chart),
       decodedSamples: new Map([['kick.wav', makeMockAudioBuffer(2)]]),
       wavCmdVolumeMultipliers: new Map(),
       bmsonSlicePlayback: new Map([
@@ -675,7 +675,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart,
+      resolvedChart: resolveChart(chart),
       decodedSamples: new Map([['bgm.wav', makeMockAudioBuffer(1)]]),
       wavCmdVolumeMultipliers: new Map(),
       bmsonSlicePlayback: new Map([
@@ -717,7 +717,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([['kick.wav', makeMockAudioBuffer(5)]]),
       wavCmdVolumeMultipliers: new Map(),
     });
@@ -733,24 +733,24 @@ describe('createWebAudioSession', () => {
 
   test('cuts a synthesized sound only by a later sound of its voice, not of its whole slot', () => {
     const { audioContext, audioBus, trackedBufferSources } = createMocks();
+    const chart = makeChartWithSamples();
+    chart.bms.bmd = true;
+    chart.resources.wav['01'] = 'P0 N60 V100 G48';
+    // A gate of 48 ticks lasts 500 ms at 120 BPM, and 1 s at 60 BPM from the second measure on.
     const short = mkEvent('11', '01');
-    const long = mkEvent('12', '01');
-    const shortAgain = mkEvent('13', '01');
+    const shortAgain = mkEvent('13', '01', { position: [1, 2] });
+    const long = mkEvent('12', '01', { measure: 1 });
+    chart.events = [short, shortAgain, mkEvent('03', '3C', { measure: 1 }), long];
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(chart),
       decodedSamples: new Map(),
       wavCmdVolumeMultipliers: new Map(),
       synthesizedSamples: new Map([
         [short, makeMockAudioBuffer(1)],
         [long, makeMockAudioBuffer(2)],
         [shortAgain, makeMockAudioBuffer(1)],
-      ]),
-      synthesizedVoices: new Map([
-        [short, '01@500ms'],
-        [long, '01@1000ms'],
-        [shortAgain, '01@500ms'],
       ]),
     });
 
@@ -770,7 +770,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map(),
       wavCmdVolumeMultipliers: new Map(),
       midiFiles: [midiFile],
@@ -797,7 +797,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([['bgm.wav', makeMockAudioBuffer(5)]]),
       wavCmdVolumeMultipliers: new Map(),
     });
@@ -815,7 +815,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([['bgm.wav', makeMockAudioBuffer(5)]]),
       wavCmdVolumeMultipliers: new Map(),
       getChartStartContextTime: () => 1,
@@ -840,7 +840,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([['bgm.wav', makeMockAudioBuffer(5)]]),
       wavCmdVolumeMultipliers: new Map(),
       chartStartDelayMs: 10,
@@ -875,7 +875,7 @@ describe('createWebAudioSession', () => {
       const session = createWebAudioSession({
         audioContext,
         audioBus,
-        chart: makeChartWithSamples(),
+        resolvedChart: resolveChart(makeChartWithSamples()),
         decodedSamples: new Map(),
         wavCmdVolumeMultipliers: new Map(),
         getOutputDelaySeconds: () => delay,
@@ -892,7 +892,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([['bgm.wav', makeMockAudioBuffer(5)]]),
       wavCmdVolumeMultipliers: new Map(),
     });
@@ -915,7 +915,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([['kick.wav', makeMockAudioBuffer(5)]]),
       wavCmdVolumeMultipliers: new Map(),
     });
@@ -936,7 +936,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([['kick.wav', makeMockAudioBuffer()]]),
       wavCmdVolumeMultipliers: new Map(),
     });
@@ -952,7 +952,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([
         ['kick.wav', makeMockAudioBuffer(5)],
         ['bgm.wav', makeMockAudioBuffer(5)],
@@ -990,7 +990,7 @@ describe('createWebAudioSession', () => {
     const session = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map([
         ['kick.wav', makeMockAudioBuffer()],
         ['snare.wav', makeMockAudioBuffer()],
@@ -1011,7 +1011,7 @@ describe('createWebAudioSession', () => {
     const defaults = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map(),
       wavCmdVolumeMultipliers: new Map(),
     });
@@ -1021,7 +1021,7 @@ describe('createWebAudioSession', () => {
     const overridden = createWebAudioSession({
       audioContext,
       audioBus,
-      chart: makeChartWithSamples(),
+      resolvedChart: resolveChart(makeChartWithSamples()),
       decodedSamples: new Map(),
       wavCmdVolumeMultipliers: new Map(),
       backendLabel: 'web-audio-with-recorder',
@@ -1064,12 +1064,12 @@ test('maps extended bmson resource keys and source slices into keep-pitch FIT bu
   const event = mkEvent('11', '100');
   const chart = makeChartWithSamples();
   chart.sourceFormat = 'bmson';
-  chart.bms.base = 62;
+  chart.idBase = 62;
   chart.resources.wav['100'] = 'kick.wav';
   const session = createWebAudioSession({
     audioContext,
     audioBus,
-    chart,
+    resolvedChart: resolveChart(chart),
     decodedSamples: new Map([['kick.wav', makeMockAudioBuffer(5)]]),
     wavCmdVolumeMultipliers: new Map(),
     bmsonSlicePlayback: new Map([[event, { offsetSeconds: 2, durationSeconds: 1 }]]),
@@ -1089,7 +1089,7 @@ describe('createWebAudioSession: guide sounds', () => {
       context: {
         audioContext: mocks.audioContext,
         audioBus: mocks.audioBus,
-        chart: makeChartWithSamples(),
+        resolvedChart: resolveChart(makeChartWithSamples()),
         decodedSamples: new Map<string, AudioBuffer>(),
         wavCmdVolumeMultipliers: new Map<string, number>(),
         playbackRate: 1,

@@ -3,7 +3,7 @@
 // playing. One that names none sounds its own first seconds in place (the fallback), so the same sounds keep it playing,
 // as the terminal player's `fallback-preview-signature` does: the MIDI file, and the samples' files, times, slices,
 // effects, volumes and voices, whatever lanes the notes sit on, at the same level.
-import { resolveChartMIDIFile, usesMonophonicWAVPlayback, type TimedSampleTrigger } from '@be-music/chart-model';
+import { resolveChartMIDIFile, type TimedSampleTrigger } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { chartAssetKey } from '../collection/chart-asset-key.ts';
@@ -31,7 +31,7 @@ const round = (value: number | undefined): string =>
 export function fallbackPreviewKey(
   chartEntry: LibraryChart,
   triggers: readonly TimedSampleTrigger[],
-  sounds: Pick<PreviewSounds, 'wavResources' | 'modifiers' | 'gainOf'>,
+  sounds: Pick<PreviewSounds, 'wavResources' | 'modifiers' | 'gainOf' | 'voiceOf'>,
   level: number,
 ): string | undefined {
   const chart = chartEntry.chart;
@@ -49,7 +49,7 @@ export function fallbackPreviewKey(
         round(trigger.seconds),
         trigger.sampleKey,
         chartAssetKey(chartEntry, sounds.wavResources[trigger.sampleKey], prefix) ?? '-',
-        usesMonophonicWAVPlayback(chart, trigger.sampleKey) ? 'mono' : 'poly',
+        sounds.voiceOf(trigger) ?? '',
         round(trigger.sampleOffsetSeconds),
         round(trigger.sampleDurationSeconds),
         trigger.sampleSliceId ?? '',

@@ -1,7 +1,7 @@
 import { resolveLandmineDamageBase } from '@be-music/chart-model';
-import { resolveAutoScratchChannels } from './auto-scratch.ts';
+import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
-import { insertPendingAutoLongNote, resolvePlayableLongNoteMode } from './judge-rules.ts';
+import { resolvePlayableLongNoteMode } from './judge-rules.ts';
 import { hasHellChargeTicks } from '../ruleset/long-note.ts';
 import { formatSeconds, resolveAltModifierLabel } from '../utils.ts';
 import {
@@ -14,6 +14,8 @@ import {
   type JudgeCoreInput,
   type JudgeCoreState,
 } from './judge-core.ts';
+import { resumeJudgeCore } from './judge-core-handback.ts';
+import { collectZoneHits } from './judge-core-zone.ts';
 import { resolveJudgeNowMsFromPressedAt } from './engine-clock.ts';
 import { formatJudgeWindowSet, printLaneMap, writeRuntimeEventLog } from './engine-trace.ts';
 import { createAutoJudge, type AutoPlayJudge } from './play-auto.ts';
@@ -52,23 +54,22 @@ export function createPlayJudgeCore(
       landmineNotes: playbackChart.landmineNotes,
       invisibleNotes: playbackChart.invisibleNotes,
       dummyNotes: playbackChart.dummyNotes,
+      freeZoneNotes: playbackChart.freeZoneNotes,
       laneSoundNotes: playbackChart.laneSoundNotes,
       scratchChannels: new Set(
         playbackChart.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),
       ),
       autoScratch: session.autoScratch,
       autoScratchChannels: resolveAutoScratchChannels(
-        session.options,
+        resolveAutoScratchSides(session.options),
         playbackChart.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),
       ),
-      ...(session.anyKey ? { anyKey: true } : {}),
+      anyKey: session.anyKey,
       judgeMsPerChartSecond,
       // Only the terminal log writes traces; with a UI they would be built and discarded on every judgment.
       omitTraceEffects: session.uiEnabled,
       wavResources: session.wavResources,
-      ...(session.options.landmineSampleKeys !== undefined
-        ? { landmineSampleKeys: session.options.landmineSampleKeys }
-        : {}),
+      landmineSampleKeys: session.options.landmineSampleKeys,
       idBase: session.idBase,
       sourceFormat: resolvedJSON.sourceFormat,
       mineDamageBase: resolveLandmineDamageBase(resolvedJSON),
@@ -81,8 +82,8 @@ export function createPlayJudgeCore(
       reversalAnchor: session.reversalAnchor,
       endOnFailure: session.endOnFailure,
       startSeconds: session.chartStartSeconds,
-      ...(practiceFromSeconds !== undefined ? { practiceFromSeconds } : {}),
-      ...(session.conditional !== undefined ? { conditional: session.conditional } : {}),
+      practiceFromSeconds,
+      conditional: session.conditional,
     },
     session.score,
   );
@@ -236,11 +237,9 @@ function createManualJudge(session: PlaySession): PlayJudge {
     const spun = spin !== undefined ? { spin } : {};
     step({ kind: 'press', channels: candidateChannels, tokens, nowSec, nowMs, ...from, ...spun, ...codeOf(command) });
   };
-  /** Holds the keys that went down, and lets those go that came up at chart second `nowSec`. */
+  /** Shows the keys that went down, and lets those go that came up at chart second `nowSec`. */
   const changeKeys = (command: KeyStateCommand, nowSec: number, nowMs: number): void => {
-    const heldTokens = [...command.pressTokens, ...command.repeatTokens];
-    const heldChannels = mapInputChannels(command.pressTokens, command.repeatTokens);
-    step({ kind: 'hold', channels: heldChannels, tokens: heldTokens, ...sourceOf(command, heldTokens) });
+    step({ kind: 'hold', channels: mapInputChannels(command.pressTokens, command.repeatTokens) });
     const { releaseTokens: tokens } = command;
     const channels = mapInputChannels(tokens);
     if (channels.size === 0) return;
@@ -272,20 +271,15 @@ function createManualJudge(session: PlaySession): PlayJudge {
           ...[...judgeCore.activeLongNotes.values()].map(({ note, endSeconds }) => ({ note, endSeconds })),
           ...judgeCore.pendingAutoScratchLongNotes,
         ],
+        zoneHits: collectZoneHits(judgeCore),
+        laneSounds: judgeCore.plugoutLaneSounds,
       });
       return true;
     }
-    const handover = auto.handOver(nowSec);
+    const handback = auto.handOver(nowSec);
     auto = undefined;
-    // A fresh core: it judges the notes still unjudged, and nothing the player held before AUTO took the lanes.
     judgeCore = createPlayJudgeCore(session, 1000 / tempoClock.initialTempo);
-    judgeCore.combo = handover.combo;
-    judgeCore.advancedThroughSeconds = handover.fromSeconds;
-    judgeCore.settledThroughSeconds = handover.fromSeconds;
-    // The long notes AUTO was holding end by themselves, as AUTO SCRATCH's do.
-    for (const held of handover.longNotes) {
-      insertPendingAutoLongNote(judgeCore.pendingAutoScratchLongNotes, held.note, held.endSeconds);
-    }
+    resumeJudgeCore(judgeCore, handback);
     coreJudge = judgeCoreJudge(session, judgeCore);
     keyState = createKeyState();
     lastStampMs = Number.NEGATIVE_INFINITY;

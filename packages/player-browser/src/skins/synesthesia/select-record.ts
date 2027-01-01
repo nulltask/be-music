@@ -1,4 +1,4 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, type Graphics } from 'pixi.js';
 import {
   CLEAR_LAMP_COLORS,
   describeChartScoreboard,
@@ -9,7 +9,7 @@ import {
   type LibraryEntry,
   type BestRecordSummary,
 } from '@be-music/player-skin-sdk';
-import type { SkinTextOptions } from '../pixi-kit/index.ts';
+import { type SkinTextOptions, SkinGraphics } from '../pixi-kit/index.ts';
 import { drawReticle } from './draw.ts';
 import { SYN_AMBER, SYN_DIM, SYN_DISPLAY_FONT, SYN_MIST, SYN_TEXT_FONT, SYN_VOID, SYN_WHITE } from './style.ts';
 
@@ -137,7 +137,7 @@ export function drawBarLamp(
   node.label = `synesthesia-select/lamp[${lamp}]`;
   const centre = x + 1.5;
   // The glow is drawn round x = 0 at the bar's centre, so it swells from there.
-  const glow = new Graphics();
+  const glow = new SkinGraphics();
   glow.blendMode = 'add';
   glow.x = centre;
   // Thin slices sample the smooth falloff, so the glow carries no visible edges, even swollen.
@@ -148,7 +148,7 @@ export function drawBarLamp(
     }
     if (spill > 0) glow.rect(dx, y, LAMP_GLOW_SLICE, h).fill({ color: SYN_WHITE, alpha: spill / LAMP_GLOW_REST_ALPHA });
   }
-  const core = new Graphics();
+  const core = new SkinGraphics();
   core.blendMode = 'add';
   core.rect(x, y, 3, h).fill({ color: SYN_WHITE, alpha: 1 });
   node.addChild(glow, core);

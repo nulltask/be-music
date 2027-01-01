@@ -1,5 +1,11 @@
 # @be-music/audio-synth
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/chart-model@0.15.0`
+
 ## 0.1.0
 
 ### Minor Changes

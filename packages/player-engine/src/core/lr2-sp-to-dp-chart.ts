@@ -35,7 +35,7 @@ export function convertLR2SPToDPChart(
   const ops =
     sourceVariant === '5' || sourceVariant === '7'
       ? splitLR2SPToDP(objects, {
-          soundFamilies: resolveLR2SoundFamilies(source.source, source.randomDraws),
+          soundFamilies: resolveLR2SoundFamilies(source.source),
           playLevel: Number.parseInt(String(source.source.metadata.playLevel ?? '0'), 10) || 0,
           assist1P: options.assist1P,
           assist2P: options.assist2P,

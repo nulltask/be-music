@@ -17,7 +17,8 @@ import { courseRunPage } from './course-run.ts';
 import { mountIcons } from './icons.ts';
 import { STYLESHEET_PATH } from './layout.ts';
 import { notFound, RULESET_COOKIE_MAX_AGE } from './page.ts';
-import { playerPage } from './player.ts';
+import { bodyLimit } from 'hono/body-limit';
+import { playerPage, savePlayerBio } from './player.ts';
 import { RULESET_COOKIE, safeReturnPath } from './preferences.ts';
 import { scorePage } from './score.ts';
 import { settingsPage } from './settings.ts';
@@ -55,6 +56,8 @@ export function mountPages(app: Hono<AppEnv>): void {
   app.get('/course-scores/:id', courseRunPage);
   app.get('/course-scores/:id/card', courseScoreCardImage);
   app.get('/players/:handle', playerPage);
+  // URL encoding can expand each UTF-16 code unit to nine bytes.
+  app.post('/players/:handle/bio', bodyLimit({ maxSize: 192 * 1024 }), savePlayerBio);
   app.get('/players/:handle/avatar', avatarImage);
   app.get('/players/:handle/tables/:tableId', playerTablePage);
   app.get('/chartsets/:id', chartsetPage);

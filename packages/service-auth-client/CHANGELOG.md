@@ -1,5 +1,18 @@
 # @be-music/service-auth-client
 
+## 0.4.0
+
+### Minor Changes
+
+- 6cb0e56: Replace `verifyAccess` with `readAccess`, which throws `IssuerUnavailableError` when the issuer's metadata or keys cannot be read. `verifyAccess` returned `null` both then and for a token that is not valid, so a service could not tell the two apart. Reading the issuer's metadata, and its keys for an access token, now gives up after `ISSUER_TIMEOUT_MS` (five seconds) instead of holding the request.
+- 6049da1: An account that has taken in many guests can sign in again. The session cookie listed every merged guest and passed the 4096 bytes a browser keeps at 18 of them, which sent each page through one silent sign-in after another. The tokens and the session now hold their number alone (`Identity.linkedGuestCount`, and `user.linkedGuestCount` of `/api/auth/get-session`), and the new `readLinkedGuests` asks Accounts for their names. A session or a return address too large for its cookie no longer starts such a loop: the page is shown signed out, and silent sign-ins pause. The new `./claims` entry holds the names and types of the claims Accounts and the services share.
+- 1777c55: Add `@be-music/service-auth-client/scopes`: `SIGN_IN_SCOPES`, the scopes every sign-in asks for, and `API_SCOPE`, the one an API requires. Accounts allows its clients and API resources the same list, so the two cannot drift apart.
+
+### Patch Changes
+
+- 80ae1f9: Update jose to 6.3.1, which isolates the inputs it passes to JWS and JWE key resolvers.
+- 50c9a44: Remove the reading of the sign-in cookie that all sign-ins shared before each had its own. A sign-in started with that cookie has to be started again.
+
 ## 0.3.0
 
 ### Minor Changes

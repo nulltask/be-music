@@ -5,7 +5,6 @@
  */
 import { Container, Graphics, Text, TextStyle, type Texture } from 'pixi.js';
 import type { ChartPlayVariant } from '@be-music/chart-model';
-import type { TimedLandmineNote } from '@be-music/player-engine/display';
 import type { PlaySide } from '@be-music/player-scene-model';
 import { resolveGameplayLaneGeometry, type GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import type { AudioFeatures } from '../../runtime/audio-analysis.ts';
@@ -18,16 +17,15 @@ import type { BeMusicGameplayBinding } from '../../skin/be-music/binding.ts';
 import type { ChartImageCache } from '../../skin/be-music/chart-images.ts';
 import type { BeMusicGameplayLayout, BeMusicStage } from '../../skin/be-music/types.ts';
 import type { SideLaneRun } from './playfield/measure-line-runs.ts';
-import type { PlayfieldBGATarget } from '../types.ts';
-import type { PlayfieldRuntime, RuntimeNote } from './playfield/context.ts';
+import type { PlayfieldBGATarget, PlayFrame } from '../types.ts';
+import type { PlayfieldRuntime, RuntimeMineNote, RuntimeNote } from './playfield/context.ts';
 
 export class PlayLayers {
   /** The host the layers draw on, from the first `attach`. */
   host: PixiSceneHost | undefined;
-  /** The running play the layers draw. */
+  /** The running play the layers draw: the frame's from the first one on, which has a ghost's lanes and notes in it. */
   play: PlayfieldRuntime;
-  /** The frame's play options, set by the view at each draw (`PlayfieldContext.playOptions`). */
-  playOptions: import('@be-music/player-scene-model').PlayOptions | undefined;
+  private drawnFrame: PlayFrame | undefined;
   /**
    * Top-level Container the scene host attaches to its `app.stage` while gameplay is active. All visible nodes
    * (`viewportBackground` + `designRoot`) live as children of this root, so the host can attach / detach the whole
@@ -128,7 +126,7 @@ export class PlayLayers {
   drawCursor:
     | {
         notes: readonly RuntimeNote[];
-        mines: readonly TimedLandmineNote[];
+        mines: readonly RuntimeMineNote[];
         seconds: number;
         note: number;
         mine: number;
@@ -186,5 +184,20 @@ export class PlayLayers {
 
   public constructor(play: PlayfieldRuntime) {
     this.play = play;
+  }
+
+  /** Moves on to `frame`, the one the view is about to draw. */
+  protected showFrame(frame: PlayFrame): void {
+    this.drawnFrame = frame;
+    this.play = frame.playfield;
+  }
+
+  /**
+   * The frame being drawn. What changes during the play (how it stands, the chart second, the options, AUTO) is read
+   * from here and kept nowhere else, so there is none of it before the first draw.
+   */
+  get playFrame(): PlayFrame {
+    if (this.drawnFrame === undefined) throw new Error('PlayLayers: the frame was read before the first draw');
+    return this.drawnFrame;
   }
 }

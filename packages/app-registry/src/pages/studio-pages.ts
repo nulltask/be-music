@@ -1,304 +1,238 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
-import { artistAvatarURL, publisherPath } from '../browse/browse.ts';
 import type { CourseView } from '../courses/courses.ts';
-import { FINAL_DRAFT_STATES } from '../drafts/drafts.ts';
-import type { DraftSummary } from '../drafts/list.ts';
-import type { PackageView } from '../packages/packages.ts';
+import type { TrackOverview } from '../drafts/tracks.ts';
+import type { MyPackage } from '../packages/listing.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import type { TableView } from '../tables/tables.ts';
 import { actionIcon } from './action-icon.ts';
 import { browseText } from './browse-text.ts';
 import { compactList } from './compact-list.ts';
 import { myCourseRow } from './course-pages.ts';
-import { draftRow } from './draft-pages.ts';
-import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
-import { CREATE_ITEMS, PROFILE_PATH, STUDIO_TRACKS_PATH, TEAMS_PATH, teamManagePath } from './layout.ts';
+import { CREATE_ITEMS } from './layout.ts';
+import { myTrackRow } from './my-track-rows.ts';
 import { myPackageRow } from './package-pages.ts';
-import { artistAvatar, teamAvatar } from './publisher-label.ts';
 import { myTableRow } from './table-pages.ts';
+import { pageText } from './text.ts';
+
+type Kind = (typeof CREATE_ITEMS)[number][0];
 
 /** Studio's overview text (docs/registry-spec.md section 3.1). */
 const TEXT = {
   en: {
-    heading: 'Studio',
-    artistLead: (name: string) =>
-      `Your work as ${name}: what needs you, what you are working on, and what you published.`,
-    teamLead: (name: string) =>
-      `${name}'s work, which its members manage together: what needs attention, what is in progress, and what is published.`,
-    counts: 'What you manage',
-    published: (n: number) => `${n} published`,
-    inProgress: (n: number) => `${n} in progress`,
-    drafts: (n: number) => `${n} drafts`,
-    create: 'New',
+    lead: 'See where your work stands and pick up where you left off.',
     attention: 'Needs attention',
-    attentionLead: 'These registrations stopped and wait for you: fix the files or retry.',
-    recentTracks: 'Recent registrations',
-    noTracks: 'No registrations yet. Upload a BMS to start one.',
-    recent: { packages: 'Packages', courses: 'Courses', tables: 'Difficulty tables' },
-    none: 'None yet.',
-    seeAll: 'Manage all',
-    settings: 'Profile and Teams',
-    profile: 'Edit your Artist profile',
-    teamSettings: 'Members and roles',
-    teams: 'Your Teams',
-    publicPage: 'View the public page',
+    more: (n: number) => `${n.toLocaleString('en')} more in your tracks`,
+    recent: {
+      tracks: 'Recently updated tracks',
+      packages: 'Recently updated packages',
+      courses: 'Recently updated courses',
+      tables: 'Recently updated difficulty tables',
+    } satisfies Record<Kind, string>,
+    total: (n: number) => `${n.toLocaleString('en')} total`,
+    seeAll: 'See all',
+    none: {
+      tracks: 'No tracks yet.',
+      packages: 'No packages yet.',
+      courses: 'No courses yet.',
+      tables: 'No difficulty tables yet.',
+    } satisfies Record<Kind, string>,
+    noOtherTracks: 'No other tracks.',
+    create: {
+      tracks: 'Upload a BMS',
+      packages: 'Create a package',
+      courses: 'Create a course',
+      tables: 'Create a difficulty table',
+    } satisfies Record<Kind, string>,
+    first: 'Register your first track',
+    firstLead: 'Upload your charts and audio files together. You can choose who can play the track later.',
   },
   ja: {
-    heading: 'Studio',
-    artistLead: (name: string) =>
-      `${name} としての作品を管理します。対応が必要なもの、作業中のもの、公開したものをまとめて確認できます。`,
-    teamLead: (name: string) =>
-      `${name} の作品を、チームのメンバーと共同で管理します。対応が必要なもの、作業中のもの、公開したものをまとめて確認できます。`,
-    counts: '管理している作品',
-    published: (n: number) => `公開 ${n}`,
-    inProgress: (n: number) => `作業中 ${n}`,
-    drafts: (n: number) => `下書き ${n}`,
-    create: '新規',
-    attention: '対応が必要な登録',
-    attentionLead: '処理が止まり、対応を待っている登録です。ファイルを直すか、もう一度試してください。',
-    recentTracks: '最近の登録',
-    noTracks: 'まだ登録はありません。BMS をアップロードして始めましょう。',
-    recent: { packages: 'パッケージ', courses: 'コース', tables: '難易度表' },
-    none: 'まだありません。',
-    seeAll: 'すべて管理',
-    settings: 'プロフィールとチーム',
-    profile: 'アーティストのプロフィールを編集',
-    teamSettings: 'メンバーと役割',
-    teams: '所属チーム',
-    publicPage: '公開ページを見る',
+    lead: '作品の登録状況を確認し、続きから作業できます。',
+    attention: '対応が必要な楽曲',
+    more: (n: number) => `ほか ${n.toLocaleString('ja')} 曲を楽曲一覧で見る`,
+    recent: {
+      tracks: '最近更新した楽曲',
+      packages: '最近更新したパッケージ',
+      courses: '最近更新したコース',
+      tables: '最近更新した難易度表',
+    } satisfies Record<Kind, string>,
+    total: (n: number) => `全${n.toLocaleString('ja')}件`,
+    seeAll: 'すべて見る',
+    none: {
+      tracks: 'まだ楽曲はありません。',
+      packages: 'まだパッケージはありません。',
+      courses: 'まだコースはありません。',
+      tables: 'まだ難易度表はありません。',
+    } satisfies Record<Kind, string>,
+    noOtherTracks: 'ほかの楽曲はありません。',
+    create: {
+      tracks: 'BMS をアップロード',
+      packages: 'パッケージを作成',
+      courses: 'コースを作成',
+      tables: '難易度表を作成',
+    } satisfies Record<Kind, string>,
+    first: '最初の楽曲を登録しましょう',
+    firstLead: '譜面と音声ファイルをまとめてアップロードします。公開範囲は後から選べます。',
   },
 } as const;
 
-type Text = (typeof TEXT)[Locale];
-
-/** Registrations that stopped and wait for the author. */
-const NEEDS_ATTENTION = new Set(['NEEDS_FIX', 'FAILED']);
-
 /** How many rows each of the overview's lists shows before it links the whole list. */
-export const STUDIO_RECENT_TRACKS = 8;
-export const STUDIO_RECENT_OTHERS = 4;
+export const STUDIO_ROWS = 5;
 
 export interface StudioInput {
   showCoursesAndTables?: boolean | undefined;
   issuer?: string | undefined;
   context: PublisherContext;
-  /** The Publisher's registrations, as its list shows them (not archived). */
-  drafts: DraftSummary[];
-  packages: PackageView[];
+  tracks: TrackOverview;
+  packages: { total: number; recent: MyPackage[] };
   courses: CourseView[];
   tables: TableView[];
 }
 
-/** What each kind's tile counts: how many there are, and how they split between published and the rest. */
-interface Tally {
-  key: (typeof CREATE_ITEMS)[number][0];
-  kind: EntityKind;
-  total: number;
-  published: number;
-  /** The rest, named for the kind: registrations in progress, or drafts. */
-  other: string;
+const itemOf = (kind: Kind) => CREATE_ITEMS.find(([name]) => name === kind)!;
+
+/** Opens the kind's list with its dialog that makes a new one. */
+function createLink(locale: Locale, kind: Kind, primary = false): TemplateResult {
+  const [, href, dialog] = itemOf(kind);
+  return html`<a
+    class="btn w-fit"
+    data-variant=${primary ? nothing : 'outline'}
+    data-size=${primary ? nothing : 'sm'}
+    href=${`${href}#${dialog}`}
+    >${actionIcon(kind === 'tracks' ? 'Upload' : 'Plus')} ${TEXT[locale].create[kind]}</a
+  >`;
 }
 
-function tallies(t: Text, input: StudioInput): Tally[] {
-  const published = <T extends { state: string }>(items: readonly T[], state: string) =>
-    items.filter((item) => item.state === state).length;
-  const tracksPublished = published(input.drafts, 'PUBLISHED');
-  const tracksInProgress = input.drafts.filter((draft) => !FINAL_DRAFT_STATES.has(draft.state)).length;
-  const other = (items: readonly { state: string }[]) => t.drafts(published(items, 'draft'));
-  return [
-    {
-      key: 'tracks',
-      kind: 'track',
-      total: input.drafts.length,
-      published: tracksPublished,
-      other: t.inProgress(tracksInProgress),
-    },
-    {
-      key: 'packages',
-      kind: 'package',
-      total: input.packages.length,
-      published: published(input.packages, 'published'),
-      other: other(input.packages),
-    },
-    {
-      key: 'courses',
-      kind: 'course',
-      total: input.courses.length,
-      published: published(input.courses, 'published'),
-      other: other(input.courses),
-    },
-    {
-      key: 'tables',
-      kind: 'table',
-      total: input.tables.length,
-      published: published(input.tables, 'published'),
-      other: other(input.tables),
-    },
-  ];
-}
-
-/**
- * Each kind the Publisher manages: how many, split by state, a link to its list and one that makes a new one. Unlike
- * the front page's counts, which only lead to a list, each tile also starts the work.
- */
-function tallyTiles(locale: Locale, t: Text, input: StudioInput): TemplateResult {
-  const nav = browseText(locale).nav;
-  return html`<ul
-    class=${input.showCoursesAndTables ? 'grid grid-cols-2 gap-2 lg:grid-cols-4' : 'grid grid-cols-1 gap-2 sm:grid-cols-2'}
-    aria-label=${t.counts}
-    data-studio-counts
-  >
-    ${tallies(t, input)
-      .filter(({ key }) => input.showCoursesAndTables || (key !== 'courses' && key !== 'tables'))
-      .map((tally) => {
-        const [, href, dialog] = CREATE_ITEMS.find(([name]) => name === tally.key)!;
-        return html`<li
-          class="card flex-row items-center gap-3 overflow-visible px-3 py-2.5"
-          data-studio-count=${tally.key}
-        >
-          <span class="text-xl">${entityIcon(tally.kind)}</span>
-          <a class="grid min-w-0 flex-1 no-underline" href=${href}>
-            <span class="text-muted-foreground text-xs">${nav[tally.key]}</span>
-            <span class="text-lg leading-6 font-semibold tabular-nums" data-count-value>${tally.total}</span>
-            <span class="text-muted-foreground text-xs">${t.published(tally.published)} · ${tally.other}</span>
-          </a>
-          <a
-            class="btn"
-            data-size="icon-sm"
-            data-variant="ghost"
-            href=${`${href}#${dialog}`}
-            data-dialog-open=${dialog}
-            aria-label=${`${t.create}: ${nav[tally.key]}`}
-            data-tooltip=${t.create}
-            >${actionIcon('Plus')}</a
-          >
-        </li>`;
-      })}
-  </ul>`;
-}
-
-/** One of the overview's lists: its heading with the link to the whole list, then its rows or what to do instead. */
+/** One of the overview's lists: its heading and total, then its rows or what stands in for them. */
 function studioSection(input: {
   id: string;
-  kind: EntityKind;
   heading: string;
-  href: string;
-  seeAll: string;
-  rows: readonly TemplateResult[];
-  empty: string;
+  warning?: boolean;
+  total?: string;
+  link?: { href: string; label: string };
+  content: TemplateResult;
 }): TemplateResult {
   return html`<section
-    class="grid min-w-0 content-start gap-2"
-    aria-labelledby=${`${input.id}-heading`}
+    class="grid min-w-0 gap-2"
+    aria-labelledby=${`studio-${input.id}-heading`}
     data-studio-list=${input.id}
   >
-    <header class="flex items-baseline justify-between gap-3">
-      <h2 class="text-base font-semibold" id=${`${input.id}-heading`}>${entityLabel(input.kind, input.heading)}</h2>
-      <a class="text-sm" href=${input.href}>${input.seeAll} →</a>
-    </header>
-    ${
-      input.rows.length === 0
-        ? html`<p class="text-muted-foreground rounded-lg border border-dashed px-3 py-4 text-sm">${input.empty}</p>`
-        : compactList(input.heading, input.rows)
-    }
+    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <h2 class="flex items-baseline gap-1.5 font-medium" id=${`studio-${input.id}-heading`}>
+        ${input.warning ? html`<span class="text-destructive inline-flex self-center">${actionIcon('TriangleAlert')}</span>` : nothing}${input.heading}
+      </h2>
+      <div class="flex items-baseline gap-3 text-sm">
+        ${input.total === undefined ? nothing : html`<span class="text-muted-foreground tabular-nums" data-studio-total>${input.total}</span>`}
+        ${input.link === undefined ? nothing : html`<a href=${input.link.href}>${input.link.label} <span aria-hidden="true">→</span></a>`}
+      </div>
+    </div>
+    ${input.content}
   </section>`;
 }
 
-/** The newest first by their last change. */
-const byUpdate = <T extends { updatedAt: string }>(items: readonly T[]) =>
-  [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+/** A kind's last changed works, or the way to its first one. */
+function recentSection(
+  locale: Locale,
+  input: { kind: Kind; total: number; totalLabel: string; rows: readonly TemplateResult[] },
+): TemplateResult {
+  const t = TEXT[locale];
+  const { kind, total, rows } = input;
+  return studioSection({
+    id: kind,
+    heading: t.recent[kind],
+    ...(total === 0 ? {} : { total: input.totalLabel, link: { href: itemOf(kind)[1], label: t.seeAll } }),
+    content:
+      total === 0
+        ? html`<div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <p class="text-muted-foreground">${t.none[kind]}</p>
+            ${createLink(locale, kind)}
+          </div>`
+        : rows.length === 0
+          ? html`<p class="text-muted-foreground text-sm">${t.noOtherTracks}</p>`
+          : compactList(t.recent[kind], rows),
+  });
+}
+
+/** The tracks that stopped and wait for the author, before anything else. */
+function attentionSection(
+  locale: Locale,
+  tracks: TrackOverview,
+  rowsOf: (tracks: TrackOverview['stopped']) => TemplateResult[],
+) {
+  if (tracks.stoppedTotal === 0) return nothing;
+  const t = TEXT[locale];
+  const more = tracks.stoppedTotal - tracks.stopped.length;
+  return studioSection({
+    id: 'attention',
+    heading: t.attention,
+    warning: true,
+    total: pageText(locale).trackTotal(tracks.stoppedTotal),
+    content: html`${compactList(t.attention, rowsOf(tracks.stopped))}
+    ${
+      more <= 0
+        ? nothing
+        : html`<p class="text-sm">
+            <a href=${itemOf('tracks')[1]} data-studio-more>${t.more(more)} <span aria-hidden="true">→</span></a>
+          </p>`
+    }`,
+  });
+}
 
 /**
- * `/studio`: where an author starts. The front page is about everyone's published works and starts with a search;
- * this page is about the Publisher the Account acts as, and starts with who that is and what waits for them.
+ * `/studio`: where an author picks the work up again. The front page is about everyone's published works and starts
+ * with a search; this page is about the Publisher the Account acts as, which the switch above it names, and starts
+ * with what waits for its author.
  */
 export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
   const t = TEXT[locale];
-  const current = input.context.current;
-  const team = current.kind === 'team';
-  const attention = input.drafts.filter((draft) => NEEDS_ATTENTION.has(draft.state));
-  const recentTracks = byUpdate(input.drafts).slice(0, STUDIO_RECENT_TRACKS);
+  const { tracks, packages, issuer } = input;
+  const courses = input.showCoursesAndTables ? input.courses : [];
+  const tables = input.showCoursesAndTables ? input.tables : [];
+  const { id } = input.context.current;
+  const rowsOf = (list: TrackOverview['recent']) => list.map((track) => myTrackRow(locale, track, issuer, id));
   const latest = <T extends { updatedAt: string }>(items: readonly T[]) =>
-    byUpdate(items).slice(0, STUDIO_RECENT_OTHERS);
-  const others = [
-    ['packages', 'package', latest(input.packages).map((pkg) => myPackageRow(locale, pkg, input.issuer, current.id))],
-    ['courses', 'course', latest(input.courses).map((course) => myCourseRow(locale, course, input.issuer, current.id))],
-    ['tables', 'table', latest(input.tables).map((table) => myTableRow(locale, table, input.issuer, current.id))],
-  ] as const;
-  return html`<div class="flex flex-wrap items-center gap-4" data-studio>
-      <span class="shrink-0"
-        >${
-          team
-            ? teamAvatar(current, 48)
-            : artistAvatar({ name: current.displayName, avatarURL: artistAvatarURL(input.issuer, current.slug) }, 48)
-        }</span
-      >
-      <div class="grid min-w-0 flex-1 gap-1">
-        <h1 class="text-2xl font-semibold tracking-tight">${t.heading} · ${current.displayName}</h1>
-        <p class="text-muted-foreground text-sm">
-          ${team ? t.teamLead(current.displayName) : t.artistLead(current.displayName)}
-        </p>
-      </div>
+    [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, STUDIO_ROWS);
+  const empty = tracks.total + packages.total + courses.length + tables.length === 0;
+  return html`<div class="grid gap-2" data-studio>
+      <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).nav.studio}</h1>
+      <p class="text-muted-foreground text-sm">${t.lead}</p>
     </div>
-    ${tallyTiles(locale, t, input)}
     ${
-      attention.length === 0
-        ? nothing
-        : html`<section
-            class="card border-destructive/40"
-            data-size="sm"
-            aria-labelledby="studio-attention-heading"
-            data-studio-attention
-          >
-            <header>
-              <h2 id="studio-attention-heading">${t.attention}</h2>
-              <p class="text-muted-foreground text-sm">${t.attentionLead}</p>
-            </header>
-            <section>
-              ${compactList(
-                t.attention,
-                attention.map((draft) => draftRow(locale, draft, input.issuer, undefined, current.id)),
-              )}
-            </section>
-          </section>`
-    }
-    <div class="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      ${studioSection({
-        id: 'studio-tracks',
-        kind: 'track',
-        heading: t.recentTracks,
-        href: STUDIO_TRACKS_PATH,
-        seeAll: t.seeAll,
-        rows: recentTracks.map((draft) => draftRow(locale, draft, input.issuer, undefined, current.id)),
-        empty: t.noTracks,
-      })}
-      <div class="grid min-w-0 content-start gap-8">
-        ${others
-          .filter(([key]) => input.showCoursesAndTables || key === 'packages')
-          .map(([key, kind, rows]) =>
-            studioSection({
-              id: `studio-${key}`,
-              kind,
-              heading: t.recent[key],
-              href: CREATE_ITEMS.find(([name]) => name === key)![1],
-              seeAll: t.seeAll,
-              rows,
-              empty: t.none,
-            }),
-          )}
-      </div>
-    </div>
-    <section class="card" data-size="sm" aria-labelledby="studio-settings-heading" data-studio-settings>
-      <header><h2 id="studio-settings-heading">${t.settings}</h2></header>
-      <section>
-        <ul class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <li>
-            <a href=${team ? teamManagePath(current.id) : PROFILE_PATH}>${team ? t.teamSettings : t.profile}</a>
-          </li>
-          <li><a href=${TEAMS_PATH}>${t.teams}</a></li>
-          <li><a href=${publisherPath(current)} data-public-page>${t.publicPage}</a></li>
-        </ul>
-      </section>
-    </section>`;
+      empty
+        ? html`<div class="grid justify-items-center gap-1 py-8 text-center" data-studio-empty>
+            <p class="font-semibold">${t.first}</p>
+            <p class="text-muted-foreground text-sm">${t.firstLead}</p>
+            <div class="mt-3">${createLink(locale, 'tracks', true)}</div>
+          </div>`
+        : html`${attentionSection(locale, tracks, rowsOf)}
+          ${recentSection(locale, {
+            kind: 'tracks',
+            total: tracks.total,
+            totalLabel: pageText(locale).trackTotal(tracks.total),
+            rows: rowsOf(tracks.recent),
+          })}
+          ${recentSection(locale, {
+            kind: 'packages',
+            total: packages.total,
+            totalLabel: browseText(locale).packageTotal(packages.total, false),
+            rows: packages.recent.map((pkg) => myPackageRow(locale, pkg, issuer, id)),
+          })}
+          ${
+            input.showCoursesAndTables
+              ? html`${recentSection(locale, {
+                  kind: 'courses',
+                  total: courses.length,
+                  totalLabel: t.total(courses.length),
+                  rows: latest(courses).map((course) => myCourseRow(locale, course, issuer, id)),
+                })}
+                ${recentSection(locale, {
+                  kind: 'tables',
+                  total: tables.length,
+                  totalLabel: t.total(tables.length),
+                  rows: latest(tables).map((table) => myTableRow(locale, table, issuer, id)),
+                })}`
+              : nothing
+          }`
+    }`;
 }

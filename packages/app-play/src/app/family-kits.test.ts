@@ -5,7 +5,7 @@ import type { LR2PlaySkinMap, LR2Skin } from '@be-music/skin-lr2';
 import type { BeatorajaKit, BuiltInKit } from '@be-music/player-browser/host';
 import type { BeatorajaThemeBundle } from '@be-music/player-browser/skin';
 import { parseBeatorajaCourseData, type CourseSource } from '@be-music/player-engine/course';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { createReplayRules, type BeMusicReplay } from '@be-music/player-engine/replay';
 import {
   resolveCourseView,
   type LibraryChart,
@@ -15,7 +15,7 @@ import {
 import type { BeMusicSkin } from '@be-music/player-skin-sdk';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import type { CourseStagePlay } from '../course-flow.ts';
-import type { PlayerGUIState, SkinFamilyOverride } from '../types.ts';
+import type { NonstopPlay } from './routes/nonstop.ts';
 import { prepareLR2DecideVideos } from '@be-music/player-browser/skin';
 import { FamilyKits, type FamilyKitsOptions } from './family-kits.ts';
 
@@ -77,8 +77,8 @@ interface Fakes {
   kits: FamilyKits;
   lr2: { -readonly [K in keyof FamilyKitsOptions['lr2']]: FamilyKitsOptions['lr2'][K] };
   beatoraja: { -readonly [K in keyof FamilyKitsOptions['beatoraja']]: FamilyKitsOptions['beatoraja'][K] };
-  builtIn: { beMusicSkin: BeMusicSkin; builtInKit: BuiltInKit };
-  guiState: { skinFamilyOverride: SkinFamilyOverride; battleMode: PlayerGUIState['battleMode'] };
+  builtIn: { -readonly [K in keyof FamilyKitsOptions['builtIn']]: FamilyKitsOptions['builtIn'][K] };
+  guiState: { -readonly [K in keyof FamilyKitsOptions['guiState']]: FamilyKitsOptions['guiState'][K] };
 }
 
 function fakes(
@@ -103,8 +103,17 @@ function fakes(
     loadBeatorajaDecideKit: vi.fn(async () => BEATORAJA_KIT),
     selectSoundSet: vi.fn(() => BEATORAJA_SOUNDS),
   };
-  const builtIn: Fakes['builtIn'] = { beMusicSkin: BUILT_IN_KIT.skin, builtInKit: BUILT_IN_KIT };
-  const guiState: Fakes['guiState'] = { skinFamilyOverride: 'auto', battleMode: 'OFF' };
+  const builtIn: Fakes['builtIn'] = {
+    beMusicSkin: BUILT_IN_KIT.skin,
+    builtInKit: BUILT_IN_KIT,
+    recordableKit: BUILT_IN_KIT,
+  };
+  const guiState: Fakes['guiState'] = {
+    skinFamilyOverride: 'auto',
+    battleMode: 'OFF',
+    judgeRuleset: 'lr2',
+    recordGameplay: false,
+  };
   return { kits: new FamilyKits({ lr2, beatoraja, builtIn, guiState }), lr2, beatoraja, builtIn, guiState };
 }
 
@@ -192,10 +201,14 @@ describe('FamilyKits.resolvePlayKit', () => {
   test('a course stage and a NONSTOP run play on the LR2 skin the scene reads for the course', async () => {
     const play7 = skin('play7');
     const { kits } = fakes({ playSkins: { '7': play7 } });
-    const courseStage = { courseInfo: resolveCourseView(course(), 0) } as CourseStagePlay;
+    const courseStage = {
+      courseInfo: resolveCourseView(course(), 0),
+      definition: course().definition,
+    } as CourseStagePlay;
+    const nonstop = { course: course() } as NonstopPlay;
     const kit = { family: 'lr2', skin: play7 };
     expect(await kits.resolvePlayKit(chart(), { courseStage })).toEqual({ kit });
-    expect(await kits.resolvePlayKit(chart(), { nonstop: { course: course() } })).toEqual({ kit });
+    expect(await kits.resolvePlayKit(chart(), { nonstop })).toEqual({ kit });
   });
 
   test('a battle mode plays on the converted chart’s LR2 skin, a replay on its recorded one', async () => {
@@ -207,7 +220,7 @@ describe('FamilyKits.resolvePlayKit', () => {
     expect(await kits.resolvePlayKit(chart(), {})).toEqual({ kit: { family: 'lr2', skin: battle7 } });
     guiState.battleMode = 'D-BATTLE';
     expect(await kits.resolvePlayKit(chart(), {})).toEqual({ kit: { family: 'lr2', skin: play14 } });
-    const replay = { play: { battleMode: 'OFF' } } as BeMusicReplay;
+    const replay = { play: { rules: createReplayRules('lr2') } } as BeMusicReplay;
     expect(await kits.resolvePlayKit(chart(), { replay })).toEqual({ kit: { family: 'lr2', skin: play7 } });
     // An LR2 GRADE course turns the mode off, so its stage plays on the chart's own skin.
     const { definition } = course();
@@ -236,7 +249,7 @@ describe('FamilyKits.resolvePlayKit', () => {
   });
 });
 
-test('header-mode skins use the same pre-resolved chart as gameplay and old replay absence stays OFF', async () => {
+test('header-mode skins use the same pre-resolved chart as gameplay and a replay without a battle mode stays OFF', async () => {
   const play7 = skin('play7'),
     play14 = skin('play14');
   const { kits, guiState } = fakes({ playSkins: { '7': play7, '14': play14 } });
@@ -249,7 +262,7 @@ test('header-mode skins use the same pre-resolved chart as gameplay and old repl
   expect(
     await kits.resolvePlayKit(entry, {
       preResolved: { chart: selected, randomDraws: [] },
-      replay: { play: {} } as BeMusicReplay,
+      replay: { play: { rules: createReplayRules('lr2') } } as BeMusicReplay,
     }),
   ).toEqual({ kit: { family: 'lr2', skin: play7 } });
   expect(entry.chart.bms.player).toBeUndefined();

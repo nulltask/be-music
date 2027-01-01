@@ -1,14 +1,13 @@
 import { fetchSubscriptions } from './registry-library.ts';
-import { readStoredFavorites, storeFavorites } from './favorites-storage.ts';
-import { readStoredOptionSettings, writeOptionSettings } from '../option-settings.ts';
-import { clearPlayerSettings } from '../player-storage.ts';
+import { readStoredFavorites, storedFavorites } from './favorites-storage.ts';
+import { flushSharedStores } from '../shared-store.ts';
+import { readStoredOptionSettings, resetStoredOptions, writeOptionSettings } from '../option-settings.ts';
 import { expect, test } from 'vite-plus/test';
 import {
   currentLibraryOwner,
   libraryOwner,
   readLibraryOwner,
-  recentDatabase,
-  RECENT_DATABASE,
+  databaseName,
   setLibraryOwner,
   UNVERIFIED_OWNER,
 } from './library-owner.ts';
@@ -33,12 +32,13 @@ test('switching profiles and resetting the guest leaves another player’s marks
   try {
     const favorites = { music: [], charts: ['mine'] };
     setLibraryOwner('account-a');
-    storeFavorites(favorites, storage);
+    storedFavorites.change(() => favorites, storage);
+    flushSharedStores();
     writeOptionSettings({ version: 0, updatedAt: 1, settings: { favorites } }, storage);
     setLibraryOwner('guest');
     expect(readStoredFavorites(storage).charts).toEqual([]);
     expect(readStoredOptionSettings(storage)).toBeUndefined();
-    clearPlayerSettings(storage);
+    resetStoredOptions(20, storage);
     setLibraryOwner('account-a');
     expect(readStoredFavorites(storage)).toEqual(favorites);
     expect(readStoredOptionSettings(storage)?.settings.favorites).toEqual(favorites);
@@ -48,18 +48,25 @@ test('switching profiles and resetting the guest leaves another player’s marks
 });
 
 test('a failed session check never selects guest storage', async () => {
-  expect(await readLibraryOwner(async () => new Response('null'))).toBe('guest');
+  expect(await readLibraryOwner(async () => new Response('null'))).toEqual({ owner: 'guest', hasLinkedGuests: false });
   expect(await readLibraryOwner(async () => new Response('null', { status: 503 }))).toBeUndefined();
   expect(await readLibraryOwner(async () => new Response('{}'))).toBeUndefined();
-  expect(await readLibraryOwner(async () => Response.json({ user: { id: 'a/b' } }))).toBe('account-a%2Fb');
+  expect(await readLibraryOwner(async () => Response.json({ user: { id: 'a/b' } }))).toEqual({
+    owner: 'account-a%2Fb',
+    hasLinkedGuests: false,
+  });
+  expect(await readLibraryOwner(async () => Response.json({ user: { id: 'a', linkedGuestCount: 2 } }))).toEqual({
+    owner: 'account-a',
+    hasLinkedGuests: true,
+  });
 });
 
 test('chart and course history stay with the verified account across visits', async () => {
   const original = currentLibraryOwner();
   const account = libraryOwner({ user: { id: crypto.randomUUID() } });
   setLibraryOwner(account);
-  const name = recentDatabase()!;
-  expect(name).not.toBe(RECENT_DATABASE);
+  const name = databaseName('be-music-recent-plays')!;
+  expect(name).not.toBe('be-music-recent-plays');
   try {
     await charts.save({ id: 'first', title: 'First', playedAt: 1 }, []);
     await courses.save(

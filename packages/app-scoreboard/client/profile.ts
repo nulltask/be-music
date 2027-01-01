@@ -51,12 +51,13 @@ export function describeAccountError(
     case 'rival-order-stale':
       return m.rivalOrderStale;
     case 'cannot-rival-yourself':
+      return m.cannotRivalSelf;
     case 'cannot-block-yourself':
-      return m.notYourself;
+      return m.cannotBlockSelf;
     case 'not-found':
       return m.notFound;
     default:
-      return m.unknown(error);
+      return /^http-5[0-9]{2}$/u.test(error) ? m.server : m.unknown;
   }
 }
 

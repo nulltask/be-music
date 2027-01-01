@@ -38,7 +38,7 @@ test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
     const replay = play.replay!;
     expect(play.simulated?.[ruleset]?.noteCount).toBe(first.total);
     expect(simulateReplay(replay, { ruleset, player: 2 }).noteCount).toBe(second.total);
-    expect(replay.play).toMatchObject({ battleMode: 'TWO-PLAYER', gauge2P: 'EASY' });
+    expect(replay.play).toMatchObject({ battle: { mode: 'TWO-PLAYER' }, gauge: { p2: 'EASY' } });
     expect(replay.results?.secondPlayer).toMatchObject({ judge: { pgreat: 1, poor: 1 } });
     expect(replay.inputs.map((input) => input.channels.join(','))).toEqual(['11', '11', '21', '21']);
 
@@ -163,7 +163,7 @@ test('beatoraja two-player play builds LR2 BATTLE and judges each player with be
   expect(play.outcome).toBe('completed');
   expect(play.summary?.secondPlayer?.total).toBe(2);
   expect(play.summary?.secondPlayer?.gauge?.type).toBe('ASSIST-EASY');
-  expect(play.replay?.play).toMatchObject({ judgeRuleset: 'beatoraja', battleMode: 'TWO-PLAYER' });
+  expect(play.replay?.play).toMatchObject({ rules: { ruleset: 'beatoraja' }, battle: { mode: 'TWO-PLAYER' } });
 });
 
 test('LR2 BATTLE on a double-play chart gives each player one side (COUPLE)', async () => {
@@ -414,11 +414,12 @@ test("a side's view of the chart holds its own notes, dummy notes included", () 
   const lists = { notes, scorableNotes: notes, landmineNotes: [], invisibleNotes: notes, laneSoundNotes: notes };
   const prepared = {
     ...lists,
+    freeZoneNotes: notes,
     laneBindings: [],
     inputTokenToChannels: new Map(),
   } as Partial<PreparedPlaybackChartData>;
   const side = selectPlaybackChartSide({ ...prepared, dummyNotes: notes } as PreparedPlaybackChartData, 2);
-  for (const list of [side.scorableNotes, side.invisibleNotes, side.dummyNotes!]) {
+  for (const list of [side.scorableNotes, side.invisibleNotes, side.dummyNotes!, side.freeZoneNotes]) {
     expect(list.map((note) => note.channel)).toEqual(['21', '26']);
   }
   expect(selectPlaybackChartSide(prepared as PreparedPlaybackChartData, 1)).not.toHaveProperty('dummyNotes');

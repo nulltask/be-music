@@ -1,30 +1,28 @@
-import { buildChartOptionTimeline, compileChartGaugeOptions, type ResolvedChart } from '@be-music/chart-model';
+import { buildChartOptionTimeline, compileChartGaugeOptions } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
+import { withoutUndefined, type EveryField } from '@be-music/shared-utils/core';
 import { resolveChartGaugeType } from '../ruleset/chart-gauge.ts';
 import type { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
-import { countRulesetNotesOf } from '../ruleset/facts.ts';
 import {
   resolveGaugeEndOnFailure,
   resolveRuleset,
+  countChartNotes,
   rulesetChartFactsFromChart,
   toRulesetRankTimeline,
-  type RulesetChartFacts,
+  type ResolveRulesetOptions,
   type RulesetConfig,
 } from '../ruleset/index.ts';
+import type { LeftOutNotes, PracticeRules } from '../ruleset/definitions.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { courseStageCarryCombo, courseStageRulesetOptions } from '../replay/rulesets.ts';
-import { resolveAutoScratchChannels } from './auto-scratch.ts';
-import { createInitialPlayerSummary } from './bootstrap.ts';
+import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
 import type { ChartInPlay, SessionPlaybackChart } from './chart-in-play.ts';
 import { isConditionalAlternative } from './conditional-branches.ts';
-import { isConditionalFullCombo } from './conditional-full-combo.ts';
-import { createConditionalNoteCounter } from './conditional-note-count.ts';
-import type { ConditionalPlay } from './conditional-play.ts';
 import { reportResolvedRuleset } from './engine-preparation.ts';
 import type { PlayerOptions, PlayerSummary } from './engine-types.ts';
 import type { JudgeCoreScore } from './judge-core.ts';
+import { createPlayerScore, defineConditionalResults } from './judge-player-score.ts';
 import type { SessionChart } from './play-session-chart.ts';
-import { createScoreTracker } from './scoring.ts';
 import { isTwoPlayerChart, selectPlaybackChartSide, type SecondPlayer } from './two-player.ts';
 
 /** The ruleset half of a play session (`play-session.ts`): the gauge, the ruleset and each player's score. */
@@ -57,7 +55,7 @@ export interface SessionRuleset {
 
 /** The ruleset the play judges under, with the facts of the chart (1P's side in a two-player play). */
 export function resolveSessionRuleset(input: SessionRulesetInput): SessionRuleset {
-  const { resolvedJSON, playbackChart, options, replay, autoScratch, chartInPlay, chartJudge } = input;
+  const { playbackChart, options, replay, autoScratch } = input;
   const resolvedChart = playbackChart.resolvedChart;
   // The gauge the play runs on and the replay records: one value, so a re-simulation runs the same gauge. A host that
   // only declared it for the log (`recordReplay.gauge`) gets it played too.
@@ -80,41 +78,69 @@ export function resolveSessionRuleset(input: SessionRulesetInput): SessionRulese
   }
   // Two players judge one side each: each side's notes make its own judgment count and TOTAL.
   const twoPlayer = isTwoPlayerChart(playbackChart);
-  const factsChart = twoPlayer ? selectPlaybackChartSide(playbackChart, 1) : playbackChart;
   // The notes AUTO SCRATCH plays, for a ruleset that leaves them out of the count (plugout).
   const autoScratchChannels = autoScratch
     ? resolveAutoScratchChannels(
-        options,
+        resolveAutoScratchSides(options),
         playbackChart.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),
       )
     : undefined;
+  const judging = resolvePlayerJudging(input, autoScratchChannels, {
+    chart: twoPlayer ? selectPlaybackChartSide(playbackChart, 1) : playbackChart,
+    gauge: selectedGauge,
+  });
+  reportResolvedRuleset(options, judging.ruleset);
+  return { ...judging, chartGauge, selectedGauge, twoPlayer, autoScratchChannels };
+}
+
+/** What a player has of their own in how a play judges them. The rest is the play's, and so the same for both players. */
+interface JudgedPlayer {
+  /** The chart with the notes the player judges. */
+  readonly chart: SessionPlaybackChart;
+  readonly gauge: PlayerOptions['gauge'];
+}
+
+/**
+ * The ruleset one player of the play is judged under, and whether an empty gauge ends their judging. An option the
+ * rulesets learn does not compile until it is given a value here and where a replay is judged again
+ * (`resolveRulesetConfig`).
+ */
+function resolvePlayerJudging(
+  { resolvedJSON, chartInPlay, chartJudge, options }: SessionRulesetInput,
+  autoScratchChannels: ReadonlySet<string> | undefined,
+  { chart, gauge }: JudgedPlayer,
+): Pick<SessionRuleset, 'ruleset' | 'endOnFailure'> {
   const ruleset = resolvePlayRuleset(
     chartInPlay,
-    withBeatorajaRules(
-      rulesetChartFactsFromChart(resolvedJSON, factsChart, chartInPlay.judgeRankChanges, options.stageRanks),
-      options,
-    ),
+    rulesetChartFactsFromChart(resolvedJSON, chart, chartInPlay.judgeRankChanges, options.stageRanks),
     options.judgeRuleset ?? 'lr2',
-    {
-      ...leftOutNotesOptions(resolvedJSON, factsChart.scorableNotes, autoScratchChannels, resolvedChart.lnMode),
-      ...judgingOptions(options),
+    withoutUndefined<ResolveRulesetOptions>({
+      ...countLeftOutNotes(resolvedJSON, chart.scorableNotes, chart.resolvedChart, autoScratchChannels),
       bmsonTotalMode: options.bmsonTotalMode,
-      ...practiceRulesetOption(options, playbackChart),
-      ...(selectedGauge !== undefined ? { selectedGauge } : {}),
-      ...(options.bottomShiftableGauge !== undefined ? { bottomShiftableGauge: options.bottomShiftableGauge } : {}),
-      ...(options.gaugeAutoShift !== undefined ? { gaugeAutoShift: options.gaugeAutoShift } : {}),
-      ...(options.judgeWindowMs !== undefined ? { judgeWindowOverrideMs: options.judgeWindowMs } : {}),
-      ...(options.course !== undefined ? { course: courseStageRulesetOptions(options.course) } : {}),
-      ...chartJudge,
-    },
+      // A play runs on the player's pick, which each ruleset reads as one of its own gauges.
+      gauge: undefined,
+      selectedGauge: gauge,
+      gaugeAutoShift: options.gaugeAutoShift,
+      bottomShiftableGauge: options.bottomShiftableGauge,
+      judgeWindowOverrideMs: options.judgeWindowMs,
+      judgeAlgorithm: options.judgeAlgorithm,
+      customJudge: options.customJudge,
+      lr2Gambol: options.lr2Gambol === 1 || options.lr2Gambol === 2 ? options.lr2Gambol : undefined,
+      // PRACTICE and a course have one player.
+      practice: options.practice && resolvePracticeRules(options.practice, resolvedJSON, chart, autoScratchChannels),
+      course: options.course && courseStageRulesetOptions(options.course),
+      chartJudge: chartJudge.chartJudge,
+      strictMine: chartJudge.strictMine,
+    }),
   );
-  reportResolvedRuleset(options, ruleset);
-  const endOnFailure = resolveGaugeEndOnFailure(
-    options.gaugeAutoShift,
-    options.endOnFailure,
-    options.course === undefined ? ruleset.gaugeSource : undefined,
-  );
-  return { ruleset, chartGauge, selectedGauge, twoPlayer, autoScratchChannels, endOnFailure };
+  return {
+    ruleset,
+    endOnFailure: resolveGaugeEndOnFailure(
+      options.gaugeAutoShift,
+      options.endOnFailure,
+      options.course === undefined ? ruleset.gaugeSource : undefined,
+    ),
+  };
 }
 
 /**
@@ -148,42 +174,28 @@ function resolvePlayRuleset(
   };
 }
 
-/** The facts with the beatoraja release a replay was played by, which every ruleset's beatoraja gauges read. */
-function withBeatorajaRules(
-  facts: RulesetChartFacts,
-  { beatorajaRules }: Pick<PlayerOptions, 'beatorajaRules'>,
-): RulesetChartFacts {
-  return beatorajaRules === undefined ? facts : { ...facts, beatorajaRules };
-}
-
-/** The player's options for how a press is judged, which a two-player play uses for both sides. */
-function judgingOptions(
-  options: Pick<PlayerOptions, 'customJudge' | 'judgeAlgorithm' | 'lr2Gambol'>,
-): Pick<NonNullable<Parameters<typeof resolveRuleset>[2]>, 'customJudge' | 'judgeAlgorithm' | 'lr2Gambol'> {
-  return {
-    ...(options.judgeAlgorithm !== undefined ? { judgeAlgorithm: options.judgeAlgorithm } : {}),
-    ...(options.customJudge !== undefined ? { customJudge: options.customJudge } : {}),
-    ...(options.lr2Gambol === 1 || options.lr2Gambol === 2 ? { lr2Gambol: options.lr2Gambol } : {}),
-  };
-}
-
 /** A PRACTICE play's own gauge, TOTAL and judge rank over the notes of its whole chart. */
-function practiceRulesetOption(
-  options: Pick<PlayerOptions, 'practice'>,
-  playbackChart: Pick<SessionPlaybackChart, 'practiceSourceNotes'>,
-): { practice?: NonNullable<Parameters<typeof resolveRuleset>[2]>['practice'] } {
-  const practice = options.practice;
-  if (practice === undefined) return {};
-  return {
-    practice: {
-      sourceNotes: playbackChart.practiceSourceNotes ?? { normal: 0, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
-      gauge: practice.gauge,
-      startGauge: practice.startGauge,
-      ...(practice.gaugeCategory !== undefined ? { gaugeCategory: practice.gaugeCategory } : {}),
-      ...(practice.total !== undefined ? { total: practice.total } : {}),
-      ...(practice.judgeRank !== undefined ? { judgeRank: practice.judgeRank } : {}),
-    },
-  };
+function resolvePracticeRules(
+  { gauge, startGauge, gaugeCategory, total, judgeRank }: NonNullable<PlayerOptions['practice']>,
+  json: BeMusicJSON,
+  { practiceSourceNotes = [], resolvedChart }: Pick<SessionPlaybackChart, 'practiceSourceNotes' | 'resolvedChart'>,
+  autoScratchChannels: ReadonlySet<string> | undefined,
+): PracticeRules {
+  return withoutUndefined<PracticeRules>({
+    sourceNotes: countChartNotes({
+      scorableNotes: practiceSourceNotes,
+      conditionalBlocks: json.prepared?.conditionalBlocks,
+      lnMode: resolvedChart.lnMode,
+    }),
+    sourceLeftOut: withoutUndefined<LeftOutNotes>(
+      countLeftOutNotes(json, practiceSourceNotes, resolvedChart, autoScratchChannels),
+    ),
+    gauge,
+    startGauge,
+    gaugeCategory,
+    total,
+    judgeRank,
+  });
 }
 
 export interface SessionScores {
@@ -209,17 +221,7 @@ export function createSessionScores(
   const { score, summary, resetScore: resetPrimaryScore } = createPlayerScore(resolved.ruleset, courseCarry);
   const secondPlayer: SecondPlayer | undefined = resolved.twoPlayer
     ? {
-        ...createSecondPlayer(
-          input.resolvedJSON,
-          playbackChart,
-          input.chartInPlay,
-          options,
-          resolved.selectedGauge,
-          resolved.chartGauge,
-          input.chartJudge,
-          resolved.autoScratchChannels,
-          playbackChart.resolvedChart.lnMode,
-        ),
+        ...createSecondPlayer(input, resolved),
         ...(conditionals.conditional2P !== undefined ? { conditional: conditionals.conditional2P } : {}),
       }
     : undefined;
@@ -227,7 +229,7 @@ export function createSessionScores(
   if (conditionals.conditional !== undefined) {
     defineConditionalResults(
       { ruleset: resolved.ruleset, score },
-      secondPlayer === undefined ? playbackChart : selectPlaybackChartSide(playbackChart, 1),
+      readConditionalChart(secondPlayer === undefined ? playbackChart : selectPlaybackChartSide(playbackChart, 1)),
       conditionals.conditional,
       resolved.autoScratchChannels,
     );
@@ -235,7 +237,7 @@ export function createSessionScores(
   if (secondPlayer?.conditional !== undefined) {
     defineConditionalResults(
       secondPlayer,
-      selectPlaybackChartSide(playbackChart, 2),
+      readConditionalChart(selectPlaybackChartSide(playbackChart, 2)),
       secondPlayer.conditional,
       resolved.autoScratchChannels,
     );
@@ -251,149 +253,45 @@ export function createSessionScores(
   };
 }
 
-/**
- * Makes the summary of a player whose chart has `#CONDITIONAL` blocks show what its note count cannot tell, read live as
- * its combos are: how many judgments the play has to make ({@link createConditionalNoteCounter}) and whether it is a full
- * combo so far ({@link isConditionalFullCombo}).
- */
-function defineConditionalResults(
-  player: Pick<SecondPlayer, 'ruleset' | 'score'>,
-  chart: SessionPlaybackChart,
-  conditional: ConditionalPlay,
-  autoScratchChannels: ReadonlySet<string> | undefined,
-): void {
-  const { summary, scoreTracker } = player.score;
-  const { autoScratchUnjudged, comboBreaksOnEmptyPoor, noteCount, oneMissPerNote } = player.ruleset;
-  const notes = {
-    conditional,
-    scorableNotes: chart.scorableNotes,
-    ...(autoScratchUnjudged === true && autoScratchChannels !== undefined
-      ? { uncountedChannels: autoScratchChannels }
-      : {}),
-  };
-  const playedNoteCount = createConditionalNoteCounter({
-    ...notes,
-    chartLNMode: chart.resolvedChart.lnMode,
-    noteCount,
-  });
-  const facts = { ...notes, playedNoteCount, summary, oneMissPerNote };
-  Object.defineProperties(summary, {
-    playedNoteCount: { get: playedNoteCount, enumerable: true, configurable: true },
-    fullCombo: {
-      get: () => isConditionalFullCombo(comboBreaksOnEmptyPoor ? { ...facts, combo: scoreTracker.combo } : facts),
-      enumerable: true,
-      configurable: true,
-    },
-  });
-}
-
-/** A player's score and gauge on `ruleset`, and how to put them back to the play's start. */
-function createPlayerScore(
-  ruleset: RulesetConfig,
-  courseCarry: ReturnType<typeof courseStageCarryCombo> | undefined,
-): { score: JudgeCoreScore; summary: PlayerSummary; resetScore: () => void } {
-  const { reset: resetSummary, ...initialSummary } = createInitialPlayerSummary(ruleset, ruleset.noteCount);
-  const score: JudgeCoreScore = {
-    ...initialSummary,
-    scoreTracker: createScoreTracker({
-      moneyScore: ruleset.moneyScore,
-      plugoutScore: ruleset.plugoutScore === true,
-      ...(courseCarry !== undefined ? { course: courseCarry } : {}),
-    }),
-  };
-  const summary: PlayerSummary = score.summary;
-  const tracker = score.scoreTracker;
-  // The summary reads the combos off the tracker the judges update, so it always shows the live ones.
-  Object.defineProperties(summary, {
-    combo: { get: () => tracker.combo, enumerable: true, configurable: true },
-    maxCombo: { get: () => tracker.maxCombo, enumerable: true, configurable: true },
-  });
-  if (tracker.course !== undefined) {
-    // The same object the tracker updates, so the summary always shows the live course combo.
-    summary.course = tracker.course;
-  }
-  return {
-    score,
-    summary,
-    resetScore: () => {
-      resetSummary();
-      tracker.combo = 0;
-      tracker.maxCombo = 0;
-      if (tracker.course !== undefined && courseCarry !== undefined) {
-        tracker.course.combo = courseCarry.combo;
-        tracker.course.maxCombo = Math.max(courseCarry.maxCombo, courseCarry.combo);
-      }
-    },
-  };
+function readConditionalChart({
+  scorableNotes,
+  resolvedChart: { lnMode },
+}: SessionPlaybackChart): Parameters<typeof defineConditionalResults>[1] {
+  return { scorableNotes, lnMode };
 }
 
 /** The 2P player of a two-player play: its own gauge (`gauge2P`) on its own side's notes. */
 function createSecondPlayer(
-  resolvedJSON: BeMusicJSON,
-  playbackChart: SessionPlaybackChart,
-  chartInPlay: ChartInPlay,
-  options: PlayerOptions,
-  selectedGauge: PlayerOptions['gauge'],
-  chartGauge: PlayerOptions['gauge'],
-  chartJudge: ChartJudgeOption,
-  autoScratchChannels: ReadonlySet<string> | undefined,
-  chartLNMode: ResolvedChart['lnMode'],
+  input: SessionRulesetInput,
+  { chartGauge, selectedGauge, autoScratchChannels }: SessionRuleset,
 ): SecondPlayer {
-  const gauge = chartGauge ?? options.gauge2P ?? selectedGauge;
-  const side = selectPlaybackChartSide(playbackChart, 2);
-  const ruleset = resolvePlayRuleset(
-    chartInPlay,
-    withBeatorajaRules(rulesetChartFactsFromChart(resolvedJSON, side, chartInPlay.judgeRankChanges), options),
-    options.judgeRuleset ?? 'lr2',
-    {
-      ...leftOutNotesOptions(resolvedJSON, side.scorableNotes, autoScratchChannels, chartLNMode),
-      // How a press is judged is the play's too: both players' presses are judged alike.
-      ...judgingOptions(options),
-      bmsonTotalMode: options.bmsonTotalMode,
-      ...(gauge !== undefined ? { selectedGauge: gauge } : {}),
-      // Gauge auto-shift is the play's, so the second player's gauge shifts as the first's does (and as a replay of
-      // either side re-simulates it).
-      ...(options.bottomShiftableGauge !== undefined ? { bottomShiftableGauge: options.bottomShiftableGauge } : {}),
-      ...(options.gaugeAutoShift !== undefined ? { gaugeAutoShift: options.gaugeAutoShift } : {}),
-      ...(options.judgeWindowMs !== undefined ? { judgeWindowOverrideMs: options.judgeWindowMs } : {}),
-      ...chartJudge,
-    },
-  );
-  const { score, summary, resetScore } = createPlayerScore(ruleset, undefined);
-  return {
-    ruleset,
-    score,
-    summary,
-    resetScore,
-    endOnFailure: resolveGaugeEndOnFailure(
-      options.gaugeAutoShift,
-      options.endOnFailure,
-      options.course === undefined ? ruleset.gaugeSource : undefined,
-    ),
-    ...(gauge !== undefined ? { gauge } : {}),
-  };
+  const gauge = chartGauge ?? input.options.gauge2P ?? selectedGauge;
+  const chart = selectPlaybackChartSide(input.playbackChart, 2);
+  const judging = resolvePlayerJudging(input, autoScratchChannels, { chart, gauge });
+  const { score, summary, resetScore } = createPlayerScore(judging.ruleset, undefined);
+  return { ...judging, score, summary, resetScore, ...(gauge !== undefined ? { gauge } : {}) };
 }
 
 /**
- * The notes a play leaves out of plugout's note count, as ruleset options: those AUTO SCRATCH plays, and the judged LRX
- * chain notes that start their lane, unless AUTO SCRATCH already leaves them out. They are taken out of the chart's
- * count, which holds only the `#DEFAULT` branches of its `#CONDITIONAL` blocks, so the other branches' are not counted.
+ * The ones of `scorableNotes` left out of plugout's note count: those AUTO SCRATCH plays, and the judged LRX chain notes
+ * that start their lane, unless AUTO SCRATCH already leaves them out. They are taken out of the chart's count, which
+ * holds only the `#DEFAULT` branches of its `#CONDITIONAL` blocks, so the other branches' are not counted.
  */
-function leftOutNotesOptions(
+function countLeftOutNotes(
   json: BeMusicJSON,
-  notes: readonly TimedPlayableNote[],
+  scorableNotes: readonly TimedPlayableNote[],
+  { lnMode }: Pick<SessionPlaybackChart['resolvedChart'], 'lnMode'>,
   autoScratchChannels: ReadonlySet<string> | undefined,
-  chartLNMode: ResolvedChart['lnMode'],
-): Pick<NonNullable<Parameters<typeof resolveRuleset>[2]>, 'autoScratchNotes' | 'uncountedNotes'> {
+): EveryField<LeftOutNotes> {
+  const conditionalBlocks = json.prepared?.conditionalBlocks;
   const autoScratch: TimedPlayableNote[] = [];
   const uncounted: TimedPlayableNote[] = [];
-  for (const note of notes) {
-    if (isConditionalAlternative(note.event, json.bms.conditionalBlocks)) continue;
+  for (const note of scorableNotes) {
+    if (isConditionalAlternative(note.event, conditionalBlocks)) continue;
     if (autoScratchChannels?.has(note.channel) === true) autoScratch.push(note);
     else if (note.event.lrx?.chain === true) uncounted.push(note);
   }
-  return {
-    ...(autoScratch.length > 0 ? { autoScratchNotes: countRulesetNotesOf(autoScratch, chartLNMode) } : {}),
-    ...(uncounted.length > 0 ? { uncountedNotes: countRulesetNotesOf(uncounted, chartLNMode) } : {}),
-  };
+  const count = (notes: readonly TimedPlayableNote[]) =>
+    notes.length > 0 ? countChartNotes({ scorableNotes: notes, conditionalBlocks, lnMode }) : undefined;
+  return { autoScratchNotes: count(autoScratch), uncountedNotes: count(uncounted) };
 }

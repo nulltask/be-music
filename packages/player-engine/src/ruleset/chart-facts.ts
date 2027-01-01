@@ -1,9 +1,16 @@
 import { resolveChart, resolveChartLongNoteMode, type ResolvedChart } from '@be-music/chart-model';
-import { type BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicJSON, PreparedChart } from '@be-music/chart-source';
 import { isConditionalAlternative } from '../core/conditional-branches.ts';
-import { resolveJudgeRankPercent } from '../core/judge-window.ts';
+import { readChartJudgeRank } from '../core/judge-window.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
-import { createEmptyRulesetNoteCounts, type RulesetChartFacts } from './facts.ts';
+import {
+  createEmptyRulesetNoteCounts,
+  tallyRulesetNote,
+  type RulesetChartFacts,
+  type RulesetJudgeRankFacts,
+  type RulesetNoteTally,
+} from './facts.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Chart-side inputs the engine already has when it builds a play: the resolved JSON plus the prepared note arrays.
@@ -15,39 +22,40 @@ export interface EngineRulesetChartInput {
   /** `resolveLaneDisplayMode` output — picks beatoraja's per-mode window tables. */
   laneDisplayMode: string;
   /** The resolved chart the notes came from (`PreparedPlaybackChartData.resolvedChart`); resolved from `json` if absent. */
-  resolvedChart?: ChartJudgeRankSource & Pick<ResolvedChart, 'lnMode' | 'total'>;
+  resolvedChart?: Pick<ResolvedChart, 'lnMode' | 'total'>;
 }
 
-/** The chart's own judge rank, which holds from its start. */
-interface ChartJudgeRankSource {
-  readonly judgeRank: Pick<ResolvedChart['judgeRank'], 'rank' | 'exRank'>;
+/** What a chart's notes are counted from. Every part is required, so a count has to say what it leaves out. */
+export interface ChartNoteCountInput {
+  /** The judged notes only, as {@link EngineRulesetChartInput.scorableNotes}. */
+  readonly scorableNotes: readonly TimedPlayableNote[];
+  /** The chart's `#CONDITIONAL` blocks, `undefined` for a chart without any. */
+  readonly conditionalBlocks: PreparedChart['conditionalBlocks'];
+  /** The mode of the long notes that name none of their own. */
+  readonly lnMode: ResolvedChart['lnMode'];
 }
 
 /**
- * The judge-rank inputs a ruleset reads, as `RulesetChartFacts` / `ReplayChart` record them: the LR2-axis percent and
- * the chart's own `#RANK` / `#DEFEXRANK` (bmson `judge_rank`) from the resolved chart.
+ * Counts the notes of a chart by kind: its judged notes, with every `#CONDITIONAL` block on its `#DEFAULT` branch. The
+ * note count, the gauge and a PRACTICE range's TOTAL all rest on this count.
  */
-export function resolveChartJudgeRankFacts(
-  json: BeMusicJSON,
-  resolved: ChartJudgeRankSource,
-): { percent: number; sourceRank?: number; sourceExRank?: number } {
-  const judgeRank: { percent: number; sourceRank?: number; sourceExRank?: number } = {
-    percent: resolveJudgeRankPercent(json),
-  };
-  if (resolved.judgeRank.rank !== undefined) {
-    judgeRank.sourceRank = resolved.judgeRank.rank;
-  }
-  if (resolved.judgeRank.exRank !== undefined) {
-    judgeRank.sourceExRank = resolved.judgeRank.exRank;
-  }
-  return judgeRank;
+export function countChartNotes({ scorableNotes, conditionalBlocks, lnMode }: ChartNoteCountInput): RulesetNoteTally {
+  const counts = createEmptyRulesetNoteCounts();
+  for (const note of scorableNotes)
+    if (!isConditionalAlternative(note.event, conditionalBlocks)) tallyRulesetNote(counts, note, lnMode);
+  return counts;
+}
+
+/** The TOTAL the chart names, as `RulesetChartFacts` / `ReplayChart` record it. */
+export function readChartTotal({ total }: Pick<ResolvedChart, 'total'>): RulesetChartFacts['total'] {
+  return total.value === undefined ? undefined : { value: total.value, unit: total.unit };
 }
 
 /** `#EXRANKxx` changes as `RulesetChartFacts` and `ReplayChart` record them, in microseconds. */
 export function toRulesetRankTimeline(
   changes: ReadonlyArray<{ seconds: number; exRankValue: number }>,
 ): Array<{ timeUs: number; exRankValue: number }> {
-  return changes.map(({ seconds, exRankValue }) => ({ timeUs: Math.round(seconds * 1_000_000), exRankValue }));
+  return changes.map(({ seconds, exRankValue }) => ({ timeUs: toMicroseconds(seconds), exRankValue }));
 }
 
 /** Chart-level long-note mode after `#LNMODE` / bmson `info.ln_type` resolution (`@be-music/chart-model`). */
@@ -70,41 +78,32 @@ export function rulesetChartFactsFromChart(
 ): RulesetChartFacts {
   const resolved = chart.resolvedChart ?? resolveChart(json);
   const chartLNMode = resolved.lnMode;
-  const notes = createEmptyRulesetNoteCounts();
-  for (const note of chart.scorableNotes) {
-    // A `#CONDITIONAL` block's alternatives are not counted: the chart is counted with its `#DEFAULT` branches.
-    if (isConditionalAlternative(note.event, json.bms.conditionalBlocks)) continue;
-    const hasTail =
-      typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
-    if (hasTail) {
-      notes.long[note.longNoteMode ?? chartLNMode] += 1;
-    } else {
-      notes.normal += 1;
-    }
-  }
+  const notes = countChartNotes({
+    scorableNotes: chart.scorableNotes,
+    conditionalBlocks: json.prepared?.conditionalBlocks,
+    lnMode: chartLNMode,
+  });
 
-  const judgeRank: RulesetChartFacts['judgeRank'] = resolveChartJudgeRankFacts(json, resolved);
+  const judgeRank: RulesetJudgeRankFacts = readChartJudgeRank(json);
   if (dynamicJudgeRankChanges.length > 0) {
     judgeRank.timeline = toRulesetRankTimeline(dynamicJudgeRankChanges);
   }
   if (stageRanks.length > 0) {
     judgeRank.stageRanks = stageRanks.map((change) => ({
-      timeUs: Math.round(change.seconds * 1_000_000),
+      timeUs: toMicroseconds(change.seconds),
       rank: change.rank,
       table: change.table,
     }));
   }
 
   const facts: RulesetChartFacts = {
-    sourceFormat: json.sourceFormat === 'bmson' || json.sourceFormat === 'lrx' ? json.sourceFormat : 'bms',
+    sourceFormat: json.sourceFormat,
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,
     notes,
   };
-  if (json.bmson.info.totalUnit !== undefined) facts.totalUnit = json.bmson.info.totalUnit;
-  if (resolved.total.value !== undefined) {
-    facts.total = resolved.total.value;
-  }
+  const total = readChartTotal(resolved);
+  if (total !== undefined) facts.total = total;
   return facts;
 }

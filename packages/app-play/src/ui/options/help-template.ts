@@ -16,8 +16,8 @@ export const OPTIONS_HELP_TEMPLATE = html`
         </li>
         <li>
           Every setting is remembered in this browser and restored on your next visit.
-          <strong>Advanced → Reset settings and reload</strong> returns them all to their defaults (your best records
-          stay).
+          <strong>Advanced → Reset settings and reload</strong> returns them all to their defaults. Your library,
+          favorites, level edits and records stay.
         </li>
         <li>
           Settings that shape a play (lane options, gauge, modifiers, judgment windows) are locked while it runs and
@@ -35,8 +35,8 @@ export const OPTIONS_HELP_TEMPLATE = html`
         <dl class="help-menu-items">
           <dt>Judgment windows</dt>
           <dd>
-            Choose LR2, beatoraja, DX Mode or plugout. This sets the judgment windows, default gauge rules and personal
-            bests shown on the select screen.
+            Choose LR2, beatoraja or DX Mode. This sets the judgment windows, default gauge rules and personal bests
+            shown on the select screen.
           </dd>
           <dt>Record kept</dt>
           <dd>
@@ -561,8 +561,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dt>Difficulty tables</dt>
           <dd>
             The difficulty tables whose courses are listed, imported again each time you open the player. Add one by its
-            page or header JSON URL, remove one to take its courses off the select screen, and add the well-known tables
-            back with Add default tables.
+            page or header JSON URL, and remove one to take its courses off the select screen.
           </dd>
         </dl>
       </section>
@@ -826,11 +825,14 @@ export const OPTIONS_HELP_TEMPLATE = html`
         <h4 class="help-menu-folder-title">Scoreboard</h4>
         <dl class="help-menu-items">
           <dt>Submit to Scoreboard</dt>
-          <dd>Sends each finished play to the Scoreboard (off by default).</dd>
+          <dd>
+            Sends each finished play to the Scoreboard (off by default). A play made offline is kept in this browser and
+            sent once you are online again.
+          </dd>
           <dt>Submit when</dt>
           <dd>
-            Sends a play only when it beats your best EX-SCORE on the chart, its first play always (default), or every
-            play. Course runs are always sent.
+            Sends a play only when it beats the best EX-SCORE this browser has sent to the Scoreboard for the chart, its
+            first play always (default), or every play. Course runs are always sent.
           </dd>
           <dt>Account</dt>
           <dd>
@@ -866,7 +868,10 @@ export const OPTIONS_HELP_TEMPLATE = html`
             (BGA video transcode) The size BGA videos are shrunk to; Off keeps theirs. Applies from the next chart.
           </dd>
           <dt>Reset settings and reload</dt>
-          <dd>Returns every setting to its default and reloads; best records stay.</dd>
+          <dd>
+            Returns every setting in this dialog to its default, on your account too, and reloads. Your library,
+            difficulty tables, favorites, level edits and records stay.
+          </dd>
         </dl>
       </section>
 

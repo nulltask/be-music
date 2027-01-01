@@ -9,8 +9,14 @@
       "title": "negative BPM test 1 (#BPMxx -65 via ch08)",
       "artist": "Be-Music Dev Team",
       "playLevel": 1,
-      "rank": 2,
-      "total": 300
+      "rank": {
+        "value": 2,
+        "unit": "index"
+      },
+      "total": {
+        "value": 300,
+        "unit": "absolute"
+      }
     },
     "resources": {
       "wav": {
@@ -24,12 +30,14 @@
         "02": -65
       },
       "stop": {},
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
     "bms": {
       "lnObjs": [],
-      "exRank": {},
       "argb": {},
       "stp": [],
       "wavCmds": [],
@@ -38,8 +46,6 @@
       "exWAV": {},
       "exBMP": {},
       "bga": {},
-      "scroll": {},
-      "speed": {},
       "swBGA": {},
       "player": 1
     },
@@ -155,10 +161,11 @@
         "laneMode": "5 KEY SP",
         "lnMode": 1,
         "judgeRank": {
-          "percent": 75,
-          "sourceRank": 2
+          "rank": {
+            "value": 2,
+            "unit": "index"
+          }
         },
-        "noteCount": 23,
         "headerBPM": 130,
         "bpmRange": {
           "min": 65,
@@ -171,7 +178,10 @@
         "artist": "Be-Music Dev Team",
         "genre": "TEST",
         "playLevel": "1",
-        "total": 300
+        "total": {
+          "value": 300,
+          "unit": "absolute"
+        }
       },
       "notes": [
         "1846154 11 normal",

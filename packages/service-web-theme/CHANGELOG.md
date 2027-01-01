@@ -1,5 +1,23 @@
 # @be-music/service-web-theme
 
+## 0.8.0
+
+### Minor Changes
+
+- 39b0807: Add `watchInPlaceUpdates()` and `holdControls()` to the client entry. The first follows each htmx update by itself and refuses an answer of a failing server or one without the page's part, which htmx would put into the page as nothing; the second turns controls off during an action and leaves those the server keeps off alone.
+- ad0c110: Clarify that one account works across Be-Music services and separate the sign-up action from its prompt in the Japanese and English sign-in panels.
+  
+  Explain the benefits of registration and email-free passkey sign-up, and let players switch back to sign-in.
+  
+  Status messages (`be-music-status`) can show a success or error icon and folded technical details through the new `state` and `detail` properties.
+
+### Patch Changes
+
+- 5f848a8: Separate service links from account settings and sign-out actions in the shared menu. Update the service switcher descriptions in English and Japanese.
+- dd8cf08: Update the shared stylesheet to Basecoat 1.5.2. Selects on narrow screens now use 16px text, the size the text fields there already had, and large panels have slightly rounder corners (18px instead of 16px).
+- 16998da: Show a triangle before the label of every folded section, turned down while it is open. Basecoat's collapsible hides the browser's own, so most folds looked like plain text.
+- d56eefc: The account menu takes a `moderation` link, with a shield icon, for a service's moderators.
+
 ## 0.7.0
 
 ### Minor Changes

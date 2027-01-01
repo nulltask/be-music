@@ -4,17 +4,17 @@
 
 `@be-music/shared-utils` owns general operations reused across packages. Import narrow subpaths in browser and runtime-neutral code; the package root also exports Node-specific file and logging helpers.
 
-| Entry                                   | Runtime          | Purpose                                                                                      |
-| --------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
-| `./core`                                | Browser and Node | Numeric bounds, fractions, ASCII codes, asset entries and paths                              |
-| `./hash`                                | Browser and Node | Synchronous, incremental and native asynchronous SHA-256, and synchronous MD5                |
-| `./png`                                 | Browser and Node | Decoding a PNG to RGBA8 pixels without a canvas                                              |
-| `./path`, `./log`, `./cli-path`         | Node             | Asset lookup on disk, file loggers and CLI path arguments; also exported by the package root |
-| `./workerize`, `./optional-node-module` | Node             | Worker startup and optional native modules; not exported by the package root                 |
-| `./async`                               | Browser and Node | Bounded waiting for cleanup with an injectable timer                                         |
-| `./cli`                                 | Node             | Main-module detection for normal CLI and SEA startup                                         |
-| `./pcm`                                 | Node             | Stereo PCM16 output into buffers                                                             |
-| `./zip`                                 | Browser and Node | Unpacking a ZIP with its file names read as they were written                                |
+| Entry                                   | Runtime          | Purpose                                                                       |
+| --------------------------------------- | ---------------- | ----------------------------------------------------------------------------- |
+| `./core`                                | Browser and Node | Numeric bounds, fractions, ASCII codes, asset entries and paths               |
+| `./hash`                                | Browser and Node | Synchronous, incremental and native asynchronous SHA-256, and synchronous MD5 |
+| `./png`                                 | Browser and Node | Decoding a PNG to RGBA8 pixels without a canvas                               |
+| `./log`, `./cli-path`                   | Node             | File loggers and CLI path arguments; also exported by the package root        |
+| `./workerize`, `./optional-node-module` | Node             | Worker startup and optional native modules; not exported by the package root  |
+| `./async`                               | Browser and Node | Bounded waiting for cleanup with an injectable timer                          |
+| `./cli`                                 | Node             | Main-module detection for normal CLI and SEA startup, and reading CLI options |
+| `./pcm`                                 | Node             | Stereo PCM16 output into buffers                                              |
+| `./zip`                                 | Browser and Node | Unpacking a ZIP with its file names read as they were written                 |
 
 ## Hashing
 
@@ -33,6 +33,12 @@ The optional scheduler takes a callback and a duration and returns a cancellatio
 ## CLI startup
 
 `isCLIEntryPoint(() => import.meta.url, options?)` checks the process entry file and rejects worker-thread startup. Reading the module URL inside the callback lets the helper handle unavailable `import.meta` in SEA/CJS bundles. `allowExecutableFallback: true` permits a match against `process.execPath` only when the module URL cannot be used. A usable module URL that names another file never activates this fallback.
+
+## CLI options
+
+A command-line tool lists its options once, in a table of `CLIOptionSection`s. `parseCLIOptions(rawArgs, sections, args, maxPositional)` reads the arguments with it and `describeCLIOptions(sections)` writes the usage from it, so an option cannot be read and missing from the usage. An entry is a set of switches, an option with a value, or an option of an earlier version with the reason why it is gone.
+
+What the table does not cover is an error, never ignored: an unknown option, a missing value, a value the option does not take, and more arguments than `maxPositional`. A value follows its option or an equals sign (`--gauge HARD`, `--gauge=HARD`), and after `--` nothing is an option. `parseCLINumber` takes a whole number text only (`12ms` is an error) and checks its limits; `cliNumberOption` and `cliPathOption` make the entries that store a number or a path.
 
 ## Existing numeric helpers
 

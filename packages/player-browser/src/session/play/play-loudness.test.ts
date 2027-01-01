@@ -34,7 +34,6 @@ function inputOf(samples: Record<string, number> = { 'bgm.wav': 2 }, withKeysoun
     chart.resources.wav.BB = 'key.wav';
   }
   return {
-    chart,
     resolved: resolveChart(chart, { inferBmsLNTypeWhenMissing: false }),
     decodedSamples: new Map(
       Object.entries(samples).map(([path, duration]) => [decodedSampleKey(path), { duration } as AudioBuffer]),
@@ -360,9 +359,12 @@ describe('startPlayLoudnessAnalysis', () => {
     const input = inputOf();
     return {
       options: { loudnessNormalization: true, ...options },
-      chart: { chart: input.chart },
-      resolvedChart: input.chart,
-      preparedChart: { resolvedChart: input.resolved, totalSeconds: 2 },
+      preparedChart: {
+        resolvedChart: input.resolved,
+        defaultChart: input.resolved,
+        everyBranch: input.resolved,
+        totalSeconds: 2,
+      },
       disposed: false,
       audioBus: {
         getMode: () => 'split',

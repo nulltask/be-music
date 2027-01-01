@@ -109,6 +109,18 @@ export function registerParserExportsCases(define: DefineBenchmarkCase): void {
       parserAPI.removeBMSHeader(fixtures.sampleBmsJSON, 'VOLWAV');
     },
   });
+  defineCore('chart-parser.listObjectLinesOutsideControlFlow', {
+    run: (fixtures) => {
+      parserAPI.listObjectLinesOutsideControlFlow(fixtures.largeControlFlowJSON.preservation.bms.sourceLines);
+    },
+  });
+
+  defineCore('chart-parser.listPlacesOutsideControlFlow', {
+    run: (fixtures) => {
+      parserAPI.listPlacesOutsideControlFlow(fixtures.largeControlFlowJSON.bms.controlFlow);
+    },
+  });
+
   defineCore('chart-parser.canonicalizeBMSCharset', {
     run: () => {
       parserAPI.canonicalizeBMSCharset('Shift-JIS');

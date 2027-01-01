@@ -28,7 +28,7 @@ import { tableListBody } from './browse-pages.ts';
 import { libraryAddURL, listState, parseList, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
 import { STUDIO_PATH } from './layout.ts';
-import { tableEditBody, tablePublicBody, tablesBody, type TableEditInput } from './table-pages.ts';
+import { tableEditBody, tableMeta, tablePublicBody, tablesBody, type TableEditInput } from './table-pages.ts';
 import { tableText } from './table-text.ts';
 import {
   authorOrSignIn,
@@ -37,7 +37,10 @@ import {
   frameFor,
   generationOf,
   idParam,
+  localeOf,
+  listFrame,
   page,
+  publicFrame,
   parse,
   seeOther,
   text,
@@ -109,7 +112,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
     const frame = await frameFor(c, actor);
     return page(
       c,
-      frame,
+      publicFrame(c, frame, tableMeta(frame.locale, served, served.table.visibility === 'public')),
       served.table.name,
       tablePublicBody(frame.locale, {
         issuer: c.env.AUTH_ISSUER,
@@ -125,7 +128,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
     const result = await searchTables(c, parseList(c));
     return page(
       c,
-      frame,
+      listFrame(c, frame, '/difficulty-tables', browseText(frame.locale).tablesLead),
       tableText(frame.locale).tables,
       tableListBody(frame.locale, { ...listState(c, result.nextCursor), items: result.items }),
     );
@@ -201,7 +204,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
       });
     }
     const releases = await suggestReleases(c, q);
-    return c.json({ items: releases.map((release) => releaseSuggestion(release, c.env.AUTH_ISSUER)) });
+    return c.json({ items: releases.map((release) => releaseSuggestion(localeOf(c), release, c.env.AUTH_ISSUER)) });
   });
   pages.post('/tables/:id/release', async (c) => {
     const author = await authorOrSignIn(c);

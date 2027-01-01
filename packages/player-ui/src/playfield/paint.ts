@@ -74,7 +74,7 @@ const BGA_CANVAS_SIZE = 256;
 
 /**
  * The BGA as BMS players composite it: the POOR image in place of the base and layer while a POOR shows, the base
- * opaque over black, the layer over it. A still image whose long edge fits the 256x256 BGA canvas keeps its size there,
+ * opaque over black, the layer over it, and a chart's `#VIDEOFILE` under them all. A still image whose long edge fits the 256x256 BGA canvas keeps its size there,
  * centered horizontally against the top edge; a larger image fills the rect. A video keeps its aspect, centered in the
  * rect over black, as the built-in view draws it (`preserveVideoAspect`): a 16:9 or 4:3 video is not squeezed square.
  */
@@ -87,6 +87,10 @@ export function paintBGA(ctx: BeMusicPlayfieldPaintContext, data: BeMusicBGAData
   const inheritedAlpha = ctx.globalAlpha;
   for (const stack of frame.stacks ?? [frame]) {
     const alpha = inheritedAlpha * ('alpha' in stack ? stack.alpha : 1);
+    if (stack.videoFile) {
+      ctx.globalAlpha = alpha;
+      drawBGAImage(ctx, stack.videoFile, rect, frame.stacks !== undefined, undefined, stack.bgaMode);
+    }
     const draw = (track: 'base' | 'layer' | 'layer2' | 'poor'): void => {
       const image = stack[track];
       if (!image) return;
@@ -95,7 +99,9 @@ export function paintBGA(ctx: BeMusicPlayfieldPaintContext, data: BeMusicBGAData
         ctx,
         image,
         rect,
-        frame.stacks !== undefined && (track === 'base' || (track === 'poor' && !stack.poorOverlays)),
+        frame.stacks !== undefined &&
+          !stack.videoFile &&
+          (track === 'base' || (track === 'poor' && !stack.poorOverlays)),
         stack.origins?.[track],
         stack.bgaMode,
       );

@@ -1,5 +1,8 @@
+import { generatedTeamAvatarSVG } from '@be-music/service-avatar';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from '../env.ts';
+import { profileBody } from './publisher-pages.ts';
+import { renderHTML } from '@be-music/service-web-theme/server';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
 
 let env: Env;
@@ -36,6 +39,20 @@ describe('profile and Team pages', () => {
     expect((await post('/settings/artist', 'pub-amy', { links: 'http://example.com' })).status).toBe(400);
   });
 
+  test('introduce the Artist once, and link the public page only where the link above leads elsewhere', () => {
+    const artist = { id: 'a', kind: 'artist', slug: 'amy', displayName: 'Amy', bio: '', links: [] } as never;
+    const render = (locale: 'en' | 'ja', acting: boolean) => renderHTML(profileBody(locale, { artist, acting }));
+    const own = render('ja', true);
+    expect(own).toContain('クリエイターの公開ページに表示する、あなたの紹介です。');
+    expect(own).toContain('表示名・ユーザー名・アイコンは、Be-Music アカウントと共通です。');
+    expect(own).toContain('data-add="リンクを追加"');
+    expect(own).not.toContain('href="/artists/amy"');
+    const asTeam = render('en', false);
+    expect(asTeam).toContain('Your introduction on your public creator page.');
+    expect(asTeam).toContain('href="/artists/amy"');
+    expect(asTeam).toContain('You can add up to 8 links.');
+  });
+
   test('read the escapes of an address once, and know no page behind a malformed one', async () => {
     await registry.artistOf('pub-percent', '100%', 'Percent');
     const artist = await registry.request('/artists/100%25');
@@ -53,16 +70,17 @@ describe('profile and Team pages', () => {
     expect(created.status).toBe(303);
     const manage = created.headers.get('location')!;
     const id = /^\/teams\/([0-9a-f-]+)\/manage$/.exec(manage)![1]!;
+    const none = await text('/teams', 'pub-cat');
+    expect(none).toContain('You’re not in a team yet');
+    expect(none).toMatch(/data-empty-teams[^]*?data-dialog-open="new-team-dialog"/);
     const teams = await text('/teams', 'pub-ben');
-    expect(teams).toContain(`href="/teams/${id}/manage"`);
-    // The profile no longer lists Teams; the Teams page and its nested navigation do.
+    expect(teams).toMatch(new RegExp(`data-row-link\\s+href="/teams/${id}/manage"`));
+    expect(teams).toMatch(/href="\/teams\/pub-team"\s*>Public page/);
+    expect(teams).toContain('1 team<');
+    expect(teams.match(/action="\/teams"/g)).toHaveLength(1);
+    // The profile no longer lists Teams; the Teams page does.
     const profile = await text('/settings', 'pub-ben');
     expect(profile).not.toContain('id="teams"');
-    expect(profile).not.toContain('data-team-nav');
-    expect(teams).toContain('data-team-nav');
-    const nested = await text(manage, 'pub-ben');
-    expect(nested).toContain('data-team-nav');
-    expect(nested).toMatch(new RegExp(`href="/teams/${id}/manage"\\s*aria-current="page"`));
     expect((await registry.request(manage, { as: 'pub-cat' })).status).toBe(403);
 
     const search = `/teams/${id}/artist-suggestions?q=pub-cat`;
@@ -76,21 +94,112 @@ describe('profile and Team pages', () => {
     const link = /value="(http[^"]+\/invitations\/[^"]+)"/.exec(page)![1]!.replaceAll('&amp;', '&');
     // The token is shown once: the page does not show it again.
     expect(await text(manage, 'pub-ben')).not.toContain('data-invitation-link');
-    expect((await post(`/teams/${id}/invitations`, 'pub-ben', { artist: 'nobody', role: 'editor' })).status).toBe(404);
+    expect(page).toMatch(/id="invite-dialog"[^>]*data-open-on-load[^]*?data-invitation-link/);
+    // The page is the Team's: what leads back to it does not lead to the form's own path.
+    expect(page).toMatch(new RegExp(`name="returnTo" value="${manage}"`));
+    // Without the script no dialog opens, and the link shows on the page.
+    expect(page.slice(page.indexOf('data-invitation-fallback'))).toContain(link.replaceAll('&', '&amp;'));
+    expect(await text(manage, 'pub-ben')).toMatch(/Pending invitations[^]*?1 invitation<[^]*?pub-cat[^]*?Expires /i);
+
+    // What cannot be sent comes back in the dialog, with what was typed.
+    const unknown = await post(`/teams/${id}/invitations`, 'pub-ben', { artist: '@Nobody', role: 'admin' });
+    expect(unknown.status).toBe(404);
+    const again = await unknown.text();
+    expect(again).toMatch(/id="invite-dialog"[^>]*data-open-on-load/);
+    expect(again).toMatch(/value="admin" selected[^]*?value="nobody"[^]*?No creator has this username/);
+    const present = await post(`/teams/${id}/invitations`, 'pub-ben', { artist: 'pub-ben', role: 'editor' });
+    expect(present.status).toBe(409);
+    expect(await present.text()).toContain('They are already in the team.');
 
     const { pathname, searchParams } = new URL(link);
     expect(await text(`${pathname}?${searchParams}`, 'pub-cat')).toContain(`action="${pathname}/accept"`);
     const accepted = await post(`${pathname}/accept`, 'pub-cat', { token: searchParams.get('token')! });
-    expect(accepted.headers.get('location')).toBe('/teams?notice=joined');
-    expect(await text('/teams?notice=joined', 'pub-cat')).toContain('Pub Team');
+    expect(accepted.headers.get('location')).toBe(`${manage}?notice=joined`);
+    // The member now acts as the Team.
+    expect(accepted.headers.get('set-cookie')).toContain(`registry-publisher=${id}`);
+    expect(await text(`${manage}?notice=joined`, 'pub-cat')).toContain('You joined Pub Team.');
 
     // An owner changes roles; the editor leaves on their own.
     const members = await text(manage, 'pub-ben');
     expect(members).toContain('/members/pub-cat/role');
-    expect((await post(`/teams/${id}/members/pub-cat/role`, 'pub-ben', { role: 'admin' })).status).toBe(303);
+    expect(members).toContain('2 members<');
+    // Removing asks first; the only owner can neither leave nor take another role, and reads why.
+    expect(members).toMatch(/data-dialog-open="remove-member-\d"/);
+    expect(members).toMatch(/<dialog[^>]*id="remove-member-\d"[^]*?action="\/teams\/[^"]+\/members\/pub-cat\/remove"/);
+    expect(members).toMatch(/aria-describedby="only-owner-role"\s+disabled/);
+    expect(members).toMatch(/data-dialog-open="leave-dialog"\s+disabled/);
+    expect(members.match(/Make another member an owner first\./g)).toHaveLength(2);
+    expect(members).not.toContain('<dialog class="dialog" id="leave-dialog"');
+    const editor = await text(manage, 'pub-cat');
+    expect(editor).toMatch(/<dialog[^>]*id="leave-dialog"/);
+    for (const absent of ['invite-dialog', 'remove-member-', 'name="role"', 'id="settings"']) {
+      expect(editor).not.toContain(absent);
+    }
+    const promoted = await post(`/teams/${id}/members/pub-cat/role`, 'pub-ben', { role: 'owner' });
+    expect(promoted.headers.get('location')).toBe(`${manage}?notice=role`);
+    // With another owner, the first may leave.
+    expect(await text(`${manage}?notice=role`, 'pub-ben')).toMatch(/Role changed\.[^]*<dialog[^>]*id="leave-dialog"/);
     const left = await post(`/teams/${id}/members/pub-cat/remove`, 'pub-cat', {});
     expect(left.headers.get('location')).toBe('/teams?notice=left');
     expect(await text('/teams', 'pub-cat')).not.toContain('Pub Team');
+  });
+
+  test('tell the invitee what the invitation offers, or why its link no longer works', async () => {
+    for (const name of ['inv-amy', 'inv-bob', 'inv-cat']) await registry.artistOf(name);
+    const created = await post('/teams', 'inv-amy', { slug: 'inv-team', displayName: 'Inv Team' });
+    const manage = created.headers.get('location')!;
+    const id = manage.split('/')[2]!;
+    const invite = async (role: string) => {
+      const answer = await (await post(`/teams/${id}/invitations`, 'inv-amy', { artist: 'inv-bob', role })).text();
+      const url = new URL(/value="(http[^"]+\/invitations\/[^"]+)"/.exec(answer)![1]!.replaceAll('&amp;', '&'));
+      return { page: url.pathname + url.search, path: url.pathname, token: url.searchParams.get('token')! };
+    };
+    const accept = (link: { path: string; token: string }, as = 'inv-bob') =>
+      post(`${link.path}/accept`, as, { token: link.token });
+
+    const first = await invite('editor');
+    const link = await invite('admin');
+    const offer = await text(link.page, 'inv-bob');
+    expect(offer).toContain('Invitation to Inv Team');
+    expect(offer).toMatch(/INV-AMY invited you[^]*?@inv-team[^]*?Admin<[^]*?invites editors[^]*?Expires/);
+    expect(offer).toMatch(/form="accept-form"/);
+    // The newer invitation replaced the first, whose link says so, also when it is accepted all the same.
+    expect(await text(first.page, 'inv-bob')).toContain('This invitation link no longer works.');
+    const refused = await accept(first);
+    expect(refused.status).toBe(409);
+    expect(await refused.text()).toContain('This invitation link no longer works.');
+
+    // Another Account, a wrong token and an unknown invitation read the same, and name no Team.
+    const wrong = [
+      registry.request(link.page, { as: 'inv-cat' }),
+      registry.request(`${link.path}?token=${'A'.repeat(43)}`, { as: 'inv-bob' }),
+      registry.request(link.path, { as: 'inv-bob' }),
+      registry.request('/invitations/nothing?token=x', { as: 'inv-bob' }),
+      accept(link, 'inv-cat'),
+      accept({ path: link.path, token: 'x' }),
+    ];
+    for (const response of await Promise.all(wrong)) {
+      expect(response.status).toBe(404);
+      const page = await response.text();
+      expect(page).toContain('Invitation not found');
+      expect(page).not.toContain('Inv Team');
+    }
+    const signedOut = await (await registry.request(link.page)).text();
+    expect(signedOut).toContain('Sign in to see the invitation.');
+    expect(signedOut).not.toContain('Inv Team');
+
+    registry.state.clock += 8 * 24 * 60 * 60 * 1000;
+    const expired = await text(link.page, 'inv-bob');
+    expect(expired).toContain('This invitation has expired.');
+    expect(expired).not.toContain('accept-form');
+    expect(await (await accept(link)).text()).toContain('This invitation has expired.');
+
+    const last = await invite('editor');
+    expect((await accept(last)).status).toBe(303);
+    const member = await text(last.page, 'inv-bob');
+    expect(member).toMatch(new RegExp(`already in this team[^]*?href="${manage}"`));
+    await post(`/teams/${id}/members/inv-bob/remove`, 'inv-bob', {});
+    expect(await text(last.page, 'inv-bob')).toContain('This invitation has been used.');
   });
 
   test('rename a Team from its settings', async () => {
@@ -117,10 +226,10 @@ describe('profile and Team pages', () => {
     const generated = await registry.request('/teams/pub-avatar/avatar');
     expect(generated.status).toBe(200);
     expect(generated.headers.get('content-type')).toContain('image/svg+xml');
-    expect(await generated.text()).toContain('<svg');
+    expect(await generated.text()).toBe(generatedTeamAvatarSVG(id));
     expect((await registry.request('/teams/nobody-here/avatar')).status).toBe(404);
     const page = await text(manage, 'pub-eve');
-    expect(page).toMatch(/data-shape="squircle"[^>]*>\s*<img\s+src="\/teams\/pub-avatar\/avatar\?v=g2"/);
+    expect(page).toMatch(/data-shape="squircle"[^>]*>\s*<img\s+src="\/teams\/pub-avatar\/avatar\?v=g0"/);
     expect(page).not.toContain('/avatar/remove');
 
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);

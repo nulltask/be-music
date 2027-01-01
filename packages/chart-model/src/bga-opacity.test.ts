@@ -10,7 +10,7 @@ function event(channel: string, value: string, measure = 0): BeMusicEvent {
 describe('BGA opacity timelines', () => {
   test('decodes all tracks as hex bytes independently of resource-id base', () => {
     const chart = createEmptyJSON('bms');
-    chart.bms.base = 62;
+    chart.idBase = 62;
     chart.events = [event('0B', '01'), event('0c', '80'), event('0D', 'ff'), event('0E', '40')];
     const original = structuredClone(chart);
     expect(buildBGAOpacityTimelines(chart, { eventToSeconds: () => 0 })).toEqual({
@@ -123,7 +123,7 @@ test.each([false, true])('equal-time ARGB/opacity conflicts use source event ord
 
 test('ARGB references honor base-62 case and strict decimal fields, ignoring malformed definitions and rests', () => {
   const chart = createEmptyJSON('bms');
-  chart.bms.base = 62;
+  chart.idBase = 62;
   chart.bms.argb['0a'] = '128,1,2,3';
   chart.bms.argb['0A'] = '64,4,5,6';
   for (const [index, raw] of ['256,1,2,3', '-1,1,2,3', '128x,1,2,3', '1,,2,3', 'FF010203', '1,2,3,4,5'].entries()) {

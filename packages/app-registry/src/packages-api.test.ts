@@ -265,6 +265,9 @@ describe('Packages', () => {
     const native = await json(await registry.request(`/v0/catalogs/package/${pkg.id}`));
     expect(native.entries[0].chartIds).toEqual([chart.chartId]);
     expect(native.entries[0].charts).toEqual([expect.objectContaining({ chartId: chart.chartId })]);
+    // The page's Play link opens on the chart picked, not on the Release's first.
+    const page = await (await registry.request('/packages/bemuse-pick')).text();
+    expect(page).toContain(`?release=${release.id}&amp;chart=${chart.chartId}&amp;from=package%3A${pkg.id}"`);
     const bemuse = await json(await registry.request(`/bemuse/packages/${pkg.id}/index.json`));
     expect(bemuse.songs).toHaveLength(1);
     expect(bemuse.songs[0].charts.map((entry: { md5: string }) => entry.md5)).toEqual([chart.md5]);
@@ -430,20 +433,5 @@ describe('chart subscriptions', () => {
     expect((await registry.request(`/v0/me/subscriptions/chart/${b}`, { method: 'PUT', as: 'chsub-cat' })).status).toBe(
       404,
     );
-  });
-});
-
-describe('URLs from before Packages were renamed from Compilations', () => {
-  test('redirect to their Package URLs with the method and query, and readable across origins', async () => {
-    const id = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';
-    const catalog = await registry.request(`/v0/catalogs/compilation/${id}?page=2`);
-    expect(catalog.status).toBe(308);
-    expect(catalog.headers.get('location')).toBe(`/v0/catalogs/package/${id}?page=2`);
-    expect(catalog.headers.get('access-control-allow-origin')).toBe('*');
-    const bemuse = await registry.request(`/bemuse/compilations/${id}/index.json`);
-    expect(bemuse.headers.get('location')).toBe(`/bemuse/packages/${id}/index.json`);
-    const page = await registry.request('/compilations');
-    expect(page.status).toBe(308);
-    expect(page.headers.get('location')).toBe('/packages');
   });
 });

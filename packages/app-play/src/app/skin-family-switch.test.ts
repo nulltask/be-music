@@ -112,3 +112,41 @@ test('a drop draws the play on the stage with its family, or releases the select
   await h.family.drop('default');
   expect(h.guiState.skinFamilyOverride).toBe('beatoraja');
 });
+
+test.each(['lr2', 'beatoraja'] as const)('restores %s over the initial select screen', async (family) => {
+  const h = harness();
+  h.guiState.skinFamilyOverride = family;
+  await h.router.begin().show(scene<SelectScene>('select'), { role: 'select' });
+  h.loadTheme();
+  await h.family.restore(new Set(['lr2', 'beatoraja']));
+  expect(h.activatePendingTheme[family]).toHaveBeenCalledOnce();
+  expect(h.selectRoute.showSelect).toHaveBeenCalledExactlyOnceWith(CURRENT);
+  expect(h.guiState.skinFamilyOverride).toBe(family);
+});
+
+test.each(['default', 'auto', 'beatoraja'] as const)('a remembered LR2 folder leaves %s alone', async (family) => {
+  const h = harness();
+  h.guiState.skinFamilyOverride = family;
+  await h.family.restore(new Set(['lr2']));
+  expect(h.activatePendingTheme.lr2).not.toHaveBeenCalled();
+  expect(h.selectRoute.dropSelect).not.toHaveBeenCalled();
+  expect(h.guiState.skinFamilyOverride).toBe(family);
+});
+
+test('folders whose skins finish together restore in turn, so the select screen is never dropped for good', async () => {
+  const h = harness();
+  h.guiState.skinFamilyOverride = 'lr2';
+  const select = scene<SelectScene>('select');
+  await h.router.begin().show(select, { role: 'select' });
+  const steps: string[] = [];
+  h.selectRoute.dropSelect.mockImplementation(async () => {
+    steps.push('drop');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  h.selectRoute.showSelect.mockImplementation(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    steps.push('show');
+  });
+  await Promise.all([h.family.restore(new Set(['lr2'])), h.family.restore(new Set(['lr2']))]);
+  expect(steps).toEqual(['drop', 'show', 'drop', 'show']);
+});

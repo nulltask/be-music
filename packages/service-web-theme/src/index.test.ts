@@ -30,6 +30,12 @@ describe('SERVICE_CSS', () => {
     expect(SERVICE_CSS).toMatch(/header nav :is\(a, ?button\)\.btn:active\{[^}]*translate:none/);
     expect(SERVICE_CSS).toContain('.btn:focus-visible');
   });
+
+  it('draws a triangle before every fold, since Basecoat hides the one of the browser', () => {
+    expect(SERVICE_CSS).toContain('summary::-webkit-details-marker{display:none}');
+    expect(SERVICE_CSS).toMatch(/details>summary:not\(\.list-none\)::?before\{[^}]*clip-path:polygon/);
+    expect(SERVICE_CSS).toMatch(/details\[open\]>summary:not\(\.list-none\)::?before\{rotate:90deg\}/);
+  });
 });
 
 describe('SERVICE_STYLESHEET_PATH', () => {

@@ -21,6 +21,20 @@ const BENCH_ZIP = zipSync(
 );
 const BENCH_AUDIO_PCM = Float32Array.from({ length: 4410 }, (_, index) => Math.sin(index / 20));
 
+interface CLIBenchArgs {
+  volume?: number;
+  log?: string;
+}
+const CLI_OPTIONS: readonly cliAPI.CLIOptionSection<CLIBenchArgs>[] = [
+  {
+    title: 'Options:',
+    options: [
+      cliAPI.cliNumberOption('--volume', '<value>', 'volume', 'Volume', { min: 0 }),
+      cliAPI.cliPathOption('--log', 'log', 'Log file'),
+    ],
+  },
+];
+
 const caseInsensitiveFiles = new Map<string, Uint8Array>([['Song/Kick.WAV', new Uint8Array([1, 2, 3])]]);
 const eagerEntry = new Uint8Array([1, 2, 3]);
 const lazyEntry = {
@@ -272,12 +286,6 @@ export function registerUtilsExportsCases(define: DefineBenchmarkCase): void {
       utilsAPI.throwIfAborted(undefined);
     },
   });
-  define('shared-utils.resolveFirstExistingPath', {
-    ioBound: true,
-    run: async (fixtures) => {
-      await utilsAPI.resolveFirstExistingPath(fixtures.tmpDir, ['missing.wav', 'missing.ogg']);
-    },
-  });
   define('shared-utils.writeStereoPCM16LE', {
     run: (fixtures) => {
       const buffer = Buffer.allocUnsafe(16);
@@ -362,6 +370,31 @@ export function registerUtilsExportsCases(define: DefineBenchmarkCase): void {
   define('shared-utils.cli.isCLIEntryPoint', {
     run: () => {
       cliAPI.isCLIEntryPoint(() => import.meta.url);
+    },
+  });
+  define('shared-utils.cli.parseCLIOptions', {
+    run: () => {
+      cliAPI.parseCLIOptions(['chart.bms', '--volume=0.5', '--log', 'player.log'], CLI_OPTIONS, {}, 1);
+    },
+  });
+  define('shared-utils.cli.describeCLIOptions', {
+    run: () => {
+      cliAPI.describeCLIOptions(CLI_OPTIONS);
+    },
+  });
+  define('shared-utils.cli.parseCLINumber', {
+    run: () => {
+      cliAPI.parseCLINumber('0.5', '--volume', { min: 0 });
+    },
+  });
+  define('shared-utils.cli.cliNumberOption', {
+    run: () => {
+      cliAPI.cliNumberOption<CLIBenchArgs>('--volume', '<value>', 'volume', 'Volume', { min: 0 });
+    },
+  });
+  define('shared-utils.cli.cliPathOption', {
+    run: () => {
+      cliAPI.cliPathOption<CLIBenchArgs>('--log', 'log', 'Log file');
     },
   });
 }

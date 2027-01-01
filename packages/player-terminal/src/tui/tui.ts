@@ -13,7 +13,7 @@ import {
 import type { RulesetId } from '@be-music/player-engine/ruleset';
 import type { PlayerStateSignals } from '@be-music/player-engine/signals';
 import type { ScrollTimelinePoint, SpeedTimelinePoint } from '@be-music/chart-model';
-import { formatScoreReadout } from '../score-readout.ts';
+import { formatScoreReadout, shownPoorOf } from '../score-readout.ts';
 import { buildKittyGraphicsDeleteImageSequence, buildKittyGraphicsRenderSequence } from './kitty-graphics.ts';
 import { normalizeHighSpeed, resolveAnimatedHighSpeedValue, resolveVisibleBeatsForTUIGrid } from './high-speed.ts';
 import {
@@ -91,7 +91,7 @@ import { resolveChartPlayfieldVisual, type ChartOptionState } from '@be-music/ch
 import { placeTUIChartNote, resolveTUIReversedRow } from './chart-note-visual.ts';
 import { followsLR2NoteDrawing, waitsForJudgment } from './note-hold.ts';
 
-interface TUIOptions {
+export interface PlayerTUIOptions {
   mode: 'AUTO' | 'MANUAL' | 'AUTO SCRATCH';
   laneDisplayMode: string;
   title: string;
@@ -135,8 +135,6 @@ interface TUINote {
   judged: boolean;
   mine?: boolean;
   invisible?: boolean;
-  /** A note of a KaleidBeat `#CONDITIONAL` branch the play is not taking. */
-  conditionalHidden?: true;
   freeZone?: true;
   judgedZone?: true;
 }
@@ -206,7 +204,7 @@ const FPS_SMOOTHING_FACTOR = 0.2;
 const HIGH_SPEED_MODIFIER_LABEL = resolveAltModifierLabel();
 
 export class PlayerTUI {
-  private readonly options: TUIOptions;
+  private readonly options: PlayerTUIOptions;
 
   private readonly stateSignals?: PlayerStateSignals;
 
@@ -302,7 +300,7 @@ export class PlayerTUI {
 
   private kittyBGAVisible = false;
 
-  constructor(options: TUIOptions) {
+  constructor(options: PlayerTUIOptions) {
     const initialHighSpeed = normalizeHighSpeed(options.highSpeed);
     options.highSpeed = initialHighSpeed;
     options.noteHeight = options.noteHeight ?? DEFAULT_TUI_NOTE_HEIGHT;
@@ -648,9 +646,8 @@ export class PlayerTUI {
 
     for (let noteIndex = noteStartIndex; noteIndex < noteEndIndex; noteIndex += 1) {
       const note = notes[noteIndex]!;
-      // A note of a `#CONDITIONAL` branch the play is not taking.
-      if (note.conditionalHidden === true) continue;
-      const noteKey = `${keyPrefix}:${noteIndex}`;
+      // By place, not by index: a `#CONDITIONAL` branch replaces the notes, and the row is the last one of this note.
+      const noteKey = `${keyPrefix}:${note.channel}:${note.beat}`;
       const previousRow = this.visibleNoteRows.get(noteKey);
       const keepVisible =
         typeof note.visibleUntilBeat === 'number' &&
@@ -940,11 +937,12 @@ export class PlayerTUI {
       lines.push(randomPatternSummary);
     }
     const animatedScore = this.resolveAnimatedScore(frame.summary.score, now);
+    const judgeRuleset = this.options.judgeRuleset ?? 'lr2';
     lines.push(
-      `NOTES ${formatNotesProgress(frame.summary)}  ${formatScoreReadout({ ...frame.summary, score: animatedScore }, this.options.judgeRuleset ?? 'lr2', 'EX')}`,
+      `NOTES ${formatNotesProgress(frame.summary)}  ${formatScoreReadout({ ...frame.summary, score: animatedScore }, judgeRuleset, 'EX')}`,
     );
     lines.push(
-      `PG ${frame.summary.perfect}  GR ${frame.summary.great}  GD ${frame.summary.good}  BD ${frame.summary.bad}  PR ${frame.summary.poor}  FAST ${frame.summary.fast}  SLOW ${frame.summary.slow}`,
+      `PG ${frame.summary.perfect}  GR ${frame.summary.great}  GD ${frame.summary.good}  BD ${frame.summary.bad}  PR ${shownPoorOf(frame.summary, judgeRuleset)}  FAST ${frame.summary.fast}  SLOW ${frame.summary.slow}`,
     );
     if (frame.activeAudioFiles !== undefined || frame.activeAudioVoiceCount !== undefined) {
       const voiceCount =

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vite-plus/test';
+import { resolveChart } from '../../chart-model/src/index.ts';
 import { createEmptyJSON } from '../../chart-source/src/index.ts';
 import { parseBmson, parseChart, parseChartFile, resolveBMSControlFlow } from '../../chart-parser/src/index.ts';
 import {
@@ -16,7 +17,7 @@ const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const unifiedBMSChartPath = resolve(rootDir, 'test/fixtures/four-measure-command-combo-test.bms');
 describe('chart-writer', () => {
   test('BMS stringify: generates measure resolution from fractional positions', () => {
-    const json = createEmptyJSON('json');
+    const json = createEmptyJSON('bms');
     json.metadata.title = 'Stringify BMS Test';
     json.metadata.artist = 'Be-Music Dev Team';
     json.resources.wav['01'] = 'sample.wav';
@@ -70,7 +71,7 @@ describe('chart-writer', () => {
   });
 
   test('bmson stringify: generates lines from measure lengths when IR has no lines', () => {
-    const json = createEmptyJSON('json');
+    const json = createEmptyJSON('bms');
     json.metadata.title = 'Lines Fallback Test';
     json.metadata.artist = 'Be-Music Dev Team';
     json.metadata.bpm = 120;
@@ -138,6 +139,18 @@ describe('chart-writer', () => {
     expect(output).toMatch(/#CHARSET UTF-8/);
   });
 
+  test('BMS stringify: writes the headers of the chart’s own video as they are spelled', () => {
+    const json = createEmptyJSON('bms');
+    Object.assign(json.bms, { videoFile: 'op.avi', videoFPS: 29.97, videoDelay: 0, videoColors: 16, movie: 'b.mpg' });
+    // Headers with a field of their own are not written a second time from the leftovers.
+    json.metadata.extras = { 'VIDEOF/S': '15', MOVIE: 'old.mpg' };
+
+    const output = stringifyBMS(json);
+    const lines = output.split(/\r?\n/u).filter((line) => /^#(?:VIDEO|MOVIE)/iu.test(line));
+    expect(lines).toEqual(['#VIDEOFILE op.avi', '#VIDEOf/s 29.97', '#VIDEODLY 0', '#VIDEOCOLORS 16', '#MOVIE b.mpg']);
+    expect(parseChart(output, 'bms').bms).toMatchObject({ videoFPS: 29.97, videoDelay: 0, movie: 'b.mpg' });
+  });
+
   test('BMS stringify: writes multiple LNOBJ declarations in order', () => {
     const json = createEmptyJSON('bms');
     json.bms.lnObjs = ['AA', 'BB'];
@@ -152,7 +165,7 @@ describe('chart-writer', () => {
 
   test('BMS stringify: writes SPEED indexed headers', () => {
     const json = createEmptyJSON('bms');
-    json.bms.speed = { '01': 1, '02': 0.5 };
+    json.resources.speed = { '01': 1, '02': 0.5 };
 
     const output = stringifyBMS(json);
     expect(output).toMatch(/#SPEED01 1/);
@@ -394,8 +407,8 @@ describe('chart-writer', () => {
     json.metadata.comment = 'Comment';
     json.metadata.stageFile = 'stage.png';
     json.metadata.playLevel = 7;
-    json.metadata.rank = 2;
-    json.metadata.total = 320;
+    json.metadata.rank = { value: 2, unit: 'index' };
+    json.metadata.total = { value: 320, unit: 'absolute' };
     json.metadata.difficulty = 4;
     json.metadata.extras = {
       ZZZ: 'last',
@@ -406,7 +419,7 @@ describe('chart-writer', () => {
     };
 
     json.bms.changeOption = { '0B': 'MIRROR', '0A': 'RANDOM' };
-    json.bms.exRank = { '0B': '120,90,60,30', '0A': '100,80,50,20' };
+    json.resources.exRank = { '0B': '120,90,60,30', '0A': '100,80,50,20' };
     json.bms.exWAV = { '0B': 'b.wav', '0A': 'a.wav' };
     json.bms.exBMP = { '0B': 'b.bmp', '0A': 'a.bmp' };
     json.bms.swBGA = { '0B': '0B', '0A': '0A' };
@@ -468,7 +481,7 @@ describe('chart-writer', () => {
     const json = createEmptyJSON('bms');
     json.metadata.title = 'Rank 4';
     json.metadata.bpm = 130;
-    json.metadata.rank = 4;
+    json.metadata.rank = { value: 4, unit: 'index' };
     json.events = [{ measure: 0, channel: '11', position: [0, 1], value: '01' }];
 
     const output = stringifyBMS(json);
@@ -489,14 +502,14 @@ describe('chart-writer', () => {
   });
 
   test('bmson stringify: handles resolution/version/lines normalization and fallback metadata', () => {
-    const json = createEmptyJSON('json');
+    const json = createEmptyJSON('bms');
     json.metadata.title = 'Fallback';
     json.metadata.artist = 'Composer';
     json.metadata.genre = 'Genre';
     json.metadata.bpm = 150;
     json.metadata.playLevel = 7;
-    json.metadata.rank = 75;
-    json.metadata.total = 320;
+    json.metadata.rank = { value: 75, unit: 'index' };
+    json.metadata.total = { value: 320, unit: 'absolute' };
     json.resources.wav['01'] = 'sample.wav';
     json.resources.bpm['AA'] = 180;
     json.resources.stop['AB'] = 96;
@@ -508,7 +521,7 @@ describe('chart-writer', () => {
       { measure: 0, channel: '09', position: [3, 4], value: 'AB' },
       { measure: 0, channel: 'AA', position: [0, 1], value: 'FF' },
     ];
-    json.preservation.bmson.lines = [960, 960];
+    json.bmson.barLines = 2;
     json.bmson.info.subartists = ['A', 'B', ''];
     json.bmson.version = '';
 
@@ -557,7 +570,7 @@ describe('chart-writer', () => {
   });
 
   test('stringifier: stringifyBMS/stringifyBmson handle equivalent chart content', () => {
-    const demo = createEmptyJSON('json');
+    const demo = createEmptyJSON('bms');
     demo.metadata.title = 'Demo Chart';
     demo.metadata.artist = 'unknown';
     demo.resources.wav['01'] = 'kick.wav';
@@ -577,7 +590,7 @@ describe('chart-writer', () => {
   test('BMS stringify: round-trips `#BASE 62` and preserves lowercase IDs in headers + channel data', () => {
     const input = ['#BASE 62', '#WAV0a lower.wav', '#WAV0A upper.wav', '#00111:0a0AZz', ''].join('\n');
     const parsed = parseChart(input);
-    expect(parsed.bms.base).toBe(62);
+    expect(parsed.idBase).toBe(62);
 
     // Re-parsing the stringified output must yield an equivalent chart. We assert at the JSON level (not raw line text)
     // because the stringifier may reorder or rewrap lines — what matters is that the case-sensitive base-62 IDs survive
@@ -586,7 +599,7 @@ describe('chart-writer', () => {
     expect(output).toContain('#BASE 62');
 
     const reparsed = parseChart(output);
-    expect(reparsed.bms.base).toBe(62);
+    expect(reparsed.idBase).toBe(62);
     expect(reparsed.resources.wav['0a']).toBe('lower.wav');
     expect(reparsed.resources.wav['0A']).toBe('upper.wav');
     expect(reparsed.events).toEqual([
@@ -610,9 +623,9 @@ describe('chart-writer', () => {
     expect(parseChart(output).bms.wavCmds).toEqual(['00 01 48', '01 02 50']);
   });
 
-  test('BMS stringify: falls back to the legacy `wavCmd` when `wavCmds` is empty', () => {
+  test('BMS stringify: writes the `#WAVCMD` lines of a chart made without a source', () => {
     const json = createEmptyJSON('bms');
-    json.bms.wavCmd = '00 01 48';
+    json.bms.wavCmds = ['00 01 48'];
 
     expect(
       stringifyBMS(json)
@@ -888,7 +901,17 @@ describe('chart-writer', () => {
     ).toEqual(lanes);
   });
 
-  test('BMS stringify: drops a branch header that a later top-level line overrides, keeping the file-order result', () => {
+  test('BMS stringify: refuses a measure BMS has no number for instead of writing it to the start', () => {
+    const write = (measure: number): string => {
+      const json = createEmptyJSON('bms');
+      json.events = [{ measure, channel: '11', position: [0, 1], value: '01' }];
+      return stringifyBMS(json);
+    };
+    expect(write(999)).toContain('#99911:01');
+    expect(() => write(1000)).toThrow(RangeError);
+  });
+
+  test('BMS stringify: a branch header that a later top-level line overrides does not win, and only a #WAV line of them stays', () => {
     const json = parseChart(
       [
         '#WAV01 top.wav',
@@ -896,20 +919,23 @@ describe('chart-writer', () => {
         '#IF 1',
         '#WAV01 branch-wins.wav',
         '#WAV02 branch-loses.wav',
+        '#STOP01 48',
         '#ENDIF',
         '#ENDRANDOM',
         '#WAV02 top-after.wav',
+        '#STOP01 96',
         '#00111:0102',
         '',
       ].join('\n'),
     );
-    // Force the re-generated layout, which writes every top-level header before the control flow.
+    // Force the re-generated layout, which writes every top-level header but such a #WAV before the control flow.
     json.preservation.bms.sourceLines = [];
-    json.preservation.bms.objectLines = [];
     const output = stringifyBMS(json);
 
-    expect(output).not.toContain('branch-loses.wav');
+    expect(output).not.toContain('#STOP01 48');
+    expect(output.indexOf('branch-loses.wav')).toBeLessThan(output.indexOf('top-after.wav'));
     const resolved = resolveBMSControlFlow(parseChart(output), { random: () => 0 });
+    expect(resolved.resources.stop['01']).toBe(96);
     expect(resolved.resources.wav['01']).toBe('branch-wins.wav');
     expect(resolved.resources.wav['02']).toBe('top-after.wav');
   });
@@ -992,7 +1018,7 @@ describe('chart-writer', () => {
     const regenerated = JSON.parse(stringifyBmson(edited)) as { info: { total?: number }; lines?: unknown };
     expect(regenerated.lines).toBeDefined();
     expect(regenerated.info.total).toBe(250);
-    expect(parseBmson(JSON.stringify(regenerated)).metadata.total).toBe(250);
+    expect(parseBmson(JSON.stringify(regenerated)).metadata.total).toEqual({ value: 250, unit: 'percent' });
   });
 
   test('bmson stringify: does not write a BMS `#TOTAL` into the percentage-based bmson `total`', () => {
@@ -1000,16 +1026,16 @@ describe('chart-writer', () => {
     // writing 300 would turn it into 300% of the default. The note-count-dependent default has no exact conversion
     // here, so the field is left out and the bmson default (100%) applies.
     const parsed = parseChart(['#BPM 120', '#TOTAL 300', '#WAV01 key.wav', '#00111:01', ''].join('\n'));
-    expect(parsed.metadata.total).toBe(300);
+    expect(parsed.metadata.total).toEqual({ value: 300, unit: 'absolute' });
 
     const output = JSON.parse(stringifyBmson(parsed)) as { info: Record<string, unknown> };
     expect(output.info).not.toHaveProperty('total');
-    expect(parseBmson(JSON.stringify(output)).metadata.total).toBe(100);
+    expect(parseBmson(JSON.stringify(output)).metadata.total).toBeUndefined();
   });
 
-  test('bmson stringify: writes an explicit `bmson.info.total` on a BMS-sourced chart', () => {
+  test('bmson stringify: writes a TOTAL in percent of a BMS-sourced chart', () => {
     const parsed = parseChart(['#BPM 120', '#TOTAL 300', '#WAV01 key.wav', '#00111:01', ''].join('\n'));
-    parsed.bmson.info.total = 120;
+    parsed.metadata.total = { value: 120, unit: 'percent' };
 
     const output = JSON.parse(stringifyBmson(parsed)) as { info: { total?: number } };
     expect(output.info.total).toBe(120);
@@ -1050,10 +1076,14 @@ describe('chart-writer', () => {
       expect(judgeRankOf(bmsChart('#RANK 1', '#DEFEXRANK 0'))).toBe(67);
     });
 
-    test('an explicit `bmson.info.judgeRank` on a BMS-sourced chart wins over #RANK / #DEFEXRANK', () => {
-      const parsed = parseChart(bmsChart('#RANK 0', '#DEFEXRANK 120'));
-      parsed.bmson.info.judgeRank = 90;
-      expect((JSON.parse(stringifyBmson(parsed)) as { info: { judge_rank?: number } }).info.judge_rank).toBe(90);
+    test('a rank in percent of a BMS-sourced chart is written verbatim, and #DEFEXRANK comes first as in play', () => {
+      const parsed = parseChart(bmsChart('#RANK 0'));
+      parsed.metadata.rank = { value: 90, unit: 'percent' };
+      const written = () => (JSON.parse(stringifyBmson(parsed)) as { info: { judge_rank?: number } }).info.judge_rank;
+      expect(written()).toBe(90);
+      parsed.bms.defExRank = 120;
+      expect(written()).toBe(120);
+      expect(resolveChart(parsed).judgeRank.exRank).toBe(120);
     });
 
     test("keeps a bmson source's `judge_rank` as authored on both output paths", () => {

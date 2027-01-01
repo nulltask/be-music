@@ -48,7 +48,10 @@ import { DEFAULT_CONTROL_ACTIONS, type ControlActionMap } from '../controls/cont
 /** The scene's members the view settings read and write: the play session's members of these names. */
 export interface PlayViewSettingsContext extends PlayStateContext {
   readonly options: Readonly<
-    Pick<PlaySessionOptions, 'onHiSpeedChange' | 'onLiftChange' | 'onTempoChange' | 'replayView' | 'replay'>
+    Pick<
+      PlaySessionOptions,
+      'bpmGuide' | 'onHiSpeedChange' | 'onLiftChange' | 'onTempoChange' | 'replayView' | 'replay'
+    >
   >;
   readonly timingResolver?: Pick<import('@be-music/chart-model').TimingResolver, 'bpmAtBeat'>;
   currentBeat?(seconds: number): number;
@@ -278,7 +281,7 @@ function resolveReplayScale(ctx: PlayViewSettingsContext): ReplayScale | undefin
 
 /**
  * What the player sees now in the replay's units (`resolveReplayView`): the drawn hi-speed on this scene's scale,
- * the HS-FIX, each side's covers, and the visible time at the main BPM without `#SCROLL` — the white number over the
+ * the HS-FIX, BPM GUIDE, each side's covers, and the visible time at the main BPM without `#SCROLL` — the white number over the
  * lanes laid out last frame, the LIFT left out as beatoraja leaves it out — so another scale's replay can match it.
  * Rounded to the replay's precision, so cover fractions record without float noise.
  */
@@ -288,6 +291,7 @@ function currentReplayView(ctx: PlayViewSettingsContext): ReplayViewState {
     scale: scale?.scale ?? BE_MUSIC_HI_SPEED_SCALE,
     laneBeats: scale?.laneBeats ?? 0,
     ...(scale?.mainBPM !== undefined ? { mainBPM: scale.mainBPM } : {}),
+    bpmGuide: ctx.options.bpmGuide === true,
   });
 }
 

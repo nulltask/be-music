@@ -2,13 +2,14 @@ import { localeFromCookie, resolveLocale, type Locale } from '@be-music/service-
 import * as v from 'valibot';
 import { currentActor, type Actor, type AppContext } from '../context.ts';
 import { Problem } from '../http/problem.ts';
+import { isModerator } from '../moderation/moderation.ts';
 import { ensureArtistWithAvatar } from '../publishers/artists.ts';
 import { publisherContextOf, type PublisherContext } from '../publishers/context.ts';
 import { CLIENT_JS_HASH } from './client.generated.ts';
-import { signInBody } from './draft-pages.ts';
 import { pageHeaders, renderPage, type PageFrame } from './layout.ts';
+import type { PublicPageMeta } from './link-preview.ts';
+import { signInBody, signInHeading, type SignInText } from './sign-in-page.ts';
 import { TAKE_DOWN_CONFIRMATION } from './take-down.ts';
-import { pageText } from './text.ts';
 
 /** What every page route shares: the locale, the frame, forms and redirects. */
 
@@ -65,6 +66,7 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
     locale: localeOf(c),
     requestURL: c.req.url,
     account,
+    moderator: isModerator(c.env, actor),
     ...(context === undefined ? {} : { context }),
     buildInfo:
       c.env.BUILD_REVISION === undefined
@@ -74,6 +76,20 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
     ...extra,
   };
 }
+
+/** `frame` for a page anyone may open at `path`, with what search engines and link previews read of it. */
+export const publicFrame = (c: AppContext, frame: PageFrame, meta: Omit<PublicPageMeta, 'origin'>): PageFrame => ({
+  ...frame,
+  publicMeta: { origin: c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin, ...meta },
+});
+
+/** As `publicFrame`, for a list: its first page is for search engines, a search or a later page is not. */
+export const listFrame = (c: AppContext, frame: PageFrame, path: string, description: string): PageFrame =>
+  publicFrame(c, frame, {
+    path,
+    description,
+    listed: !c.req.query('q')?.trim() && c.req.query('cursor') === undefined,
+  });
 
 export const page = (
   c: AppContext,
@@ -88,8 +104,9 @@ export const seeOther = (c: AppContext, location: string) => c.redirect(location
 /**
  * Where signing in from this request returns to: the page itself, or for a form the page it was sent from. A form's
  * own path answers only a POST, so a sign-in would land on nothing; a page of another site is never a return path.
+ * `undefined` for a form whose page is not known.
  */
-export function signInReturnPath(c: AppContext): string {
+export function signInReturnPath(c: AppContext): string | undefined {
   const url = new URL(c.req.url);
   if (c.req.method === 'GET' || c.req.method === 'HEAD') return url.pathname + url.search;
   const referer = c.req.header('referer');
@@ -97,21 +114,25 @@ export function signInReturnPath(c: AppContext): string {
     const from = new URL(referer);
     if (from.origin === url.origin) return from.pathname + from.search;
   }
-  return '/';
+  return undefined;
 }
 
-/** A signed-in Account that may author, or the sign-in page, which returns to the page asked for. */
-export async function authorOrSignIn(c: AppContext): Promise<{ actor: Actor } | { response: Response }> {
+/** A signed-in Account that may author, or the sign-in page, which returns to the page asked for; `text` says why. */
+export async function authorOrSignIn(
+  c: AppContext,
+  text?: (locale: Locale) => SignInText,
+): Promise<{ actor: Actor } | { response: Response }> {
   const actor = await currentActor(c);
   if (actor !== null && !actor.anonymous) return { actor };
   const frame = await frameFor(c, actor);
+  const guest = actor !== null;
+  const said = text?.(frame.locale);
   return {
     response: page(
       c,
       frame,
-      pageText(frame.locale).signIn,
-      signInBody(frame.locale, actor !== null, signInReturnPath(c)),
-      200,
+      signInHeading(frame.locale, guest, said),
+      signInBody(frame.locale, guest, signInReturnPath(c) ?? '/', said),
     ),
   };
 }
@@ -120,6 +141,13 @@ export const text = (form: FormData, name: string): string | undefined => {
   const value = form.get(name);
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 };
+
+/** What `loading` answers, or `undefined` where it says 404. */
+export const orNotFound = <T>(loading: Promise<T>): Promise<T | undefined> =>
+  loading.catch((error: unknown) => {
+    if (error instanceof Problem && error.status === 404) return undefined;
+    throw error;
+  });
 
 /** A form value as the API would take it, or 400 with the same issues the API reports. */
 export function parse<const Schema extends v.GenericSchema>(schema: Schema, value: unknown): v.InferOutput<Schema> {

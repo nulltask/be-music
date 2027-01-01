@@ -158,20 +158,16 @@ async function livePreview(
   const object = await c.env.ARTIFACTS?.get(job.reportKey);
   if (object === null || object === undefined) throw new Problem(404, 'not-found', 'No such preview.');
   return {
-    manifest: await readStoredManifest(object, 'draft'),
+    manifest: await readStoredManifest(object),
     draftId: draft.id,
     generation: draft.generation,
     jobId: job.id,
   };
 }
 
-/**
- * Headers of what a preview serves: any page may fetch it (the player is on another origin, and the link is the
- * credential), nothing caches it, and the browser never runs it.
- */
+/** Headers of what a preview serves: nothing caches it, and the browser never runs it. */
 export const previewHeaders = (contentType: string) => ({
   'content-type': contentType,
-  'access-control-allow-origin': '*',
   'cache-control': 'private, no-store',
   ...INERT_HEADERS,
 });

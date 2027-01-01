@@ -4,7 +4,7 @@
 // from `@be-music/skin-beatoraja/scene`; this file only reads the chart.
 
 import type { BeatorajaChartTraits, BeatorajaPlayChartFacts } from '@be-music/skin-beatoraja/scene';
-import { isHeldLongNote, resolveLaneSide, type ResolvedChart } from '@be-music/chart-model';
+import { isHeldLongNote, resolveChartVideoFile, resolveLaneSide, type ResolvedChart } from '@be-music/chart-model';
 import { readResolvedBPMRange } from '../bpm-range.ts';
 import type { BeatorajaChartNoteDistribution } from './note-distribution.ts';
 
@@ -20,7 +20,10 @@ export function beatorajaChartTraits(chart: ResolvedChart): Required<Omit<Beator
     longNote: chart.notes.some(isHeldLongNote),
     bpmChange: Math.trunc(min) < Math.trunc(max),
     stop: hasBeatorajaStop(chart),
-    bga: Object.keys(resources.bmp).length > 0 || bmson.bga.header.length > 0,
+    bga:
+      Object.keys(resources.bmp).length > 0 ||
+      bmson.bga.header.length > 0 ||
+      resolveChartVideoFile(chart.source) !== undefined,
     stageFile: Boolean(metadata.stageFile),
     banner: Boolean(metadata.banner),
     backBMP: Boolean(metadata.backBMP),

@@ -1,4 +1,11 @@
-import type { GaugeSpec, PracticeRules, RulesetConfig, RulesetId, RulesetWindowTables } from './definitions.ts';
+import {
+  RULESET_REVISIONS,
+  type GaugeSpec,
+  type PracticeRules,
+  type RulesetConfig,
+  type RulesetId,
+  type RulesetWindowTables,
+} from './definitions.ts';
 import type { RulesetChartFacts } from './facts.ts';
 import { resolvePlugoutGauge, resolvePlugoutJudgeRank, resolvePlugoutWindowTables } from './plugout.ts';
 
@@ -40,7 +47,7 @@ export function resolvePlugoutRuleset(parts: PlugoutRulesetParts): RulesetConfig
     ? parts.startPracticeGauge(resolvePlugoutGauge(practice.gauge, effectiveTotal, noteCount), practice)
     : (parts.courseGauge(effectiveTotal, noteCount) ?? resolvePlugoutGauge(gaugeId, effectiveTotal, noteCount));
   return {
-    id: 'plugout/0',
+    id: RULESET_REVISIONS.plugout,
     rulesetId: 'plugout',
     windows: tables,
     windowsAt: () => tables,
@@ -59,26 +66,27 @@ export function resolvePlugoutRuleset(parts: PlugoutRulesetParts): RulesetConfig
     headBadSkipsTail: true,
     scratchHoldsBySource: false,
     comboBreaksOnEmptyPoor: false,
+    poorBGAOnlyWithoutCombo: false,
     emptyPoorOnNextNoteOnly: true,
     // plugout has no mines: LR2's policy, as AC imports it.
     mineTrigger: 'press-ahead-or-hold',
     hcnTick: { heldJudge: 0, heldRate: 1, releasedJudge: 5, releasedRate: 1 },
-    gaugeSource,
-    gauge: initialGauge,
-    ...parts.shiftGauges(
-      initialGauge,
+    ...(parts.borrowedGauges(noteCount) ?? {
+      gaugeSource,
+      gauge: initialGauge,
+      ...parts.shiftGauges(
+        initialGauge,
+        effectiveTotal,
+        (id) => resolvePlugoutGauge(id, effectiveTotal, noteCount),
+        noteCount,
+      ),
       effectiveTotal,
-      (id) => resolvePlugoutGauge(id, effectiveTotal, noteCount),
-      noteCount,
-    ),
+    }),
     noteCount,
-    effectiveTotal,
-    ...parts.borrowedGauges(noteCount),
     moneyScore: false,
     plugoutScore: true,
     heldChargeTail: { note: 'BAD', scratch: 'PGREAT', earlyRelease: 'BAD' },
     laneSound: 'plugout',
     autoScratchUnjudged: true,
-    emptyPoorCountsInPoorDisplay: false,
   };
 }

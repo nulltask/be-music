@@ -4,6 +4,8 @@
  * Product names (Scoreboard, LR2, beatoraja, Google, Discord) and ruleset tokens stay as they are.
  */
 
+import type { ScoreboardUnrankedReason } from './scoreboard.ts';
+
 export type PlayerLang = 'en' | 'ja';
 
 const en = {
@@ -79,6 +81,15 @@ const en = {
   },
   selectCategories: {
     library: 'Library',
+    groups: {
+      all: 'All tracks',
+      title: 'By title',
+      artist: 'By artist',
+      genre: 'By genre',
+      bpm: 'By BPM',
+      other: 'Other',
+      unknown: 'Unknown',
+    },
     favorites: 'Favorites',
     favoriteCharts: 'Charts',
     favoriteMusic: 'Music',
@@ -139,8 +150,6 @@ const en = {
   shell: {
     search: 'Search title / artist / genre... (? for a filter)',
     dropTitle: 'Drop to load',
-    newestTracks: 'New tracks',
-    publicPackages: 'Public packages',
     dragHint: 'Drop a folder or ZIP here',
     loadOptions: 'More options',
     closeDropCard: 'Close drop card',
@@ -155,15 +164,17 @@ const en = {
     changeSavedFolder: (name: string) => `Change ${name}`,
     removeSavedFolder: (name: string) => `Remove ${name}`,
     reconnectFolder: (name: string) => `Reconnect ${name}`,
+    reconnectHeading: 'Reconnect folders',
+    reconnectLead: 'The browser needs your permission to read these folders again. Their charts and skins then return.',
     forgotUnansweredFolders: (names: readonly string[]) =>
       `Removed from the folders to load because the browser could not open them: ${names.join(', ')}. Add a folder again to load it.`,
     rememberedFolderError: 'Could not open or remember the folder.',
     bemuseServers: 'Bemuse music servers',
     bemuseServersHint:
-      'The public Bemuse servers are registered to start with. Registered servers are listed each time you open the player, and sound files download when you play a song. Removing a server applies the next time you open the player.',
+      "Bemuse's official server is registered to start with. Registered servers are listed each time you open the player, and sound files download when you play a song. Removing a server applies the next time you open the player.",
     bemuseServerURL: 'Server URL',
     addBemuseServer: 'Add server',
-    restoreBemuseServers: 'Add default servers',
+    restoreBemuseServers: 'Add default server',
     removeBemuseServer: (name: string) => `Remove ${name}`,
     invalidBemuseServerURL: 'Enter a public HTTPS URL for the Bemuse music server without credentials or tokens.',
     playableTables:
@@ -208,6 +219,10 @@ const en = {
     },
     sourceFolderOnly: 'Show only in source folders',
     librarySourcesPending: 'Library source changes are waiting to sync with your account.',
+    settingsTooLarge:
+      'Your settings are too large for the server, so changes stay in this browser only. Remove some favorites or library sources to sync them again.',
+    confirmResetSettings:
+      'Reset every setting in the Options dialog to its default and reload? This includes the copy kept with your account. Your library, difficulty tables, favorites, level edits and records stay.',
     externalSourceUnreadable: (reason: string) => `Could not read the URL: ${reason}`,
     externalSourceFull: (max: number) => `At most ${max} catalogs can be added. Remove one first.`,
     externalURLProblems: {
@@ -219,11 +234,10 @@ const en = {
     },
     courseTables: 'Difficulty tables',
     courseTablesHint:
-      'Courses of these difficulty tables are listed on the select screen. Well-known tables are registered to start with, and every table is imported again each time you open the player. Enter a table page or its header JSON URL to add one.',
+      'Courses of these difficulty tables are listed on the select screen. Every table is imported again each time you open the player. Enter a table page or its header JSON URL to add one.',
     courseTableURL: 'Table URL',
     addCourseTable: 'Add table',
     publishCourse: 'Create or publish a course in Be-Music Registry',
-    restoreCourseTables: 'Add default tables',
     removeCourseTable: (name: string) => `Remove ${name}`,
     invalidCourseTableURL: 'Enter the http(s) URL of a difficulty table.',
     openZIP: 'Open ZIP',
@@ -281,6 +295,7 @@ const en = {
     optionUnavailableHint:
       'The selected play options cannot be used with this chart. Change them and start the chart again.',
     loading: 'Loading…',
+    loadingSkin: 'Loading skin…',
     helpAbout: 'Help & About',
     fullscreenExit: 'Exit full screen',
     installTitle: 'Install Be-Music Play',
@@ -343,7 +358,7 @@ const en = {
     signIn: 'Sign in',
     signInLead: 'No email address required. You can also start with a guest account.',
     signedInLead: 'Your plays are submitted to this account.',
-    myPage: 'My page',
+    myPage: 'Scoreboard profile',
     anonymousLead:
       'You’re signed in as a guest. Add a sign-in method to join the rankings, or sign in with another account.',
     keep: 'Add a sign-in method',
@@ -377,7 +392,8 @@ const en = {
     loadChart: 'Load this chart to watch the replay, then drop the replay again.',
     replaying: (title: string) => `Replaying: ${title}`,
     failed: (message: string) => `Replay failed: ${message}`,
-    slotUnreadable: (slot: number) => `Replay slot ${slot} could not be read`,
+    slotUnreadable: (slot: number, reason?: string) =>
+      `Replay slot ${slot} could not be read${reason !== undefined ? `: ${reason}` : ''}`,
     replayingSlot: (slot: number, title: string) => `Replaying slot ${slot}: ${title}`,
     slotDeleted: (slot: number) => `Cleared replay slot ${slot}`,
     slotNotDeleted: (slot: number) => `Replay slot ${slot} could not be deleted`,
@@ -433,8 +449,10 @@ const en = {
     joinRankingAction: 'Sign in or sign up',
     notSubmitted: (error: string) => `Scoreboard: not submitted (${error})`,
     courseNotSubmitted: (error: string) => `Scoreboard: course not submitted (${error})`,
-    network: 'Scoreboard: not submitted (network error)',
-    courseNetwork: 'Scoreboard: course not submitted (network error)',
+    networkError: 'network error',
+    kept: (reason: string) => `Scoreboard: not submitted yet (${reason}), kept to submit later`,
+    courseKept: (reason: string) => `Scoreboard: course not submitted yet (${reason}), kept to submit later`,
+    sentKept: (count: number) => `Scoreboard: submitted ${count} ${count === 1 ? 'play' : 'plays'} kept from earlier`,
     notImproved: 'Scoreboard: not submitted (EX-SCORE did not improve)',
     stored: (reason: string, again: string) => `Scoreboard: stored, not ranked (${reason})${again}`,
     submitted: 'Scoreboard: submitted',
@@ -446,16 +464,15 @@ const en = {
     newBest: (parts: string) => ` · new best ${parts}`,
     notSimulated: (rulesets: string) => ` · not simulated under ${rulesets}`,
     truncated: (rulesets: string) => ` · judged only up to the failure under ${rulesets}`,
-    legacyLongNotes: (rulesets: string) => ` · not ranked under ${rulesets}: long notes judged by older rules`,
     lamp: 'lamp',
     unranked: {
       'bmson-total': 'bmson TOTAL 0 used no recovery',
-      'legacy-long-notes': 'long notes judged by older rules',
       tempo: 'a play at another tempo is practice',
       'course-stage': 'a course stage ranks with its course',
       'no-save': 'an option that saves no record was on',
       unreleased: 'a made course is ranked only once flagged for IR, and a random course never is',
-    },
+      assist: 'a stage was played with an assist option',
+    } satisfies Record<ScoreboardUnrankedReason, string>,
     skipped: {
       'two-player': 'Scoreboard: not submitted (two-player plays have no single-player ranking)',
       'auto-play': 'Scoreboard: not submitted (an auto play is not sent)',
@@ -735,6 +752,15 @@ const ja: typeof en = {
   },
   selectCategories: {
     library: 'ライブラリ',
+    groups: {
+      all: '全曲',
+      title: 'タイトル別',
+      artist: 'アーティスト別',
+      genre: 'ジャンル別',
+      bpm: 'BPM別',
+      other: 'その他',
+      unknown: '不明',
+    },
     favorites: 'お気に入り',
     favoriteCharts: '譜面',
     favoriteMusic: '楽曲',
@@ -791,8 +817,6 @@ const ja: typeof en = {
   shell: {
     search: 'タイトル / アーティスト / ジャンルを検索（? でフィルタ）',
     dropTitle: 'ドロップして読み込む',
-    newestTracks: '新着楽曲',
-    publicPackages: '公開パッケージ',
     dragHint: 'フォルダや ZIP をドラッグ＆ドロップ',
     loadOptions: 'その他の設定',
     closeDropCard: 'ドロップカードを閉じる',
@@ -806,12 +830,14 @@ const ja: typeof en = {
     changeSavedFolder: (name: string) => `${name} を変更`,
     removeSavedFolder: (name: string) => `${name} の登録を削除`,
     reconnectFolder: (name: string) => `${name} に再接続`,
+    reconnectHeading: 'フォルダに再接続',
+    reconnectLead: 'フォルダを読み直すには、ブラウザの許可が必要です。許可すると、譜面とスキンが元に戻ります。',
     forgotUnansweredFolders: (names: readonly string[]) =>
       `ブラウザが開けなかったため、${names.join('、')} を読み込み対象フォルダから外しました。読み込むにはフォルダを追加し直してください。`,
     rememberedFolderError: 'フォルダを開くか登録する際にエラーが発生しました。',
     bemuseServers: 'Bemuse 音楽サーバー',
     bemuseServersHint:
-      '公開されている Bemuse サーバーが最初から登録されています。登録したサーバーの曲はプレイヤーを開くたびに一覧に出て、音声は曲を遊ぶときにダウンロードします。削除はプレイヤーの次回起動時に反映されます。',
+      'Bemuse の公式サーバーが最初から登録されています。登録したサーバーの曲はプレイヤーを開くたびに一覧に出て、音声は曲を遊ぶときにダウンロードします。削除はプレイヤーの次回起動時に反映されます。',
     bemuseServerURL: 'サーバー URL',
     addBemuseServer: 'サーバーを追加',
     restoreBemuseServers: '既定のサーバーを追加',
@@ -859,6 +885,10 @@ const ja: typeof en = {
     },
     sourceFolderOnly: '選曲元のフォルダだけに表示',
     librarySourcesPending: '選曲元の変更はまだアカウントに同期されていません。',
+    settingsTooLarge:
+      '設定が大きすぎてサーバーに保存できないため、変更はこのブラウザにだけ残ります。お気に入りか選曲元を減らすと、また同期されます。',
+    confirmResetSettings:
+      'オプションの設定をすべて既定値に戻して再読み込みしますか？アカウントに保存した設定も戻ります。ライブラリ、難易度表、お気に入り、書き換えたレベル、記録は残ります。',
     externalSourceUnreadable: (reason: string) => `URL を読めませんでした: ${reason}`,
     externalSourceFull: (max: number) => `追加できるカタログは ${max} 件までです。先にどれかを削除してください。`,
     externalURLProblems: {
@@ -870,11 +900,10 @@ const ja: typeof en = {
     },
     courseTables: '難易度表',
     courseTablesHint:
-      '登録した難易度表のコースが選曲画面に並びます。有名な表が最初から登録されていて、どの表もプレイヤーを開くたびに取り込み直します。追加するには、表のページかヘッダー JSON の URL を入力します。',
+      '登録した難易度表のコースが選曲画面に並びます。どの表もプレイヤーを開くたびに取り込み直します。追加するには、表のページかヘッダー JSON の URL を入力します。',
     courseTableURL: '表の URL',
     addCourseTable: '表を追加',
     publishCourse: 'Be-Music Registry でコースを作成・公開する',
-    restoreCourseTables: '既定の表を追加',
     removeCourseTable: (name: string) => `${name} の登録を削除`,
     invalidCourseTableURL: '難易度表の http(s) URL を入力してください。',
     openZIP: 'ZIP を開く',
@@ -934,6 +963,7 @@ const ja: typeof en = {
     optionUnavailableHint:
       '選んだプレイオプションはこの譜面では使えません。変更してから、もう一度譜面を始めてください。',
     loading: '読み込み中…',
+    loadingSkin: 'スキンを読み込み中…',
     fullscreenExit: 'フルスクリーンを解除',
     helpAbout: 'ヘルプとこのプレイヤーについて',
     installTitle: 'Be-Music Play をインストール',
@@ -995,7 +1025,7 @@ const ja: typeof en = {
     signIn: 'ログイン',
     signInLead: 'メールアドレスの入力は不要です。ゲストアカウントでも始められます。',
     signedInLead: 'プレイはこのアカウントに送ります。',
-    myPage: 'マイページ',
+    myPage: 'Scoreboard のプロフィール',
     anonymousLead:
       'ゲストでログイン中です。ログイン方法を追加するとランキングに参加できます。別のアカウントでもログインできます。',
     keep: 'ログイン方法を追加',
@@ -1029,7 +1059,8 @@ const ja: typeof en = {
     loadChart: 'この譜面を読み込んでから、リプレイをもう一度ドロップしてください。',
     replaying: (title) => `リプレイ中: ${title}`,
     failed: (message) => `リプレイに失敗しました: ${message}`,
-    slotUnreadable: (slot) => `リプレイスロット ${slot} を読めませんでした`,
+    slotUnreadable: (slot, reason) =>
+      `リプレイスロット ${slot} を読めませんでした${reason !== undefined ? `: ${reason}` : ''}`,
     replayingSlot: (slot, title) => `スロット ${slot} をリプレイ中: ${title}`,
     slotDeleted: (slot) => `リプレイスロット ${slot} を空にしました`,
     slotNotDeleted: (slot) => `リプレイスロット ${slot} を削除できませんでした`,
@@ -1081,8 +1112,10 @@ const ja: typeof en = {
     joinRankingAction: 'ログイン・新規登録',
     notSubmitted: (error) => `Scoreboard: 送信しませんでした（${error}）`,
     courseNotSubmitted: (error) => `Scoreboard: コースを送信しませんでした（${error}）`,
-    network: 'Scoreboard: 送信しませんでした（ネットワークエラー）',
-    courseNetwork: 'Scoreboard: コースを送信しませんでした（ネットワークエラー）',
+    networkError: 'ネットワークエラー',
+    kept: (reason) => `Scoreboard: まだ送信していません（${reason}）。あとで送信します`,
+    courseKept: (reason) => `Scoreboard: コースをまだ送信していません（${reason}）。あとで送信します`,
+    sentKept: (count) => `Scoreboard: 未送信だった ${count} 件のプレイを送信しました`,
     notImproved: 'Scoreboard: 送信しませんでした（EX-SCORE の更新なし）',
     stored: (reason, again) => `Scoreboard: 保存しましたがランキング外です（${reason}）${again}`,
     submitted: 'Scoreboard: 送信しました',
@@ -1094,15 +1127,14 @@ const ja: typeof en = {
     newBest: (parts) => ` · 自己ベスト更新 ${parts}`,
     notSimulated: (rulesets) => ` · ${rulesets} では判定できません`,
     truncated: (rulesets) => ` · ${rulesets} では失敗した所までを判定`,
-    legacyLongNotes: (rulesets) => ` · ${rulesets} ではロングノートが旧ルールの判定のため順位なし`,
     lamp: 'ランプ',
     unranked: {
       'bmson-total': 'bmson の TOTAL 0 で回復なし',
-      'legacy-long-notes': 'ロングノートが旧ルールの判定です',
       tempo: '別のテンポでのプレイは練習です',
       'course-stage': 'コースの 1 ステージはコースといっしょに順位が付きます',
       'no-save': '記録を保存しないオプションを使いました',
       unreleased: '自作コースは IR に登録するまで、ランダムコースは常にランキングに入りません',
+      assist: 'アシストオプションを使ったステージがあります',
     },
     skipped: {
       'two-player': 'Scoreboard: 送信しませんでした（2 人プレイには 1 人用の順位がありません）',

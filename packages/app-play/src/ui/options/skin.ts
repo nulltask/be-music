@@ -5,9 +5,8 @@ import { selectBinding, paneOptions } from '../../pane-controls.ts';
 import { resolveBeMusicSkinSettings } from '@be-music/player-skin-sdk';
 import { hasAnyLR2Skin } from '../../family-dispatch.ts';
 import { playerFullscreenElement, toggleFullscreen } from '../../fullscreen.ts';
-import { renderResolutionLabel, renderResolutionSteps, storeRenderResolution } from '../../render-resolution.ts';
+import { renderResolutionLabel, renderResolutionSteps } from '../../render-resolution.ts';
 import { ADD_SKIN_ENABLED, BE_MUSIC_SKINS } from '../../services/built-in-skins.ts';
-import { storePlayLayout, storeRenderer, storeSkinEffects } from '../../services/settings.ts';
 import { describeSkinSettingControllers, setStoredSkinSetting } from '../../skin-settings.ts';
 import type { SkinFamilyOverride } from '../../types.ts';
 import type { OptionsDialog } from './index.ts';
@@ -56,8 +55,7 @@ export function buildSkinFolder(this: OptionsDialog): void {
     Full: 'full',
     Reduced: 'reduced',
     Off: 'off',
-  }).on('change', ({ value: level }) => {
-    storeSkinEffects(level);
+  }).on('change', () => {
     this.deps.handleSkinFamilyOverrideChange(this.guiState.skinFamilyOverride);
   });
   // Both make the select screen again, so they wait for the play to end.
@@ -72,7 +70,6 @@ export function buildSkinFolder(this: OptionsDialog): void {
     'Render resolution',
     Object.fromEntries(resolutionSteps.map((value) => [renderResolutionLabel(value), value])),
   ).on('change', ({ value }) => {
-    storeRenderResolution(value);
     this.sceneHost.setResolution(value);
   });
   // Measures the frame rate at each resolution on whatever screen is showing and keeps the highest that holds it.
@@ -84,13 +81,13 @@ export function buildSkinFolder(this: OptionsDialog): void {
   selectBinding(this.place('renderer'), this.guiState, 'renderer', 'Renderer (applies on reload)', {
     'WebGL 2': 'webgl',
     WebGPU: 'webgpu',
-  }).on('change', ({ value: renderer }) => storeRenderer(renderer));
+  });
   // Auto picks the touch layout on phones and the desktop one elsewhere; applies from the next play.
   selectBinding(this.place('playLayout'), this.guiState, 'playLayout', 'Play layout', {
     Auto: 'auto',
     Desktop: 'standard',
     Touch: 'touch',
-  }).on('change', ({ value: choice }) => storePlayLayout(choice));
+  });
   // The same toggle as double-clicking the playfield, for pointers where a double click is awkward.
   this.place('toggleFullscreen')
     .addButton({ title: 'Toggle fullscreen' })
@@ -125,25 +122,15 @@ export function buildSkinFolder(this: OptionsDialog): void {
   );
 }
 /**
- * Rebuilds (or first-builds) the Options dialog's "Skin family" dropdown. Called once during `buildGUI` and again
- * after every theme load / wipe so the available options track the loaded asset state. When the user's
- * previously-selected override becomes unavailable, silently resets to `'auto'` before swapping options in so
- * the dropdown never displays a value that wouldn't actually be honoured.
- *
- * The native list's mutable options preserve its position and previously attached change handler.
+ * Rebuilds (or first-builds) the Options dialog's "Skin family" dropdown.
  */
 export function rebuildSkinFamilyPicker(this: OptionsDialog): void {
   if (this.layout === undefined) return;
   const lr2Available = hasAnyLR2Skin(this.deps.familyDispatchState()) || this.deps.hasPendingSkin?.('lr2') === true;
   const beatorajaAvailable =
     this.deps.beatorajaTheme() !== undefined || this.deps.hasPendingSkin?.('beatoraja') === true;
-  // Snap back to 'auto' BEFORE rebuilding options so the freshly-built controller initialises to a valid value.
-  // Without this guard a user-picked LR2 / beatoraja override that became unavailable mid-session would render
-  // as a phantom dropdown value the runtime silently ignored.
-  const override = this.guiState.skinFamilyOverride;
-  if ((override === 'lr2' && !lr2Available) || (override === 'beatoraja' && !beatorajaAvailable)) {
-    this.guiState.skinFamilyOverride = 'auto';
-  }
+  // Saved folders load after the picker. Keep the selection while their skins are unavailable.
+  this.activeSkinSystem = this.guiState.skinFamilyOverride;
   // The three skin systems are always listed; one without a loaded skin says so, and picking it asks for a drop.
   const options: Record<string, SkinFamilyOverride> = { 'Auto (prefer loaded theme)': 'auto' };
   options['Built-in'] = 'default';

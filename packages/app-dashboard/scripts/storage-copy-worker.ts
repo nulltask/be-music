@@ -81,7 +81,7 @@ export default {
       bytes += listed.size;
     }
     return Response.json({
-      verifier: 'sha256-v1',
+      verifier: 'sha256-v0',
       source: env.SOURCE_NAME,
       destination: env.DESTINATION_NAME,
       objects: copied,

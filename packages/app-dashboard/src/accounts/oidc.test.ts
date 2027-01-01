@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import { readdir, readFile } from 'node:fs/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { handleAuth, readSession, verifyAccess, type OIDCEnv } from '@be-music/service-auth-client';
+import { handleAuth, readAccess, readLinkedGuests, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import { handleAccounts } from './handler.ts';
 import type { Env } from './auth.ts';
 
@@ -101,14 +101,14 @@ describe('Accounts OIDC across unrelated domains', () => {
       );
       expect(session?.identity.sub).toBe(signInBody.user.id);
       expect(session?.identity.anonymous).toBe(true);
-      const access = await verifyAccess(
+      const access = await readAccess(
         new Request(`${config.API_AUDIENCE}/api/v0/me`, {
           headers: { authorization: `Bearer ${session!.accessToken}` },
         }),
         config,
       );
       expect(access?.sub).toBe(signInBody.user.id);
-      const lowerCaseBearer = await verifyAccess(
+      const lowerCaseBearer = await readAccess(
         new Request(`${config.API_AUDIENCE}/api/v0/me`, {
           headers: { authorization: `bearer ${session!.accessToken}` },
         }),
@@ -116,7 +116,7 @@ describe('Accounts OIDC across unrelated domains', () => {
       );
       expect(lowerCaseBearer?.sub).toBe(signInBody.user.id);
       expect(
-        await verifyAccess(
+        await readAccess(
           new Request(`${config.API_AUDIENCE}/api/v0/me`, {
             headers: { authorization: `Bearer ${session!.accessToken}` },
           }),
@@ -314,9 +314,9 @@ describe('Accounts OIDC across unrelated domains', () => {
       registry,
     );
     const bearer = { headers: { authorization: `Bearer ${session!.accessToken}` } };
-    expect((await verifyAccess(new Request(`${registry.API_AUDIENCE}/v0/me`, bearer), registry))?.sub).toBeTruthy();
+    expect((await readAccess(new Request(`${registry.API_AUDIENCE}/v0/me`, bearer), registry))?.sub).toBeTruthy();
     // The Scoreboard's audience does not accept the Registry's token.
-    expect(await verifyAccess(new Request(`${app.API_AUDIENCE}/api/v0/me`, bearer), app)).toBeNull();
+    expect(await readAccess(new Request(`${app.API_AUDIENCE}/api/v0/me`, bearer), app)).toBeNull();
     // A client still gets a token for the Scoreboard's audience.
     expect((await authorize(app, accounts)).callback.searchParams.get('error')).toBeNull();
     stubAccounts(env);
@@ -332,6 +332,138 @@ describe('Accounts OIDC across unrelated domains', () => {
       .bind('play')
       .first<{ resourceId: string }>();
     expect(client?.resourceId).toBe('https://api.renamed.org');
+  });
+  test('signs in on a database whose rows an earlier version wrote', async () => {
+    const accounts = { ...env, REGISTRY_API_AUDIENCE: 'https://registry.fourth.dev' };
+    const tables = ['oauthResource', 'oauthClient', 'oauthClientResource'];
+    const visit = (deployment: Env) => worker.fetch(new Request(`${env.AUTH_ORIGIN}/sign-in`), deployment);
+    const rowsOf = async (table: string) =>
+      (await env.DB.prepare(`SELECT * FROM ${table} ORDER BY id`).all<Record<string, string | number | null>>())
+        .results;
+    for (const table of tables) await env.DB.prepare(`DELETE FROM ${table}`).run();
+    expect((await visit(accounts)).status).toBe(200);
+    const written: [string, Awaited<ReturnType<typeof rowsOf>>][] = [];
+    for (const table of tables) written.push([table, await rowsOf(table)]);
+
+    // Another value in every column the version now running writes: a shorter scope list and lifetime among them.
+    for (const [table, rows] of written)
+      for (const row of rows)
+        for (const [column, value] of Object.entries(row)) {
+          if (column === 'id' || column === 'clientId' || value === null) continue;
+          const earlier =
+            typeof value === 'number' ? (value > 1 ? 60 : 1 - value) : value.startsWith('[') ? '["openid"]' : row.id;
+          await env.DB.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`).bind(earlier, row.id).run();
+        }
+    expect(await rowsOf('oauthResource')).toMatchObject([
+      { identifier: 'be-music-api', allowedScopes: '["openid"]', accessTokenTtl: 60 },
+      { identifier: 'be-music-registry-api', allowedScopes: '["openid"]', accessTokenTtl: 60 },
+    ]);
+
+    const deployed = { ...accounts };
+    expect((await visit(deployed)).status).toBe(200);
+    for (const [table, rows] of written) expect(await rowsOf(table), table).toEqual(rows);
+
+    stubAccounts(deployed);
+    const signIn = await worker.fetch(
+      new Request(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
+        method: 'POST',
+        headers: { origin: env.AUTH_ORIGIN, 'content-type': 'application/json' },
+        body: '{}',
+      }),
+      deployed,
+    );
+    const start = (await handleAuth(new Request(`${app.PUBLIC_ORIGIN}/api/auth/sign-in`), app))!;
+    const authorization = await worker.fetch(
+      new Request(start.headers.get('location')!, { headers: { cookie: cookies(signIn) } }),
+      deployed,
+    );
+    const callback = new URL(authorization.headers.get('location')!);
+    expect(callback.searchParams.get('error')).toBeNull();
+    const finish = (await handleAuth(new Request(callback, { headers: { cookie: cookies(start) } }), app))!;
+    expect(finish.status, await finish.clone().text()).toBe(302);
+    const session = await readSession(new Request(app.PUBLIC_ORIGIN, { headers: { cookie: cookies(finish) } }), app);
+    const authorizationHeader = { authorization: `Bearer ${session!.accessToken}` };
+    expect(
+      await readAccess(new Request(`${app.API_AUDIENCE}/me`, { headers: authorizationHeader }), app),
+    ).not.toBeNull();
+    stubAccounts(env);
+  });
+});
+
+describe('what an account has collected', () => {
+  /** A browser with an account of its own, which keeps the cookies a real one would: none over 4096 bytes. */
+  async function browser() {
+    const jars = new Map<string, Map<string, string>>();
+    const jar = (origin: string) => jars.get(origin) ?? jars.set(origin, new Map()).get(origin)!;
+    const send = async (url: string, init: RequestInit = {}) => {
+      const { origin } = new URL(url);
+      const headers = new Headers(init.headers);
+      headers.set('cookie', [...jar(origin)].map((pair) => pair.join('=')).join('; '));
+      const request = new Request(url, { ...init, headers });
+      const response = origin === env.AUTH_ORIGIN ? await worker.fetch(request, env) : await handleAuth(request, app);
+      for (const line of response?.headers.getSetCookie() ?? []) {
+        const [pair, ...attributes] = line.split('; ');
+        const at = pair!.indexOf('=');
+        const [name, value] = [pair!.slice(0, at), pair!.slice(at + 1)];
+        if (attributes.includes('Max-Age=0')) jar(origin).delete(name);
+        else if (name.length + value.length <= 4096) jar(origin).set(name, value);
+      }
+      return response;
+    };
+    const signedIn = await send(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
+      method: 'POST',
+      headers: { origin: env.AUTH_ORIGIN, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    return {
+      subject: ((await signedIn!.json()) as { user: { id: string } }).user.id,
+      /** Opens the player and answers its session, or null for the page of a signed-out visitor. */
+      async open() {
+        const page = `${app.PUBLIC_ORIGIN}/`;
+        let url = page;
+        for (let hop = 0; hop < 8; hop += 1) {
+          const headers = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', accept: 'text/html' };
+          const response = await send(url, { headers });
+          if (response === null) {
+            const cookie = [...jar(app.PUBLIC_ORIGIN)].map((pair) => pair.join('=')).join('; ');
+            return readSession(new Request(page, { headers: { cookie } }), app);
+          }
+          expect(response.status, await response.clone().text()).toBe(302);
+          url = new URL(response.headers.get('location')!, url).href;
+        }
+        throw new Error('The browser was sent around in circles');
+      },
+    };
+  }
+
+  test('does not grow its session, and the services read which guests it took in', async () => {
+    const { subject, open } = await browser();
+    const guests = Array.from({ length: 200 }, (_, n) => `merged-guest-${String(n).padStart(20, '0')}`);
+    for (const guest of guests)
+      await env.DB.prepare('insert into identity_link (from_user_id, to_user_id) values (?, ?)')
+        .bind(guest, subject)
+        .run();
+    const session = (await open())!;
+    expect(session.identity).toMatchObject({ sub: subject, linkedGuestCount: guests.length });
+    expect(new Set(await readLinkedGuests(session.accessToken, app))).toEqual(new Set(guests));
+    // A sign-out from Accounts ends that too.
+    await env.DB.prepare('delete from session where user_id = ?').bind(subject).run();
+    expect(await readLinkedGuests(session.accessToken, app)).toBeUndefined();
+  });
+
+  test('shows the page signed out, not a redirect without end, once a session is too large for a cookie', async () => {
+    const { subject, open } = await browser();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    // Both tokens carry the display name, here one no form would take.
+    await env.DB.prepare(
+      `insert into profile (user_id, handle, display_name, created_at, updated_at) values (?1, 'large_name', ?2, 0, 0)
+       on conflict (user_id) do update set display_name = ?2`,
+    )
+      .bind(subject, 'x'.repeat(2000))
+      .run();
+    expect(await open()).toBeNull();
+    expect(console.warn).toHaveBeenCalledWith('A sign-in could not be finished', expect.any(Error));
+    vi.mocked(console.warn).mockRestore();
   });
 });
 
@@ -356,8 +488,10 @@ describe('Accounts-owned profiles and avatars', () => {
         }),
         profileEnv,
       );
-    // Past the welcome a new account sees first.
+    // Past the welcome a new account sees first, and kept: a guest cannot choose a handle.
     await call('/api/profile/onboarded', { method: 'POST' });
+    const keepAccounts = () => env.DB.prepare('update user set is_anonymous = 0').run();
+    await keepAccounts();
     const initial = await call('/api/profile');
     expect(initial.status).toBe(200);
     const formerHandle = ((await initial.json()) as { handle: string }).handle;
@@ -373,7 +507,7 @@ describe('Accounts-owned profiles and avatars', () => {
     expect(publicData).toEqual({
       handle: 'profile_owner',
       displayName: 'Profile Owner',
-      avatarURL: `${env.AUTH_ORIGIN}/profiles/profile_owner/avatar?v=g2`,
+      avatarURL: `${env.AUTH_ORIGIN}/profiles/profile_owner/avatar?v=g0`,
     });
     const otherSignIn = await worker.fetch(
       new Request(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
@@ -383,6 +517,7 @@ describe('Accounts-owned profiles and avatars', () => {
       }),
       profileEnv,
     );
+    await keepAccounts();
     const duplicate = await worker.fetch(
       new Request(`${env.AUTH_ORIGIN}/api/profile`, {
         method: 'PATCH',

@@ -1,5 +1,28 @@
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 import type { ResolvedChart, ResolvedNote, ScrollTimelinePoint, TimingResolver } from '@be-music/chart-model';
+import { toMicroseconds } from '../microseconds.ts';
+
+/** A scroll speed a recorded play drew, from a chart time on (`ReplayScrollPoint`). */
+export interface RecordedScrollPoint {
+  readonly timeUs: number;
+  readonly speed: number;
+}
+
+/** How far a recorded point may be from the place of the chart it stands for: the rounding to whole microseconds. */
+const RECORDED_POINT_TOLERANCE_US = 1;
+
+/** `timeline` in chart time, as a replay records it. */
+export function recordScrollTimeline(
+  timeline: readonly ScrollTimelinePoint[],
+  timing: Pick<TimingResolver, 'beatToSeconds'>,
+): Array<{ timeUs: number; speed: number }> {
+  return timeline.map(({ beat, speed }) => ({ timeUs: toMicroseconds(timing.beatToSeconds(beat)), speed }));
+}
+
+/** Whether a recorded point stands at `beat` of the chart. */
+function standsAt(point: RecordedScrollPoint, beat: number, timing: Pick<TimingResolver, 'beatToSeconds'>): boolean {
+  return Math.abs(point.timeUs - timing.beatToSeconds(beat) * 1e6) <= RECORDED_POINT_TOLERANCE_US;
+}
 
 /** beatoraja's REMOVE and ADD, and LR2's mania option SOFTLANDING at LEVEL 1 or 2. */
 export type ScrollModifier = 'OFF' | 'REMOVE' | 'ADD' | 'SOFTLANDING-1' | 'SOFTLANDING-2';
@@ -82,7 +105,7 @@ export function clampScrollRate(value: number): number {
  */
 export function addScrollChanges(
   source: ResolvedChart,
-  options: { section?: number; rate?: number; random?: () => number; timeline?: readonly ScrollTimelinePoint[] },
+  options: { section?: number; rate?: number; random?: () => number; timeline?: readonly RecordedScrollPoint[] },
 ): { chart: ResolvedChart; changed: boolean; section: number; rate: number; timeline: ScrollTimelinePoint[] } {
   const section = clampScrollSection(options.section ?? 4);
   const rate = clampScrollRate(options.rate ?? 0.5);
@@ -92,7 +115,7 @@ export function addScrollChanges(
   if (options.timeline !== undefined) {
     if (
       options.timeline.length !== anchors.length + 1 ||
-      options.timeline[0]?.beat !== 0 ||
+      options.timeline[0]?.timeUs !== 0 ||
       options.timeline[0]?.speed !== base
     )
       throw new RangeError('Recorded scroll ADD timeline does not match the source section lines.');
@@ -101,7 +124,7 @@ export function addScrollChanges(
     for (const [index, beat] of anchors.entries()) {
       const point = options.timeline[index + 1]!;
       if (
-        point.beat !== beat ||
+        !standsAt(point, beat, source.timing) ||
         !Number.isFinite(point.speed) ||
         (rate === 0 && point.speed !== base) ||
         point.speed < low - 1e-12 ||
@@ -109,7 +132,7 @@ export function addScrollChanges(
       )
         throw new RangeError('Invalid recorded scroll ADD placement.');
     }
-    timeline = options.timeline.map((point) => ({ ...point }));
+    timeline = options.timeline.map(({ speed }, index) => ({ beat: index === 0 ? 0 : anchors[index - 1]!, speed }));
   } else {
     timeline = [{ beat: 0, speed: base }];
     for (const beat of anchors) {
@@ -151,7 +174,7 @@ const SOFT_LANDING_MAX = 2;
  */
 export function addSoftLanding(
   source: ResolvedChart,
-  options: { level: 1 | 2; random?: () => number; timeline?: readonly ScrollTimelinePoint[] },
+  options: { level: 1 | 2; random?: () => number; timeline?: readonly RecordedScrollPoint[] },
 ): { chart: ResolvedChart; changed: boolean; timeline: ScrollTimelinePoint[] } {
   const base = initialScroll(source);
   const beats = softLandingBeats(source, options.level);
@@ -161,16 +184,17 @@ export function addSoftLanding(
       throw new RangeError('Recorded SOFTLANDING timeline does not match the source measures and notes.');
     for (const [index, beat] of beats.entries()) {
       const point = options.timeline[index]!;
-      const factor = base !== 0 ? point.speed / base : Number.NaN;
+      // A chart that opens with a SCROLL of 0 stands still whatever factor is drawn.
+      const factor = base !== 0 ? point.speed / base : point.speed === 0 ? 1 : Number.NaN;
       if (
-        point.beat !== beat ||
+        !standsAt(point, beat, source.timing) ||
         !Number.isFinite(factor) ||
         factor < SOFT_LANDING_MIN - 1e-12 ||
         factor > SOFT_LANDING_MAX + 1e-12
       )
         throw new RangeError('Invalid recorded SOFTLANDING placement.');
     }
-    timeline = options.timeline.map((point) => ({ ...point }));
+    timeline = options.timeline.map(({ speed }, index) => ({ beat: beats[index]!, speed }));
   } else {
     const draw = (): number => {
       const value = options.random?.();
@@ -246,10 +270,10 @@ export function applyBranchScroll(
   active: ResolvedChart,
   prepared: Pick<
     import('./chart-in-play.ts').SessionPlaybackChart,
-    'scrollModifierApplied' | 'scrollModifierTimeline' | 'resolvedChart'
+    'modifiers' | 'scrollModifierTimeline' | 'resolvedChart'
   >,
 ): ResolvedChart {
-  if (prepared.scrollModifierApplied === 'REMOVE') return removeScrollChanges(active, true).chart;
+  if (prepared.modifiers.scrollModifier === 'REMOVE') return removeScrollChanges(active, true).chart;
   const timeline = prepared.scrollModifierTimeline;
   if (!timeline) return active;
   const base = prepared.resolvedChart.beatResolver;

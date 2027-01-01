@@ -12,6 +12,36 @@ export function modeKeys(mode: string): number | undefined {
   return keys === undefined ? undefined : Number(keys);
 }
 
+/** Play mode layout ids, fewest keys first; one without a key count comes last. */
+const byKeys = (a: string, b: string) => {
+  const order = (mode: string) => modeKeys(mode) ?? Number.POSITIVE_INFINITY;
+  const [keysA, keysB] = [order(a), order(b)];
+  return keysA === keysB ? a.localeCompare(b) : keysA - keysB;
+};
+
+/** What a chart list is ordered by: a page has the level and the difficulty as numbers or as their labels. */
+interface ListedChart {
+  mode?: string | null | undefined;
+  level?: number | string | null | undefined;
+  difficulty?: number | string | null | undefined;
+}
+
+/** `charts` as a page lists them: by key mode, then level, then difficulty. One that lacks a value comes after those with it. */
+export function chartsInOrder<T extends ListedChart>(charts: readonly T[], pathOf: (chart: T) => string): T[] {
+  const number = (value: ListedChart['level']) => {
+    const read = value === null || value === undefined || value === '' ? Number.NaN : Number(value);
+    return Number.isNaN(read) ? Number.POSITIVE_INFINITY : read;
+  };
+  const ascending = (a: number | string, b: number | string) => (a < b ? -1 : a > b ? 1 : 0);
+  return [...charts].sort(
+    (a, b) =>
+      byKeys(a.mode ?? '', b.mode ?? '') ||
+      ascending(number(a.level), number(b.level)) ||
+      ascending(number(a.difficulty), number(b.difficulty)) ||
+      ascending(pathOf(a), pathOf(b)),
+  );
+}
+
 /** The key modes and level span of `charts`; a mode or level that is missing or not a number is skipped. */
 export function summarizeCharts(charts: readonly { mode?: unknown; level?: unknown }[]): ChartSummary {
   const modes = new Set<string>();
@@ -25,6 +55,5 @@ export function summarizeCharts(charts: readonly { mode?: unknown; level?: unkno
           : { min: Math.min(level.min, chart.level), max: Math.max(level.max, chart.level) };
     }
   }
-  const order = (mode: string) => modeKeys(mode) ?? Number.POSITIVE_INFINITY;
-  return { modes: [...modes].sort((a, b) => order(a) - order(b) || a.localeCompare(b)), level };
+  return { modes: [...modes].sort(byKeys), level };
 }

@@ -1,4 +1,4 @@
-import { clampJudgeTimingMs, resolvePlayOptionValue } from '@be-music/player-scene-model';
+import { clampJudgeTimingMs } from '@be-music/player-scene-model';
 /**
  * The play session: one play's behaviour, whatever skin family draws it (ADR 0001). It composes the play's parts around
  * one `PlayState` — the chart (`play-chart.ts`), the media (`play-media.ts`, through the audio service's play graph when
@@ -20,7 +20,7 @@ import {
   type PlayedTempo,
   type ReplayTempoChange,
 } from '@be-music/player-engine/replay';
-import { resolveChartGaugeType, type GaugePick } from '@be-music/player-engine/ruleset';
+import { poorCountsEmptyPoors, resolveChartGaugeType, type GaugePick } from '@be-music/player-engine/ruleset';
 import { createHiSpeedState, createPlayState, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import type { BeMusicLongNote } from '@be-music/player-skin-sdk';
 import type { Application, Texture } from 'pixi.js';
@@ -143,10 +143,7 @@ export class PlaySession extends PlaySessionState {
 
   public constructor(options: PlaySessionOptions = {}, theme: PlaySessionTheme = NO_THEME) {
     super();
-    const recordedHSFix =
-      (options.replayView?.hiSpeed ?? true)
-        ? resolvePlayOptionValue('hsFix', options.replay?.play.options?.hsFix ?? options.replay?.play.view?.hsFix)
-        : undefined;
+    const recordedHSFix = (options.replayView?.hiSpeed ?? true) ? options.replay?.play.view?.hsFix : undefined;
     if (recordedHSFix !== undefined) options = { ...options, hsFix: recordedHSFix };
     this.options = options;
     // A play that can hand its lanes to AUTO has no result worth keeping.
@@ -360,7 +357,7 @@ export class PlaySession extends PlaySessionState {
     const now = this.playClock();
     this.sceneStartTime = now;
     // The gesture that starts a prepared play may be the first since its context was opened, and a host that takes the
-    // key for itself keeps it from the context's own listeners (`startContextOnActivation`).
+    // key for itself keeps it from the context's own listeners (`keepContextRunning`).
     void this.audioContext?.resume?.().catch(() => undefined);
     const { loadEndOffsetMs, playStartOffsetMs, inputStartOffsetMs, playStartAfterLoadEndMs } = this.theme.timing();
     // Skinless / non-LR2 players have no timing directives; fall back to the legacy 3-second wait so the slide-in chrome
@@ -504,7 +501,7 @@ export class PlaySession extends PlaySessionState {
 
   /**
    * The replay of this play once the engine has recorded it — also after Escape, which records the play as given up
-   * (`play.aborted`) a moment after `onExit` fires. Resolves `undefined` when none arrives within `timeoutMs` (a replay
+   * (`play.end`) a moment after `onExit` fires. Resolves `undefined` when none arrives within `timeoutMs` (a replay
    * records none).
    */
   public waitForReplay(timeoutMs = 2000): Promise<BeMusicReplay | undefined> {
@@ -769,8 +766,8 @@ export class PlaySession extends PlaySessionState {
     this.decodedSamples.clear();
     this.bmsonSlicePlayback = undefined;
     this.synthesizedSamples = undefined;
-    this.synthesizedVoices = undefined;
     this.midiFiles = [];
+    this.guideSounds = new Map();
     this.autoSampleTriggers = [];
     this.pressedChannels.clear();
     this.lanePressedAt.clear();
@@ -788,7 +785,7 @@ export class PlaySession extends PlaySessionState {
     this.notes = [];
     this.drawNotes = [];
     this.mineNotes = [];
-    this.invisibleNotes.length = 0;
+    this.invisibleNotes = [];
     this.preparedChart = undefined;
     this.engineFrame = undefined;
     this.touchTokenByChannel = undefined;
@@ -802,6 +799,7 @@ export class PlaySession extends PlaySessionState {
     this.chartStartSeconds = 0;
     this.beatAtSeconds = undefined;
     this.scrollMapper = undefined;
+    this.noteDrawRules = 'lr2';
     this.timingResolver = undefined;
     this.bpmGuideEvents = [];
     this.bgaTimeline = { base: [], layer: [], poor: [] };
@@ -828,40 +826,31 @@ export class PlaySession extends PlaySessionState {
    * PRACTICE, as the engine decides; then the host's selection, defaulting to LR2 GROOVE.
    */
   resolveSelectedGauge(): GaugePick {
-    if (this.options.replay !== undefined) return this.options.replay.play.gauge ?? 'GROOVE';
+    if (this.options.replay !== undefined) return this.options.replay.play.gauge.p1;
     const chart = this.resolvedChart ?? this.chart?.chart;
     const chartGauge =
       chart !== undefined && this.options.course === undefined && this.options.practiceRange === undefined
         ? resolveChartGaugeType(
-            compileChartGaugeOptions({ initial: chart.bms.options ?? (chart.bms.option ? [chart.bms.option] : []) }),
+            compileChartGaugeOptions({ initial: chart.bms.options ?? [] }),
             this.options.judgeRuleset ?? 'lr2',
           )
         : undefined;
     return chartGauge ?? this.options.gauge ?? 'GROOVE';
   }
 
-  /**
-   * Does the ruleset this run judges under show empty POORs inside its POOR counter? LR2 does; beatoraja shows a
-   * figure of its own, and That-Which-Must-Not-Be-Named's counter is unmeasured, so both keep them apart.
-   */
+  /** Whether the ruleset this run judges under shows empty POORs inside its POOR counter. */
   resolveEmptyPoorCountsInPoorDisplay(): boolean {
-    const ruleset = this.options.replay?.play.judgeRuleset ?? this.options.judgeRuleset ?? 'lr2';
-    return ruleset === 'lr2';
+    return poorCountsEmptyPoors(this.resolveJudgeRuleset());
   }
 
   /** The compat ruleset judging the play (a replay's recorded one wins). */
   resolveJudgeRuleset(): string {
-    return this.options.replay?.play.judgeRuleset ?? this.options.judgeRuleset ?? 'lr2';
+    return this.options.replay?.play.rules.ruleset ?? this.options.judgeRuleset ?? 'lr2';
   }
 
   /** Whether the engine plays `channel`'s notes itself: every lane under autoplay, the scratch under auto-scratch. */
   isAutoplayedChannel(channel: string): boolean {
     return this.options.autoPlay === true || this.autoScratchChannels.has(channel);
-  }
-
-  /** True once {@link start} has begun the intro. A view that joins later reads this to seed its skin timers. */
-  public hasSceneStarted(): boolean {
-    return this.sceneStartTime !== 0;
   }
 
   /** True while the wall-clock playhead is still inside the intro buffer. */
@@ -1112,6 +1101,11 @@ export class PlaySession extends PlaySessionState {
     }
     const nowMs = this.paused ? this.pauseTime : performance.now();
     return this.chartStartSeconds + ((nowMs - this.startTime - this.pauseTotal) / 1000) * this.playbackTempo;
+  }
+
+  /** Whether two players play (`PlayfieldRuntime.twoPlayer`). */
+  get twoPlayer(): boolean {
+    return this.secondPlayer !== undefined;
   }
 
   /** The physical rate, including the chart's authored standard speed. */

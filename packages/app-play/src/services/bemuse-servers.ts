@@ -483,7 +483,7 @@ function bemuseReadContext(options: BemuseServerReadOptions): Omit<SongContext, 
   return { fetcher, remoteStore, now, cached, chunks: new ChunkCache(fetcher, chunkStore) };
 }
 
-const libraryIndexKey = (url: string): string => `bemuse-library-v1:${url}`;
+const libraryIndexKey = (url: string): string => `bemuse-library-v0:${url}`;
 
 export async function readBemuseLibraryIndex(
   url: string,

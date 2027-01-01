@@ -1,6 +1,8 @@
 import { bindingFingerprints, type ScoreboardChartSummary, type ScoreboardChartset } from '@be-music/registry-schema';
 import { openDatabase } from './db/client.ts';
 import { loadReplayStats } from './replay-stats.ts';
+import { listedChartText } from './told-plays.ts';
+import type { Row } from './db/rows.ts';
 
 /**
  * What the Registry reads from the Scoreboard over a service binding besides file-hash lookups (ADR 0055): only what
@@ -18,10 +20,10 @@ export async function listedChartsets(
   const rows = await d1
     .prepare(
       `select c.chart_fingerprint, s.id, s.title from chart c join chartset s on s.id = c.chartset_id
-       where c.chart_fingerprint in (select value from json_each(?)) and c.status = 'listed'`,
+       where c.chart_fingerprint in (select value from json_each(?)) and ${listedChartText('c')}`,
     )
     .bind(JSON.stringify(asked))
-    .all<{ chart_fingerprint: string; id: string; title: string }>();
+    .all<Row<'chart', 'chart_fingerprint'> & Row<'chartset', 'id' | 'title'>>();
   return Object.fromEntries(rows.results.map((row) => [row.chart_fingerprint, { id: row.id, title: row.title }]));
 }
 
@@ -40,7 +42,7 @@ export async function listedChartSummaries(
     d1
       .prepare('select chart_fingerprint from chart where chart_fingerprint in (select value from json_each(?))')
       .bind(JSON.stringify(asked))
-      .all<{ chart_fingerprint: string }>(),
+      .all<Row<'chart', 'chart_fingerprint'>>(),
     loadReplayStats(openDatabase(d1), asked),
   ]);
   const found: Record<string, ScoreboardChartSummary> = {};

@@ -2,12 +2,13 @@ import { resolveDummyNotes, resolvePotionNotes } from './potion-dummy-notes.ts';
 import {
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type ChartDiagnostic,
   type BeMusicJSON,
   type BeMusicSourceFormat,
   type BMSControlFlowEntry,
+  type PreparedChart,
 } from '@be-music/chart-source';
 import { buildBGATimelines, type BGATimelines } from './bga.ts';
 import { collectChartDiagnostics } from './chart-diagnostics.ts';
@@ -71,19 +72,14 @@ export interface ResolveChartOptions {
   inferBmsLNTypeWhenMissing?: boolean;
   /**
    * Keep every mine the chart has: those a note takes the place of (`dropCoveredMines`), and all that share a position.
-   * For a replay recorded with them, and for a chart whose objects go into another chart. Defaults to `false`.
+   * For a chart whose objects go into another chart. Defaults to `false`.
    */
   keepCoveredMines?: boolean;
-  /**
-   * Keep the notes that start inside a long note of their lane or at its end, which are otherwise left out. For a replay
-   * recorded with them. Defaults to `false`.
-   */
-  keepCoveredNotes?: boolean;
 }
 
 /** The judge-rank inputs a ruleset turns into judge windows. Raw chart values: each ruleset applies its own defaults. */
 export interface ResolvedJudgeRank {
-  /** `#RANK` (BMS) or the parsed rank, when the chart has one. */
+  /** `#RANK` (BMS) or LRX `rank`, when the chart has one. */
   readonly rank?: number;
   /** `#DEFEXRANK` (BMS) or `info.judge_rank` (bmson), when the chart has one. */
   readonly exRank?: number;
@@ -107,9 +103,12 @@ export interface ResolvedVolumeChange {
 
 /** The chart's TOTAL as authored. */
 export interface ResolvedTotal {
-  /** `#TOTAL` (BMS) or `info.total` (bmson), when the chart has a finite one. */
+  /** `#TOTAL` (BMS) or `info.total` (bmson; its default, 100, when the chart has none). */
   readonly value?: number;
-  /** `absolute` for BMS `#TOTAL`; `percent` for bmson, whose `total` is a percentage of the ruleset's default TOTAL. */
+  /**
+   * `absolute` for BMS `#TOTAL` and a v0.21 bmson; `percent` for bmson 1.0.0, whose `total` is a percentage of the
+   * ruleset's default TOTAL.
+   */
   readonly unit: 'absolute' | 'percent';
 }
 
@@ -260,7 +259,8 @@ const NO_SECONDS = { beatToSeconds: () => 0 } as unknown as TimingResolver;
 export function detectFootPedal(
   chart: {
     sourceFormat?: string;
-    bms?: Pick<BeMusicJSON['bms'], 'player' | 'channel26Role'>;
+    bms?: Pick<BeMusicJSON['bms'], 'player'>;
+    prepared?: Pick<PreparedChart, 'channel26Role'>;
     events: readonly { channel: string }[];
   },
   variant: ChartPlayVariant,
@@ -271,16 +271,16 @@ export function detectFootPedal(
 
 /** {@link detectFootPedal} for a caller that keeps the chart's channels. */
 function detectFootPedalOfChannels(
-  chart: { sourceFormat?: string; bms?: Pick<BeMusicJSON['bms'], 'player' | 'channel26Role'> },
+  chart: { sourceFormat?: string; prepared?: Pick<PreparedChart, 'channel26Role'> },
   listChannels: () => ReadonlySet<string>,
   variant: ChartPlayVariant,
   path: string | undefined,
 ): '17' | '26' | undefined {
-  if (chart.sourceFormat !== 'bms' && chart.bms?.channel26Role !== 'pedal') return undefined;
+  if (chart.sourceFormat !== 'bms' && chart.prepared?.channel26Role !== 'pedal') return undefined;
   if (!variantUsesFreeZone(variant) || (path !== undefined && /\.pms$/i.test(path))) return undefined;
   const { key, zone, secondKey, secondScratch, secondZone } = readPedalLanes(listChannels());
   if (secondKey || secondZone) return undefined;
-  if (secondScratch) return key && chart.bms?.channel26Role !== 'scratch' ? '26' : undefined;
+  if (secondScratch) return key && chart.prepared?.channel26Role !== 'scratch' ? '26' : undefined;
   return zone && chart.sourceFormat === 'bms' && hasFootPedalPath(path) ? '17' : undefined;
 }
 
@@ -346,7 +346,7 @@ export function countScoredNotes(
     timing: NO_SECONDS,
     beatResolver: context.beatResolver,
     sortedEvents: context.sortedEvents,
-    idBase: resolveBMSBase(chart),
+    idBase: resolveIdBase(chart),
     resolvePlayVariant: () => playVariant,
     freeZone:
       (options.recordedLaneMode === undefined || options.recordedLaneMode === 'FOOTPEDAL') &&
@@ -381,7 +381,6 @@ class LazyResolvedChart implements ResolvedChart {
   private readonly recordedLaneMode: string | undefined;
   private readonly chartPath: string | undefined;
   private readonly keepCoveredMines: boolean;
-  private readonly keepCoveredNotes: boolean;
   private authoredChannelsCache: ReadonlySet<string> | undefined;
   private playVariantCache: ChartPlayVariant | undefined;
   private footPedalCache: { readonly channel: '17' | '26' | undefined } | undefined;
@@ -405,12 +404,11 @@ class LazyResolvedChart implements ResolvedChart {
     this.sourceFormat = chart.sourceFormat;
     this.randomDraws = options.randomDraws ?? [];
     this.hasUnresolvedControlFlow = hasControlFlow(chart);
-    this.idBase = resolveBMSBase(chart);
+    this.idBase = resolveIdBase(chart);
     this.playVariantInput = options.playVariant;
     this.chartPath = options.chartPath;
     this.recordedLaneMode = options.recordedLaneMode;
     this.keepCoveredMines = options.keepCoveredMines === true;
-    this.keepCoveredNotes = options.keepCoveredNotes === true;
     this.inferBmsLNTypeWhenMissing = options.inferBmsLNTypeWhenMissing === true;
     const context = createTimingBuildContext(chart);
     this.beatResolver = context.beatResolver;
@@ -533,7 +531,7 @@ class LazyResolvedChart implements ResolvedChart {
   }
 
   get barLinesSuppressed(): boolean {
-    return this.source.bmson.barlinesSuppressed === true;
+    return this.source.bmson.barLines === 0;
   }
 
   get barLines(): ReadonlyArray<number> {
@@ -547,7 +545,7 @@ class LazyResolvedChart implements ResolvedChart {
   }
 
   get total(): ResolvedTotal {
-    return resolveTotalFacts(this.source);
+    return resolveChartTotal(this.source);
   }
 
   get lastNoteSeconds(): number {
@@ -579,7 +577,6 @@ class LazyResolvedChart implements ResolvedChart {
       resolvePlayVariant: () => this.playVariant,
       freeZone: this.footPedalChannel === '17' ? false : undefined,
       inferBmsLNTypeWhenMissing: this.inferBmsLNTypeWhenMissing,
-      keepCoveredNotes: this.keepCoveredNotes,
     };
   }
 }
@@ -625,19 +622,18 @@ function resolveJudgeRank(
 }
 
 /**
- * The chart's own judge-rank values: `#RANK` (or the parsed rank) and `#DEFEXRANK` / bmson `judge_rank`, each only when
- * the chart has a finite one. Not part of the package API; {@link ResolvedChart.judgeRank} and the chart fingerprint
- * read them.
+ * The chart's own judge-rank values: `#RANK` / LRX `rank` and `#DEFEXRANK` / bmson `judge_rank`, each only when the chart
+ * has a finite one. Not part of the package API; {@link ResolvedChart.judgeRank} and the chart fingerprint read them.
  */
 export function resolveJudgeRankFacts(json: BeMusicJSON): { rank?: number; exRank?: number } {
   const facts: { rank?: number; exRank?: number } = {};
-  const rank = json.metadata.rank;
-  if (typeof rank === 'number' && Number.isFinite(rank)) {
-    facts.rank = rank;
+  const { rank } = json.metadata;
+  if (rank !== undefined && Number.isFinite(rank.value)) {
+    facts[rank.unit === 'index' ? 'rank' : 'exRank'] = rank.value;
   }
-  const exRank = json.sourceFormat === 'bmson' ? json.bmson.info.judgeRank : json.bms.defExRank;
-  if (typeof exRank === 'number' && Number.isFinite(exRank)) {
-    facts.exRank = exRank;
+  const { defExRank } = json.bms;
+  if (json.sourceFormat !== 'bmson' && defExRank !== undefined && Number.isFinite(defExRank)) {
+    facts.exRank = defExRank;
   }
   return facts;
 }
@@ -660,14 +656,14 @@ export function collectExRankChanges(
   idBase: 36 | 62,
 ): ExRankChange[] {
   const changes: ExRankChange[] = [];
-  if (json.sourceFormat !== 'bms' && json.sourceFormat !== 'bmson') {
+  if (json.sourceFormat === 'lrx') {
     return changes;
   }
   for (const event of sortedEvents) {
     if (normalizeChannel(event.channel) !== 'A0') {
       continue;
     }
-    const raw = json.bms.exRank[normalizeObjectKey(event.value, idBase)];
+    const raw = json.resources.exRank[normalizeObjectKey(event.value, idBase)];
     const parsed = Number.parseFloat(raw ?? '');
     if (raw === undefined || !Number.isFinite(parsed) || parsed <= 0) {
       continue;
@@ -677,13 +673,15 @@ export function collectExRankChanges(
   return changes;
 }
 
+/** The TOTAL of a bmson chart without `info.total` (bmson 1.0.0): the ruleset's own default. */
+const BMSON_DEFAULT_TOTAL: ResolvedTotal = { value: 100, unit: 'percent' };
+
 /**
- * The chart's TOTAL as authored: `#TOTAL` (absolute) or bmson `info.total` (a percentage of the ruleset's default),
- * with `value` only when it is finite. Not part of the package API; {@link ResolvedChart.total} and the chart
- * fingerprint read it.
+ * The chart's TOTAL: the one it declares, else its format's default. A BMS chart without `#TOTAL` has no `value`, as each
+ * ruleset has a TOTAL of its own for it. {@link ResolvedChart.total} is this one.
  */
-export function resolveTotalFacts(json: BeMusicJSON): ResolvedTotal {
-  const value = json.metadata.total;
-  const unit = json.bmson.info.totalUnit ?? (json.sourceFormat === 'bmson' ? 'percent' : 'absolute');
-  return typeof value === 'number' && Number.isFinite(value) ? { value, unit } : { unit };
+export function resolveChartTotal(json: BeMusicJSON): ResolvedTotal {
+  const { total } = json.metadata;
+  if (total !== undefined && Number.isFinite(total.value)) return { value: total.value, unit: total.unit };
+  return json.sourceFormat === 'bmson' ? BMSON_DEFAULT_TOTAL : { unit: 'absolute' };
 }

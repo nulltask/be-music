@@ -1,6 +1,9 @@
 import { CLEAR_LAMPS, computeScoreRate, resolveDXRankLabel } from '@be-music/player-engine/ruleset';
 import type { BeMusicChartBestRecord, BeMusicClearLamp, BeMusicFolderLamps } from './chart.ts';
 
+/** Every clear lamp, worst first, and every DJ LEVEL, best first: what a select screen offers to filter charts by. */
+export { CLEAR_LAMPS, DX_RANK_LABELS } from '@be-music/player-engine/ruleset';
+
 /** How a select screen names each clear lamp: `HARD CLEAR`, `FULL COMBO`, `NO PLAY`. */
 export const CLEAR_LAMP_LABELS: Readonly<Record<BeMusicClearLamp, string>> = {
   NO_PLAY: 'NO PLAY',

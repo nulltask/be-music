@@ -7,8 +7,8 @@ import {
   nextConditionalSeconds,
   type ConditionalPlay,
 } from './conditional-play.ts';
-import { toJudgeUs } from './judge-core-score.ts';
 import { REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS } from './engine-clock.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * The realtime audio of a play: time-sorted lists (volume changes, background sounds, AUTO play's note keysounds)
@@ -62,7 +62,7 @@ export function createRealtimeAudioCursor<T extends { readonly seconds: number }
       const item = items[index]!;
       if (
         item.seconds > safeReferenceSeconds ||
-        (boundary !== undefined && toJudgeUs(item.seconds) >= toJudgeUs(boundary))
+        (boundary !== undefined && toMicroseconds(item.seconds) >= toMicroseconds(boundary))
       ) {
         break;
       }
@@ -89,12 +89,57 @@ export function createRealtimeAudioCursor<T extends { readonly seconds: number }
   };
 }
 
+/** An object of the chart the realtime audio takes at its time. */
+interface TimedObject {
+  readonly event: BeMusicEvent;
+  readonly seconds: number;
+}
+
+/**
+ * Whether a play sounds an object of the chart, or takes its volume change: not past an LR2 negative-BPM reversal, and
+ * one of a `#CONDITIONAL` branch only where the branch is played, the 1P player's in a two-player play.
+ */
+function isPlayed(
+  { event, seconds }: TimedObject,
+  conditional: ConditionalPlay | undefined,
+  { reversal }: Pick<ChartInPlay, 'reversal'>,
+): boolean {
+  return (
+    firesBeforeTempoReversal(reversal, seconds, event.channel) && isConditionalSoundPlayed(conditional, event, seconds)
+  );
+}
+
+/**
+ * The cursor over a play's background sounds. `play` gets those the play sounds, and so does the `passed` of a seek. On a
+ * chart with `#CONDITIONAL` blocks the play loop moves it after the judge, so a block it reaches has taken its branch.
+ */
+export function createBackgroundSoundCursor<T extends TimedObject>(
+  sounds: readonly T[],
+  conditional: ConditionalPlay | undefined,
+  chartInPlay: Pick<ChartInPlay, 'reversal'>,
+  play: (sound: T) => void,
+): RealtimeAudioCursor<T> {
+  const ifPlayed =
+    <Rest extends unknown[]>(take: (sound: T, ...rest: Rest) => void) =>
+    (sound: T, ...rest: Rest): void => {
+      if (isPlayed(sound, conditional, chartInPlay)) take(sound, ...rest);
+    };
+  const cursor = createRealtimeAudioCursor(sounds, ifPlayed(play), undefined, conditional);
+  return {
+    triggerUntil: (seconds) => cursor.triggerUntil(seconds),
+    seek: (seconds, passed) => cursor.seek(seconds, passed && ifPlayed(passed)),
+    get done() {
+      return cursor.done;
+    },
+  };
+}
+
 /**
  * The cursor over a chart's volume changes. Those of a `#CONDITIONAL` branch apply only where it is played, the 1P
  * player's in a two-player play. The changes behind a block wait for its branch and then apply before anything else
  * sounds, up to where the cursor was last sent.
  */
-export function createVolumeChangeCursor<T extends { readonly event: BeMusicEvent; readonly seconds: number }>(
+export function createVolumeChangeCursor<T extends TimedObject>(
   changes: readonly T[],
   conditional: ConditionalPlay | undefined,
   chartInPlay: Pick<ChartInPlay, 'reversal'>,
@@ -103,9 +148,7 @@ export function createVolumeChangeCursor<T extends { readonly event: BeMusicEven
   const cursor = createRealtimeAudioCursor(
     changes,
     (change) => {
-      const { event, seconds } = change;
-      if (!firesBeforeTempoReversal(chartInPlay.reversal, seconds, event.channel)) return;
-      if (isConditionalSoundPlayed(conditional, event, seconds)) apply(change);
+      if (isPlayed(change, conditional, chartInPlay)) apply(change);
     },
     undefined,
     conditional,

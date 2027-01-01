@@ -180,6 +180,8 @@ export const drafts = sqliteTable(
     updatedAt: integer('updated_at').notNull(),
     /** Set while the registration is archived: the author's lists leave it out, and nothing else changes. */
     archivedAt: integer('archived_at'),
+    /** When the hourly cleanup last found the draft waiting on somebody else, which its author's time runs from. */
+    waitedAt: integer('waited_at'),
   },
   (table) => [
     index('drafts_publisher_idx').on(table.publisherId, table.updatedAt),
@@ -268,7 +270,8 @@ export const uploadInventory = sqliteTable(
   (table) => [primaryKey({ columns: [table.draftId, table.generation, table.path] })],
 );
 
-export const JOB_KINDS = ['scan', 'prepare'] as const;
+/** `permissions` prepares what a published Release needs for a use its publisher allows later. */
+export const JOB_KINDS = ['scan', 'prepare', 'permissions'] as const;
 export const JOB_STATES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export type JobState = (typeof JOB_STATES)[number];
 
@@ -446,6 +449,11 @@ export const chartIdentities = sqliteTable(
     artist: text('artist'),
     identifiedByAccountSub: text('identified_by_account_sub').notNull(),
     createdAt: integer('created_at').notNull(),
+    /**
+     * Whether what a fingerprint covers has changed for this chart since: no lookup finds it until its file is
+     * identified again. A migration sets it, as the Registry has no file to compute the new fingerprint from.
+     */
+    outdated: integer('outdated', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [index('chart_identities_md5_idx').on(table.md5)],
 );
@@ -471,10 +479,10 @@ export const releases = sqliteTable(
     revision: integer('revision').notNull(),
     manifestKey: text('manifest_key').notNull(),
     catalogChartsJSON: text('catalog_charts_json'),
-    /** Existing releases are due immediately. New releases already have current metadata. */
+    /** No longer used; a later migration drops it (docs/registry-operations.md section 1). */
     catalogMetadataDueAt: integer('catalog_metadata_due_at').default(0),
     manifestDigest: text('manifest_digest').notNull(),
-    /** Digest of the immutable copy with regenerated chart metadata, when one exists. */
+    /** Digest of the immutable copy whose chart metadata was completed after publication, when one exists. */
     metadataManifestDigest: text('metadata_manifest_digest'),
     /** The R2 prefix of the Bemuse export, when the Release has one. */
     bemusePrefix: text('bemuse_prefix'),
@@ -602,8 +610,8 @@ export type CatalogKind = (typeof CATALOG_KINDS)[number];
 
 /**
  * The current generation of each catalog and the R2 snapshot of it, once built. A publication change advances the
- * generation and clears the snapshot; the next read or the outbox builds it again (section 3.6). The global Bemuse
- * catalog has the empty `target_id`.
+ * generation and clears the snapshot; the next read or the outbox builds it again (section 3.6). The key names the
+ * builder of the snapshot (`CATALOG_BUILDER`). The global Bemuse catalog has the empty `target_id`.
  */
 export const catalogGenerations = sqliteTable(
   'catalog_generations',

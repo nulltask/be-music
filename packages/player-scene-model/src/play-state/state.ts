@@ -3,7 +3,7 @@ import { createCourseCombo, reduceCourseCombo, type CourseComboState } from '../
 import type { HSFix } from '../play-options/options.ts';
 import { createHiSpeedState, reduceHiSpeed, type HiSpeedCommand, type HiSpeedState } from './hi-speed.ts';
 import { appendPlayHistory, playHistoryArray, type PlayHistory } from './history.ts';
-import { countJudgmentTotals } from './judgment-totals.ts';
+import { isFullCombo } from '@be-music/player-engine/ruleset';
 import { reduceLaneCovers, type LaneCoverCommand, type LaneCoverState } from './lane-cover.ts';
 import {
   gaugePercent,
@@ -13,6 +13,8 @@ import {
   type JudgmentKind,
   type JudgmentTiming,
   type PlayFrameInput,
+  type PlayGauge,
+  type PlayGaugeInput,
   type PlayJudgeInput,
   type PlayJudgment,
   type PlayPassedNote,
@@ -50,6 +52,8 @@ export interface PlayState {
   readonly totalSeconds: number;
   /** The gauge in percent, as of the last frame. */
   readonly gauge: number;
+  /** The same gauge on its own scale; absent before the first frame that carries one. */
+  readonly gaugeOnScale?: PlayGauge;
   readonly gaugeType?: string;
   /** The source of that gauge, when it is not the judge ruleset's own (`lr2:HARD` under beatoraja judging). */
   readonly gaugeSource?: string;
@@ -121,15 +125,10 @@ export type PlayEvent =
   /** An engine frame: the running gauge and EX score, and the chart's length. */
   | { type: 'frame'; frame: PlayFrameInput }
   /**
-   * A judgment the engine published, at chart time `seconds` and play-clock `atMs`. It moves the combo, records its
-   * timing, and samples the graphs.
+   * A judgment the engine published (an empty POOR's too), at chart time `seconds` and play-clock `atMs`. It moves the
+   * combo, records its timing, and samples the graphs.
    */
   | { type: 'judge'; judge: PlayJudgeInput; seconds: number; atMs: number }
-  /**
-   * An empty POOR (or a miss) at chart time `seconds`: the gauge moved without a judgment of a note, so the graphs are
-   * sampled (the engine's `trigger-poor-bga` command; see {@link playEventFromUICommand}).
-   */
-  | { type: 'empty-poor'; seconds: number }
   /** A note went by after it had drawn its one miss (the engine's `note-passed` command): missed, without a judgment. */
   | { type: 'note-passed'; note: PlayPassedNote }
   /** The play's final judgment counts: a full combo's max combo is every note. */
@@ -143,20 +142,13 @@ export type PlayEvent =
   | HiSpeedCommand
   | LaneCoverCommand;
 
-/**
- * The play event an engine UI command stands for, when it stands for one (`trigger-poor-bga` → `empty-poor`,
- * `note-passed`).
- */
+/** The play event an engine UI command stands for, when it stands for one (`note-passed`). */
 export function playEventFromUICommand(
-  command: { kind: string; seconds?: number } | ({ kind: 'note-passed' } & PlayPassedNote),
+  command: { kind: string } | ({ kind: 'note-passed' } & PlayPassedNote),
 ): PlayEvent | undefined {
-  if (command.kind === 'note-passed') {
-    const { channel, seconds, deltaMs } = command as PlayPassedNote;
-    return { type: 'note-passed', note: { channel, seconds, deltaMs } };
-  }
-  return command.kind === 'trigger-poor-bga' && command.seconds !== undefined
-    ? { type: 'empty-poor', seconds: command.seconds }
-    : undefined;
+  if (command.kind !== 'note-passed') return undefined;
+  const { channel, seconds, deltaMs } = command as PlayPassedNote;
+  return { type: 'note-passed', note: { channel, seconds, deltaMs } };
 }
 
 /** The chart-time fraction of `seconds` over the play's chart, 0..1 (0 before the chart's length is known). */
@@ -173,8 +165,32 @@ function sample(state: PlayState, seconds: number): Pick<PlayState, 'gaugeHistor
   };
 }
 
+/** The gauge of a frame on its own scale: `previous` itself while nothing of it changed. */
+function gaugeOnScale(gauge: PlayGaugeInput | undefined, previous: PlayGauge | undefined): PlayGauge | undefined {
+  if (gauge === undefined) return previous;
+  const { current, max, clearThreshold: border } = gauge;
+  // A host's placeholder before the engine's first frame has no TOTAL.
+  const total = (gauge.effectiveTotal ?? 0) > 0 ? gauge.effectiveTotal : undefined;
+  if (
+    previous !== undefined &&
+    previous.current === current &&
+    previous.max === max &&
+    previous.border === border &&
+    previous.total === total
+  ) {
+    return previous;
+  }
+  return {
+    current,
+    max,
+    ...(border !== undefined ? { border } : {}),
+    ...(total !== undefined ? { total } : {}),
+  };
+}
+
 function applyFrame(state: PlayState, frame: PlayFrameInput): PlayState {
   const gauge = frame.summary.gauge;
+  const onScale = gaugeOnScale(gauge, state.gaugeOnScale);
   const value = gauge !== undefined ? gaugePercent(gauge) : state.gauge;
   const totalSeconds = frame.totalSeconds > 0 ? frame.totalSeconds : state.totalSeconds;
   const cleared = gauge?.cleared ?? state.cleared;
@@ -186,6 +202,7 @@ function applyFrame(state: PlayState, frame: PlayFrameInput): PlayState {
   const courseCombo = frameCourseCombo(state.courseCombo, frame.summary.course, combo);
   if (
     value === state.gauge &&
+    onScale === state.gaugeOnScale &&
     frame.summary.exScore === state.exScore &&
     totalSeconds === state.totalSeconds &&
     cleared === state.cleared &&
@@ -200,6 +217,7 @@ function applyFrame(state: PlayState, frame: PlayFrameInput): PlayState {
   const next: PlayState = {
     ...state,
     gauge: value,
+    ...(onScale !== undefined ? { gaugeOnScale: onScale } : {}),
     exScore: frame.summary.exScore,
     totalSeconds,
     cleared,
@@ -277,11 +295,10 @@ function applyJudge(state: PlayState, judge: PlayJudgeInput, seconds: number, at
 }
 
 function applyFinish(state: PlayState, summary: PlayScoreInput): PlayState {
-  // Every note judged GOOD or better and none BAD or POOR: the combo never broke, so it reached every note, even where
-  // the engine published no combo for some of them (an autoplayed chord).
+  // The verdict of the clear lamp: the combo reached every note, even where the engine published no combo for some of
+  // them (an autoplayed chord).
   const hits = summary.perfect + summary.great + summary.good;
-  const fullCombo =
-    summary.fullCombo ?? (summary.total > 0 && hits >= summary.total && countJudgmentTotals(summary).comboBreaks === 0);
+  const fullCombo = isFullCombo(summary);
   // A full combo by the play's own verdict holds the notes played, which on a chart with `#CONDITIONAL` blocks may be
   // more or fewer than its total.
   const notes = summary.fullCombo === true ? hits : summary.total;
@@ -344,6 +361,7 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
   const { lastJudgeDeltaMs: _previousDelta, ...kept } = state;
   const gaugeType = gauge?.type ?? state.gaugeType;
   const gaugeSource = gauge?.source ?? state.gaugeSource;
+  const onScale = gaugeOnScale(gauge, state.gaugeOnScale);
   const courseCombo =
     state.courseCombo !== undefined && summary.course !== undefined
       ? {
@@ -355,6 +373,7 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
   return {
     ...kept,
     gauge: gauge !== undefined ? gaugePercent(gauge) : gaugeValue,
+    ...(onScale !== undefined ? { gaugeOnScale: onScale } : {}),
     cleared: gauge?.cleared ?? false,
     ...(gaugeType !== undefined ? { gaugeType } : {}),
     ...(gaugeSource !== undefined ? { gaugeSource } : {}),
@@ -381,8 +400,6 @@ export function reducePlayState(state: PlayState, event: PlayEvent): PlayState {
       return applyFrame(state, event.frame);
     case 'judge':
       return applyJudge(state, event.judge, event.seconds, event.atMs);
-    case 'empty-poor':
-      return { ...state, ...sample(state, event.seconds) };
     case 'note-passed':
       return { ...state, judgments: appendPlayHistory(state.judgments, passedNoteJudgment(event.note)) };
     case 'finish':

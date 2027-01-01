@@ -61,11 +61,45 @@ const course = {
 const dates = (row: string) => row.match(/precision="recent"/g)?.length ?? 0;
 
 describe('public list rows', () => {
-  test('a Package names its owner, Edition and its date, and counts its tracks', () => {
+  test('creator rows distinguish teams and count all members beyond the visible avatars', () => {
+    const members = Array.from({ length: 7 }, (_, i) => ({ ...owner, slug: 'artist-' + i }));
+    const team = { ...owner, kind: 'team' as const, tracks: 1, members };
+    const ja = renderHTML(artistRow('ja', team));
+    expect(ja).toContain('チーム');
+    expect(ja).toContain('7人');
+    expect(ja).toContain('1曲');
+    expect(ja.match(/role="listitem"/g)).toHaveLength(5);
+    const en = renderHTML(artistRow('en', team));
+    expect(en).toContain('7 members');
+    expect(en).toContain('1 track');
+    const solo = renderHTML(artistRow('en', { ...owner, tracks: 2 }));
+    expect(solo).toContain('inline-size:40px');
+    expect(solo).not.toContain('data-team-members');
+    expect(solo).not.toContain('>Team<');
+  });
+  test('a Package shows its owner, track count and publication or update date', () => {
     const row = renderHTML(packageRow('en', pkg));
     expect(row).toContain('href="/artists/ann"');
     expect(row).toContain('3 tracks');
+    expect(row).toContain('Updated');
+    expect(row).not.toContain('Edition 2');
+    const first = { ...pkg, tracks: 1, currentEdition: { ...pkg.currentEdition!, revision: 1 } };
+    expect(renderHTML(packageRow('en', first))).toContain('Published');
+    expect(renderHTML(packageRow('ja', first))).toContain('公開');
+    expect(renderHTML(packageRow('ja', pkg))).toContain('更新');
+    expect(renderHTML(packageRow('ja', pkg))).toContain('3曲');
     expect(dates(row)).toBe(1);
+  });
+
+  test('package actions add the collection or download a single track', () => {
+    const item = { ...pkg, downloads: [{ label: 'Orbit', size: '2 KiB', href: '/orbit.zip' }] };
+    const row = renderHTML(packageRow('en', item));
+    expect(row).toContain('Add all tracks to your library');
+    expect(row).toContain('Choose a track to download');
+    expect(row).toContain('Orbit');
+    expect(row).toContain('ZIP · 2 KiB');
+    expect(renderHTML(packageRow('ja', item))).toContain('ダウンロードする楽曲を選択');
+    expect(renderHTML(packageRow('ja', pkg))).not.toContain('data-download-menu');
   });
 
   test('a row on its owner’s page leaves the owner out', () => {
@@ -87,12 +121,29 @@ describe('public list rows', () => {
 });
 
 describe('Studio list rows', () => {
-  test('a published work shows its visibility and last change, and no state badge', () => {
+  test('a published Package shows its size, revision and last change, and who can reach it', () => {
     const row = renderHTML(myPackageRow('en', pkg, undefined));
-    expect(row).toContain('Unlisted');
+    expect(row).toContain('3 tracks');
+    expect(row).toContain('Revision 2');
+    expect(row).toMatch(/Updated <\/span\s*><be-music-local-time/);
+    expect(row).toMatch(/lucide-link[^]*Unlisted/);
     expect(row).not.toContain('Published');
-    expect(row).not.toContain('class="badge"');
     expect(dates(row)).toBe(1);
+    const ja = renderHTML(myPackageRow('ja', pkg, undefined));
+    expect(ja).toContain('3曲');
+    expect(ja).toMatch(/<\/be-music-local-time\s*> 更新/);
+    expect(ja).toContain('限定公開');
+  });
+
+  test('a Package that is not published shows its state in place of who can reach it', () => {
+    const draft = renderHTML(myPackageRow('ja', { ...pkg, state: 'draft', currentEdition: null }, undefined));
+    expect(draft).toMatch(/class="badge"[^>]*>下書き</);
+    expect(draft).not.toContain('限定公開');
+    expect(draft).not.toContain('リビジョン');
+    // A taken-down Package keeps no revision to speak of, even while one is on record.
+    const down = renderHTML(myPackageRow('en', { ...pkg, state: 'yanked' }, undefined));
+    expect(down).toMatch(/class="badge"[^>]*>Taken down</);
+    expect(down).not.toContain('Revision');
   });
 
   test('a draft or taken-down work keeps its badge', () => {

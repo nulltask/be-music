@@ -9,11 +9,18 @@ import { runWithConcurrency } from '@be-music/shared-utils/core';
 import {
   parseBMSExBMP,
   buildKeyBoundBGATimeline,
+  chartVideoFileKey,
   createTimingResolver,
   keysOutBGALayerBlack,
+  needsVideoFrameRate,
   resolveBMSExBMPColorKey,
+  resolveChartVideoFile,
   resolvePoorBGAMode,
+  resolveVideoColorDepth,
+  resolveVideoFilePlayback,
   type BmsARGB,
+  type ChartVideoFile,
+  type VideoFilePlayback,
   type KeyBoundBGACue,
   type BmsonBGAEventCue,
 } from '@be-music/chart-model';
@@ -22,11 +29,18 @@ import { loadAssetBytes, loadAssetFile, resolveChartBGAAsset } from '../collecti
 import { followRemoteLoad, remoteBytesOf } from '../collection/remote-downloads.ts';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import { loadTextureFromBytes, loadVideoTexture, type VideoTranscodeOptions } from '../media/textures.ts';
-import { buildBGATimeline, collectBGATextureLoadKeys, isVideoExtension, type BGACue } from './bga-timeline.ts';
+import {
+  buildBGATimeline,
+  collectBGATextureLoadKeys,
+  isVideoExtension,
+  type BGACue,
+  type NonstopBGAStage,
+} from './bga-timeline.ts';
 import { logger } from '../logger.ts';
 import { collectBGASubRegions } from './bga-subregions.ts';
 
 import { createColorKeyVideoTexture } from '../media/color-key-video.ts';
+import { readVideoFrameRate } from '../media/video-frame-rate.ts';
 import { keyBoundBGAResourceKey } from './key-bound-bga.ts';
 
 const log = logger('play-bga');
@@ -46,6 +60,30 @@ export interface PlayBGAVideo {
   video: HTMLVideoElement;
   objectURL: string;
   dispose?: () => void;
+  /** How it runs against the chart, for the chart's own video (`#VIDEOFILE`, `#MOVIE`); absent for a `#BMPxx`. */
+  file?: VideoFilePlayback;
+}
+
+/** A video the chart starts by itself: its `#VIDEOFILE` or `#MOVIE`, or that of one stage of a NONSTOP course. */
+export interface PlayVideoFile {
+  /** The key it is loaded and cued under (`chartVideoFileKey`). */
+  readonly key: string;
+  readonly file: ChartVideoFile;
+  /** How fast its stage runs; 1 outside a NONSTOP course. */
+  readonly stageRate?: number;
+  /** The BMP keys of its stage; every key of the chart outside a NONSTOP course. */
+  readonly bmpKeys?: readonly string[];
+}
+
+/** The videos a play starts by itself: the chart's one, or that of each of a stitched NONSTOP chart's `stages`. */
+export function collectPlayVideoFiles(chart: BeMusicJSON, stages?: readonly NonstopBGAStage[]): PlayVideoFile[] {
+  if (stages === undefined) {
+    const file = resolveChartVideoFile(chart);
+    return file === undefined ? [] : [{ key: chartVideoFileKey(), file }];
+  }
+  return stages.flatMap(({ videoFile: file, placement, bmpKeys }, index) =>
+    file === undefined ? [] : [{ key: chartVideoFileKey(index), file, stageRate: placement?.rate ?? 1, bmpKeys }],
+  );
 }
 
 /** Where {@link loadPlayBGA} puts what it decoded, keyed by the timeline's BMP key. */
@@ -127,6 +165,8 @@ export interface LoadPlayBGAOptions {
   /** Remapped selections from NONSTOP; omitted uses the chart A5 controls. */
   keyBoundBGACues?: readonly KeyBoundBGACue[];
   bmsonBGACues?: readonly BmsonBGAEventCue[];
+  /** The videos the play starts by itself; omitted uses the chart's own ({@link collectPlayVideoFiles}). */
+  videoFiles?: readonly PlayVideoFile[];
   /** The resolved chart (after `#RANDOM` / `#IF`). */
   chart: BeMusicJSON;
   source: BrowserAssetSource;
@@ -201,7 +241,8 @@ export function estimateBGADownloadBytes(options: Pick<LoadPlayBGAOptions, 'char
   if (
     !Object.keys(chart.resources.bmp).length &&
     !Object.keys(chart.bms.exBMP).length &&
-    !chart.bmson.bga.header.length
+    !chart.bmson.bga.header.length &&
+    resolveChartVideoFile(chart) === undefined
   )
     return 0;
   const poorFallbackKey = resolvePoorBGAFallbackKey(chart);
@@ -214,8 +255,12 @@ export function estimateBGADownloadBytes(options: Pick<LoadPlayBGAOptions, 'char
 
 /** The bytes the play's BGA downloads before it decodes (`remoteBytesOf`): 0 for files on this device. */
 export function playBGARemoteBytes(
-  options: Pick<LoadPlayBGAOptions, 'chart' | 'source' | 'chartPath' | 'timeline' | 'poorFallbackKey' | 'bmsonBGACues'>,
+  options: Pick<
+    LoadPlayBGAOptions,
+    'chart' | 'source' | 'chartPath' | 'timeline' | 'poorFallbackKey' | 'bmsonBGACues' | 'videoFiles'
+  >,
 ): number {
+  const videoFiles = options.videoFiles ?? collectPlayVideoFiles(options.chart);
   const { paths } = collectPlayBGAResources(
     options.chart,
     options.timeline,
@@ -224,7 +269,9 @@ export function playBGARemoteBytes(
     options.bmsonBGACues,
   );
   return remoteBytesOf(
-    [...paths.values()].map((path) => resolveChartBGAAsset(options.source, options.chartPath, path)?.entry),
+    [...paths.values(), ...videoFiles.map(({ file }) => file.path)].map(
+      (path) => resolveChartBGAAsset(options.source, options.chartPath, path)?.entry,
+    ),
   );
 }
 
@@ -261,8 +308,17 @@ async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: B
     options.bmsonBGACues,
   );
   // The bmson spec draws layer blacks as black ("Unlike BMS Layer Channel #xxx07"); BMS keys them out.
-  // A BMS stage's image in a NONSTOP chart stitched as bmson keeps the BMS rule (`resources.bmpSourceFormat`).
+  // A BMS stage's image in a NONSTOP chart stitched as bmson keeps the BMS rule (`prepared.bmpSourceFormat`).
   const keyOutLayerBlack = (key: string): boolean => swBGAColorKey === undefined && keysOutBGALayerBlack(chart, key);
+  // The key-bound BGA of an `#SWBGA` is a set of its own, loaded after the chart's.
+  const videoFiles = swBGAColorKey === undefined ? (options.videoFiles ?? collectPlayVideoFiles(chart)) : [];
+  // A `#VIDEOFILE` shows through the black of the base and POOR images too, not of the layers alone.
+  const videosUnderImages = videoFiles.filter(
+    ({ file }) =>
+      file.command === 'VIDEOFILE' && resolveChartBGAAsset(source, chartPath, file.path)?.entry !== undefined,
+  );
+  const keyOutBaseBlack = (key: string): boolean =>
+    videosUnderImages.some(({ bmpKeys }) => bmpKeys === undefined || bmpKeys.includes(key)) && keyOutLayerBlack(key);
   const aliasSources = new Set([...collectBGASubRegions(chart).values()].map((region) => region.sourceBMP));
   const trackKeys = (cues: readonly BGACue[]) =>
     collectBGATextureLoadKeys(chart, { base: cues, layer: [], poor: [] }, undefined).base;
@@ -347,7 +403,9 @@ async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: B
       if (base.has(key)) {
         const texture = bmsColorKey
           ? await loadTextureFromBytes(resolved?.path ?? path, bytes, { bmsColorKey })
-          : await loadTextureFromBytes(resolved?.path ?? path, bytes);
+          : keyOutBaseBlack(key)
+            ? await loadTextureFromBytes(resolved?.path ?? path, bytes, { keyOutBlack: true })
+            : await loadTextureFromBytes(resolved?.path ?? path, bytes);
         if (isCancelled()) return destroyTexture(texture);
         if (texture) into.textures.set(key, texture);
       }
@@ -364,39 +422,118 @@ async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: B
       log.debug('bga decode skipped', { key, path, error });
     }
   };
+  const jobs = [
+    ...videoFiles.map((video) => (report: (fraction: number) => void) => loadVideoFile(video, options, report)),
+    ...[...paths].map((resource) => (report: (fraction: number) => void) => loadResource(resource, report)),
+  ];
   // An image or a video read from a server downloads first: the progress follows the bytes as well as the files.
   const progress = followRemoteLoad(
-    remoteBytesOf([...paths.values()].map((path) => resolveChartBGAAsset(source, chartPath, path)?.entry)),
+    remoteBytesOf(
+      [...paths.values(), ...videoFiles.map(({ file }) => file.path)].map(
+        (path) => resolveChartBGAAsset(source, chartPath, path)?.entry,
+      ),
+    ),
     (fraction) => options.onProgress?.(fraction),
   );
   let processed = 0;
   try {
-    await runWithConcurrency([...paths], BGA_DECODE_CONCURRENCY, async (resource) => {
+    await runWithConcurrency(jobs, BGA_DECODE_CONCURRENCY, async (load) => {
       let resourceProgress = 0;
       const report = (fraction: number): void => {
         if (isCancelled() || fraction <= resourceProgress) return;
         processed += fraction - resourceProgress;
         resourceProgress = fraction;
-        progress.items(Math.min(1, processed / paths.size));
+        progress.items(Math.min(1, processed / jobs.length));
       };
-      await loadResource(resource, report);
+      await load(report);
       report(1);
     });
   } finally {
     progress.close();
   }
   if (!isCancelled()) {
-    registerSubRegionBGATextures(chart, into);
-    if (paths.size === 0) options.onProgress?.(1);
+    registerSubRegionBGATextures(chart, into, keyOutBaseBlack);
+    if (jobs.length === 0) options.onProgress?.(1);
+  }
+}
+
+/** Loads a video the play starts by itself into `options.into`. One that is missing or cannot be played is left out. */
+async function loadVideoFile(
+  video: PlayVideoFile,
+  options: LoadPlayBGAOptions,
+  onProgress: (fraction: number) => void,
+): Promise<void> {
+  const { into } = options;
+  const isCancelled = options.isCancelled ?? (() => false);
+  const { command, path } = video.file;
+  if (isCancelled()) return;
+  try {
+    const resolved = resolveChartBGAAsset(options.source, options.chartPath, path);
+    const file = resolved && isVideoExtension(resolved.path) ? await loadAssetFile(resolved.entry) : undefined;
+    if (isCancelled()) return;
+    if (resolved === undefined || file === undefined) return log.warn(`#${command} not found: ${path}`);
+    const handle = await loadVideoTexture(
+      resolved.path,
+      file,
+      options.onProgress ? { ...options.transcode, onProgress } : options.transcode,
+    );
+    if (handle === undefined) return log.warn(`#${command} cannot be played: ${path}`);
+    const frameRate = needsVideoFrameRate(video.file) ? await readVideoFrameRate(file) : undefined;
+    if (isCancelled()) {
+      releaseVideo(handle);
+      destroyTexture(handle.texture);
+      return;
+    }
+    if (needsVideoFrameRate(video.file) && frameRate === undefined) {
+      log.warn(`#VIDEOf/s and #VIDEODLY are ignored, since the frame rate of the file is not known: ${path}`);
+    }
+    const reduced = reduceVideoFileColors(video.file, handle.video);
+    if (reduced !== undefined) into.textures.set(`${String.fromCharCode(0)}native:${video.key}`, handle.texture);
+    const texture = reduced?.texture ?? handle.texture;
+    texture.label = `bga[${video.key}]:video`;
+    const playback = resolveVideoFilePlayback(video.file, frameRate, video.stageRate);
+    handle.video.pause();
+    handle.video.loop = playback.command === 'VIDEOFILE';
+    handle.video.defaultPlaybackRate = options.tempo * playback.rate;
+    handle.video.playbackRate = options.tempo * playback.rate;
+    into.videos.set(video.key, {
+      video: handle.video,
+      objectURL: handle.objectURL,
+      ...(reduced !== undefined ? { dispose: reduced.dispose } : {}),
+      file: playback,
+    });
+    into.textures.set(video.key, texture);
+  } catch (error) {
+    log.warn(`#${command} cannot be played: ${path}`, error);
+  }
+}
+
+/** The frames of `video` in the colours its `#VIDEOCOLORS` leaves, or `undefined` to show it as it is. */
+function reduceVideoFileColors(
+  { colorBits, path }: ChartVideoFile,
+  video: HTMLVideoElement,
+): ReturnType<typeof createColorKeyVideoTexture> | undefined {
+  const colorDepth = resolveVideoColorDepth(colorBits);
+  if (colorDepth === undefined) return undefined;
+  try {
+    return createColorKeyVideoTexture(video, { colorDepth });
+  } catch (error) {
+    log.warn(`#VIDEOCOLORS is ignored: ${path}`, error);
+    return undefined;
   }
 }
 
 /**
  * Cuts texture views for `#BGAxx YY sx sy ex ey dx dy` sub-regions, composing chained aliases from their loaded root
  * image on each track. Records the visible rectangle's placement after clipping; missing/cyclic aliases stay absent.
- * The views share their source's `TextureSource`: no extra upload.
+ * The views share their source's `TextureSource`: no extra upload. `transparentBase` tells the base and POOR keys whose
+ * black is keyed out, so that a view with nothing in it is empty rather than black.
  */
-export function registerSubRegionBGATextures(chart: BeMusicJSON, into: PlayBGAResources): void {
+export function registerSubRegionBGATextures(
+  chart: BeMusicJSON,
+  into: PlayBGAResources,
+  transparentBase: (key: string) => boolean = () => false,
+): void {
   const regions = collectBGASubRegions(chart);
   for (const textures of [into.textures, into.layerTextures]) {
     const visited = new Set<string>();
@@ -436,7 +573,7 @@ export function registerSubRegionBGATextures(chart: BeMusicJSON, into: PlayBGARe
           canvas.width = canvas.height = 256;
           // WebGPU requires a canvas with a rendering context, including the transparent layer canvas.
           const context = canvas.getContext('2d')!;
-          if (textures === into.textures) {
+          if (textures === into.textures && !transparentBase(slot)) {
             context.fillStyle = '#000000';
             context.fillRect(0, 0, 256, 256);
           }

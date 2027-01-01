@@ -1,5 +1,37 @@
 # @be-music/chart-model
 
+## 0.15.0
+
+### Minor Changes
+
+- 75dab4c: Give a bmson chart another fingerprint than a BMS chart that is judged with other windows. `judge_rank: 60` and `#DEFEXRANK 60` were written alike, though the `lr2` and `beatoraja` rulesets give them different windows. A fingerprint document now holds a bmson judge rank as `{ "bmson": v }`. The chart and play fingerprints of every bmson chart change; those of other charts do not.
+- 41c1bb9: `openChartFolder` finds the files a chart names in its folder on disk, by the same rules as `resolveChartAssetKey`, `resolveChartAudioKey` and `resolveChartBGAKey`, so the Node hosts no longer keep rules of their own. A sound is now also looked for as `.oga`, after `.ogg`.
+- 30654a3: Read the bar lines, STOP lengths and `#WAVxx` order of a chart without its `preservation`, so a chart whose source text was dropped keeps its fingerprint.
+  
+  - Add `createBmsonLinePulses`, the positions of a bmson chart's bar lines, from its measures.
+  - Add `countBmsonBarLines`, which throws for more than 100,000 bar lines. A few bytes of Be-Music JSON could ask for any number.
+  - Add `listWAVDeclarations`, `keepWAVDeclarations` and `mergeBranchWAVDeclarations` for the order of the `#WAVxx` lines.
+  - Add `readLR2ObjectKind`, what LR2 takes the objects of a channel for.
+- ca4af75: Read what preparing a chart worked out from `prepared`: slot gains and formats, synthesizer sounds, the role of channel 26 and the `#CONDITIONAL` branches of the objects. `detectFootPedal`, `usesMonophonicWAVPlayback`, `keysOutBGALayerBlack` and `collectBmsWAVVolumeMultipliers` take a chart with that field.
+- 8e7960f: Add `resolveChartTotal`, the TOTAL of a chart with its unit and with the default of its format (100% for bmson). `resolveChart` gives `judgeRank.rank` only for a `#RANK`: a bmson `judge_rank` is in `judgeRank.exRank` alone, where it was in both.
+- a4280cb: Add `compareLineOrders`, which tells which of two BMS lines comes first where one of them may have no known order (`bmsLineOrder`).
+- c437ccf: `resolveChartMainBPM` no longer counts FREE ZONE notes and judged zones, so the main BPM of a chart that puts many of them in a faster or slower part is that of its notes again. beatoraja, whose `MAINBPM` it is, drops both. The new `countBeatorajaNote` tells how many notes beatoraja counts a resolved note as.
+- fa32323: New `listAutoPlaySounds`, `listPlayedVolumeChanges` and `createSoundVoiceResolver` answer what a chart that plays itself sounds and which sounds cut each other: an invisible note stays silent, nothing sounds past a negative-BPM reversal, a BMS slot has one voice, and a synthesized sound of a `.bmd` chart plays in the voice of its slot and the length of its gate. Every audio backend now reads these instead of putting the rules together itself.
+- 5ee9b09: Add the rules for the video a chart starts by itself. `resolveChartVideoFile` gives its `#VIDEOFILE` or `#MOVIE`, `resolveVideoFilePlayback` and `resolveVideoFilePosition` say how fast it plays and where it stands at a time of the chart, and `resolveVideoColorDepth` and `reduceVideoColors` apply `#VIDEOCOLORS`. No event is added to the chart, so replays and fingerprints stay as they were.
+- 50c9a44: The programs a replay records for the options of a chart are now version 0 (`CHART_OPTION_PROGRAM_VERSION`, `CHART_PLAY_OPTION_PROGRAM_VERSION`), and programs of versions 1 to 4 are no longer read.
+  
+  `isLegacyChartPlayOptionProgram` and `chartVisualOptionFieldsOf` are removed, `isChartVisualOptionValue` no longer takes a version, and `CHART_CRAZY_V3_FIELDS` and `CHART_CRAZY_V3_FIELD_VALUES` are renamed to `CHART_CRAZY_FIELDS` and `CHART_CRAZY_FIELD_VALUES`.
+
+### Patch Changes
+
+- 1689822: Find the end sound of a bmson long note that ends between two pulses, as the long notes of a chart stitched for a NONSTOP course do. The two could round to different pulses, and the note was left without its end sound.
+- f1f61b3: Leave a bmson end sound (`up`) out of the lanes that decide a chart's mode. One without a long note is neither judged nor heard, but alone on the sixth or seventh key it made a 5 KEY chart play as 7 KEY. The play fingerprint did not count it, so the replay of such a play failed its chart verification.
+- f1f61b3: A play no longer fails its chart check over a mine on a FREE ZONE column. Where a judged FREE ZONE or a `5x` / `6x` long note starts at the position of a FREE ZONE note, one of them takes the place of the other, and a mine that the replaced note leaves no place for came back into play, while the fingerprint left it out. The play now leaves it out too.
+- ec5d315: Resolve a `5x` / `6x` long note, or a dummy one, in the mode its event keeps from a NONSTOP stage (`prepared.lnMode`) before the mode of the chart. The fingerprints of chart files do not change.
+- 099a413: Compare the lines of mines, notes and long-note objects at one place of a lane with `compareLineOrders`, as the event order does, instead of three copies of the rule. Charts resolve as before.
+- e8dd801: Place the end of a long note right in the fingerprint of a stitched NONSTOP chart in bmson or LRX. Such a chart has measures of any length but no bar lines to count along, and the end was counted along 4/4 measures. The play fingerprint of these stitched charts changes; those of chart files do not.
+- Updated dependencies: `@be-music/chart-source@0.11.0`, `@be-music/shared-utils@0.10.0`
+
 ## 0.14.0
 
 ### Minor Changes

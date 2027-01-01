@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { computeChartFingerprint, computePlayFingerprint, drawRandomOutcomes } from '@be-music/chart-model';
 import { parseBMS, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser';
-import { serializeReplay, type BeMusicCourseReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import {
+  serializeReplay,
+  type StagedCourseReplay,
+  type BeMusicReplay,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import {
   courseStageChartFingerprint,
   describeCourseScoreboardResult,
@@ -16,7 +21,6 @@ import {
   submitCourseToScoreboard,
   submitToScoreboard,
   type CourseScoreboardSubmission,
-  type ScoreboardRulesetResult,
   type ScoreboardSubmission,
 } from './scoreboard.ts';
 
@@ -33,14 +37,13 @@ function recordedReplay(play: Partial<BeMusicReplay['play']> = {}): BeMusicRepla
   const played = resolveBMSControlFlowWithDraws(SOURCE, randomDraws);
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
       chartFingerprint: computeChartFingerprint(SOURCE, { chartPath: CHART_PATH }),
       playFingerprint: computePlayFingerprint(played, { chartPath: CHART_PATH }),
@@ -48,9 +51,10 @@ function recordedReplay(play: Partial<BeMusicReplay['play']> = {}): BeMusicRepla
     inputs: [],
     play: {
       mode: 'manual',
-      autoScratch: false,
-      gauge: 'GROOVE',
-      judgeRuleset: 'beatoraja',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('beatoraja'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
       randomDraws,
       ...play,
       inputSources: play?.inputSources ?? [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
@@ -65,7 +69,10 @@ describe('prepareScoreboardSubmission', () => {
   });
 
   test('sends a play given up with ESC, which the server ranks as a failed play', () => {
-    expect(prepareScoreboardSubmission(recordedReplay({ aborted: true }), SOURCE, CHART_PATH).ok).toBe(true);
+    expect(
+      prepareScoreboardSubmission(recordedReplay({ end: { reason: 'quit', timeUs: 1_000_000 } }), SOURCE, CHART_PATH)
+        .ok,
+    ).toBe(true);
   });
 
   test('skips auto plays and logs without fingerprints, and sends a play the Scoreboard will not rank', () => {
@@ -263,7 +270,11 @@ describe('fetchScoreboardTopReplay', () => {
     await expect(
       fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: fetchImpl, rivals: true }),
     ).resolves.toBeUndefined();
-    expect(urls).toEqual(['/api/v0/charts/bmfp0%3Achart/scoreboard?ruleset=lr2&limit=1&rivals=1']);
+    expect(urls).toEqual([
+      '/api/v0/charts/bmfp0%3Achart/scoreboard?ruleset=lr2&limit=1&rivals=1',
+      // Refused, it asks whether the session has only ended.
+      '/api/auth/get-session',
+    ]);
   });
 
   test('has none for an unranked chart or a replay that cannot be read', async () => {
@@ -339,23 +350,6 @@ describe('describeScoreboardResult', () => {
       'Scoreboard lr2: #4 / 20 · EX 1234 · new best EX / lamp · judged only up to the failure under beatoraja · not simulated under dx',
     );
   });
-  test('names the rulesets that keep an old replay out of their ranking (ADR 0063)', () => {
-    const legacy = {
-      ...result,
-      ruleset: 'dx' as const,
-      rank: 0,
-      players: 0,
-      outcome: 'legacy-long-notes' as const,
-    };
-    const describeUnder = (results: ScoreboardRulesetResult[], played: 'lr2' | 'dx') =>
-      describeScoreboardResult({ status: 'accepted', scoreId: 's', results }, played);
-    expect(describeUnder([result, legacy], 'lr2')).toBe(
-      'Scoreboard lr2: #4 / 20 · EX 1234 · new best EX / lamp · not ranked under dx: long notes judged by older rules',
-    );
-    // Played under the ruleset that does not rank it: the line gives a place it has, not the missing one.
-    expect(describeUnder([result, legacy], 'dx')).toContain('Scoreboard lr2: #4 / 20');
-    expect(describeUnder([legacy], 'dx')).toBe('Scoreboard: stored, not ranked (long notes judged by older rules)');
-  });
 });
 
 describe('describeSkippedSubmission', () => {
@@ -374,11 +368,11 @@ describe('course submissions', () => {
     { chart: OTHER, chartPath: 'song/other.bms' },
   ];
 
-  function courseLog(play: Partial<BeMusicReplay['play']> = {}, withUnreachedFingerprint = true): BeMusicCourseReplay {
+  function courseLog(play: Partial<BeMusicReplay['play']> = {}, withUnreachedFingerprint = true): StagedCourseReplay {
     const unreachedFingerprint = courseStageChartFingerprint(stageCharts[1]!);
     return {
       format: 'be-music-course-replay',
-      version: 0,
+      version: '0.0.0',
       course: { name: 'Dan', kind: 'grade', constraints: [], trophies: [] },
       stages: [
         { played: true, replay: recordedReplay({ course: { kind: 'grade' }, ...play }) },
@@ -386,9 +380,9 @@ describe('course submissions', () => {
           played: false,
           facts: {
             sourceFormat: 'bms',
-            laneMode: '7keys',
+            laneMode: '7 KEY SP',
             lnMode: 1,
-            judgeRank: { percent: 75 },
+            judgeRank: {},
             notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
           },
           ...(withUnreachedFingerprint && unreachedFingerprint !== undefined
@@ -601,7 +595,7 @@ describe('describeScoreboardResult board', () => {
     expect(describeScoreboardResult(accepted, 'lr2', 'main')).toBe(`${plain} · main board`);
     expect(describeScoreboardResult(accepted, 'lr2', 'assisted')).toBe(`${plain} · assisted board`);
     expect(describeScoreboardResult(accepted, 'lr2', 'unranked')).toBe(plain);
-    const stored = { ...accepted, unranked: 'no-save' };
+    const stored = { ...accepted, unranked: 'no-save' as const };
     expect(describeScoreboardResult(stored, 'lr2', 'assisted')).toBe(
       'Scoreboard: stored, not ranked (an option that saves no record was on)',
     );

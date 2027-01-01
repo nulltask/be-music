@@ -10,7 +10,12 @@ import {
 import type { PageContent } from './template.ts';
 import { html, nothing, unsafeHTML, renderHTML } from '@be-music/service-web-theme/server';
 import { serviceFooterTemplate } from '@be-music/service-web-theme/server';
-import { SERVICE_FOOTER_NAV_CLASS, type BuildInfo, type ServiceName } from '@be-music/service-web-theme';
+import {
+  serviceOrigins,
+  SERVICE_FOOTER_NAV_CLASS,
+  type BuildInfo,
+  type ServiceName,
+} from '@be-music/service-web-theme';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { RULESET_LABELS } from './format.ts';
 import { LOCALE_NAMES, LOCALES, messagesFor, type Locale, type Messages } from './i18n/index.ts';
@@ -20,7 +25,19 @@ import { CLIENT_SCRIPT_PATH } from './client-script.ts';
 import { playerAppHref, playerHref } from './components/basics.ts';
 import { EntityIcon, type EntityKind } from './components/entity-icon.ts';
 import { Icon } from './components/icon.ts';
-import { Check, ChevronDown, ExternalLink, LogOut, Menu, Play, Scale, UserPlus } from 'lucide-static';
+import {
+  Check,
+  ChevronDown,
+  ExternalLink,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Play,
+  Scale,
+  Shield,
+  UserCog,
+  UserPlus,
+} from 'lucide-static';
 import { CARD_HEIGHT, CARD_WIDTH } from '../cards.ts';
 import { ICON_LINKS } from './icons.ts';
 import { ICONS } from './icons.generated.ts';
@@ -179,7 +196,7 @@ export interface PageMeta {
  * player's icon, opening a menu with their page, Settings and Sign out. The buttons are wired by the client script
  * (client/main.ts); `data-account-status` shows what went wrong.
  */
-function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents'>, messages: Messages) {
+function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents' | 'url' | 'services'>, messages: Messages) {
   const t = messages;
   const viewer = props.viewer;
   if (viewer === null) {
@@ -204,16 +221,19 @@ function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents'>, messages: M
     avatarURL: viewer.avatarUrl,
   };
   const locale = t.locale === 'ja' ? 'ja' : 'en';
-  return popoverTemplate({
+  const dashboard = new URL(
+    '/dashboard',
+    props.services?.dashboard ?? serviceOrigins(new URL(props.url).hostname).dashboard,
+  ).href;
+  const menu = popoverTemplate({
     id: 'account-menu',
     label: t.account.accountOf(viewer.handle),
     tooltip: resolveAccountIdentity(identity, locale).tooltip,
-    width: 'w-56',
+    width: 'w-64',
     className: 'relative',
     trigger: html`${accountIdentityTemplate({ account: identity, locale, variant: 'compact' })}${Icon({ svg: ChevronDown, class: 'text-muted-foreground' })}`,
     content: html`
       <div class="border-b px-2 py-2">${accountIdentityTemplate({ account: identity, locale, showAvatar: false })}</div>
-      ${viewer.moderator ? html`<a class="block px-2 py-1.5" href="/moderation">${t.moderation.title}</a>` : null}
       <a
         class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5"
         href=${playerHref(viewer.handle) ?? nothing}
@@ -228,17 +248,54 @@ function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents'>, messages: M
             >`
           : nothing
       }
+      ${viewer.moderator ? html`<a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/moderation">${Icon({ svg: Shield })}${t.moderation.title}</a>` : nothing}
+      <hr class="my-1" />
+      <a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href=${dashboard} hx-boost="false"
+        >${Icon({ svg: LayoutDashboard })}${t.account.dashboard}</a
+      >
       <a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/settings"
-        >${EntityIcon({ kind: 'settings', size: 'md', class: 'text-current' })}${t.account.settings}</a
+        >${Icon({ svg: UserCog })}${t.account.settings}</a
       ><button
         type="button"
         class="hover:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start"
-        data-account-action="sign-out"
+        data-account-action=${viewer.anonymous ? 'open-guest-sign-out' : 'sign-out'}
       >
         ${Icon({ svg: LogOut })}${t.account.signOut}
       </button>
     `,
   });
+  if (!viewer.anonymous) return menu;
+  return html`${menu}<dialog
+      class="dialog"
+      id="guest-sign-out"
+      aria-labelledby="guest-sign-out-title"
+      aria-describedby="guest-sign-out-warning guest-sign-out-hint"
+    >
+      <div class="whitespace-normal max-h-[calc(100dvh-4rem)] overflow-y-auto">
+        <header>
+          <h2 id="guest-sign-out-title" class="text-lg font-semibold">${t.account.guestSignOutTitle}</h2>
+          <p id="guest-sign-out-warning">${t.account.guestSignOutWarning}</p>
+          <p id="guest-sign-out-hint">${t.account.guestSignOutHint}</p>
+        </header>
+        <section class="grid gap-2">
+          <button type="button" class="btn" data-account-action="create-passkey">
+            ${t.settings.keepAccount}${Icon({ svg: ExternalLink })}
+          </button>
+          <button
+            type="button"
+            class="btn h-auto min-h-9 whitespace-normal"
+            data-variant="outline"
+            data-account-action="sign-out"
+          >
+            ${t.account.signOutAnyway}
+          </button>
+          <button type="button" class="btn" data-variant="ghost" data-account-action="close-dialogs" autofocus>
+            ${t.account.cancel}
+          </button>
+          <be-music-status class="text-destructive text-sm" data-auth-status role="status" hidden></be-music-status>
+        </section>
+      </div>
+    </dialog>`;
 }
 
 /**
@@ -267,9 +324,6 @@ function scoreboardSiteFooter(t: Messages) {
   return html`<nav class=${SERVICE_FOOTER_NAV_CLASS} aria-label=${t.footer.label}>
       <a class=${FOOTER_LINK} href="/about">${t.footer.about}</a>
       <a class=${FOOTER_LINK} href="/help">${t.footer.help}</a>
-      <a class=${FOOTER_LINK} href="/api-reference" target="_blank" rel="noopener" title=${t.footer.apiTitle}>
-        ${t.footer.api}${Icon({ svg: ExternalLink, class: '[&>svg]:size-3' })}
-      </a>
       <a
         class=${FOOTER_LINK}
         href=${SOURCE_URL}
@@ -280,7 +334,9 @@ function scoreboardSiteFooter(t: Messages) {
         ${t.footer.github}${Icon({ svg: ExternalLink, class: '[&>svg]:size-3' })}
       </a>
     </nav>
-    <p>${t.footer.beta}</p>`;
+    <p lang=${t.locale} class="text-muted-foreground max-w-lg text-xs leading-relaxed text-pretty">
+      ${t.footer.beta}
+    </p>`;
 }
 
 /**
@@ -309,7 +365,7 @@ function RulesetLink(
     aria-current=${(id === props.current ? 'true' : undefined) ?? nothing}
     ><span class=${`mt-0.5 ${id === props.current ? '' : 'invisible'}`}>${Icon({ svg: Check })}</span
     ><span
-      ><span class=${props.note ? 'block font-medium' : 'block'}>${t.rules.name(RULESET_LABELS[id] ?? id)}</span
+      ><span class=${props.note ? 'block font-medium' : 'block'}>${RULESET_LABELS[id]}</span
       >${props.note ? html`<span class="text-muted-foreground block text-xs">${t.rules.notes[id]}</span>` : null}</span
     ></a
   >`;
@@ -322,26 +378,24 @@ function RulesetLink(
  */
 function RulesetMenu(props: { current: RulesetId; path: string }, messages: Messages) {
   const t = messages;
-  const name = (id: RulesetId) => t.rules.name(RULESET_LABELS[id] ?? id);
   return popoverTemplate({
     id: 'ruleset-menu',
-    label: t.rules.menuAria(name(props.current)),
+    label: t.rules.menuAria(RULESET_LABELS[props.current] ?? props.current),
     title: t.rules.menuTitle,
     width: 'w-72',
     // Below `md` the header row has no room for it: the header's menu (NavMenu) offers the rulesets there.
     className: 'relative hidden md:block',
     trigger: html`
-      ${Icon({ svg: Scale, class: 'text-muted-foreground' })}<span>${RULESET_LABELS[props.current]}</span
-      ><span class="hidden lg:inline">${t.rules.word}</span>${Icon({
+      ${Icon({ svg: Scale, class: 'text-muted-foreground' })}<span>${RULESET_LABELS[props.current]}</span>${Icon({
         svg: ChevronDown,
         class: 'text-muted-foreground',
       })}
     `,
     content: html`
-      <div class="text-muted-foreground px-2 pt-1.5 pb-1 text-xs">${t.rules.showUnder}</div>
+      <div class="text-muted-foreground px-2 pt-1.5 pb-1 text-xs">${t.rules.menuTitle}</div>
       ${RULESET_IDS.map((id) => RulesetLink({ id, current: props.current, path: props.path, note: true }, t))}
       <p class="text-muted-foreground border-t px-2 pt-2 pb-1.5 text-xs">
-        ${t.rules.meaning}${' '}<a
+        ${t.rules.menuDescription}${' '}<a
           class="text-foreground underline underline-offset-4"
           href=${helpHref('rules') ?? nothing}
           >${t.help.more}</a
@@ -375,8 +429,7 @@ function LanguageMenu(props: { current: Locale; path: string }, messages: Messag
 /**
  * The header's menu below `md` (a phone, held either way), where only the main buttons (account, Play) fit in the row:
  * the navigation, Help, Sign up when signed out, the ruleset and the language, behind one button at the right edge.
- * From `md` up the header shows all of them itself and this button is hidden; from `lg` up the Beta badge and the
- * Play and ruleset buttons' words join them.
+ * From `md` up the header shows all of them itself and this button is hidden; from `lg` up the Beta badge and the Play label join them.
  */
 function NavMenu(props: { current: Locale; ruleset: RulesetId; path: string; signedIn: boolean }, messages: Messages) {
   const t = messages;
@@ -405,7 +458,7 @@ function NavMenu(props: { current: Locale; ruleset: RulesetId; path: string; sig
             </button>`
       }
       <div class="mt-1 border-t pt-1">
-        <div class="text-muted-foreground px-2 pt-1.5 pb-1 text-xs">${t.rules.showUnder}</div>
+        <div class="text-muted-foreground px-2 pt-1.5 pb-1 text-xs">${t.rules.menuTitle}</div>
         ${RULESET_IDS.map((id) => RulesetLink({ id, current: props.ruleset, path: props.path, note: false }, t))}
       </div>
       <div class="mt-1 border-t pt-1">
@@ -598,6 +651,7 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
         origins: props.meta.services,
         navLabel: props.meta.locale === 'ja' ? 'サービス' : 'Services',
         siteHTML: renderHTML(scoreboardSiteFooter(t)),
+        publicBeta: false,
         copyright: t.footer.copyright,
         buildInfo: props.meta.buildInfo,
         locale: props.meta.locale,

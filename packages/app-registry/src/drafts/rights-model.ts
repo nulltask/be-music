@@ -1,16 +1,18 @@
 import { REGISTRY_LIMITS, type Rights } from '@be-music/registry-schema';
 import { desc, eq } from 'drizzle-orm';
 import * as v from 'valibot';
-import { auditIfChangedStatement } from '../audit.ts';
+import { auditRecord } from '../audit.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
+import { ChangeRecord } from '../db/change.ts';
+import type { Row } from '../db/rows.ts';
 import { Problem } from '../http/problem.ts';
 import { RIGHTS_ROLES, rightsDeclarations } from '../db/schema.ts';
 
 /**
- * The terms the Registry asks uploaders to accept, until the operator configures `TERMS_VERSION`. A declaration made
+ * The terms the Registry asks uploaders to accept, named after the day they were written, until the operator configures `TERMS_VERSION`. A declaration made
  * under older terms is still recorded with the version it was made under; publishing asks for the current one.
  */
-export const DEFAULT_TERMS_VERSION = 'draft-2';
+export const DEFAULT_TERMS_VERSION = '2027-01-01';
 
 export const termsVersionOf = (c: AppContext) => c.env.TERMS_VERSION ?? DEFAULT_TERMS_VERSION;
 
@@ -96,24 +98,11 @@ export function makeRightsDeclaration(
   };
 }
 
-/** Appends the declaration and its audit only when the preceding statement changed the draft. */
-export function draftRightsStatements(c: AppContext, row: DeclarationRow): D1PreparedStatement[] {
+/** The declaration and its audit event, for the change of the draft that they come with. */
+export function draftRightsRecords(c: AppContext, row: DeclarationRow): ChangeRecord[] {
   return [
-    c.env.DB.prepare(
-      `insert into rights_declarations (id, draft_id, publisher_id, account_sub, role, uses_json, source_url, terms_version, declared_at)
-       select ?, ?, ?, ?, ?, ?, ?, ?, ? where changes() > 0`,
-    ).bind(
-      row.id,
-      row.draftId,
-      row.publisherId,
-      row.accountSub,
-      row.role,
-      row.usesJSON,
-      row.sourceURL,
-      row.termsVersion,
-      row.declaredAt,
-    ),
-    auditIfChangedStatement(c, {
+    ChangeRecord.insert(c.env.DB, rightsDeclarations, row),
+    auditRecord(c, {
       actorSub: row.accountSub,
       publisherId: row.publisherId,
       action: 'draft.rights.declare',
@@ -139,6 +128,13 @@ export function missingRightsUses(
   return RIGHTS_USES.filter((use) => rights?.[use] === true && declaration?.uses[use] !== true);
 }
 
+/** The SQL condition that `missingRightsUses` finds nothing missing for the draft the SQL alias `draft` names. */
+export const rightsDeclared = (draft: string) => `not exists (
+  select 1 from json_each(${draft}.config_json, '$.rights') asked
+  where asked.key in (${RIGHTS_USES.map((use) => `'${use}'`).join(', ')}) and asked.value = 1
+    and json_extract((select r.uses_json from rights_declarations r where r.draft_id = ${draft}.id
+                      order by r.declared_at desc, r.id desc limit 1), '$.' || asked.key) is not 1)`;
+
 /** The draft's latest declaration, or null. Declarations are append-only: the latest one stands. */
 export async function latestRightsDeclaration(c: RegistryData, draftId: string): Promise<RightsDeclarationView | null> {
   const [row] = await c
@@ -149,4 +145,24 @@ export async function latestRightsDeclaration(c: RegistryData, draftId: string):
     .orderBy(desc(rightsDeclarations.declaredAt), desc(rightsDeclarations.id))
     .limit(1);
   return row === undefined ? null : declarationView(row);
+}
+
+/** The role the latest published Release of an update's track was declared with. */
+export interface PreviousRole {
+  revision: number;
+  role: RightsDeclarationView['role'];
+}
+
+export async function previousRoleOf(
+  c: AppContext,
+  draft: { distributionId: string | null },
+): Promise<PreviousRole | undefined> {
+  const row = await c.env.DB.prepare(
+    `select r.revision, d.role from releases r join rights_declarations d on d.draft_id = r.draft_id
+     where r.distribution_id = ? and r.state = 'published'
+     order by r.revision desc, d.declared_at desc, d.id desc limit 1`,
+  )
+    .bind(draft.distributionId)
+    .first<Row<'releases', 'revision'> & Row<'rights_declarations', 'role'>>();
+  return row ?? undefined;
 }

@@ -1,11 +1,11 @@
 import type { CourseDefinitionGroup } from '@be-music/player-browser/collection';
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import {
   COURSE_TABLE_URLS_STORAGE_KEY,
   REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
   removedDefaultCourseTableURLs,
   courseTableList,
-  DEFAULT_COURSE_TABLE_URLS,
+  FORMER_DEFAULT_COURSE_TABLE_URLS,
   describeCourseTableImportError,
   createCachedCourseTableFetchText,
   fetchCourseTableText,
@@ -19,6 +19,10 @@ import {
   rememberCourseTableURL,
 } from './course-table-import.ts';
 import { createMemoryRemoteStore } from './services/remote-cache.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 const MD5_A = '0123456789abcdef0123456789abcdef';
 
@@ -50,51 +54,35 @@ describe('course table URLs', () => {
     ]);
   });
 
-  test('the well-known tables are distinct https page URLs', () => {
-    expect(DEFAULT_COURSE_TABLE_URLS.length).toBeGreaterThan(0);
-    expect(new Set(DEFAULT_COURSE_TABLE_URLS).size).toBe(DEFAULT_COURSE_TABLE_URLS.length);
-    for (const url of DEFAULT_COURSE_TABLE_URLS) {
-      expect(normalizeCourseTableURL(url)).toBe(url);
-      expect(new URL(url).protocol).toBe('https:');
-    }
-  });
-
-  test('reads the well-known tables until a list is stored, and reads a stored empty list as none', () => {
+  test('starts with no table, and lists the stored ones', () => {
     const storage = memoryStorage();
-    expect(readStoredCourseTableURLs(storage)).toEqual(DEFAULT_COURSE_TABLE_URLS);
-    // Earlier builds stored an empty list with every Options save, and synced it to the account.
+    expect(readStoredCourseTableURLs(storage)).toEqual([]);
     storage.setItem(COURSE_TABLE_URLS_STORAGE_KEY, '[]');
-    expect(readStoredCourseTableURLs(storage)).toEqual(DEFAULT_COURSE_TABLE_URLS);
+    expect(readStoredCourseTableURLs(storage)).toEqual([]);
     storage.setItem(COURSE_TABLE_URLS_STORAGE_KEY, '["nope"]');
-    expect(readStoredCourseTableURLs(storage)).toEqual(DEFAULT_COURSE_TABLE_URLS);
+    expect(readStoredCourseTableURLs(storage)).toEqual([]);
     storage.setItem(COURSE_TABLE_URLS_STORAGE_KEY, '["https://a.example/t.html"]');
     expect(readStoredCourseTableURLs(storage)).toEqual(['https://a.example/t.html']);
+    // A list an earlier version stored keeps the tables it registered.
+    storage.setItem(COURSE_TABLE_URLS_STORAGE_KEY, JSON.stringify(FORMER_DEFAULT_COURSE_TABLE_URLS));
+    expect(readStoredCourseTableURLs(storage)).toEqual(FORMER_DEFAULT_COURSE_TABLE_URLS);
     expect(readStoredCourseTableURLs(undefined)).toEqual([]);
   });
 
-  test('rememberCourseTableURL stores each URL once, after the well-known tables on first use', () => {
+  test('rememberCourseTableURL stores each URL once', () => {
     const storage = memoryStorage();
     rememberCourseTableURL('https://a.example/t.html', storage);
-    expect(rememberCourseTableURL('https://a.example/t.html', storage)).toEqual([
-      ...DEFAULT_COURSE_TABLE_URLS,
-      'https://a.example/t.html',
-    ]);
+    expect(rememberCourseTableURL('https://a.example/t.html', storage)).toEqual(['https://a.example/t.html']);
     rememberCourseTableURL('https://b.example/h.json', storage);
     expect(JSON.parse(storage.getItem(COURSE_TABLE_URLS_STORAGE_KEY)!)).toEqual([
-      ...DEFAULT_COURSE_TABLE_URLS,
       'https://a.example/t.html',
       'https://b.example/h.json',
     ]);
-    storage.setItem(COURSE_TABLE_URLS_STORAGE_KEY, '[]');
-    expect(rememberCourseTableURL('https://c.example/t.html', storage)).toEqual([
-      ...DEFAULT_COURSE_TABLE_URLS,
-      'https://c.example/t.html',
-    ]);
   });
 
-  test('an edit of courseTableList records the removed well-known tables, so even an empty list stays empty', () => {
+  test('an edit of courseTableList records the former default tables it lacks, for earlier versions', () => {
     const storage = memoryStorage();
-    const [first, second, ...rest] = DEFAULT_COURSE_TABLE_URLS;
+    const [first, second, ...rest] = FORMER_DEFAULT_COURSE_TABLE_URLS;
     expect(courseTableList.change(() => [second!, ...rest, 'https://a.example/t.html', 'nope'], storage)).toEqual([
       second,
       ...rest,
@@ -104,10 +92,10 @@ describe('course table URLs', () => {
     expect(readStoredCourseTableURLs(storage)).toEqual([second, ...rest, 'https://a.example/t.html']);
     expect(courseTableList.change(() => [], storage)).toEqual([]);
     expect(readStoredCourseTableURLs(storage)).toEqual([]);
-    // Adding a removed well-known table back takes it off the removed list.
+    // Adding a former default table takes it off the removed list.
     expect(rememberCourseTableURL(first!, storage)).toEqual([first]);
     expect(JSON.parse(storage.getItem(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY)!)).toEqual([second, ...rest]);
-    expect(removedDefaultCourseTableURLs(DEFAULT_COURSE_TABLE_URLS)).toEqual([]);
+    expect(removedDefaultCourseTableURLs(FORMER_DEFAULT_COURSE_TABLE_URLS)).toEqual([]);
   });
 
   test('blocked storage reads as empty and still returns the URL', () => {

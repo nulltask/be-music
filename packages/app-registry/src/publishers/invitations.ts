@@ -1,12 +1,13 @@
 import { sha256Hex } from '@be-music/shared-utils/hash';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import * as v from 'valibot';
-import { auditIfChangedStatement, auditStatement } from '../audit.ts';
+import { auditRecord, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
+import { runChange } from '../db/change.ts';
 import { artists, TEAM_ROLES, teamInvitations, teamMembers, publishers, type TeamRole } from '../db/schema.ts';
 import { forbidden, notFound, Problem } from '../http/problem.ts';
-import { membershipRole, TEAM_PERMISSIONS, requireTeamRole } from './teams.ts';
+import { loadPublicTeam, membershipRole, TEAM_PERMISSIONS, requireTeamRole, type TeamView } from './teams.ts';
 import type { PublisherView } from './publishers.ts';
 
 /** How long an invitation can be accepted. */
@@ -140,19 +141,24 @@ export async function listInvitations(c: AppContext, actor: Actor, teamId: strin
   }));
 }
 
-/**
- * Accepts an invitation as its invitee. Anyone else, and a wrong token, get 404, so an invitation's existence never
- * leaks. Joining runs in the same batch as the acceptance and only for an invitation that batch accepted, so a
- * revocation that lands first wins.
- */
-export async function acceptInvitation(
-  c: AppContext,
-  actor: Actor,
-  invitationId: string,
-  token: string,
-): Promise<{ teamId: string; role: TeamRole }> {
-  const db = c.get('db');
-  const invitation = await db.query.teamInvitations.findFirst({
+/** An invitation as its link shows it to its invitee. */
+export interface InvitationOffer {
+  id: string;
+  team: TeamView;
+  role: TeamRole;
+  /** The display name of whoever invites; `null` without an Artist. */
+  inviter: string | null;
+  expiresAt: string;
+  /**
+   * `member`: the invitee is in the Team already. `used`: accepted, and the invitee has left since. `replaced`: a newer
+   * invitation took its place.
+   */
+  state: 'pending' | 'member' | 'expired' | 'used' | 'replaced';
+}
+
+/** The invitation as its invitee; anyone else, and a wrong token, get 404, so an invitation's existence never leaks. */
+async function invitationOf(c: AppContext, actor: Actor, invitationId: string, token: string) {
+  const invitation = await c.get('db').query.teamInvitations.findFirst({
     where: eq(teamInvitations.id, invitationId),
   });
   if (
@@ -162,14 +168,66 @@ export async function acceptInvitation(
   ) {
     throw notFound('The invitation');
   }
+  return invitation;
+}
+
+/** What an invitation link offers its invitee, and whether it can still be accepted. */
+export async function loadInvitationOffer(
+  c: AppContext,
+  actor: Actor,
+  invitationId: string,
+  token: string,
+): Promise<InvitationOffer> {
+  const invitation = await invitationOf(c, actor, invitationId, token);
+  const [team, role, [inviter]] = await Promise.all([
+    loadPublicTeam(c, invitation.teamId),
+    membershipRole(c, invitation.teamId, actor.sub),
+    c
+      .get('db')
+      .select({ displayName: publishers.displayName })
+      .from(artists)
+      .innerJoin(publishers, eq(publishers.id, artists.publisherId))
+      .where(and(eq(artists.accountSub, invitation.invitedByAccountSub), eq(publishers.status, 'active'))),
+  ]);
+  const state =
+    role !== undefined
+      ? 'member'
+      : invitation.status === 'accepted'
+        ? 'used'
+        : invitation.status === 'revoked'
+          ? 'replaced'
+          : invitation.expiresAt <= c.get('deps').now()
+            ? 'expired'
+            : 'pending';
+  return {
+    id: invitation.id,
+    team,
+    role: invitation.role,
+    inviter: inviter?.displayName ?? null,
+    expiresAt: new Date(invitation.expiresAt).toISOString(),
+    state,
+  };
+}
+
+/**
+ * Accepts an invitation as its invitee. Joining runs in the same batch as the acceptance and only for an
+ * invitation that batch accepted, so a revocation that lands first wins.
+ */
+export async function acceptInvitation(
+  c: AppContext,
+  actor: Actor,
+  invitationId: string,
+  token: string,
+): Promise<{ teamId: string; role: TeamRole }> {
+  const db = c.get('db');
+  const invitation = await invitationOf(c, actor, invitationId, token);
   if (invitation.status !== 'pending') {
     throw new Problem(409, 'conflict', `The invitation was already ${invitation.status}.`);
   }
   const now = c.get('deps').now();
   if (invitation.expiresAt <= now) throw new Problem(409, 'invitation-expired', 'The invitation has expired.');
-  // The audit event follows the acceptance directly, so `changes()` is the acceptance's: a lost race records nothing.
-  const [accepted] = await c.env.DB.batch([
-    toStatement(
+  const accepted = await runChange(c.env.DB, {
+    change: toStatement(
       c,
       db
         .update(teamInvitations)
@@ -182,32 +240,36 @@ export async function acceptInvitation(
           ),
         ),
     ),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: invitation.teamId,
-      action: 'team.invitation.accept',
-      targetId: invitationId,
-      detail: { role: invitation.role },
-    }),
-    toStatement(
-      c,
-      db
-        .insert(teamMembers)
-        .select(
-          db
-            .select({
-              teamId: teamInvitations.teamId,
-              accountSub: teamInvitations.inviteeAccountSub,
-              role: teamInvitations.role,
-              joinedAt: sql<number>`${now}`.as('joined_at'),
-            })
-            .from(teamInvitations)
-            .where(and(eq(teamInvitations.id, invitationId), eq(teamInvitations.status, 'accepted'))),
-        )
-        .onConflictDoNothing(),
-    ),
-  ]);
-  if (accepted!.meta.changes === 0) {
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: invitation.teamId,
+        action: 'team.invitation.accept',
+        targetId: invitationId,
+        detail: { role: invitation.role },
+      }),
+    ],
+    after: [
+      toStatement(
+        c,
+        db
+          .insert(teamMembers)
+          .select(
+            db
+              .select({
+                teamId: teamInvitations.teamId,
+                accountSub: teamInvitations.inviteeAccountSub,
+                role: teamInvitations.role,
+                joinedAt: sql<number>`${now}`.as('joined_at'),
+              })
+              .from(teamInvitations)
+              .where(and(eq(teamInvitations.id, invitationId), eq(teamInvitations.status, 'accepted'))),
+          )
+          .onConflictDoNothing(),
+      ),
+    ],
+  });
+  if (!accepted) {
     throw new Problem(409, 'conflict', 'The invitation is no longer pending.');
   }
   return { teamId: invitation.teamId, role: invitation.role };

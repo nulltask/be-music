@@ -1,6 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
-import { auditIfChangedStatement } from '../audit.ts';
+import { auditRecord } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
+import { NextChange, runChange } from '../db/change.ts';
 import { jobs } from '../db/schema.ts';
 import { RUNNING_DRAFT_STATE } from '../jobs/runner.ts';
 import { freePrepareSlot, prepareSlotsOf } from '../prepare/slots.ts';
@@ -8,6 +9,7 @@ import { assertPrepareSlotFree } from '../prepare/start.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { assertIntakeOpen } from '../operations/intake.ts';
 import type { ScanReport } from '../scan/analyze.ts';
+import { readScanReport } from '../scan/stored-report.ts';
 import { loadDraftFor } from './drafts.ts';
 import { jobView, type JobView } from './inventory.ts';
 
@@ -32,23 +34,27 @@ export async function cancelJob(c: AppContext, actor: Actor, jobId: string): Pro
     throw new Problem(409, 'invalid-state', `A ${job.state} job cannot be cancelled.`);
   }
   const now = c.get('deps').now();
-  const [cancelled] = await c.env.DB.batch([
-    c.env.DB.prepare(
+  const cancelled = await runChange(c.env.DB, {
+    change: c.env.DB.prepare(
       `update jobs set state = 'cancelled', lease_until = null, updated_at = ?2 where id = ?1 and state in ('queued', 'running')`,
     ).bind(jobId, now),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: 'job.cancel',
-      targetId: jobId,
-      detail: { draftId: draft.id, kind: job.kind },
-    }),
-    c.env.DB.prepare(
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'job.cancel',
+        targetId: jobId,
+        detail: { draftId: draft.id, kind: job.kind },
+      }),
+    ],
+    next: new NextChange(
+      c.env.DB,
       `update drafts set state = 'CANCELLED', updated_at = ?3
-       where id = ?1 and generation = ?2 and state in ('UPLOADED', 'SCANNING', 'PREPARING') and changes() > 0`,
-    ).bind(draft.id, job.generation, now),
-  ]);
-  if (cancelled!.meta.changes === 0) throw new Problem(409, 'invalid-state', 'The job finished meanwhile.');
+       where id = ?1 and generation = ?2 and state in ('UPLOADED', 'SCANNING', 'PREPARING')`,
+      [draft.id, job.generation, now],
+    ),
+  });
+  if (!cancelled) throw new Problem(409, 'invalid-state', 'The job finished meanwhile.');
   return jobView((await c.get('db').query.jobs.findFirst({ where: eq(jobs.id, jobId) }))!);
 }
 
@@ -69,26 +75,35 @@ export async function retryJob(c: AppContext, actor: Actor, jobId: string): Prom
   // A retry is new work, and the page starts it at once: a paused intake refuses it like any other job (section 9.3).
   await assertIntakeOpen(c);
   const now = c.get('deps').now();
-  const [queued] = await c.env.DB.batch([
-    c.env.DB.prepare(
+  const running = RUNNING_DRAFT_STATE[job.kind];
+  const queued = await runChange(c.env.DB, {
+    change: c.env.DB.prepare(
       `update jobs set state = 'queued', attempts = 0, lease_until = null, progress_json = '{}', updated_at = ?2
        where id = ?1 and state in ('failed', 'cancelled')
          and generation = (select generation from drafts where id = ?3)
          and (kind != 'prepare' or (${freePrepareSlot('?4', prepareSlotsOf(c.env))}))`,
     ).bind(jobId, now, draft.id, draft.publisherId),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: 'job.retry',
-      targetId: jobId,
-      detail: { draftId: draft.id, kind: job.kind },
-    }),
-    c.env.DB.prepare(
-      `update drafts set state = ?4, updated_at = ?3
-       where id = ?1 and generation = ?2 and state in ('FAILED', 'CANCELLED') and changes() > 0`,
-    ).bind(draft.id, job.generation, now, RUNNING_DRAFT_STATE[job.kind]),
-  ]);
-  if (queued!.meta.changes === 0) {
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'job.retry',
+        targetId: jobId,
+        detail: { draftId: draft.id, kind: job.kind },
+      }),
+    ],
+    ...(running === null
+      ? {}
+      : {
+          next: new NextChange(
+            c.env.DB,
+            `update drafts set state = ?4, updated_at = ?3
+             where id = ?1 and generation = ?2 and state in ('FAILED', 'CANCELLED')`,
+            [draft.id, job.generation, now, running],
+          ),
+        }),
+  });
+  if (!queued) {
     if (job.kind === 'prepare') await assertPrepareSlotFree(c, draft.publisherId);
     throw new Problem(409, 'invalid-state', 'The job changed meanwhile.');
   }
@@ -104,21 +119,23 @@ async function runDeferredNow(
 ): Promise<JobView> {
   await assertIntakeOpen(c);
   const now = c.get('deps').now();
-  const [brought] = await c.env.DB.batch([
-    c.env.DB.prepare(
+  const brought = await runChange(c.env.DB, {
+    change: c.env.DB.prepare(
       `update jobs set retry_at = null, updated_at = ?2
        where id = ?1 and state = 'queued' and retry_at is not null
          and (kind != 'prepare' or (${freePrepareSlot('?3', prepareSlotsOf(c.env))}))`,
     ).bind(job.id, now, publisherId),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId,
-      action: 'job.retry',
-      targetId: job.id,
-      detail: { draftId: job.draftId, kind: job.kind, deferred: true },
-    }),
-  ]);
-  if (brought!.meta.changes === 0) {
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId,
+        action: 'job.retry',
+        targetId: job.id,
+        detail: { draftId: job.draftId, kind: job.kind, deferred: true },
+      }),
+    ],
+  });
+  if (!brought) {
     if (job.kind === 'prepare') await assertPrepareSlotFree(c, publisherId);
     throw new Problem(409, 'invalid-state', 'The job changed meanwhile.');
   }
@@ -145,6 +162,7 @@ export async function loadScanReport(
     throw notFound('A scan report of the current files');
   }
   const object = await c.env.STAGING?.get(job.reportKey);
-  if (object === undefined || object === null) throw notFound('A scan report of the current files');
-  return { job: jobView(job), report: (await object.json()) as ScanReport };
+  const report = object === undefined || object === null ? undefined : await readScanReport(object);
+  if (report === undefined) throw notFound('A scan report of the current files');
+  return { job: jobView(job), report };
 }

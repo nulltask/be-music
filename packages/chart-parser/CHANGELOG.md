@@ -1,5 +1,32 @@
 # @be-music/chart-parser
 
+## 0.10.0
+
+### Minor Changes
+
+- 30654a3: Read charts into the new places of Be-Music JSON: `metadata.lnMode`, `resources.scroll` / `speed` / `exRank`, `idBase`, `bmson.barLines` and `bms.wavLines`. A Be-Music JSON file with the earlier ones has to be made again from its chart.
+  
+  - Keep the order of the `#WAVxx` lines, and of the lines that decide LR2's first note, with `preserveObjectLines: false` too.
+  - Refuse a bmson chart with more than 100,000 bar lines.
+  - Read the `editor` section of a Be-Music JSON file as it is. A file where it is not an object of objects is refused.
+- ca4af75: Put the `#CONDITIONAL` blocks, branches and reversals of a resolved chart in `prepared`, and refuse a Be-Music JSON file of a prepared chart. Read without those values, it would be another chart: the objects of every `#CONDITIONAL` branch would play at once.
+  
+  In `bmson.conditional.events`, each object says its branch in `bmson.conditional`, as the objects of the default branch do. An object of a Be-Music JSON file that does not is left out.
+- 8e7960f: Read charts into the new layout of Be-Music JSON, where a value has one place and `metadata.rank` / `metadata.total` have a unit. The parsed charts are about a third smaller as JSON.
+  
+  - Add `listObjectLinesOutsideControlFlow`, the object lines that `preservation.bms.objectLines` used to copy.
+  - A bmson chart without `total` or `judge_rank` has no `metadata.total` or `metadata.rank`, where it had the default `100`.
+  - A Be-Music JSON file in the earlier layout has to be made again from its chart. The reader refuses a `rank` or `total` without a unit, and reads only the documented key of a field, not the keys of a bmson document (`chart_name`, `bpm_events`) or lowercase variants.
+- a7b4e4b: Add `listPlacesOutsideControlFlow`, which tells where a line can go between the entries of `bms.controlFlow` without becoming part of a branch.
+- 49e3ee9: Read `#VIDEOf/s`, `#VIDEODLY`, `#VIDEOCOLORS` and `#MOVIE` into fields of their own (`bms.videoFPS`, `videoDelay`, `videoColors` and `movie`). They were kept as unknown headers in `metadata.extras`. A number that is not valid is ignored.
+- 50c9a44: `parseChart` reads only the current Be-Music JSON, `be-music-json/0.0.0`, and refuses a file of another version with an error that names both versions. It no longer reads former key names (`backBmp`, `initBpm`, `volWav`, ...), and no longer moves BMS headers that older files kept in `metadata.extras` into their own fields.
+
+### Patch Changes
+
+- 484df61: `bms-parse` refuses an unknown option and a `--format` it does not know instead of ignoring them, and a failure prints its message without a stack trace.
+- 574710c: Fix long notes missing from a Be-Music JSON chart with `sourceFormat` `json` or none: notes on the `5x` / `6x` channels disappeared, and `#LNOBJ` ends played as taps. Such a chart is now read as `bms`, with the same notes, fingerprint and exports as the same content in a BMS file. A `sourceFormat` other than `bms`, `bmson`, `lrx` or `json` is refused, where it was kept and the chart played by no format's rules.
+- Updated dependencies: `@be-music/chart-model@0.15.0`, `@be-music/chart-source@0.11.0`, `@be-music/shared-utils@0.10.0`
+
 ## 0.9.0
 
 ### Minor Changes

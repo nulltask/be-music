@@ -5,6 +5,7 @@
 
 import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { DOMResultView } from '../view/built-in/dom-view.ts';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type {
   ChartRanking,
@@ -16,18 +17,23 @@ import type {
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
-import { ResultSession, type ResultGaugeGraph, type ResultSessionEvents } from '../session/result/result-session.ts';
+import {
+  ResultSession,
+  type ResultGaugeGraph,
+  type ResultSessionEvents,
+  type ResultSessionOptions,
+} from '../session/result/result-session.ts';
 import { resolveFamilyControlActions } from '../session/controls/control-actions.ts';
 import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { logger } from '../logger.ts';
 import { BeatorajaResultView, resolveBeatorajaResultTiming } from '../view/beatoraja/result-view.ts';
 import { BUILT_IN_RESULT_TIMING, BuiltInResultView } from '../view/built-in/result-view.ts';
-import { LR2ResultView, resolveLR2ResultTiming } from '../view/lr2/result-view.ts';
+import { lr2ResultComparison, LR2ResultView, resolveLR2ResultTiming } from '../view/lr2/result-view.ts';
 import { readLR2ResultSkin } from '../view/lr2/scene-skin.ts';
 import type { ResultFrame, ResultIntent, ResultView, ResultViewTiming } from '../view/types.ts';
 import type { ResultKit } from './family-kit.ts';
-import { chartSoundsOf, loadChartSystemSounds, RESULT_CHART_SOUNDS } from '../chart/chart-system-sounds.ts';
+import { loadChartSystemSounds, RESULT_CHART_SOUNDS } from '../chart/chart-system-sounds.ts';
 
 const log = logger('result');
 
@@ -124,13 +130,14 @@ interface FamilyResultView {
 }
 
 /** The kit the scene draws with: an LR2 skin is read for the result shown. */
-function sceneKitOf(kit: ResultSceneKit, { result, chartFacts }: ResultSceneOptions): ResultSceneKit {
+function sceneKitOf(kit: ResultSceneKit, options: ResultSceneOptions): ResultSceneKit {
   if (kit.family !== 'lr2') return kit;
+  const { result, chartFacts } = options;
   const skin = readLR2ResultSkin(kit.skin, {
     ...chartFacts,
     result,
     ...(result.playOptions !== undefined ? { options: result.playOptions } : {}),
-    ...(result.target !== undefined ? { target: result.target } : {}),
+    ...lr2ResultComparison(kit.skin, options),
     ...(result.course !== undefined ? { course: result.course } : {}),
     ...(result.flipResult === true ? { flipResult: true } : {}),
   });
@@ -225,39 +232,32 @@ class FamilyResultScene extends SessionScene<ResultFrame, ResultIntent> implemen
 export function createResultScene(loadedKit: ResultSceneKit, options: ResultSceneOptions): ResultScene {
   const kit = sceneKitOf(loadedKit, options);
   const timing = resultTimingOf(kit);
-  const session = new ResultSession({
-    result: options.result,
-    actions: resolveFamilyControlActions(kit.family, options.controls),
-    ...(options.run !== undefined ? { run: options.run } : {}),
-    ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
-    ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
-    ...(options.ranking !== undefined ? { ranking: options.ranking } : {}),
-    ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
-    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
-    ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
-    sounds: options.sounds,
-    ...chartSoundsOf(loadChartSystemSounds(options.result.chart, options.source, RESULT_CHART_SOUNDS)),
-    ...(options.firstPlay !== undefined ? { firstPlay: options.firstPlay } : {}),
-    audio: options.audio,
-    timing,
-    ...(options.replaySlots !== undefined ? { replaySlots: options.replaySlots } : {}),
-    ...(options.gaugeGraphs !== undefined ? { gaugeGraphs: options.gaugeGraphs } : {}),
-    on: options.on,
-  });
+  const session = new ResultSession(
+    withoutUndefined<ResultSessionOptions>({
+      result: options.result,
+      actions: resolveFamilyControlActions(kit.family, options.controls),
+      run: options.run,
+      playChart: options.playChart,
+      chartFacts: options.chartFacts,
+      ranking: options.ranking,
+      playerName: options.playerName,
+      volumes: options.volumes,
+      previousBest: options.previousBest,
+      sounds: options.sounds,
+      chartSounds: loadChartSystemSounds(options.result.chart, options.source, RESULT_CHART_SOUNDS),
+      firstPlay: options.firstPlay,
+      audio: options.audio,
+      timing,
+      replaySlots: options.replaySlots,
+      gaugeGraphs: options.gaugeGraphs,
+      on: options.on,
+    }),
+  );
   const entranceMs =
     kit.family === 'built-in'
       ? kit.effects === 'off'
         ? 0
         : Math.max(0, kit.skin.result.entranceMs ?? 0)
       : Math.max(timing.inputDelayMs, timing.graphs?.endMs ?? 0);
-  return new FamilyResultScene(
-    session,
-    createResultView(kit, session, options),
-    {
-      ...(options.keyTarget !== undefined ? { keyTarget: options.keyTarget } : {}),
-      ...(options.controls !== undefined ? { controls: options.controls } : {}),
-      ...(options.now !== undefined ? { now: options.now } : {}),
-    },
-    entranceMs,
-  );
+  return new FamilyResultScene(session, createResultView(kit, session, options), options, entranceMs);
 }

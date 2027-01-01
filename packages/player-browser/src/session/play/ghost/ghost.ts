@@ -16,6 +16,7 @@
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { JudgmentCounts } from '@be-music/player-scene-model';
 import type { PlayfieldRuntime } from '../../../view/shared/playfield/context.ts';
+import type { SecondPlayerStanding } from '../../../view/types.ts';
 
 /** Which replay a ghost plays. */
 export interface GhostSource {
@@ -68,6 +69,8 @@ export interface GhostPresentation {
   update(seconds: number, nowMs: number): void;
   /** The running play as a built-in view draws it with the ghost. */
   present(play: PlayfieldRuntime): PlayfieldRuntime;
+  /** The ghost's figures as the 2P player's; absent for a presentation that has no side of its own. */
+  readonly second?: SecondPlayerStanding;
   /** The ghost as a pacemaker against the live play's `score`; absent for a presentation that shows none. */
   scoreTarget?(score: GhostPaceScore): GhostScoreTarget;
 }

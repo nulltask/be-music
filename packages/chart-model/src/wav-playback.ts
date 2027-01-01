@@ -1,4 +1,4 @@
-import { resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import { parseBMSExWAV, parseBmsWAVCmd, resolveBmsExWAVDeclarations } from './wav-directives.ts';
 
 /** Authored sample effects, before the host's tempo and output sample-rate conversion. */
@@ -17,7 +17,9 @@ export interface BmsWAVPlaybackModifiers {
  * Be-Music composes MacBeat pitch with nanasigroove frequency. Last command wins per slot/parameter.
  * Out-of-range values clamp to the documented dialect bounds. Zero duration restores the natural end.
  */
-export function collectBmsWAVPlaybackModifiers(json: Pick<BeMusicJSON, 'bms'>): Map<string, BmsWAVPlaybackModifiers> {
+export function collectBmsWAVPlaybackModifiers(
+  json: Pick<BeMusicJSON, 'bms' | 'idBase'>,
+): Map<string, BmsWAVPlaybackModifiers> {
   const result = new Map<string, BmsWAVPlaybackModifiers>();
   const entryFor = (key: string): BmsWAVPlaybackModifiers => {
     let entry = result.get(key);
@@ -28,7 +30,7 @@ export function collectBmsWAVPlaybackModifiers(json: Pick<BeMusicJSON, 'bms'>): 
     return entry;
   };
   for (const raw of json.bms.wavCmds) {
-    const command = parseBmsWAVCmd(raw, resolveBMSBase(json));
+    const command = parseBmsWAVCmd(raw, resolveIdBase(json));
     if (!command || command.param === 'volume') continue;
     const entry = entryFor(command.slot);
     if (command.param === 'pitch') entry.semitones = Math.max(0, Math.min(127, command.value)) - 60;

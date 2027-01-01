@@ -1,4 +1,4 @@
-import { handleAuth, readSession, verifyAccess, type OIDCEnv } from '@be-music/service-auth-client';
+import { handleAuth, ISSUER_TIMEOUT_MS, readAccess, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import type { AccountProfile, Actor } from './context.ts';
 import type { Env } from './env.ts';
 import { Problem } from './http/problem.ts';
@@ -40,7 +40,8 @@ export function localDeveloper(request: Request, env: Pick<Env, 'DEV_ACCOUNT_SUB
 /**
  * The Account behind a request: an Accounts access token bound to this API (`Authorization: Bearer`, as the player
  * sends) or the host-only session of the author pages. Without the OIDC configuration, nobody is signed in. A local
- * dev server signs in its developer instead (`localDeveloper`).
+ * dev server signs in its developer instead (`localDeveloper`). Throws `IssuerUnavailableError` while Accounts cannot
+ * tell whether a token is valid.
  */
 export async function authenticateRequest(request: Request, env: Env): Promise<Actor | null> {
   const developer = localDeveloper(request, env);
@@ -48,7 +49,7 @@ export async function authenticateRequest(request: Request, env: Env): Promise<A
   const settings = oidcEnv(env);
   if (settings === undefined) return null;
   const identity = request.headers.has('authorization')
-    ? await verifyAccess(request, settings)
+    ? await readAccess(request, settings)
     : ((await readSession(request, settings))?.identity ?? null);
   return identity === null ? null : { sub: identity.sub, anonymous: identity.anonymous };
 }
@@ -61,7 +62,9 @@ export async function fetchAccountProfile(env: Env, sub: string): Promise<Accoun
     return { handle, displayName: 'Local developer' };
   }
   if (!env.AUTH_ISSUER) throw new Problem(503, 'accounts-unavailable', 'Accounts is not configured.');
-  const request = new Request(new URL(`/api/profiles/${encodeURIComponent(sub)}`, env.AUTH_ISSUER));
+  const request = new Request(new URL(`/api/profiles/${encodeURIComponent(sub)}`, env.AUTH_ISSUER), {
+    signal: AbortSignal.timeout(ISSUER_TIMEOUT_MS),
+  });
   let response: Response;
   try {
     response = await (env.ACCOUNTS ? env.ACCOUNTS.fetch(request) : fetch(request));
@@ -69,8 +72,12 @@ export async function fetchAccountProfile(env: Env, sub: string): Promise<Accoun
     throw new Problem(503, 'accounts-unavailable', 'Accounts did not answer.');
   }
   if (!response.ok) throw new Problem(503, 'accounts-unavailable', 'Accounts did not return the profile.');
-  const value = (await response.json()) as { handle?: unknown; displayName?: unknown; avatarURL?: unknown };
-  if (typeof value.handle !== 'string' || typeof value.displayName !== 'string') {
+  const value = (await response.json().catch(() => null)) as {
+    handle?: unknown;
+    displayName?: unknown;
+    avatarURL?: unknown;
+  } | null;
+  if (typeof value?.handle !== 'string' || typeof value.displayName !== 'string') {
     throw new Problem(503, 'accounts-unavailable', 'Accounts returned an unexpected profile.');
   }
   const avatarURL = accountAvatarURL(value.avatarURL, env.AUTH_ISSUER);

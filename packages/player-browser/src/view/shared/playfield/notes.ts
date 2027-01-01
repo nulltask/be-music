@@ -15,7 +15,6 @@ import { drawLabel } from '../../../stage/draw-label.ts';
  */
 
 import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
-import type { TimedLandmineNote } from '@be-music/player-engine/display';
 import {
   advanceDrawCursor,
   isDrawnAtTime,
@@ -23,7 +22,6 @@ import {
   isPastDrawWindow,
   resolveDrawBottom,
   resolveDrawY,
-  resolveNoteDrawRules,
   resolveNoteDrawWindow,
   resolveReversedDrawClock,
   type NoteDrawWindow,
@@ -35,7 +33,7 @@ import { resolveButtonColor } from '@be-music/player-skin-sdk';
 import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import { renderDefaultNote } from './default-playfield.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
-import type { PlayfieldContext, RuntimeNote } from './context.ts';
+import type { PlayfieldContext, RuntimeMineNote, RuntimeNote } from './context.ts';
 import { resolveHiddenNoteChannels } from './hidden-note-channels.ts';
 import { resolveLaneDim } from './lane-brightness.ts';
 import { resolveProcessedNoteAlpha } from './processed-note.ts';
@@ -64,7 +62,7 @@ type ChartVisualAt =
   | ((y: number, lane: PlayfieldLaneRect, channel: string, beat: number) => ChartNoteScreenVisual)
   | undefined;
 /** Whether a note or mine is gone from the playfield this frame. */
-type IsGone = (object: RuntimeNote | TimedLandmineNote) => boolean;
+type IsGone = (object: RuntimeNote | RuntimeMineNote) => boolean;
 /** Where LR2's mania drawing options put a note, when any is on. */
 type PlaceMania =
   | ((object: object, lane: PlayfieldLaneRect, laneIndex: number, y: number, yEnd?: number) => LR2ManiaNotePlacement)
@@ -74,7 +72,7 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   const overscan = ctx.noteOverscan;
   ctx.noteLayerPool.begin();
   // AC 34's lane brightness: a black layer over each lane, under everything that scrolls on it.
-  const laneDim = resolveLaneDim(ctx.playOptions?.laneBrightness);
+  const laneDim = resolveLaneDim(ctx.playFrame.playOptions.laneBrightness);
   if (laneDim > 0) {
     for (const lane of ctx.play.laneX.values()) {
       ctx.noteLayerPool
@@ -90,13 +88,13 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
     ctx.noteLayerPool.end();
     return;
   }
-  const displaySeconds = resolveNoteDisplaySeconds(seconds, ctx.options.judgeTimingMs ?? 0);
+  const displaySeconds = resolveNoteDisplaySeconds(seconds, ctx.playFrame.playOptions.judgeTimingMs);
   const currentBeat = ctx.play.currentBeat(displaySeconds);
   const constant = resolveConstantVisibility({
-    enabled: ctx.options.visualConstant === true || chartDeclaredOptions(ctx.play.resolvedChart).constant,
+    enabled: ctx.playFrame.playOptions.visualConstant === true || chartDeclaredOptions(ctx.play.resolvedChart).constant,
     durationMs: resolvePlayfieldConstantDurationMs(ctx, seconds),
-    fadeMs: ctx.options.constantFadeMs,
-    noSpeed: ctx.play.playState.view.hiSpeed.locked,
+    fadeMs: ctx.playFrame.playOptions.constantFadeMs,
+    noSpeed: ctx.playFrame.state.view.hiSpeed.locked,
   });
   const opacity = (eventSeconds: number) => resolveConstantAlpha(eventSeconds, displaySeconds, constant);
   // Chart-authored HIDDEN / CHANGE-HS / CRAZY (#843): each note's place, opacity, size and sway, from the engine frame.
@@ -126,7 +124,7 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   const reversal = ctx.play.engineFrame ? ctx.play.engineFrame.reversalActivation : ctx.play.timingResolver?.reversal;
   const drawClock = resolveReversedDrawClock(reversal, displaySeconds, currentBeat);
   const drawWindow = resolveNoteDrawWindow({
-    rules: resolveNoteDrawRules(ctx.play.scrollMapper !== undefined && ctx.play.playState.view.hsFix !== 'CONSTANT'),
+    rules: ctx.play.noteDrawRules,
     currentBeat,
     nowSeconds: drawClock.nowSeconds,
     reachedBeat: drawClock.reachedBeat,
@@ -152,7 +150,7 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   renderInvisibleNotes(ctx, drawWindow, currentBeat, beatDistance, pixelsPerBeat, opacity);
   // Under LR2's rules a note stays until it is judged and its beat has passed, so the walk starts from LR2's
   // `draw_count` (the first note not gone yet); beatoraja's rules start from the notes whose time can still be ahead.
-  const isGone = (object: RuntimeNote | TimedLandmineNote): boolean => {
+  const isGone = (object: RuntimeNote | RuntimeMineNote): boolean => {
     // A FREE ZONE column is never judged itself, so it goes once its end has passed, as a note of an auto lane does.
     const autoplayed = ctx.play.isAutoplayedChannel(object.channel) || isFreeZoneNote(object as RuntimeNote);
     return ctx.goneDrawObjects.isGone(drawWindow, object, autoplayed);
@@ -163,9 +161,12 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
     cursor?.note ??
     findFirstIndexAtOrAfter(ctx.play.drawNotes, currentBeat - ctx.play.maxLongNoteBeatSpan, (note) => note.beat);
   // AC 34's オートスクラッチ表示: the scratch notes AUTO SCRATCH plays are not drawn; they still play and count (#1137).
-  const hiddenChannels = resolveHiddenNoteChannels(ctx.playOptions?.autoScratchNotes, ctx.play.autoScratchChannels);
+  const hiddenChannels = resolveHiddenNoteChannels(
+    ctx.playFrame.playOptions.autoScratchNotes,
+    ctx.play.autoScratchChannels,
+  );
   // LR2's mania drawing options: each note's and mine's place, shift and size, after the chart's own options.
-  const mania = resolveLR2ManiaVisual(ctx.playOptions);
+  const mania = resolveLR2ManiaVisual(ctx.playFrame.playOptions);
   const maniaIndexes = mania !== undefined ? resolveLR2ManiaNoteIndexes(ctx.play.notes, ctx.play.mineNotes) : undefined;
   const maniaUnit = ctx.playfieldSkin.stage.height / LR2_SCREEN_HEIGHT;
   const maniaNowMs = ctx.play.playClock();
@@ -230,7 +231,7 @@ function renderJudgeAreaAndGuides(
   opacity: AlphaAt,
 ): void {
   // beatoraja's judge area: under the notes, so they stay readable.
-  if (ctx.playOptions?.showJudgeArea === true && ctx.play.judgeWindows !== undefined) {
+  if (ctx.playFrame.playOptions.showJudgeArea === true && ctx.play.judgeWindows !== undefined) {
     const scrollScales = new Map<object, number>();
     renderJudgeArea({
       lanes: Array.from(ctx.play.laneX, ([channel, lane]) => {
@@ -247,7 +248,10 @@ function renderJudgeAreaAndGuides(
       pool: ctx.noteLayerPool,
     });
   }
-  const guideKinds = resolveShownGuideKinds(ctx.options.bpmGuide, ctx.options.bpmGuideKinds);
+  const guideKinds = resolveShownGuideKinds(
+    ctx.playFrame.playOptions.bpmGuide,
+    ctx.playFrame.viewPreferences.bpmGuideKinds,
+  );
   if (showsAnyGuide(guideKinds) && ctx.play.bpmGuideEvents.length > 0) {
     const first = ctx.play.laneX.values().next().value;
     if (first)
@@ -281,7 +285,8 @@ function renderInvisibleNotes(
 ): void {
   const overscan = ctx.noteOverscan;
   const showInvisibleNotes =
-    ctx.options.showInvisibleNotes === true || chartDeclaredOptions(ctx.play.resolvedChart).displayInvisible;
+    ctx.playFrame.viewPreferences.showInvisibleNotes === true ||
+    chartDeclaredOptions(ctx.play.resolvedChart).displayInvisible;
   if (showInvisibleNotes && ctx.play.invisibleNotes.length > 0) {
     // Themes can supply a sprite for the overlay (the LR2 family uses the Pop'n green wide note of its 9-keys play
     // skin). When unavailable we fall through to a flat green rectangle so the overlay still reads.
@@ -291,7 +296,6 @@ function renderInvisibleNotes(
       if (isPastDrawWindow(drawWindow, invisible.beat)) {
         break;
       }
-      if (invisible.conditionalHidden === true) continue;
       if (!isDrawnAtTime(drawWindow, invisible.seconds)) continue;
       const alpha = opacity(invisible.seconds);
       if (alpha <= 0) continue;
@@ -355,8 +359,6 @@ function renderPlayableNotes(
     if (isPastDrawWindow(drawWindow, note.beat)) {
       break;
     }
-    // A note of a `#CONDITIONAL` branch the play is not taking.
-    if (note.conditionalHidden === true) continue;
     if (missed !== undefined && isHitNoteGone(note, missed)) continue;
     const alpha = opacity(note.seconds);
     if (alpha <= 0) continue;
@@ -444,11 +446,11 @@ function renderPlayableNotes(
       continue;
     }
     // A judged note stays until its time, as in LR2 and beatoraja. Its `judged` flag is the engine's, read off the shared
-    // `TimedPlayableNote` (the renderer and the engine hold the same array), for mark processed notes below.
+    // `TimedPlayableNote` (the renderer and the engine hold the same note objects), for mark processed notes below.
     const noteLane = applyManiaLane(applyChartLaneVisual(lane, headVisual), maniaPlacement);
     const size = maniaSize(maniaPlacement);
     // beatoraja's mark processed note: a note judged before its time is drawn dimmed until it goes (#1130).
-    const tapAlpha = noteAlpha * resolveProcessedNoteAlpha(ctx.playOptions?.markProcessedNotes, note.judged);
+    const tapAlpha = noteAlpha * resolveProcessedNoteAlpha(ctx.playFrame.playOptions.markProcessedNotes, note.judged);
     const style = chartNoteStyle(headVisual);
     // CLONE afterimages go first, so the note draws over them.
     if (headVisual !== undefined && headVisual.clones.length > 0) {
@@ -487,7 +489,6 @@ function renderMines(
     if (isPastDrawWindow(drawWindow, mine.beat)) {
       break;
     }
-    if (mine.conditionalHidden === true) continue;
     const alpha = opacity(mine.seconds);
     if (alpha <= 0) continue;
     if (drawWindow.rules === 'lr2') {
@@ -524,7 +525,7 @@ function renderMines(
 function advanceNoteDrawCursor(
   ctx: PlayfieldContext,
   seconds: number,
-  isGone: (object: RuntimeNote | TimedLandmineNote) => boolean,
+  isGone: (object: RuntimeNote | RuntimeMineNote) => boolean,
 ): { note: number; mine: number } {
   let cursor = ctx.drawCursor;
   if (

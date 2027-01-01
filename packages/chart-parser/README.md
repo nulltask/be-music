@@ -18,7 +18,7 @@ pnpm run parse chart.bms chart.json
 
 - Preserves BMS header/object lines/control syntax
 - Interpret `#WAVxx` / `#BMPxx` / `#BPMxx` / `#STOPxx` / `#TEXTxx`
-- Contains BMS extension headers (`#PREVIEW`, `#LNTYPE`, `#LNMODE`, `#LNOBJ`, `#VOLWAV`, `#SCROLLxx`, `#VIDEOFILE`, etc.)
+- Contains BMS extension headers (`#PREVIEW`, `#LNTYPE`, `#LNMODE`, `#LNOBJ`, `#VOLWAV`, `#SCROLLxx`, `#VIDEOFILE`, `#MOVIE`, etc.)
 - Interpret bmson's `info` / `lines` / `sound_channels` / `bpm_events` / `stop_events` / `bga`, and beatoraja's `scroll_events` / `key_channels` / `mine_channels` extensions
 - BMS text character code guessing (`Shift_JIS`, `UTF-8`, `EUC-JP`, `latin1`, etc.)
 - bmson `info.init_bpm` is required by the parser; missing or invalid values fail early instead of falling back to `130`

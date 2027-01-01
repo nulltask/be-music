@@ -1,6 +1,9 @@
 import type { RelayedStore } from '../storage/relay.ts';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
 import type { Converter, VideoConverter } from '../convert/converter.ts';
+import { isConverterUnavailable } from '../convert/failures.ts';
+import { ChangeRecord, NextChange, runChange } from '../db/change.ts';
+import type { Row } from '../db/rows.ts';
 import type { Env } from '../env.ts';
 import { freePrepareSlot, prepareSlotsOf } from '../prepare/slots.ts';
 
@@ -23,21 +26,24 @@ export const MAX_JOB_DEFERRALS = 24;
 export const jobRetryDelay = (deferrals: number) =>
   JOB_RETRY_DELAYS_MS[Math.min(Math.max(deferrals, 0), JOB_RETRY_DELAYS_MS.length - 1)]!;
 
-/**
- * Failures that say nothing about the job's input, so that it may well succeed later: its Worker stopped (a deployment,
- * the memory limit), D1 was overloaded, no Container could be had, or a Container of another version did not know a
- * recipe yet. The job is put off instead of failing once its attempts run out.
- */
-const PASSING_FAILURES = [
-  /^The job stopped before it finished\.$/,
-  /D1 DB is overloaded/,
-  /no container instance that can be provided/i,
-  /^No such recipe: /,
-];
+/** The failure of a job whose Worker stopped while it ran: a deployment, or the memory limit. */
+export class JobStoppedError extends Error {
+  constructor() {
+    super('The job stopped before it finished.');
+  }
+}
 
-/** Whether a failure is one that passes (`PASSING_FAILURES`). */
-export function isPassingFailure(message: string): boolean {
-  return PASSING_FAILURES.some((pattern) => pattern.test(message));
+/**
+ * Whether a failure says nothing about the job's input, so that it may well succeed later: its Worker stopped, D1 was
+ * overloaded, or no Container was ready for a conversion (`isConverterUnavailable`). The job is put off instead of
+ * failing once its attempts run out. The causes of an error count too: a library reports D1's error as its own cause.
+ */
+export function isPassingFailure(error: unknown): boolean {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if (current instanceof JobStoppedError || isConverterUnavailable(current)) return true;
+    if (current.message.includes('D1 DB is overloaded')) return true;
+  }
+  return false;
 }
 
 /** Jobs one scheduled run claims at most. */
@@ -69,7 +75,7 @@ export function concurrencyLimit(limit: number): <T>(task: () => Promise<T>) => 
   };
 }
 
-export type JobKind = 'scan' | 'prepare';
+export type JobKind = 'scan' | 'prepare' | 'permissions';
 
 export interface JobRunner {
   env: Env;
@@ -88,20 +94,18 @@ export interface JobRunner {
   startJob?: (jobId: string) => Promise<unknown>;
 }
 
-export interface ClaimedJob {
-  id: string;
-  draft_id: string;
-  generation: number;
-  attempts: number;
-  kind: JobKind;
-}
+export type ClaimedJob = Row<'jobs', 'id' | 'draft_id' | 'generation' | 'attempts' | 'kind'>;
 
 export type JobOutcome = 'succeeded' | 'superseded' | 'retry' | 'deferred' | 'failed';
 
-/** The draft state a running job of each kind holds, and leaves for FAILED when it fails for good. */
-export const RUNNING_DRAFT_STATE: Record<JobKind, 'SCANNING' | 'PREPARING'> = {
+/**
+ * The draft state a running job of each kind holds, and leaves for FAILED when it fails for good. The `permissions` job
+ * works on a published Release, whose draft stays published whatever becomes of the job.
+ */
+export const RUNNING_DRAFT_STATE: Record<JobKind, 'SCANNING' | 'PREPARING' | null> = {
   scan: 'SCANNING',
   prepare: 'PREPARING',
+  permissions: null,
 };
 
 /** Input the job can never succeed on: it fails at once instead of being retried (section 5.4). */
@@ -131,17 +135,17 @@ export async function claimJob(runner: JobRunner, jobId: string): Promise<Claime
   );
 }
 
-/** An audit event by the system, written only if the statement before it in the batch changed a row. */
+/** An audit event by the system, for the change it records. */
 export function systemAudit(
   runner: JobRunner,
   job: Pick<ClaimedJob, 'id' | 'draft_id' | 'kind'>,
   action: string,
   detail: Record<string, unknown>,
-) {
-  return runner.env.DB.prepare(
+): ChangeRecord {
+  return ChangeRecord.select(
+    runner.env.DB,
     `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-     select ?, ?, publisher_id, ?, ?, ?, ?, ? from drafts where id = ? and changes() > 0`,
-  ).bind(
+     select ?, ?, publisher_id, ?, ?, ?, ?, ? from drafts where id = ?`,
     createUUIDv7(runner.now(), runner.randomBytes(UUID_V7_RANDOM_BYTES)),
     `system:${job.kind}`,
     action,
@@ -243,33 +247,41 @@ export async function failJobAttempt(
       .run();
     return 'retry';
   }
-  if (!(error instanceof PermanentJobError) && isPassingFailure(message)) {
+  if (!(error instanceof PermanentJobError) && isPassingFailure(error)) {
     const delays = JOB_RETRY_DELAYS_MS.slice(0, -1)
       .map((delay, deferrals) => `when ${deferrals} then ${delay}`)
       .join(' ');
-    const [deferred] = await DB.batch([
+    const deferred = await runChange(DB, {
       // The draft keeps its running state: the job is still under way, only later.
-      DB.prepare(
+      change: DB.prepare(
         `update jobs set state = 'queued', attempts = 0, lease_until = null, updated_at = ?2, progress_json = ?3,
            retry_at = ?2 + case deferrals ${delays} else ${JOB_RETRY_DELAYS_MS.at(-1)} end,
            deferrals = deferrals + 1
          where id = ?1 and state = 'running' and attempts = ?4 and deferrals < ?5`,
       ).bind(job.id, now, progress, job.attempts, MAX_JOB_DEFERRALS),
-      systemAudit(runner, job, `draft.${job.kind}.defer`, { generation: job.generation, error: message }),
-    ]);
-    if (deferred!.meta.changes > 0) return 'deferred';
+      records: [systemAudit(runner, job, `draft.${job.kind}.defer`, { generation: job.generation, error: message })],
+    });
+    if (deferred) return 'deferred';
   }
-  await DB.batch([
-    DB.prepare(
+  const failure = systemAudit(runner, job, `draft.${job.kind}.fail`, { generation: job.generation, error: message });
+  const held = RUNNING_DRAFT_STATE[job.kind];
+  await runChange(DB, {
+    change: DB.prepare(
       `update jobs set state = 'failed', lease_until = null, retry_at = null, updated_at = ?2, progress_json = ?3
        where id = ?1 and state = 'running' and attempts = ?4`,
     ).bind(job.id, now, progress, job.attempts),
-    DB.prepare(
-      `update drafts set state = 'FAILED', updated_at = ?3
-       where id = ?1 and generation = ?2 and state = ?4 and changes() > 0`,
-    ).bind(job.draft_id, job.generation, now, RUNNING_DRAFT_STATE[job.kind]),
-    systemAudit(runner, job, `draft.${job.kind}.fail`, { generation: job.generation, error: message }),
-  ]);
+    ...(held === null
+      ? { records: [failure] }
+      : {
+          next: new NextChange(
+            DB,
+            `update drafts set state = 'FAILED', updated_at = ?3
+             where id = ?1 and generation = ?2 and state = ?4`,
+            [job.draft_id, job.generation, now, held],
+            { records: [failure] },
+          ),
+        }),
+  });
   return 'failed';
 }
 
@@ -307,13 +319,13 @@ export async function sweepJobs(runner: JobRunner, limit = JOBS_PER_RUN): Promis
     .bind(now, MAX_JOB_ATTEMPTS)
     .all<ClaimedJob>();
   for (const job of exhausted.results) {
-    await failJobAttempt(runner, job, new Error('The job stopped before it finished.'));
+    await failJobAttempt(runner, job, new JobStoppedError());
   }
   const due = await DB.prepare(
     `select id from jobs where state = 'queued' and retry_at <= ? order by retry_at, id limit ?`,
   )
     .bind(now, limit)
-    .all<{ id: string }>();
+    .all<Row<'jobs', 'id'>>();
   const slots = prepareSlotsOf(runner.env);
   for (const { id } of due.results) {
     // One at a time, so each preparation brought back sees the slots the ones before it took.
@@ -332,7 +344,7 @@ export async function sweepJobs(runner: JobRunner, limit = JOBS_PER_RUN): Promis
      order by created_at, id limit ?`,
   )
     .bind(now, MAX_JOB_ATTEMPTS, limit)
-    .all<{ id: string }>();
+    .all<Row<'jobs', 'id'>>();
   return candidates.results.map(({ id }) => id);
 }
 

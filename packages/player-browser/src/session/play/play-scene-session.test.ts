@@ -1,3 +1,4 @@
+import { createReplayRules } from '@be-music/player-engine/replay';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { createPlayerInputSignalBus, type PlayerInputCommand } from '@be-music/player-engine/signals';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
@@ -61,11 +62,11 @@ describe('PlaySceneSession', () => {
     const { session } = createSceneSession();
     session.queueEvent({ kind: 'scene-start', at: 5 });
     session.queueEvent({ kind: 'gauge', previous: 20, next: 22, at: 8 });
-    session.queueEvent({ kind: 'lane-command', command: { kind: 'press-lane', channel: '11' } });
+    session.queueEvent({ kind: 'lane-command', command: { kind: 'press-lane', channel: '11' }, at: 9 });
     expect(session.frame(10).events).toEqual([
       { kind: 'scene-start', atMs: 5 },
       { kind: 'gauge', previous: 20, next: 22, atMs: 8 },
-      { kind: 'lane', channel: '11', action: 'press' },
+      { kind: 'lane', channel: '11', action: 'press', atMs: 9 },
     ]);
     expect(session.frame(20).events).toEqual([]);
   });
@@ -127,9 +128,9 @@ describe('PlaySceneSession', () => {
 
   test('a view that shows the ghost draws the playfield it presents, brought to the frame’s second', () => {
     const play = new PlaySession();
-    const secondState = { gauge: 80 };
-    const presented = { presented: true, secondPlayer: { playState: secondState } } as never;
-    const ghost = { drawsOnPlayfield: true, update: vi.fn(), present: vi.fn(() => presented) };
+    const second = { state: { gauge: 80 }, name: 'Rival One' } as never;
+    const presented = { presented: true } as never;
+    const ghost = { drawsOnPlayfield: true, second, update: vi.fn(), present: vi.fn(() => presented) };
     play.ghost = ghost;
     let shows = false;
     const session = new PlaySceneSession(play, {
@@ -138,12 +139,14 @@ describe('PlaySceneSession', () => {
       showsGhost: () => shows,
     });
     // Another family's view has no field for it: the play draws as it is, and the ghost stands still.
-    expect(session.frame(0).playfield).toBe(play);
+    const alone = session.frame(0);
+    expect(alone.playfield).toBe(play);
+    expect(alone.second).toBeUndefined();
     expect(ghost.update).not.toHaveBeenCalled();
     shows = true;
     const frame = session.frame(10);
     expect(frame.playfield).toBe(presented);
-    expect(frame.state2P).toBe(secondState);
+    expect(frame.second).toBe(second);
     expect(play.secondPlayer).toBeUndefined();
     expect(ghost.present).toHaveBeenCalledWith(play);
     expect(ghost.update).toHaveBeenCalledWith(expect.any(Number), expect.any(Number));
@@ -478,7 +481,7 @@ describe('stage-failure sound', () => {
   });
 });
 
-test('records actual hi-speed edits alongside the effective replay view', () => {
+test('records a hi-speed edit as no option change: the view holds it', () => {
   const { play, session } = createSceneSession({ initialHiSpeed: 2 });
   const commands: PlayerInputCommand[] = [];
   const bus = createPlayerInputSignalBus();
@@ -491,9 +494,8 @@ test('records actual hi-speed edits alongside the effective replay view', () => 
   session.frame(0);
   session.dispatch({ type: 'hi-speed', command: { type: 'hi-speed-set', value: 3 } });
   session.frame(1);
-  expect(commands).toContainEqual({ kind: 'options', values: { hiSpeed: 3 } });
   session.frame(2);
-  expect(commands.filter((command) => command.kind === 'options')).toHaveLength(1);
+  expect(commands.filter((command) => command.kind === 'options')).toEqual([]);
 });
 
 test('records accepted live CONSTANT duration and fade changes', () => {
@@ -539,7 +541,10 @@ test('records LIFT heights and enabled flags even when the effective cover is ze
 test('replay frames restore selected options at the playhead and after a backward seek', () => {
   const replay = {
     play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
       mode: 'manual',
+      rules: createReplayRules('lr2'),
       options: { displayAreaInfo: 'ON', visualConstant: true, noteDurationMs: 500, constantFadeMs: 100 },
       optionChanges: [
         { timeUs: 2_000_000, values: { displayAreaInfo: 'SUDDEN_ONLY', noteDurationMs: 250, constantFadeMs: -200 } },
@@ -564,11 +569,13 @@ test('replay frames restore selected options at the playhead and after a backwar
 });
 
 test('automatic calibration restores unclamped offsets and rewinds without recalculating samples', () => {
-  // A replay recorded before the modes stores beatoraja's switch as a boolean.
   const replay = {
     play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
       mode: 'manual',
-      options: { judgeTimingAutoAdjust: true, judgeTimingMs: 500 },
+      rules: createReplayRules('lr2'),
+      options: { judgeTimingAutoAdjust: 'BEATORAJA', judgeTimingMs: 500 },
       optionChanges: [{ timeUs: 2000000, values: { judgeTimingMs: 505 } }],
     },
   } as unknown as import('@be-music/player-engine/replay').BeMusicReplay;
@@ -583,7 +590,10 @@ test('automatic calibration restores unclamped offsets and rewinds without recal
 test("an LR2 adjustment's recorded steps replay as recorded", () => {
   const replay = {
     play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
       mode: 'manual',
+      rules: createReplayRules('lr2'),
       options: { judgeTimingAutoAdjust: 'LR2-SILENT', judgeTimingMs: 120 },
       optionChanges: [
         { timeUs: 2000000, values: { judgeTimingMs: 121 } },

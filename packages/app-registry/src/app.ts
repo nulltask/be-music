@@ -7,7 +7,7 @@ import {
   SERVICE_STYLESHEET_PATH,
 } from '@be-music/service-web-theme';
 import { Hono } from 'hono';
-import { mountPublicReadDocs, publicReadCORS } from './api/public-read.ts';
+import { mountPublicReadDocs } from './api/public-read.ts';
 import { createV0API } from './api/v0.ts';
 import { authenticateRequest, fetchAccountProfile, oidcRoutes } from './auth.ts';
 import type { AppContext, AppEnv, RegistryDependencies } from './context.ts';
@@ -19,7 +19,7 @@ import { servePackagePreviewCatalog } from './packages/preview.ts';
 import { createBemuseCatalogRoutes } from './catalogs/serve.ts';
 import { createDeliveryRoutes } from './releases/delivery.ts';
 import { contentOriginOf } from './releases/publish.ts';
-import { renamedPackagePath } from './http/legacy-paths.ts';
+import { publicRead, publicReadCORS } from './http/public-read.ts';
 import { rateLimit } from './http/rate-limit.ts';
 import { INERT_HEADERS } from './http/inert-headers.ts';
 
@@ -100,8 +100,11 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     c.set('db', openDatabase(c.env.DB));
     c.set('requestId', c.req.header('cf-ray') ?? crypto.randomUUID());
     c.set('actor', undefined);
+    c.set('accountsUnavailable', undefined);
     await next();
   });
+
+  app.use('*', publicReadCORS);
 
   // Published files have a host of their own where one is configured (docs/registry-spec.md section 9.1): it answers
   // nothing else, and the Registry's host, whose cookies it never sees, does not serve them.
@@ -111,15 +114,6 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
       throw new Problem(404, 'not-found', 'No such resource.');
     }
     await next();
-  });
-
-  // Packages were Compilations: their old URLs move to the new ones, keeping the method (308) and the query. A
-  // cross-origin reader follows the redirect only when it carries CORS; a preflight is answered where it stands.
-  app.use('*', async (c, next) => {
-    const renamed = c.req.method === 'OPTIONS' ? undefined : renamedPackagePath(c.req.path);
-    if (renamed === undefined) return next();
-    c.header('access-control-allow-origin', '*');
-    return c.redirect(`${renamed}${new URL(c.req.url).search}`, 308);
   });
 
   const answer = (c: AppContext, problem: Problem) => {
@@ -167,27 +161,20 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     await next();
   });
 
-  app.use('*', publicReadCORS);
   app.use('*', rateLimit);
   mountPublicReadDocs(app);
 
   // A prepared draft's preview (section 3.3): the link is the credential, so any origin may read it.
-  app.get('/preview/packages/:token/catalog.json', (c) => servePackagePreviewCatalog(c, c.req.param('token')));
-  app.get('/preview/:token/manifest.json', (c) => servePreviewManifest(c, c.req.param('token')));
-  app.get('/preview/:token/files/:sha256', (c) => servePreviewFile(c, c.req.param('token'), c.req.param('sha256')));
-  app.get('/preview/:token/bemuse/*', (c) => {
+  publicRead(app, '/preview/packages/:token/catalog.json', (c) => servePackagePreviewCatalog(c, c.req.param('token')));
+  publicRead(app, '/preview/:token/manifest.json', (c) => servePreviewManifest(c, c.req.param('token')));
+  publicRead(app, '/preview/:token/files/:sha256', (c) =>
+    servePreviewFile(c, c.req.param('token'), c.req.param('sha256')),
+  );
+  publicRead(app, '/preview/:token/bemuse/*', (c) => {
     const prefix = `/preview/${c.req.param('token')}/bemuse/`;
     const path = percentDecoded(c.req.path.slice(prefix.length)) ?? '';
     return servePreviewBemuseFile(c, c.req.param('token'), path);
   });
-  app.options('/preview/*', (c) =>
-    c.body(null, 204, {
-      'access-control-allow-origin': '*',
-      'access-control-allow-methods': 'GET, HEAD',
-      'access-control-allow-headers': 'range',
-      'access-control-max-age': '86400',
-    }),
-  );
 
   app.route('/', createDeliveryRoutes());
   app.route('/', createBemuseCatalogRoutes());

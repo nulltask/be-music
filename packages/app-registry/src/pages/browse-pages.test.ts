@@ -1,10 +1,23 @@
+import { renderHTML } from '@be-music/service-web-theme/server';
 import { catalogStatsPage } from '../library/chart-stats.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { artistAvatarURL, metadataLabel, publisherPath, trackPath } from '../browse/browse.ts';
+import {
+  artistAvatarURL,
+  browseArtists,
+  browseTracks,
+  metadataLabel,
+  type PublicTrack,
+  publisherPath,
+  trackPath,
+} from '../browse/browse.ts';
+import { listedChartLinks } from '../browse/chart-links.ts';
+import type { AppContext } from '../context.ts';
 import type { Env } from '../env.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from '../test-support/drafts.ts';
-import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
-import { embedCode, listHref } from './browse-pages.ts';
+import { refusedReportFields } from '../releases/reports.ts';
+import { createTestRegistry, ORIGIN, startTestBindings } from '../test-support/support.ts';
+import { embedCode, trackBody } from './browse-pages.ts';
+import { listHref } from './list-pagination.ts';
 import { authorSectionOf, sectionOf } from './layout.ts';
 
 let env: Env;
@@ -190,7 +203,10 @@ describe('public pages', () => {
         })
       ).status,
     ).toBe(200);
-    await published('crew-ann', 'Crew Track', 'public', team.id);
+    const teamTrack = await published('crew-ann', 'Crew Track', 'public', team.id);
+    const editorPage = await registry.request(`/drafts/${teamTrack.draftId}`, { as: 'crew-ben' });
+    expect(editorPage.status).toBe(200);
+    expect(await editorPage.text()).not.toContain('data-destructive-form');
     expect(ownerArtist).not.toBe(member);
     for (const path of ['/users/crew-ben', '/artists/crew-ann']) {
       const profile = await text(path);
@@ -202,6 +218,11 @@ describe('public pages', () => {
     }
 
     const list = await text('/artists?q=crew');
+    expect(list).toContain('1 result');
+    expect(list).toContain('placeholder="Search by name or handle"');
+    const afterTeam = await text(`/artists?q=crew&cursor=${team.id}&lang=ja`);
+    expect(afterTeam).toContain('検索結果 1件');
+    expect(afterTeam).not.toContain('href="/teams/crew-team"');
     expect(list).toContain('href="/teams/crew-team"');
     const row = list.slice(list.indexOf('href="/teams/crew-team"'));
     const avatars = row.slice(row.indexOf('data-team-members'), row.indexOf('</li>'));
@@ -240,6 +261,8 @@ describe('public pages', () => {
     const artistList = await artists.text();
     expect(artistList).toContain('<html lang="ja"');
     expect(artistList).toContain('data-compact-list');
+    expect(artistList).toMatch(/全[0-9,]+件/);
+    expect(artistList).toContain('placeholder="名前・ユーザー名で検索"');
     expect(artistList).not.toContain('<table');
     const header = artistList.slice(artistList.indexOf('<header'), artistList.indexOf('</header>'));
     expect(header).toContain('popovertarget="registry-navigation"');
@@ -266,30 +289,72 @@ describe('public pages', () => {
     expect(tracks).toContain(`href="https://play.be-music.app/?release=${alpha.release.id}"`);
     // Each row says what its charts offer: their key modes, and no level where the charts give none.
     expect(tracks).toMatch(/>7KEY</);
-    expect(tracks).not.toMatch(/>Level /);
-    await published('browse-ann', 'Leveled Kappa', 'public', undefined, undefined, {
+    expect(tracks).not.toMatch(/>(?:Level|Lv\.) /);
+    const leveled = await published('browse-ann', 'Leveled Kappa', 'public', undefined, undefined, {
       'song/easy.bms': `${TEST_CHART}\n#PLAYLEVEL 3`,
-      'song/hard.bms': `${TEST_CHART}\n#PLAYLEVEL 12`,
+      'song/hard.bms': `${TEST_CHART}\n#PLAYLEVEL 12\n#BPM 120\n#00203:B4\n#00328:01`,
       'song/kick.wav': 'RIFF',
     });
-    expect(await text('/tracks?q=leveled%20kappa')).toMatch(/>Level 3–12</);
+    for (const lang of ['en', 'ja']) {
+      const detail = await text(`/artists/browse-ann/tracks/${leveled.trackId}?lang=${lang}`);
+      expect(detail).toContain(lang === 'ja' ? '2譜面' : '2 charts');
+      expect(detail).toContain('Lv. 3–12');
+      expect(detail).toContain('120–180');
+      expect(detail).toContain('14KEY');
+      const result = await text('/tracks?q=leveled%20kappa&lang=' + lang);
+      expect(result).toMatch(/>Lv\. 3–12</);
+      expect(result).toContain('<time');
+      expect(result).toContain(lang === 'ja' ? 'Be-Music Play で遊ぶ' : 'Open in Be-Music Play');
+      expect(result).toContain(lang === 'ja' ? '>遊ぶ<' : '>Play<');
+    }
     const searched = await text('/tracks?q=ｂｒｏｗｓｅ%20BETA');
     expect(searched).toContain('Browse Beta');
     expect(searched).not.toContain('Browse Alpha');
-    expect(await text('/tracks?q=nothing-like-it')).toContain('Nothing found.');
+    const empty = await text('/tracks?q=nothing-like-it');
+    expect(empty).toContain('No tracks found');
+    expect(empty).toContain('Clear search');
+    expect(empty).toContain('lucide-search-x');
+    expect(await text('/tracks?q=nothing-like-it&lang=ja')).toContain('検索条件をクリア');
 
+    const edited = await registry.request('/v0/me/artist', {
+      as: 'browse-ann',
+      method: 'PATCH',
+      json: { bio: 'Making techno tracks.', links: ['https://example.org/ann'] },
+    });
+    expect(edited.status).toBe(200);
     const profile = await text('/users/browse-ann');
     const sidebar = profile.slice(
       profile.indexOf('data-user-page'),
       profile.indexOf('</aside>', profile.indexOf('data-user-page')),
     );
     expect(sidebar).toContain('@browse-ann');
+    expect(sidebar).toContain('View play stats on Scoreboard');
+    expect(sidebar).toContain('Add a catalog URL to a compatible player to play tracks by this creator.');
+    expect(sidebar.match(/data-catalog-row/g)).toHaveLength(2);
+    expect(sidebar).toContain('lucide-chart-column');
+    expect(profile).toContain('/assets/embed.js');
+    expect(sidebar).toContain('3 tracks');
+    expect(sidebar).toContain('0 packages');
+    expect(sidebar).toContain('Making techno tracks.');
+    expect(sidebar.indexOf('Making techno tracks.')).toBeLessThan(sidebar.indexOf('data-library='));
+    expect(sidebar).toContain('href="https://example.org/ann"');
+    expect(sidebar).toContain('lucide-external-link');
+    const jaProfile = await text('/artists/browse-ann?lang=ja');
+    expect(jaProfile).toContain('楽曲 3曲');
+    expect(jaProfile).toContain('パッケージ 0件');
     expect(sidebar).toContain('library/add?type=artist');
     expect(sidebar).not.toContain('Browse Alpha');
     expect(profile.slice(profile.indexOf('data-publications'))).toContain('Browse Alpha');
     const artist = await text('/artists/browse-ann');
     expect(artist).toContain(`/creators/artist/${alpha.publisherId}`);
-    expect(await text(alphaPath)).toContain(`/creators/track/${alpha.trackId}`);
+    for (const lang of ['en', 'ja']) {
+      const detail = await text(alphaPath + '?lang=' + lang);
+      expect(detail).toContain(`/creators/track/${alpha.trackId}`);
+      expect(detail).toContain(lang === 'ja' ? 'Scoreboard でプレイ統計を見る' : 'View play stats on Scoreboard');
+      expect(detail).toContain('lucide-chart-column');
+      expect(detail).toContain('lucide-external-link');
+      expect(detail).not.toContain('/v0/catalogs/track/');
+    }
     const ctx = { env, now: Date.now };
     const catalog = await catalogStatsPage(ctx, 'artist', alpha.publisherId, 1);
     expect(catalog?.charts.length).toBeGreaterThan(0);
@@ -329,8 +394,14 @@ describe('public pages', () => {
     const embed = `https://play.be-music.app/embed/?release=${manifestOf(alpha.release)}`;
     expect(track).toMatch(new RegExp(`<iframe[^>]*src="${embed.replace(/[.?]/g, '\\$&')}"`));
     expect(track).toContain(`&lt;iframe src=&quot;${embed}&quot;`);
-    // The code shows without a click.
-    expect(track).toMatch(/<details[^>]*\sopen[^>]*>\s*<summary[^>]*>Embed code</);
+    expect(track).toContain('Track preview');
+    expect(track).toContain('Embed on your website');
+    expect(track).toMatch(/<details class="[^"]*" data-embed-code>/);
+    expect(track).toContain('data-label="Copy code"');
+    const script = track.match(/src="(\/assets\/embed\.js\?v=[a-f0-9]+)"/);
+    expect(script).not.toBeNull();
+    expect((await registry.request(script![1]!)).status).toBe(200);
+    expect(await text(alphaPath + '?lang=ja')).toContain('Webサイトに埋め込む');
     const trackPage = await registry.request(alphaPath);
     expect(trackPage.headers.get('content-security-policy')).toMatch(/frame-src [^;]*https:\/\/play\.be-music\.app/);
     expect((await registry.request(`/tracks/${other.release.id}`)).status).toBe(404);
@@ -347,11 +418,12 @@ describe('public pages', () => {
       expect(followed.status).toBe(201);
     }
     await registry.artistOf('browse-fan');
-    // An Artist's page says so on its button, under the avatar.
-    expect(await text('/artists/browse-ann', 'browse-fan')).toMatch(
-      /data-library="in"[^>]*>[^]*?In your library<\/span[^]*?data-library-reasons>Artist “[^”]+”</,
-    );
-    expect(await text('/artists/browse-ann', 'browse-ben')).toMatch(/data-library="add"[^>]*>[^]*?Add to library\s*</);
+    const subscribed = await text('/artists/browse-ann', 'browse-fan');
+    expect(subscribed).toMatch(/data-library="in"[^>]*>[^]*?lucide-check[^]*?In your library/);
+    expect(subscribed).toContain('New tracks by this creator appear in your library automatically.');
+    const unsubscribed = await text('/artists/browse-ann', 'browse-ben');
+    expect(unsubscribed).toMatch(/data-library="add"[^>]*>[^]*?Add all tracks to your library/);
+    expect(unsubscribed).toContain('Add this creator’s published tracks');
     // The track is there twice over: through its Artist and on its own.
     expect(await text(alphaPath, 'browse-fan')).toMatch(/In your library \(Artist “[^”]+”, Track “Browse Alpha”\)/);
     expect(await text(alphaPath, 'browse-ben')).not.toContain('In your library');
@@ -362,6 +434,36 @@ describe('public pages', () => {
     expect(
       await (await registry.request(betaPath, { as: 'browse-fan', headers: { 'accept-language': 'ja' } })).text(),
     ).toMatch(/ライブラリにあります（Artist『[^』]+』）/);
+  });
+
+  test('offer Play on the charts the release delivers alone', async () => {
+    const silent = TEST_CHART.replace('kick.wav', 'missing.wav').replace('#TITLE Song', '#TITLE Silent');
+    const { release, trackId } = await published('browse-ann', 'Partly Silent', 'public', undefined, undefined, {
+      'song/a.bms': TEST_CHART,
+      'song/b.bms': silent,
+      'song/kick.wav': 'RIFF',
+    });
+    const charts = await env.DB.prepare(
+      `select rc.source_path, cr.chart_id, cr.md5 from release_charts rc
+       join chart_revisions cr on cr.id = rc.chart_revision_id where rc.release_id = ? order by rc.source_path`,
+    )
+      .bind(release.id)
+      .all<{ source_path: string; chart_id: string; md5: string }>();
+    const [played, unplayed] = charts.results;
+    expect(charts.results.map((chart) => chart.source_path)).toEqual(['song/a.bms', 'song/b.bms']);
+    const page = await text(`/artists/browse-ann/tracks/${trackId}`);
+    expect(page).toContain('song/b.bms');
+    expect(page).toContain(`&amp;chart=${played!.chart_id}"`);
+    expect(page).not.toContain(`chart=${unplayed!.chart_id}`);
+
+    // Courses and tables name the track of such a chart without offering to play it.
+    const links = await listedChartLinks(
+      { env, req: { url: ORIGIN } } as unknown as AppContext,
+      charts.results.map(({ md5 }) => ({ md5 })),
+    );
+    expect(links.of({ md5: played!.md5 })?.tryURL).toContain(`chart=`);
+    expect(links.of({ md5: unplayed!.md5 })).toMatchObject({ trackId });
+    expect(links.of({ md5: unplayed!.md5 })).not.toHaveProperty('tryURL');
   });
 
   test('search Artists by a text of any length, its wildcards taken literally', async () => {
@@ -431,13 +533,31 @@ describe('the draft page of a published release', () => {
   test('share a public release by its track page and Be-Music Play, an unlisted one by Be-Music Play only', async () => {
     const shown = await published('share-ada', 'Shared Zeta');
     const page = await draftPage('share-ada', shown.draftId);
-    expect(page).toContain(`href="${trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId)}"`);
+    const trackURL = ORIGIN + trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId);
+    expect(page).toContain(`href="${trackURL}"`);
+    expect(page).toContain(`readonly value="${trackURL}"`);
+    expect(page.match(/data-share-row/g)).toHaveLength(2);
+    expect(page).toContain('Copy link to the track page');
+    const opening = (html: string) =>
+      [...html.matchAll(/<a\s[^>]*aria-label="([^"]*opens in a new tab\))"[^>]*>/g)].map(([tag, name]) => [
+        name,
+        !tag.includes('data-variant'),
+      ]);
+    expect(opening(page)).toEqual([
+      ['View track page (opens in a new tab)', true],
+      ['Play in Be-Music Play (opens in a new tab)', false],
+    ]);
+    expect(page.indexOf('data-open-links')).toBeLessThan(page.indexOf('data-share-row'));
     expect(page).toContain('?release=');
+    expect(page).toContain('Anyone can play it in Be-Music Play.');
+    expect(page).toMatch(/data-open-links[^]*?href="([^"]+\?release=[^"]+)"[^]*?readonly value="\1"/);
     // A Package or a difficulty table names a release by its ID, so the pages show it.
     expect(page).toContain(`<code data-release-id>${shown.release.id}</code>`);
-    expect(await text(trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId))).toContain(
-      `<code data-release-id>${shown.release.id}</code>`,
-    );
+    const publicTrack = await text(trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId));
+    expect(publicTrack).toContain('Release details');
+    expect(publicTrack).toContain(`data-copy="${shown.release.id}"`);
+    expect(publicTrack).toContain('File details');
+    expect(publicTrack).toContain(`<code data-release-id>${shown.release.id}</code>`);
     // Nothing is left to upload or prepare once the release is out.
     expect(page).not.toContain('files uploaded');
     expect(page).not.toContain(`action="/drafts/${shown.draftId}/prepare"`);
@@ -445,6 +565,9 @@ describe('the draft page of a published release', () => {
     const hidden = await published('share-ada', 'Shared Eta', 'unlisted');
     const unlisted = await draftPage('share-ada', hidden.draftId);
     expect(unlisted).toContain('?release=');
+    expect(unlisted.match(/data-share-row/g)).toHaveLength(1);
+    expect(unlisted).toContain('Copy link to Be-Music Play');
+    expect(opening(unlisted)).toEqual([['Play in Be-Music Play (opens in a new tab)', true]]);
     expect(unlisted).not.toContain(`/tracks/${hidden.trackId}`);
   });
 
@@ -452,6 +575,11 @@ describe('the draft page of a published release', () => {
     const shown = await published('share-bea', 'Kept Theta');
     const page = await draftPage('share-bea', shown.draftId);
     expect(page).toContain('data-take-down');
+    expect(page).toContain('data-focus-visibility');
+    expect(page).toMatch(
+      /id="take-down-dialog"[^]*?Kept Theta[^]*?Revision 1[^]*?data-destructive-form[^]*?disabled[^>]*data-confirm-action/,
+    );
+    expect(page).toContain('Taking down…');
     expect(page).toMatch(/<input[^>]*name="confirm"[^>]*required/);
 
     const unconfirmed = await takeDown('share-bea', shown.draftId, { releaseId: shown.release.id });
@@ -473,11 +601,18 @@ describe('the draft page of a published release', () => {
     expect(page).toContain(`action="/drafts/${shown.draftId}/update"`);
     // A published draft stays as the record of its release.
     expect(page).not.toContain(`action="/drafts/${shown.draftId}/delete"`);
-    const started = await registry.request(`/drafts/${shown.draftId}/update`, {
-      method: 'POST',
-      as: 'share-cid',
-      redirect: 'manual',
-    });
+    const start = () =>
+      registry.request(`/drafts/${shown.draftId}/update`, {
+        method: 'POST',
+        as: 'share-cid',
+        redirect: 'manual',
+      });
+    const [started, concurrent] = await Promise.all([start(), start()]);
+    expect(concurrent.status).toBe(303);
+    expect(concurrent.headers.get('location')).toBe(started.headers.get('location'));
+    expect(page).toContain('Create update draft');
+    expect(page).toContain('Current revision: 1');
+    expect(page).toContain('Creating draft…');
     expect(started.status).toBe(303);
     const next = /\/drafts\/([0-9a-f-]+)$/.exec(started.headers.get('location')!)![1]!;
     const draft = (await (await registry.request(`/v0/drafts/${next}`, { as: 'share-cid' })).json()) as {
@@ -490,6 +625,37 @@ describe('the draft page of a published release', () => {
     expect(draft.config.rights?.['webPlayback']).toBe(true);
     expect(draft.rights.declaration).toBeNull();
     expect(await draftPage('share-cid', next)).toContain('data-update-of');
+    const resumed = await draftPage('share-cid', shown.draftId);
+    expect(resumed).toContain(`href="/drafts/${next}"`);
+    expect(resumed).toContain('Open update draft');
+    expect(resumed).not.toContain(`action="/drafts/${shown.draftId}/update"`);
+    expect((await start()).headers.get('location')).toBe(`/drafts/${next}`);
+    const archiveEnabled = createTestRegistry({ ...env, SHOW_REGISTRATION_ARCHIVE: 'true' });
+    const archived = await archiveEnabled.request(`/drafts/${next}/archive`, {
+      method: 'POST',
+      as: 'share-cid',
+      redirect: 'manual',
+    });
+    expect(archived.status).toBe(303);
+    expect(await draftPage('share-cid', shown.draftId)).toContain('Create update draft');
+    const replacement = await start();
+    expect(replacement.status).toBe(303);
+    expect(replacement.headers.get('location')).not.toBe(`/drafts/${next}`);
+    const path = replacement.headers.get('location')!;
+    const updatePage = await (await registry.request(path, { as: 'share-cid' })).text();
+    expect(updatePage).toMatch(
+      /id="delete-draft-dialog"[^]*?Updated Iota[^]*?Deleting this draft won’t affect the current release/,
+    );
+    const deleted = await registry.request(`${path}/delete`, {
+      as: 'share-cid',
+      method: 'POST',
+      body: new URLSearchParams({ confirm: 'yes' }),
+      redirect: 'manual',
+    });
+    expect(deleted.status).toBe(303);
+    expect((await registry.request(new URL(shown.release.manifestURL).pathname)).status).toBe(200);
+    expect(await draftPage('share-cid', shown.draftId)).toContain('Create update draft');
+
     expect(
       (
         await registry.request(`/drafts/${shown.draftId}/update`, {
@@ -513,46 +679,113 @@ describe('the report form', () => {
       as,
       body: new URLSearchParams(fields),
       headers: { 'accept-language': 'ja' },
+      redirect: 'manual',
     });
-
-  test('files a report from the track page, and keeps what was typed when a rights report lacks an item', async () => {
+  test('names the track, and keeps what was typed when a field is refused', async () => {
     const shown = await published('report-eve', 'Reported Kappa');
-    const track = await text(trackPath({ kind: 'artist', slug: 'report-eve' }, shown.trackId));
-    expect(track).toContain(`href="/report/${shown.release.id}"`);
-    expect(await text(`/report/${shown.release.id}`, 'report-fox')).toContain('name="category"');
+    const path = trackPath({ kind: 'artist', slug: 'report-eve' }, shown.trackId);
+    expect(await text(path)).toContain(`href="/report/${shown.release.id}"`);
+    const form = await text(`/report/${shown.release.id}`, 'report-fox');
+    expect(form).toMatch(/data-report-target[^]*?Reported Kappa[^]*?Revision 1/);
+    expect(form).toContain('name="category"');
+    expect(form).toContain(`href="${path}"`);
+    const fold = (page: string) => /<details[^>]*data-rights[^>]*>/.exec(page)![0];
+    expect(fold(form)).not.toMatch(/\sopen/);
 
-    const refused = await report('report-fox', shown.release.id, {
-      category: 'rights',
-      details: 'My song.',
-      name: 'Fox',
-      basis: 'I wrote it.',
-    });
+    const refused = await report('report-fox', shown.release.id, { category: 'rights', name: 'Fox', contact: 'ab' });
     expect(refused.status).toBe(400);
     const page = await refused.text();
-    expect(page).toContain('権利侵害の通報には、次の項目も必要です：連絡先、対象の作品');
+    const errors = [...page.matchAll(/data-field-error="?(\w+)/g)].map((match) => match[1]);
+    expect(errors).toEqual(['details', 'contact']);
+    expect(page).toMatch(/name="details"[^>]*autofocus/);
+    expect(fold(page)).toMatch(/\sopen/);
     expect(page).toMatch(/name="name"[^>]*value="Fox"/);
-    expect(page).toMatch(/name="basis"[^>]*>\n?I wrote it\.<\/textarea/);
-    expect(page).toMatch(/name="details"[^>]*>\n?My song\.<\/textarea/);
+    const filed = await env.DB.prepare('select id from reports where release_id = ?').bind(shown.release.id).all();
+    expect(filed.results).toEqual([]);
+  });
 
+  test('files a report once, and its answer leads back to the track', async () => {
+    const shown = await published('report-hal', 'Broken Kappa');
     const sent = await report('report-fox', shown.release.id, { category: 'broken', details: 'No sound.' });
-    expect(sent.status).toBe(200);
-    expect(await sent.text()).toContain('通報を受け付けました');
+    expect(sent.status).toBe(303);
+    const location = sent.headers.get('location')!;
+    expect(location).toBe(`/report/${shown.release.id}?sent=broken`);
+    const answer = await text(location, 'report-fox');
+    expect(answer).toContain('We received your report.');
+    expect(answer).toContain(`href="${trackPath({ kind: 'artist', slug: 'report-hal' }, shown.trackId)}"`);
+    expect(answer).not.toContain('distribution stays stopped');
     const filed = await env.DB.prepare('select category from reports where release_id = ?')
       .bind(shown.release.id)
       .all<{ category: string }>();
     expect(filed.results).toEqual([{ category: 'broken' }]);
   });
 
+  test('takes a rights report without the rights holder’s items, and says that it stopped the track', async () => {
+    const shown = await published('report-ivy', 'Held Kappa');
+    const sent = await report('report-fox', shown.release.id, { category: 'rights', details: 'My song.' });
+    expect(sent.status).toBe(303);
+    const answer = await text(sent.headers.get('location')!, 'report-fox');
+    expect(answer).toContain('distribution stays stopped');
+    expect(answer).toContain('All tracks');
+    expect(answer).not.toContain('Back to the track');
+    const held = await env.DB.prepare('select held_at from releases where id = ?')
+      .bind(shown.release.id)
+      .first<{ held_at: number | null }>();
+    // A held release keeps every other test from publishing the chart they share.
+    await env.DB.prepare('update releases set held_at = null where id = ?').bind(shown.release.id).run();
+    expect(held?.held_at).toEqual(expect.any(Number));
+  });
+
   test('takes a report of impersonation, which leaves the release served', async () => {
     const shown = await published('report-gus', 'Impersonated Kappa');
     const sent = await report('report-fox', shown.release.id, { category: 'impersonation', details: 'Not by Gus.' });
-    expect(sent.status).toBe(200);
+    expect(sent.status).toBe(303);
     const filed = await env.DB.prepare(
       'select category, held_at from reports join releases on releases.id = release_id where release_id = ?',
     )
       .bind(shown.release.id)
       .all();
     expect(filed.results).toEqual([{ category: 'impersonation', held_at: null }]);
+  });
+
+  test('answers the same for a private track of someone else as for one that does not exist', async () => {
+    const shown = await published('report-jan', 'Hidden Kappa');
+    await env.DB.prepare(`update releases set visibility = 'private' where id = ?`).bind(shown.release.id).run();
+    const ask = async (releaseId: string, as: string) => {
+      const response = await registry.request(`/report/${releaseId}`, { as });
+      return { status: response.status, page: await response.text() };
+    };
+    const hidden = await ask(shown.release.id, 'report-fox');
+    const unknown = await ask('00000000-0000-4000-8000-000000000000', 'report-fox');
+    for (const { status, page } of [hidden, unknown]) {
+      expect(status).toBe(404);
+      expect(page).toContain('Track not found');
+      expect(page).not.toContain('Hidden Kappa');
+      expect(page).not.toContain('name="category"');
+    }
+    expect((await report('report-fox', shown.release.id, { category: 'broken', details: 'x' })).status).toBe(404);
+    expect((await ask(shown.release.id, 'report-jan')).page).toContain('Hidden Kappa');
+  });
+
+  test('asks a visitor to sign in to report', async () => {
+    const shown = await published('report-kim', 'Visited Kappa');
+    const page = await (await registry.request(`/report/${shown.release.id}`)).text();
+    expect(page).toContain('Report this track');
+    expect(page).toContain('Sign in to send a report.');
+  });
+});
+
+describe('the fields a report is refused for', () => {
+  test.each([
+    [{}, ['category', 'details']],
+    [{ category: 'nothing', details: 'x' }, ['category']],
+    [{ category: 'other', details: 'x' }, []],
+    [{ category: 'other', details: 'x', contact: 'ab' }, ['contact']],
+    [{ category: 'other', details: 'x'.repeat(4001) }, ['details']],
+    [{ category: 'rights', details: 'x' }, []],
+    [{ category: 'rights', details: 'x', name: 'x'.repeat(201) }, ['name']],
+  ])('%j', (typed, fields) => {
+    expect([...refusedReportFields(typed)].sort()).toEqual(fields);
   });
 });
 
@@ -565,6 +798,8 @@ describe('the front page', () => {
     expect(page).toContain('data-home-search');
     expect(page).toContain('action="/search"');
     expect(page).toContain('data-home-list="new-tracks"');
+    expect(page).toContain('All tracks');
+    expect(await text('/?lang=ja')).toContain('楽曲一覧');
   });
 
   test('counts each public list, and a new track adds one to its count', async () => {
@@ -603,13 +838,101 @@ describe('the search page', () => {
     expect(page).toContain('data-home-list="found-tracks"');
     expect(page).not.toContain('data-home-list="found-packages"');
     const artist = await text('/search?q=search-sam');
+    expect(artist).toContain('Creators (1)');
     expect(artist).toContain('data-home-list="found-artists"');
+  });
+
+  test('counts all public matches beyond the five preview rows', async () => {
+    for (let i = 0; i < 6; i++) await published('result-count', `ManyMatches ${i}`);
+    await published('result-count', 'ManyMatches hidden', 'unlisted');
+    const page = await text('/search?q=ManyMatches&lang=ja');
+    expect(page).toContain('楽曲（6件）');
+    expect(page).toContain('すべての結果を見る');
+    expect(page).not.toContain('ManyMatches hidden');
+    const context = { env, req: { url: 'http://localhost/tracks' } } as unknown as AppContext;
+    const read = (cursor?: string) => browseTracks(context, { q: 'ManyMatches', cursor }, 2, true);
+    const first = await read();
+    expect(first).toMatchObject({ page: 1, pages: 3, total: 6, previousCursor: null });
+    const second = await read(first.nextCursor!);
+    expect(second).toMatchObject({ page: 2, previousCursor: null });
+    const third = await read(second.nextCursor!);
+    expect(third).toMatchObject({ page: 3, nextCursor: null, previousCursor: first.nextCursor });
+    expect((await read(third.previousCursor!)).items).toEqual(second.items);
+    expect(await text('/tracks?q=ManyMatches&lang=ja')).toContain('検索結果 6曲');
+    expect(await text('/tracks?q=ManyMatches&cursor=1.00000000-0000-4000-8000-000000000000')).toContain('6 results');
+    expect(await text('/tracks?lang=ja')).toMatch(/全[0-9,]+曲/);
   });
 
   test('says when nothing matches, and asks for a search without one', async () => {
     expect(await text('/search?q=no-such-work-anywhere')).toContain('role="status"');
     const empty = await text('/search');
+    expect(empty).toContain('Find BMS tracks');
     expect(empty).toContain('data-home-search');
     expect(empty).not.toContain('data-home-list');
   });
+});
+
+test('creator search suggests partial names and pages only matching creators', async () => {
+  const missing = await text('/artists?q=unknown-creator-999&lang=ja');
+  expect(missing).toContain('クリエイターが見つかりませんでした');
+  expect(missing).toContain('名前やユーザー名の一部で検索してみてください。');
+  expect(missing).toContain('href="/artists">検索条件をクリア');
+  expect(missing).not.toContain('クリエイター一覧のページ移動');
+  expect(await text('/artists?q=unknown-creator-999')).toContain('No creators found');
+  for (const handle of ['pager-one', 'pager-two', 'pager-three']) await published(handle, handle);
+  const ctx = { env, req: { url: 'http://localhost/artists' } } as unknown as AppContext;
+  const read = (cursor?: string) => browseArtists(ctx, { q: 'pager-', cursor }, 1, true);
+  const first = await read();
+  expect(first).toMatchObject({ total: 3, pages: 3, page: 1, previousCursor: null });
+  const second = await read(first.nextCursor!);
+  expect(second).toMatchObject({ page: 2, previousCursor: null });
+  const third = await read(second.nextCursor!);
+  expect(third).toMatchObject({ page: 3, total: 3, nextCursor: null, previousCursor: first.nextCursor });
+  expect((await read(third.previousCursor!)).items).toEqual(second.items);
+});
+
+test('a track’s page lists its charts by key mode and level, not by file name', () => {
+  const chart = (
+    sourcePath: string,
+    mode: string,
+    level: string,
+  ): PublicTrack['releases'][number]['charts'][number] => ({
+    chartId: sourcePath,
+    md5: '',
+    chartFingerprint: '',
+    sourcePath,
+    title: 'Night Drive',
+    subtitle: null,
+    mode,
+    difficulty: null,
+    level,
+    bpm: '150',
+    playable: true,
+  });
+  const { body } = trackBody('en', {
+    track: {
+      id: 't',
+      title: 'Night Drive',
+      artist: 'Haru',
+      genre: null,
+      publisher: { id: 'p', kind: 'artist', name: 'Haru', slug: 'haru' },
+      releases: [
+        {
+          id: 'r',
+          distributionId: 'd',
+          revision: 1,
+          manifestURL: '',
+          publishedAt: '2027-01-01T00:00:00.000Z',
+          charts: [chart('a.bme', '7', '11'), chart('d.bme', '14', '3'), chart('h.bms', '7', '8')],
+          summary: { modes: ['7', '14'], level: { min: 3, max: 11 } },
+          bpm: '150',
+        },
+      ],
+    },
+    scoreboardOrigin: 'https://scoreboard.example/',
+    library: { addURL: '', reasons: [] },
+    playURL: () => '',
+  });
+  const files = [...renderHTML(body).matchAll(/<code class="break-all">(?:<!--.*?-->)*([a-z]\.bm[es])/g)];
+  expect(files.map(([, path]) => path)).toEqual(['h.bms', 'a.bme', 'd.bme']);
 });

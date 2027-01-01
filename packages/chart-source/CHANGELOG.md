@@ -1,5 +1,39 @@
 # @be-music/chart-source
 
+## 0.11.0
+
+### Minor Changes
+
+- 30654a3: Give every fact of a chart its own section in `BeMusicJSON`, and editing tools a section for their data ([ADR 0074](https://github.com/nulltask/be-music/blob/devel/docs/adr/0074-be-music-json-layout.md)). `preservation` is now only for writing a chart back to its format: without it, a chart plays, judges and hashes the same.
+  
+  - `metadata.lnMode` is the long-note mode of any chart. It replaces `bms.lnMode` and `bmson.info.lnType`.
+  - `resources.scroll`, `resources.speed` and `resources.exRank` replace the tables of those names in `bms`.
+  - `idBase` on the chart replaces `bms.base`, and `resolveIdBase` replaces `resolveBMSBase`.
+  - `bmson.barLines`, the number of bar lines, replaces `bmson.barlinesSuppressed` and `preservation.bmson.lines`. `0` is an explicit `lines: []`.
+  - `bms.wavLines` and `wavLinesAbove` have the order of the `#WAVxx` lines, which LR2 groups sounds by.
+  - `lr2LineOrder` on an event has the order of its line where that tells LR2's first note, which the LR2 placement of a NONSTOP course uses.
+  - `editor` has what editing tools keep with a chart, by the name of the tool. Add `cloneEditorFields`, which copies it.
+- ca4af75: Keep what preparing a chart for play works out apart from what its file says ([ADR 0074](https://github.com/nulltask/be-music/blob/devel/docs/adr/0074-be-music-json-layout.md)). It is in `prepared`, on the chart (`PreparedChart`) and on an event (`PreparedEvent`), and only in memory.
+  
+  - `prepared.wavGain`, `prepared.wavSourceFormat`, `prepared.wavSynthesis` and `prepared.bmpSourceFormat` replace the tables of those names in `resources`.
+  - `prepared.channel26Role`, `prepared.conditionalBlocks` and `prepared.conditionalReversals` replace the fields of those names in `bms`.
+  - `event.prepared.conditional` replaces `event.conditional`, and `event.prepared.sampleOffsetSeconds` / `sampleDurationSeconds` replace those in `event.bmson`.
+  - Add `isPreparedChart`, which tells such a chart from one that a file can hold.
+- 8e7960f: Keep each value of a chart in one place in `BeMusicJSON` ([ADR 0074](https://github.com/nulltask/be-music/blob/devel/docs/adr/0074-be-music-json-layout.md)). A chart had its title, TOTAL and other values in both `metadata` and `bmson.info`, and its object lines in both `preservation.bms.sourceLines` and `objectLines`, so an edit of one copy left the other behind.
+  
+  - `metadata.rank` and `metadata.total` are objects with the unit of the value: `BeMusicRank` (`index` for `#RANK`, `percent` for a bmson `judge_rank`) and `BeMusicTotal` (`absolute` or `percent`).
+  - `metadata.preview` is the preview file of any chart; `bms.preview` and `bmson.info.previewMusic` are gone.
+  - `bmson.info` has only what no other format has. Read the title, artist, genre, level, initial BPM, judge rank, TOTAL and image files from `metadata`.
+  - `preservation.bms.objectLines`, `bms.option`, `bms.wavCmd`, `bmson.info.totalUnit`, `lrx.level` and the type `BMSObjectLineEntry` are gone. Use `listObjectLinesOutsideControlFlow` of `@be-music/chart-parser`, `bms.options` and `bms.wavCmds`.
+- 574710c: Remove `json` from `BeMusicSourceFormat`. A chart written as Be-Music JSON has its events on BMS channels, so its `sourceFormat` is `bms`; as a format of its own it missed every rule that asks for a BMS chart. Replace `createEmptyJSON('json')` with `createEmptyJSON()`.
+- ec5d315: Add `event.prepared.lnMode`, the mode a long note of a stitched NONSTOP chart keeps from its stage. Only a chart stitched as BMS has it, and only where its long notes differ in this, such as those of a stage that names LN beside those of one that names no mode.
+- 1fbf33b: Add fields for the video headers of old BMS players to `BMSExtensions`: `videoFPS` (`#VIDEOf/s`), `videoDelay` (`#VIDEODLY`), `videoColors` (`#VIDEOCOLORS`) and `movie` (`#MOVIE`), beside `videoFile` (`#VIDEOFILE`).
+- 50c9a44: The `format` of Be-Music JSON is now `be-music-json/0.0.0` (`BMS_JSON_FORMAT`). `0.0.0` says that the format is still being defined: its shape may change without the number moving.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/shared-utils@0.10.0`
+
 ## 0.10.0
 
 ### Minor Changes

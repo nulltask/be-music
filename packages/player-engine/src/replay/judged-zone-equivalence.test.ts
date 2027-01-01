@@ -1,3 +1,4 @@
+import { countReplayNotes } from './rulesets.ts';
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { autoPlay } from '../test-support/virtual-player.ts';
@@ -16,8 +17,8 @@ function event(measure: number, channel: string, position: [number, number] = [0
 function chart(extra: BeMusicEvent[] = []): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
-  json.metadata.total = 100;
+  json.metadata.rank = { value: 2, unit: 'index' };
+  json.metadata.total = { value: 100, unit: 'absolute' };
   json.events = [
     event(1, '11'),
     event(2, 'SG'),
@@ -31,17 +32,16 @@ function chart(extra: BeMusicEvent[] = []): BeMusicJSON {
   return json;
 }
 
-let seq = 0;
 function tap(timeUs: number, channel: string): ReplayInputEvent[] {
   return [
-    { seq: seq++, timeUs, action: 'down', channels: [channel], source: 0 },
-    { seq: seq++, timeUs: timeUs + 20_000, action: 'up', channels: [channel], source: 0 },
+    { timeUs, action: 'down', channels: [channel], source: 0 },
+    { timeUs: timeUs + 20_000, action: 'up', channels: [channel], source: 0 },
   ];
 }
 
 const KEYS = [...tap(1_000_000, '11'), ...tap(6_000_000, '11')];
 const byTime = (inputs: ReplayInputEvent[]): ReplayInputEvent[] =>
-  [...inputs].sort((left, right) => left.timeUs - right.timeUs).map((input, index) => ({ ...input, seq: index }));
+  [...inputs].sort((left, right) => left.timeUs - right.timeUs);
 
 const RULESETS = ['lr2', 'beatoraja'] as const;
 
@@ -80,7 +80,7 @@ describe('judged FREE ZONE (KaleidBeat SF-SI)', () => {
       expect.objectContaining({ channel: '16', type: 'normal', zoneInner: true, timeUs: 3_500_000 }),
     ]);
     // Two taps and the zone.
-    expect(replay.chart.noteCount).toBe(3);
+    expect(countReplayNotes(replay.chart)).toBe(3);
     expect(summary.total).toBe(3);
   });
 
@@ -184,7 +184,6 @@ describe('judged FREE ZONE (KaleidBeat SF-SI)', () => {
   test('a recorded inner note outside every zone is judged on its own', async () => {
     const { replay } = await play(KEYS, 'lr2');
     replay.chart.notes = replay.chart.notes.filter((note) => note.zone !== true);
-    replay.chart.noteCount = 5;
     const judge = simulateReplay(replay, { ruleset: 'lr2' }).judge;
     expect(judge).toMatchObject({ pgreat: 2, poor: 3 });
   });
@@ -192,11 +191,11 @@ describe('judged FREE ZONE (KaleidBeat SF-SI)', () => {
   test.each(RULESETS)('a chart with 17 alone keeps its unjudged FREE ZONE under %s rules', async (ruleset) => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.total = 100;
+    json.metadata.total = { value: 100, unit: 'absolute' };
     json.events = [event(1, '11'), event(2, '17'), event(3, '16'), event(6, '11')];
     const { replay, simulated } = await play([...KEYS, ...tap(3_000_000, '16')], ruleset, json);
     expect(zoneNotes(replay)).toEqual([]);
-    expect(replay.chart.noteCount).toBe(3);
+    expect(countReplayNotes(replay.chart)).toBe(3);
     expect(simulated.judge).toMatchObject({ pgreat: 3, poor: 0 });
   });
 });

@@ -1,8 +1,10 @@
 import { formatSeconds } from '../utils.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
+import type { TimedPlayableNote } from '../playable-notes.ts';
 import type { PendingAutoLongNoteState } from './judge-rules.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge } from './play-strategy.ts';
+import type { PlugoutLaneSoundState } from './plugout-lane-sound.ts';
 
 /**
  * AUTO taking the lanes of a manual play, and handing them back: a command to the running play (`auto-play`), handled
@@ -18,6 +20,16 @@ export interface LaneHandover {
   combo: number;
   /** The long notes in flight: their head is judged and their tail is still to come. The taker finishes them. */
   longNotes: readonly PendingAutoLongNoteState[];
+  /** The notes hit in the judged FREE ZONEs so far, which count towards their zone (`JudgedZoneState.hits`). */
+  zoneHits: ReadonlySet<TimedPlayableNote>;
+  /** plugout's lane sounds as the player left them. AUTO has no use for them and keeps them for the hand-back. */
+  laneSounds: PlugoutLaneSoundState | undefined;
+}
+
+/** What AUTO hands back to the player. A new judge core takes it up (`resumeJudgeCore`). */
+export interface LaneHandback extends LaneHandover {
+  /** The notes AUTO judged, by time. */
+  played: readonly TimedPlayableNote[];
 }
 
 /**

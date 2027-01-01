@@ -13,12 +13,12 @@ function stage(name: string) {
     stageFile: `${name}-stage.png`,
     titleImage: `${name}-title.png`,
     playLevel: 7,
-    rank: 1,
+    rank: { value: 1, unit: 'index' },
+    preview: `${name}.ogg`,
   };
   Object.assign(chart.bms, {
     loadingFile: `${name}-loading.png`,
     readyFile: ' ',
-    preview: `${name}.ogg`,
     baseBPM: 90,
     resultFile: `${name}.wav`,
   } satisfies Partial<BMSExtensions>);
@@ -42,7 +42,7 @@ describe('what a stitched chart declares', () => {
       stageFile: 's0/a-stage.png',
       titleImage: 's0/a-title.png',
       playLevel: 7,
-      rank: 1,
+      rank: { value: 1, unit: 'index' },
       extras: {},
     });
     expect(bms).toMatchObject({ loadingFile: 's0/a-loading.png' });

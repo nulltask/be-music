@@ -3,6 +3,7 @@ import { parseChart } from '@be-music/chart-parser';
 import { createBeatAtSecondsResolverFromTimingResolver, resolveChart } from '@be-music/chart-model';
 import { applyBranchScroll, measurePosition, removeScrollChanges } from './scroll-modifier.ts';
 import { preparePlaybackChart } from './bootstrap.ts';
+import { resolveChartModifiers } from './chart-modifiers.ts';
 
 const text =
   '#BPM 120\n#BPM01 240\n#STOP01 192\n#SCROLL01 2\n#SCROLL02 -1\n#LNOBJ AA\n#000SC:01\n#00011:01\n#00108:01\n#00112:01\n#00209:01\n#002SC:02\n#003D3:0A\n#00334:01\n#00301:02\n#00304:01\n#00412:AA';
@@ -55,7 +56,7 @@ test('preparation applies REMOVE before LN additions and retains original next-t
   const source = resolveChart(parseChart('#BPM 120\n#BPM01 240\n#00011:01\n#00108:01\n#00312:01', 'bms'));
   const original = preparePlaybackChart(source);
   const prepared = preparePlaybackChart(source, { scrollModifier: 'REMOVE', longNoteModifier: 'ADD_CN' }, 0, () => 0);
-  expect(prepared.scrollModifierApplied).toBe('REMOVE');
+  expect(prepared.modifiers.scrollModifier).toBe('REMOVE');
   expect(prepared.scrollModifierChanged).toBe(true);
   expect(prepared.longNoteModifierChangeCount).toBeGreaterThan(0);
   expect(prepared.notes[0]).toMatchObject({ seconds: 0, endSeconds: 2, endBeat: 4, longNoteMode: 2 });
@@ -104,11 +105,11 @@ test('a resized measure moves drawn scroll anchors without consuming more random
     { beat: 8, speed: 1.5 },
   ];
   expect(measurePosition(base.beatResolver, 6)).toEqual([1, 0.5]);
-  expect(applyBranchScroll(active, { resolvedChart: base })).toBe(active);
-  for (const scrollModifierApplied of ['ADD', 'SOFTLANDING-1', 'SOFTLANDING-2'] as const) {
+  expect(applyBranchScroll(active, { modifiers: resolveChartModifiers(), resolvedChart: base })).toBe(active);
+  for (const scrollModifier of ['ADD', 'SOFTLANDING-1', 'SOFTLANDING-2'] as const) {
     const chart = applyBranchScroll(active, {
       resolvedChart: base,
-      scrollModifierApplied,
+      modifiers: resolveChartModifiers({ scrollModifier }),
       scrollModifierTimeline: timeline,
     });
     expect(chart.scroll).toEqual([
@@ -119,7 +120,10 @@ test('a resized measure moves drawn scroll anchors without consuming more random
     expect(chart.timing).toBe(active.timing);
   }
   expect(timeline[2]?.beat).toBe(8);
-  const removed = applyBranchScroll(active, { resolvedChart: base, scrollModifierApplied: 'REMOVE' });
+  const removed = applyBranchScroll(active, {
+    resolvedChart: base,
+    modifiers: resolveChartModifiers({ scrollModifier: 'REMOVE' }),
+  });
   expect(removed.notes[0]).toMatchObject({ beat: 5, seconds: 2.5 });
   expect(removed.timing.bpmAtBeat(5)).toBe(120);
 });

@@ -44,14 +44,31 @@ test('auth panels share localized providers, fallback status, and action intents
   expect(signIn).toContain('data-auth-action="sign-in"');
   expect(signIn).toContain('data-auth-action="sign-in-google"');
   expect(signIn).toContain('data-auth-action="sign-in-discord"');
-  expect(signIn).toContain('data-auth-action="open-sign-up"');
+  expect(signIn).toContain('Use the same account across all Be-Music services.');
+  expect(signIn).toMatch(/Don’t have an account\?.*?data-auth-action="open-sign-up"[^>]*>\s*Sign up\s*<\/button>/s);
+  const japanese = compact(authPanelTemplate({ id: 'login', locale: 'ja', mode: 'sign-in' }));
+  expect(japanese).toContain('Be-Music の共通アカウントでログインできます。');
+  expect(japanese).toMatch(
+    /アカウントをお持ちでない方は.*?data-auth-action="open-sign-up"[^>]*>\s*新規登録\s*<\/button>/s,
+  );
   expect(signIn).toContain('data-auth-action="close"');
   expect(signIn).toContain('Sign in with a passkey');
   expect(signIn).toContain('<be-music-status');
   expect(signIn).toContain('data-auth-status role="status" hidden');
   expect(signIn).not.toContain('<form');
   const signUp = compact(authPanelTemplate({ id: 'register', locale: 'ja', mode: 'sign-up' }));
-  expect(signUp).toContain('アカウントを作成');
+  expect(signUp).toMatch(
+    /新規登録.*?プレイ記録を保存.*?ランキングに参加.*?パスキーで登録.*?メールアドレスは不要です。.*?Google で登録/s,
+  );
+  expect(signUp).toMatch(/アカウントをお持ちの方は.*?data-auth-action="open-sign-in"[^>]*>\s*ログイン/s);
+  const english = compact(authPanelTemplate({ id: 'register', locale: 'en', mode: 'sign-up' }));
+  expect(english).toMatch(
+    /Sign up.*?save your play history.*?Sign up with a passkey.*?No email address required.*?Sign up with Google.*?Sign up with Discord/s,
+  );
+  expect(english).toMatch(/Already have an account\?.*?data-auth-action="open-sign-in"[^>]*>\s*Sign in/s);
+  const keep = compact(authPanelTemplate({ id: 'keep', locale: 'en', mode: 'keep' }));
+  expect(keep).not.toContain('open-sign-in');
+  expect(keep).not.toContain('No email address required');
   expect(signUp).toContain('Google で登録');
   expect(signUp).toContain('Discord で登録');
   expect(signUp).toContain('data-auth-action="sign-up"');
@@ -194,8 +211,10 @@ test('service switcher uses configured destinations and preview siblings with lo
   expect(menu).toContain('href="https://registry.preview.be-music.app/" aria-current="true"');
   expect(menu).toContain('href="https://preview.be-music.app/dashboard"');
   expect(menu).toContain('href="https://scoreboard.preview.be-music.app/"');
-  expect(menu).toContain('ブラウザで譜面をプレイ');
+  expect(menu).toContain('アカウント設定を管理する');
+  expect(menu).toContain('ブラウザで BMS をプレイする');
   const english = compact(serviceSwitcherTemplate({ locale: 'en' }));
   expect(english).toContain('Switch services');
-  expect(english).toContain('Browse rankings and watch replays');
+  expect(english).toContain('Manage your account settings');
+  expect(english).toContain('Compare scores on the leaderboards');
 });

@@ -3,6 +3,7 @@ import type { BestRecord } from '@be-music/player-engine/records';
 import {
   DEFAULT_PLAY_OPTIONS,
   SCOREBOARD_SORT_LIMIT,
+  libraryEntryKey,
   type LibraryChart,
   type SystemSound,
   type SystemSoundSet,
@@ -317,6 +318,29 @@ describe('SelectSession browse position', () => {
     expect(focusedTitle(advance(10))).toBe('two');
     session.restore({ folderPath: ['gone'], cursors: [1, 0] });
     expect(focusedTitle(advance(10))).toBe('pack');
+  });
+
+  it('takes the filters a link’s chart was hidden by off the play options, and tells the host', () => {
+    const chart = makeLibrary().charts[1]!;
+    const link = {
+      folderPath: ['pack'],
+      cursors: [0, 0],
+      focusKey: libraryEntryKey({ kind: 'chart', chart }),
+      locate: true as const,
+    };
+    const playOptions = { keysFilter: 'KEYS_14', sort: 'TITLE' } as const;
+    const told = vi.fn();
+    const { session, advance } = createSession({ playOptions, on: { playOptions: told } });
+    session.restore(link);
+    expect(focusedTitle(advance(10))).toBe('b');
+    expect(session.getPlayOptions()).toMatchObject({ keysFilter: 'ALL', sort: 'TITLE' });
+    expect(told).toHaveBeenCalledExactlyOnceWith(session.getPlayOptions());
+    // A screen made for the link does the same.
+    const opened = createSession({ playOptions, browse: link, on: { playOptions: told } });
+    expect(focusedTitle(opened.advance(10))).toBe('b');
+    expect(told).toHaveBeenCalledTimes(2);
+    session.restore(link);
+    expect(told).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the place over a new library, and redraws for the same one', () => {
@@ -1028,6 +1052,7 @@ describe('SelectSession lane and number keys', () => {
       const opened = createSession({ policy: BUILT_IN, scoreboardSorts });
       // The Library, the first of the categories.
       opened.intent({ type: 'activate' });
+      opened.intent({ type: 'activate' });
       const before = titles(opened.advance(10));
       expect(before).toHaveLength(4);
       expect(opened.frame().sortChoices).toEqual(['OFF', 'LEVEL', 'TITLE', 'CLEAR', 'RANK']);
@@ -1067,6 +1092,7 @@ describe('SelectSession lane and number keys', () => {
         scoreboardSorts: { available: () => ['RANK' as const], wanted },
       });
       expect(large.frame().sortChoices).toContain('RANK');
+      large.intent({ type: 'activate' });
       large.intent({ type: 'activate' });
       expect(large.advance(10).sortChoices).not.toContain('RANK');
       large.intent({ type: 'set-play-option', key: 'sort', value: 'RANK' });
@@ -1385,7 +1411,8 @@ describe('the built-in screen’s categories', () => {
   it('keeps a built-in folder sort independent of the root and restores it on the next visit', () => {
     const { session, intent, advance } = createSession({ policy });
     intent({ type: 'activate' });
-    expect(session.snapshot().folderPath).toEqual(['Library']);
+    intent({ type: 'activate' });
+    expect(session.snapshot().folderPath).toEqual(['Library', 'All tracks']);
     session.setPlayOptions({ sort: 'TITLE' });
     intent({ type: 'browse', command: { type: 'close' } });
     expect(advance(1).playOptions.sort).toBe('OFF');
@@ -1400,6 +1427,7 @@ describe('the built-in screen’s categories', () => {
 
   it('restores each key filter’s cursor and sort across a return from play', () => {
     const { session, intent } = createSession({ policy });
+    intent({ type: 'activate' });
     intent({ type: 'activate' });
     session.setPlayOptions({ sort: 'TITLE' });
     intent({ type: 'browse', command: { type: 'jump', index: 2 } });
@@ -1417,7 +1445,7 @@ describe('the built-in screen’s categories', () => {
     returned.session.setPlayOptions({ keysFilter: 'ALL' });
     expect(returned.session.snapshot()).toMatchObject({
       ...all,
-      folderSorts: expect.arrayContaining([...all.folderSorts!, ['["KEYS_7","Library"]', 'LEVEL']]),
+      folderSorts: expect.arrayContaining([...all.folderSorts!, ['["KEYS_7","Library","All tracks"]', 'LEVEL']]),
     });
     expect(returned.advance(1).playOptions.sort).toBe('TITLE');
     returned.session.setPlayOptions({ keysFilter: 'KEYS_7' });
@@ -1522,8 +1550,8 @@ describe('the built-in screen’s categories', () => {
     const local = makeChart('Local', 'Pack');
     const { session, advance, intent } = createSession({ policy, library: makeCollection([remote, local]) });
     session.restore({
-      folderPath: ['Library'],
-      cursors: [0, 0],
+      folderPath: ['Library', 'All tracks'],
+      cursors: [0, 0, 0],
       folderFilter: { text: '', source: 'Pack', playableOnly: true },
     });
     expect(advance(1).hiddenOfflineCount).toBe(1);
@@ -1746,7 +1774,7 @@ describe('the built-in screen’s categories', () => {
       policy,
       browse: { folderPath: ['pack'], cursors: [1, 2], focusKey: 'chart:c' },
     });
-    expect(session.snapshot()).toMatchObject({ folderPath: ['Library'], focusKey: 'chart:c' });
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Library', 'All tracks'], focusKey: 'chart:c' });
   });
 });
 
@@ -1790,7 +1818,7 @@ it('restores the last chart on re-entering Library', () => {
   expect(session.snapshot().focusKey).toBe('chart:b');
   intent({ type: 'browse', command: { type: 'close' } });
   intent({ type: 'activate' });
-  expect(session.snapshot().folderPath).toEqual(['Library']);
+  expect(session.snapshot().folderPath).toEqual(['Library', 'All tracks']);
   expect(session.snapshot().focusKey).toBe('chart:b');
 });
 

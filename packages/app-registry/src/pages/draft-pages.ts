@@ -1,38 +1,65 @@
 import { publisherLabel } from './publisher-label.ts';
-import { modeKeys } from '../browse/chart-summary.ts';
 import { actionIcon } from './action-icon.ts';
 import { ARCHIVED_REGISTRATIONS_PATH, archiveButton, restoreButton } from './archive-controls.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
-import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
-import { html, nothing, progressTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
-import { ADD_ON_POLICIES, type AddOnPolicy, DEFAULT_ADD_ON_POLICY, type DraftState } from '../db/schema.ts';
+import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { type AddOnPolicy, DEFAULT_ADD_ON_POLICY, type DraftState } from '../db/schema.ts';
 import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, SCANNING_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
 import type { AddOnBase } from '../drafts/add-ons.ts';
 import type { JobView } from '../drafts/inventory.ts';
 import type { DraftSummary } from '../drafts/list.ts';
-import { JOB_STAGES, jobProgressOf, type JobStage } from '../jobs/progress.ts';
+import { draftName, REGISTERING_STATES } from './draft-name.ts';
+import type { EarlierRevision, MyTrackPage } from '../drafts/tracks.ts';
+import { jobProgressView, preparationHint, publicationStopped } from './job-progress.ts';
 import { RIGHTS_USES, type RightsUse } from '../drafts/rights-model.ts';
 import { UPLOAD_RIGHTS_USES } from '../drafts/start.ts';
+import type { UpdateChanges } from '../drafts/update-files.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
-import { RELEASE_VISIBILITIES, RIGHTS_ROLES, type ReleaseVisibility } from '../db/schema.ts';
+import { RELEASE_VISIBILITIES, type ReleaseVisibility } from '../db/schema.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { trackDefaults } from '../prepare/manifest.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
+import type { ReleasePermissions } from '../releases/permissions.ts';
 import type { ReleaseView } from '../releases/publish.ts';
-import type { ScanChart, ScanReport } from '../scan/analyze.ts';
-import { scoreboardChartURL, scoreboardChartsetURL } from '../http/scoreboard-origin.ts';
+import { reportBody } from './scan-report.ts';
+export { keysLabel, bpmLabel, lengthLabel } from './scan-report.ts';
+import type { ScanReport } from '../scan/analyze.ts';
 import type { SameWork } from '../scoreboard/chartsets.ts';
 import { browseText } from './browse-text.ts';
-import { formatBytes, formatDate, formatRecent, withValue } from './format.ts';
-import { grantControl } from './package-pages.ts';
+import { formatDate, formatRecent, withValue } from './format.ts';
+import { termsVersionLabel } from './terms-pages.ts';
+import { openView, shareView } from './share-view.ts';
+import { informationFields } from './information-fields.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
-import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
+import { GUIDE_PATH, STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel } from './entity-icon.ts';
+import { listHref, listPagination } from './list-pagination.ts';
+import { draftMoves, draftRing, earlierRevisionsView, myTrackRow, stateBadge } from './my-track-rows.ts';
+import { visibilityIcons } from './studio-row.ts';
+import {
+  excludedCharts,
+  FILES_DIALOG_ID,
+  fileProblemLine,
+  fileProblemNote,
+  fileProblems,
+  fileProblemSection,
+  replaceFilesButton,
+  type FileProblems,
+} from './file-problems.ts';
+import { fileText } from './file-text.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
-import { visibilityControl } from './visibility-control.ts';
+import { publicTrackSettings, visibilityControl } from './visibility-control.ts';
+import type { PreviousRole } from '../drafts/rights-model.ts';
+import { OUTCOME_GROUP, registerLabel, registerNote } from './register-outcome.ts';
+import { roleChoice } from './rights-role.ts';
+import { SETTINGS_DIALOG_ID, settingsOpener } from './settings-opener.ts';
+import { permissionsForm, permissionsStatus } from './release-permissions.ts';
 import { playEmbedFrame } from './play-embed.ts';
-import { takeDownControl } from './take-down.ts';
+import { carryForm, changesNote, updateFilesSection } from './update-changes.ts';
+import { fileList } from './file-list.ts';
+import { updateText } from './update-text.ts';
+import { registrationConfirmation } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
 import { WAITING_RING_CLASS, waitingStatusClass } from './waiting-status.ts';
 
@@ -43,8 +70,12 @@ import { WAITING_RING_CLASS, waitingStatusClass } from './waiting-status.ts';
  */
 const FILE_SECTION_STATES: ReadonlySet<DraftState> = new Set(['DRAFT', 'UPLOADING', 'NEEDS_FIX']);
 
-/** Whether the draft page shows its files section. */
-export const showsFileSection = (state: DraftState) => FILE_SECTION_STATES.has(state);
+/**
+ * Whether the draft page shows its files section. The problems at the top of the page take its place, with a dialog
+ * that adds or replaces files.
+ */
+export const showsFileSection = (state: DraftState, problems?: FileProblems) =>
+  problems === undefined && FILE_SECTION_STATES.has(state);
 
 /** A live status with a visual indicator. Its text describes what the Registry is doing. */
 function waitingStatus(message: string | TemplateResult, muted = false) {
@@ -54,26 +85,11 @@ function waitingStatus(message: string | TemplateResult, muted = false) {
   </p>`;
 }
 
-const stateBadge = (t: PageText, state: DraftState) =>
-  html`<span class="badge" data-variant=${state === 'NEEDS_FIX' || state === 'FAILED' ? 'destructive' : 'secondary'}
-    >${t.states[state]}</span
-  >`;
-
 const section = (id: string, title: string, body: TemplateResult | typeof nothing) =>
   html`<section class="card" data-size="sm" aria-labelledby=${`${id}-heading`} id=${id}>
     <header><h2 id=${`${id}-heading`}>${title}</h2></header>
-    <section class="grid gap-4">${body}</section>
+    <section class="grid grid-cols-1 gap-4">${body}</section>
   </section>`;
-
-/** Sign-in prompt for a signed-out visitor or a guest; signing in returns to `returnTo`. */
-export function signInBody(locale: Locale, guest: boolean, returnTo = '/'): TemplateResult {
-  const t = pageText(locale);
-  return html`<div class="grid gap-4">
-    <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
-    <p class="text-muted-foreground">${guest ? t.guestLead : t.signInLead}</p>
-    ${guest ? nothing : html`<p><a class="text-sm font-medium underline underline-offset-4" href=${accountSignInPath(returnTo)}>${t.signIn}</a></p>`}
-  </div>`;
-}
 
 /** The track list (section 3.1): the drafts of the Publisher the Account acts as, and a form to start one under it. */
 export function draftsBody(
@@ -81,17 +97,23 @@ export function draftsBody(
   input: {
     issuer?: string | undefined;
     context: PublisherContext | undefined;
-    drafts: DraftSummary[];
+    list: MyTrackPage;
+    /** Where this page starts, which its poll asks for again. */
+    cursor?: string | undefined;
     termsVersion: string;
     notice?: 'deleted' | 'restored';
     /** The registration just archived, whose notice offers to restore it. */
     archivedId?: string;
+    showArchive?: boolean;
   },
 ): TemplateResult {
   const t = pageText(locale);
-  const { context } = input;
+  const { context, list } = input;
   return html`<div>
-      <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.tracks}</h1>
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.tracks}</h1>
+        ${list.total === 0 ? nothing : html`<span class="text-muted-foreground text-sm tabular-nums" data-registration-total>${t.trackTotal(list.total)}</span>`}
+      </div>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
       ${
         input.notice === undefined
@@ -110,29 +132,69 @@ export function draftsBody(
     ${
       context === undefined
         ? nothing
-        : registrationDialog(locale, {
+        : uploadDialog(locale, {
             id: 'new-track-dialog',
             title: t.newTrack,
-            body: html`<div class="grid gap-3">
-              ${uploadControls(t, { publisherId: context.current.id, termsVersion: input.termsVersion, locale })}
-              ${termsNote(t, t.termsNote)}
-            </div>`,
-            closeLabel: t.close,
-            wide: true,
+            target: {
+              publisherId: context.current.id,
+              termsVersion: input.termsVersion,
+              mayPublish: context.current.role !== 'editor',
+            },
           })
     }
     <div data-bulk-progress hidden></div>
-    <div id="registration-list">
-      ${input.drafts.some((draft) => JOB_HELD_DRAFT_STATES.has(draft.state) || draft.publishing) ? html`<div hidden data-poll hx-get=${STUDIO_TRACKS_PATH} hx-trigger=${`every ${DRAFT_POLL_SECONDS}s`} hx-target="#registration-list" hx-select="#registration-list" hx-swap=${IN_PLACE_SWAP}></div>` : nothing}
+    <div id="registration-list" class="grid gap-4">
+      ${list.tracks.some((track) => track.drafts.some(draftMoves)) ? html`<div hidden data-poll hx-get=${listHref(STUDIO_TRACKS_PATH, undefined, input.cursor)} hx-trigger=${`every ${DRAFT_POLL_SECONDS}s`} hx-target="#registration-list" hx-select="#registration-list" hx-swap=${IN_PLACE_SWAP}></div>` : nothing}
       ${
-        input.drafts.length === 0
-          ? html`<p class="text-muted-foreground" data-empty-registrations>${t.noDrafts}</p>`
-          : draftList(locale, browseText(locale).mine.tracks, { ...input, publisherId: context?.current.id })
+        list.tracks.length === 0
+          ? html`<div class="grid justify-items-center gap-1 py-8 text-center" data-empty-registrations>
+              <p class="font-semibold">${t.noDrafts}</p>
+              <p class="text-muted-foreground text-sm">${t.noDraftsLead}</p>
+              <p class="text-sm"><a class="underline underline-offset-4" href=${GUIDE_PATH}>${t.guide}</a></p>
+            </div>`
+          : compactList(
+              browseText(locale).mine.tracks,
+              list.tracks.map((track) => myTrackRow(locale, track, input.issuer, context?.current.id)),
+            )
       }
+      ${listPagination(browseText(locale), list, STUDIO_TRACKS_PATH)}
     </div>
-    <p class="text-sm">
-      <a class="underline underline-offset-4" href=${ARCHIVED_REGISTRATIONS_PATH}>${t.archive.list}</a>
-    </p>`;
+    ${
+      input.showArchive
+        ? html`<p class="text-sm">
+            <a class="underline underline-offset-4" href=${ARCHIVED_REGISTRATIONS_PATH}>${t.archive.list}</a>
+          </p>`
+        : nothing
+    }`;
+}
+
+/** The dialog that uploads BMS files as new registrations, with the button that opens it. `lead` comes before the rest. */
+export function uploadDialog(
+  locale: Locale,
+  input: {
+    id: string;
+    title: string;
+    variant?: 'outline';
+    lead?: string;
+    target: Omit<NewUploadTarget, 'locale'>;
+  },
+): TemplateResult {
+  const t = pageText(locale);
+  const { id, title, variant, lead, target } = input;
+  return registrationDialog(locale, {
+    id,
+    title,
+    opener: { icon: 'Upload', label: title, ...(variant === undefined ? {} : { variant }) },
+    body: html`<div
+      class="grid h-full content-start gap-3 has-[[data-batch-list]]:grid-rows-[minmax(0,1fr)] has-[[data-batch-list]]:[&>[data-upload-note]]:hidden has-[[data-bulk-form]:not([hidden])]:grid-rows-[minmax(0,1fr)] has-[[data-bulk-form]:not([hidden])]:[&>[data-upload-note]]:hidden"
+    >
+      ${lead === undefined ? nothing : html`<p class="text-sm" data-upload-note>${lead}</p>`}
+      ${uploadControls(t, { ...target, locale })}
+      <div data-upload-note>${termsNote(t, t.termsNote)}</div>
+    </div>`,
+    closeLabel: t.close,
+    wide: true,
+  });
 }
 
 /** The rows of a list of registrations, each with its state and `action`, if any. */
@@ -160,7 +222,7 @@ export function draftRow(
   publisherId?: string,
 ): TemplateResult {
   const t = pageText(locale);
-  const title = draft.title ?? t.untitled;
+  const title = draftName(t, draft);
   return compactRow({
     title: entityLabel('track', title),
     href: `/drafts/${draft.id}`,
@@ -171,8 +233,7 @@ export function draftRow(
         : publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, issuer),
       formatRecent(draft.updatedAt, locale),
     ],
-    end: html`${draft.state === 'UPLOADING' || JOB_HELD_DRAFT_STATES.has(draft.state) || draft.publishing ? html`<span class=${WAITING_RING_CLASS} aria-hidden="true"></span>` : nothing}
-    ${stateBadge(t, draft.state)} ${action === undefined ? nothing : action(draft, title)}`,
+    end: html`${draftRing(draft)} ${stateBadge(t, draft.state)} ${action === undefined ? nothing : action(draft, title)}`,
   });
 }
 
@@ -254,19 +315,34 @@ export function draftFormError(problem: {
   }
 }
 
+/** A publication the author sent: on its way, waiting for a moderator, or ended without a Release. */
+export type AutoPublication = 'pending' | 'held' | 'blocked' | 'taken-down';
+
 export interface DraftPageInput {
+  showArchive?: boolean;
   issuer?: string | undefined;
   draft: DraftView;
   uploads: UploadSessionView[];
   addOn?: { base: AddOnBase | null; rejected: boolean; allowed: boolean };
+  /** The title the track is published under, for an update or a published registration without one of its own. */
+  publishedTitle?: string;
   mayPublish?: boolean;
-  autoPublication?: 'pending' | 'blocked';
+  autoPublication?: AutoPublication;
   job: JobView | null;
   report: ScanReport | null;
   /** The summary of the latest preparation of the current generation, once one succeeded: of a READY draft or a Release. */
   prepared: PrepareSummary | null;
+  /** The Releases of the same track before the one the draft became. */
+  earlier?: readonly EarlierRevision[];
   /** The Release the draft became, once published. */
   release?: ReleaseView | null;
+  /** What the published Release allows, and a change of it under way. */
+  permissions?: ReleasePermissions;
+  updateId?: string;
+  /** For an update under way: what it changes in the files of the published Release. */
+  changes?: UpdateChanges;
+  /** For an update under way: the role its published revision was declared with. */
+  previousRole?: PreviousRole;
   /** Whether every public Package may list the Release; `undefined` when the actor cannot manage that. */
   publicGranted?: boolean;
   /** Where others reach the published Release: its public track page and Be-Music Play, when its visibility allows. */
@@ -286,32 +362,32 @@ export interface DraftPageInput {
 }
 
 /** The link to the terms an upload or a declaration is made under. */
-export function termsNote(t: PageText, lead: string) {
+export function termsNote(t: PageText, message: (link: string) => string) {
   return html`<p class="text-muted-foreground text-sm" data-terms-note>
-    ${lead} <a class="underline" href=${TERMS_PATH}>${t.termsLink}</a>
+    ${withValue(message, html`<a class="inline-flex items-center gap-1 align-bottom underline underline-offset-2" href=${TERMS_PATH} target="_blank" rel="noopener noreferrer">${t.termsLink} ${actionIcon('ExternalLink')}</a>`)}
   </p>`;
+}
+
+/** What an upload that starts registrations needs to know. */
+export interface NewUploadTarget {
+  publisherId: string;
+  termsVersion: string;
+  locale?: Locale;
+  packageId?: string;
+  /** The release visibilities the Package lists, which its bulk settings offer alone. */
+  releaseVisibilities?: readonly ReleaseVisibility[];
+  /** Whether the uploads are published with the visibility chosen; a Team editor's wait for an owner or admin. */
+  mayPublish?: boolean;
+  addOnTrackId?: string;
 }
 
 /**
  * The upload's buttons, drop zone and progress, which the client script drives (client/upload.ts). With a draft it
  * uploads into that draft; with a Publisher it starts a registration with the first files chosen.
  */
-export function uploadControls(
-  t: PageText,
-  target:
-    | { draftId: string }
-    | {
-        publisherId: string;
-        termsVersion: string;
-        locale?: Locale;
-        packageId?: string;
-        /** The release visibilities the Package lists, which its bulk settings offer alone. */
-        releaseVisibilities?: readonly ReleaseVisibility[];
-        addOnTrackId?: string;
-      },
-) {
+export function uploadControls(t: PageText, target: { draftId: string; lead?: string } | NewUploadTarget) {
   return html`<div
-    class="grid gap-3"
+    class="grid min-h-0 gap-3 has-[[data-batch-list]]:grid-rows-[minmax(0,1fr)]"
     data-upload
     data-draft-id=${'draftId' in target ? target.draftId : nothing}
     data-publisher-id=${'publisherId' in target ? target.publisherId : nothing}
@@ -321,92 +397,109 @@ export function uploadControls(
   >
     <div data-upload-picker>
       <div class="grid gap-3">
-        <p class="text-muted-foreground text-sm">${t.uploadLead}</p>
-        ${'locale' in target ? html`<p class="text-muted-foreground text-sm">${t.bulkHint}</p>` : nothing}
-        <div class="flex flex-wrap gap-2">
-          <label class="btn" data-variant="outline"
-            >${actionIcon('FilePlus')} ${t.chooseFiles} <input class="sr-only" type="file" multiple
-          /></label>
-          <label class="btn" data-variant="outline"
-            >${actionIcon('FolderPlus')} ${t.chooseFolder}
-            <input class="sr-only" type="file" webkitdirectory data-folder
-          /></label>
-        </div>
+        <p class="text-muted-foreground text-sm">
+          ${'locale' in target ? t.newTrackLead : 'lead' in target ? target.lead : t.uploadLead}
+        </p>
         <div
-          class="text-muted-foreground grid min-h-48 place-items-center rounded-md border border-dashed p-6 text-center text-sm"
+          class="bg-muted/30 data-dragging:border-primary data-dragging:bg-primary/10 grid min-h-48 justify-items-center gap-3 rounded-md border border-dashed p-5 text-center text-sm transition-colors"
           data-drop-zone
         >
-          ${t.dropHere}
+          <span class="text-muted-foreground inline-flex [&>span>svg]:size-9">${actionIcon('Upload')}</span>
+          <p class="font-medium">
+            <span class="hidden sm:inline">${t.dropHere}</span><span class="sm:hidden">${t.mobilePick}</span>
+          </p>
+          <div class="flex w-full flex-col items-stretch justify-center gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+            <label class="btn max-sm:w-full focus-within:ring-2" data-variant="outline"
+              >${actionIcon('FilePlus')} ${t.chooseFiles} <input class="sr-only" type="file" multiple
+            /></label>
+            <label class="btn max-sm:w-full focus-within:ring-2" data-variant="outline"
+              >${actionIcon('FolderPlus')} ${t.chooseFolder}
+              <input class="sr-only" type="file" webkitdirectory data-folder
+            /></label>
+          </div>
+          <p class="text-muted-foreground text-xs">${t.zipHint}</p>
         </div>
+        ${
+          'locale' in target
+            ? html`<details class="text-sm">
+                <summary class="cursor-pointer py-1 font-medium">${t.bulkSummary}</summary>
+                <div class="mt-2 grid gap-3 text-muted-foreground">
+                  <p>${t.bulkHint}</p>
+                  <div class="rounded-md border bg-muted/30 p-3 text-foreground">
+                    <p class="flex items-center gap-2 font-medium">${actionIcon('Folder')} My Collection</p>
+                    <ul class="mt-1 ml-2 border-l">
+                      ${['Northern Lights', 'Daybreak', 'Moonrise'].map(
+                        (name) =>
+                          html`<li class="flex items-center py-1">
+                            <span class="mr-2 w-4 border-t" aria-hidden="true"></span>
+                            ${actionIcon('Folder')}<span class="ml-2">${name}</span>
+                          </li>`,
+                      )}
+                    </ul>
+                  </div>
+                  <p>${t.bulkExample}</p>
+                </div>
+              </details>`
+            : nothing
+        }
       </div>
     </div>
     ${
       'locale' in target && target.locale !== undefined
-        ? bulkForm(t, target.locale, target.termsVersion, target.releaseVisibilities)
+        ? bulkForm(t, target.locale, target.termsVersion, target.releaseVisibilities, target.mayPublish)
         : nothing
     }
-    <div data-upload-status></div>
+    <div class="min-h-0 [[data-bulk-form]:not([hidden])~&]:hidden" data-upload-status></div>
   </div>`;
 }
 
-function uploadSection(t: PageText, input: DraftPageInput) {
-  const completed = input.uploads.filter((upload) => upload.state === 'completed').length;
+function uploadSection(t: PageText, locale: Locale, input: DraftPageInput) {
+  const { draft, uploads, changes } = input;
+  const completed = uploads.filter((upload) => upload.state === 'completed').length;
+  const target = { draftId: draft.id, ...(changes === undefined ? {} : { lead: updateText(locale).pickLead }) };
   return section(
     'files',
     t.upload,
-    html`${uploadControls(t, { draftId: input.draft.id })} ${termsNote(t, t.termsNote)}
-      <p class="text-sm">${t.uploadedFiles(completed)}</p>
-      ${uploadNext(t, input)} ${fileList(t, input)}`,
+    html`${changes !== undefined && uploads.length === 0 ? carryForm(locale, draft.id, changes.revision) : nothing}
+    ${uploadControls(t, target)} ${termsNote(t, t.termsNote)}
+    ${changes === undefined ? html`<p class="text-sm">${t.uploadedFiles(completed)}</p>` : nothing}
+    ${uploadNext(t, input)} ${fileList(t, draft.id, uploads)}`,
   );
 }
 
-/** The files sent so far, folded away, with a way to remove the ones sent by mistake. */
-function fileList(t: PageText, input: DraftPageInput) {
-  const { draft, uploads } = input;
-  if (uploads.length === 0) return nothing;
-  return html`<details data-file-list>
-    <summary class="cursor-pointer text-sm font-medium">${t.fileList(uploads.length)}</summary>
-    <form
-      class="mt-3 grid gap-3"
-      method="post"
-      action=${`/drafts/${draft.id}/files/remove`}
-      hx-post=${`/drafts/${draft.id}/files/remove`}
-      hx-target=${IN_PLACE_TARGET}
-      hx-select=${IN_PLACE_TARGET}
-      hx-swap=${IN_PLACE_SWAP}
-    >
-      <p class="text-muted-foreground text-sm">${t.fileListLead}</p>
-      <ul class="grid max-h-96 gap-1 overflow-y-auto text-sm">
-        ${uploads.map(
-          (upload) =>
-            html`<li>
-              <label class="flex items-center gap-2"
-                ><input class="input" type="checkbox" name="upload" value=${upload.id} />
-                <code class="break-all">${upload.path}</code>
-                <span class="text-muted-foreground shrink-0">${formatBytes(upload.expectedSize)}</span></label
-              >
-            </li>`,
-        )}
-      </ul>
-      <div>
-        <button class="btn" data-variant="outline" type="submit">${actionIcon('Trash2')} ${t.removeFiles}</button>
-      </div>
-    </form>
-  </details>`;
+/** The dialog that adds or replaces files of a draft whose files were checked. */
+function filesDialog(t: PageText, locale: Locale, input: DraftPageInput) {
+  const words = fileText(locale);
+  const lead = input.changes === undefined ? words.replaceLead : updateText(locale).pickLead;
+  return registrationDialog(locale, {
+    id: FILES_DIALOG_ID,
+    title: words.replace,
+    wide: true,
+    opener: null,
+    closeLabel: t.close,
+    body: html`<div class="grid gap-3">
+      ${uploadControls(t, { draftId: input.draft.id, lead })} ${termsNote(t, t.termsNote)}
+      ${fileList(t, input.draft.id, input.uploads)}
+    </div>`,
+  });
 }
 
 /** Whether the draft can be deleted: never published, and no job holds it. */
 export const draftDeletable = (state: DraftState) =>
   !FINAL_DRAFT_STATES.has(state) && !JOB_HELD_DRAFT_STATES.has(state);
 
-/** Deleting a draft that was never published, behind the same second step as a take-down. */
-function deleteSection(t: PageText, draft: DraftView) {
+function deleteSection(t: PageText, input: DraftPageInput) {
+  const { draft } = input;
   if (!draftDeletable(draft.state)) return nothing;
   return section(
     'delete',
-    t.deleteHeading,
-    html`<p class="text-muted-foreground text-sm">${t.deleteLead}</p>
-      ${takeDownControl(`/drafts/${draft.id}/delete`, t.deleteDraft)}`,
+    t.deleteDraft.open,
+    registrationConfirmation(t, {
+      kind: 'draft',
+      action: `/drafts/${draft.id}/delete`,
+      title: draftPageName(t, input),
+      update: draft.distributionId !== null,
+    }),
   );
 }
 
@@ -421,14 +514,54 @@ function archiveSection(t: PageText, draft: DraftView) {
   );
 }
 
-/** Starting the next revision of a published track: a new draft for the same Distribution. */
-function updateControl(t: PageText, draft: DraftView) {
-  return html`<form class="grid gap-2" method="post" action=${`/drafts/${draft.id}/update`} data-update>
-    <p class="text-muted-foreground text-sm">${t.update.lead}</p>
-    <div>
-      <button class="btn" data-variant="outline" type="submit">${actionIcon('RefreshCw')} ${t.update.start}</button>
-    </div>
-  </form>`;
+function takeDownSection(t: PageText, input: DraftPageInput) {
+  const { release, draft, mayPublish, publicGranted } = input;
+  if (!mayPublish || release?.state !== 'published') return nothing;
+  const title = draftPageName(t, input);
+  return section(
+    'take-down',
+    t.publish.takeDown.open,
+    registrationConfirmation(t, {
+      kind: 'release',
+      action: `/drafts/${draft.id}/take-down`,
+      releaseId: release.id,
+      title,
+      revision: release.revision,
+      ...(release.visibility !== 'private' && publicGranted !== undefined ? { settingsId: SETTINGS_DIALOG_ID } : {}),
+    }),
+  );
+}
+
+/** An update leaves the current release in place while its author works. */
+function updateSection(t: PageText, { draft, release, updateId }: DraftPageInput) {
+  if (release?.state !== 'published') return nothing;
+  return section(
+    'update',
+    t.update.heading,
+    html`
+      <div class="grid gap-2 text-sm">
+        <span class="badge w-fit" data-variant="secondary">${t.update.current(release.revision)}</span>
+        <p>${t.update.lead}</p>
+        <p class="text-muted-foreground">${updateId ? t.update.existing : t.update.hint}</p>
+      </div>
+      ${
+        updateId
+          ? html`<a class="btn w-fit" href=${`/drafts/${updateId}`} data-update-link
+              >${actionIcon('Folder')} ${t.update.resume}</a
+            >`
+          : html`<form method="post" action=${`/drafts/${draft.id}/update`} data-update>
+              <button class="btn group/submit" data-variant="outline" type="submit">
+                <span class="inline-flex items-center gap-2 group-aria-busy/submit:hidden"
+                  >${actionIcon('RefreshCw')} ${t.update.start}</span
+                >
+                <span class="hidden items-center gap-2 group-aria-busy/submit:inline-flex"
+                  ><span class=${WAITING_RING_CLASS} aria-hidden="true"></span>${t.update.busy}</span
+                >
+              </button>
+            </form>`
+      }
+    `,
+  );
 }
 
 /**
@@ -453,180 +586,103 @@ const currentJob = (input: DraftPageInput, kind: 'scan' | 'prepare') =>
     ? input.job
     : null;
 
-/**
- * How far a running job is: its stage among the stages of its kind, and a bar of the stage's items. Nothing until the
- * job has reported, and no bar for a stage of one item (the analysis, the manifest).
- */
-function jobProgressView(t: PageText, job: JobView) {
-  const progress = jobProgressOf(job.progress);
-  const stages: readonly JobStage[] = JOB_STAGES[job.kind === 'scan' ? 'scan' : 'prepare'];
-  const step = progress === undefined ? -1 : stages.indexOf(progress.stage);
-  if (progress === undefined || step < 0) return nothing;
-  const counted = progress.total > 1;
-  return html`<div class="grid gap-1" data-job-progress=${progress.stage} data-job-id=${job.id}>
-    <p class="text-sm">
-      ${t.jobStep(step + 1, stages.length, t.jobStage[progress.stage])}${
-        counted
-          ? html` <span class="text-muted-foreground">${t.jobCount(Math.floor(progress.done), progress.total)}</span>`
+function waitingForPreparation(draft: DraftView) {
+  return draft.state === 'SCANNED' && registrationDeclared(draft) && draft.config.releaseVisibility !== undefined;
+}
+
+/** Whether the last preparation failed, after which the author may try again or change the files. */
+const preparationFailed = (input: DraftPageInput) =>
+  input.draft.state === 'FAILED' && currentJob(input, 'prepare')?.state === 'failed';
+
+function jobStatus(t: PageText, locale: Locale, input: DraftPageInput) {
+  // A published draft's only job prepares a use allowed later, which the Release's own section shows.
+  if (FINAL_DRAFT_STATES.has(input.draft.state)) return nothing;
+  // The problems at the top of the page say what to do; trying again with the same files would fail again.
+  if (problemsOf(input)?.kind === 'blocked') return nothing;
+  const job = currentJob(input, 'prepare') ?? currentJob(input, 'scan');
+  if ((!job || job.state === 'succeeded') && waitingForPreparation(input.draft))
+    return html`<div class="grid gap-2 text-sm">
+      ${waitingStatus(t.prepare.queued)}
+      <p>${preparationHint(t, input)}</p>
+      <p class="text-muted-foreground">${t.jobBackground}</p>
+    </div>`;
+  if (job === null) return input.report === null ? html`<p class="text-sm">${t.noScan}</p>` : nothing;
+  const preparing = job.kind === 'prepare';
+  const status = preparing
+    ? t.prepare
+    : {
+        cancel: t.cancelScan,
+        retry: t.retryScan,
+        failed: t.scanFailed,
+        cancelled: t.scanCancelled,
+        queued: t.scanQueued,
+        running: t.scanning,
+      };
+  const lastError = (job.progress as { lastError?: string }).lastError;
+  const control = (action: 'retry' | 'cancel') =>
+    html`<form
+      method="post"
+      action=${`/jobs/${job.id}/${action}`}
+      hx-post=${`/jobs/${job.id}/${action}`}
+      hx-target=${IN_PLACE_TARGET}
+      hx-select=${IN_PLACE_TARGET}
+      hx-swap=${IN_PLACE_SWAP}
+    >
+      <button class="btn" data-variant=${action === 'cancel' ? 'outline' : nothing} data-size="sm" type="submit">
+        ${action === 'cancel' ? html`${actionIcon('X')} ${status.cancel}` : html`${actionIcon('RotateCw')} ${status.retry}`}
+      </button>
+    </form>`;
+  if (job.state === 'succeeded') return nothing;
+  if (job.state === 'cancelled')
+    return html`<p class="text-sm">${status.cancelled}</p>
+      ${control('retry')}`;
+  if (job.state === 'failed')
+    return html` <div class="grid min-w-0 gap-2 text-sm">
+      <p class="text-destructive flex items-start gap-2" role="alert">
+        ${actionIcon('TriangleAlert')} ${status.failed}
+      </p>
+      ${
+        lastError
+          ? html`<details class="text-muted-foreground">
+              <summary class="cursor-pointer">${t.checkDetails}</summary>
+              <code class="block max-h-24 overflow-auto whitespace-pre-wrap break-all">${lastError}</code>
+            </details>`
           : nothing
       }
-    </p>
-    ${counted ? progressTemplate({ value: progress.done, max: progress.total, label: t.jobStage[progress.stage] }) : nothing}
-  </div>`;
-}
-
-function scanStatus(t: PageText, locale: Locale, input: DraftPageInput) {
-  if (input.job?.kind === 'prepare') return nothing;
-  const job = currentJob(input, 'scan');
-  if (job === null) return input.report === null ? html`<p class="text-sm">${t.noScan}</p>` : nothing;
-  const lastError = (job.progress as { lastError?: string }).lastError;
-  const cancel = html`<form
-    method="post"
-    action=${`/jobs/${job.id}/cancel`}
-    hx-post=${`/jobs/${job.id}/cancel`}
-    hx-target=${IN_PLACE_TARGET}
-    hx-select=${IN_PLACE_TARGET}
-    hx-swap=${IN_PLACE_SWAP}
-  >
-    <button class="btn" data-variant="outline" data-size="sm" type="submit">${actionIcon('X')} ${t.cancelScan}</button>
-  </form>`;
-  const retry = html`<form
-    method="post"
-    action=${`/jobs/${job.id}/retry`}
-    hx-post=${`/jobs/${job.id}/retry`}
-    hx-target=${IN_PLACE_TARGET}
-    hx-select=${IN_PLACE_TARGET}
-    hx-swap=${IN_PLACE_SWAP}
-  >
-    <button class="btn" data-size="sm" type="submit">${actionIcon('RotateCw')} ${t.retryScan}</button>
-  </form>`;
-  switch (job.state) {
-    case 'queued':
-      // Put off after a passing failure: it says when it runs again, and can be run now.
-      return job.retryAt === null
-        ? html`${waitingStatus(t.scanQueued)} ${cancel}`
-        : html`${waitingStatus(withValue(t.jobDeferred, formatDate(job.retryAt, locale)))} ${retry} ${cancel}`;
-    case 'running':
-      return html`${waitingStatus(t.scanning)} ${jobProgressView(t, job)} ${cancel}`;
-    case 'failed':
-      return html`<div class="alert" data-variant="destructive" role="alert">
-          <section>${t.scanFailed(lastError)}</section>
-        </div>
-        ${retry}`;
-    case 'cancelled':
-      return html`<p class="text-sm">${t.scanCancelled}</p>
-        ${retry}`;
-    case 'succeeded':
-      return nothing;
-  }
-}
-
-/** A play mode as its key count (`7` → `7KEY`, `9-pms` → `9KEY`, `generic-6` → `6KEY`); a mode without one stays. */
-export function keysLabel(mode: string): string {
-  const keys = modeKeys(mode);
-  return keys === undefined ? mode : `${keys}KEY`;
-}
-
-const formatBPM = (bpm: number) => String(Math.round(bpm * 100) / 100);
-
-/** A chart's tempo: one number, or its slowest and fastest. */
-export function bpmLabel(chart: Pick<ScanChart, 'bpm' | 'stats'>): string {
-  const { stats } = chart;
-  if (stats === undefined || stats.bpmMin === stats.bpmMax) return formatBPM(stats?.bpmMin ?? chart.bpm);
-  return `${formatBPM(stats.bpmMin)}–${formatBPM(stats.bpmMax)}`;
-}
-
-/** Seconds as `m:ss`. */
-export function lengthLabel(seconds: number): string {
-  const whole = Math.round(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-}
-
-/**
- * The work the Scoreboard files the charts under, and the Registry's tracks of the same work (docs/registry-spec.md
- * section 5.2): for the author to compare, never to join them to another track.
- */
-function sameWorkNote(t: PageText, work: SameWork, scoreboardOrigin: string | undefined) {
-  const name =
-    scoreboardOrigin === undefined
-      ? work.chartset.title
-      : html`<a class="underline" href=${scoreboardChartsetURL(scoreboardOrigin, work.chartset.id)}
-          >${work.chartset.title}</a
-        >`;
-  return html`<div class="grid gap-1 text-sm" data-same-work>
-    <p>${t.sameWork.lead} ${name}</p>
+      ${
+        preparationFailed(input)
+          ? html`<p class="text-muted-foreground">${fileText(locale).failedHint}</p>
+              <div class="flex flex-wrap items-center gap-2">
+                ${control('retry')} ${replaceFilesButton(locale, 'outline')}
+              </div>`
+          : control('retry')
+      }
+    </div>`;
+  const deferred = job.state === 'queued' && job.retryAt !== null;
+  return html`<div class="grid gap-2 text-sm">
     ${
-      work.tracks.length === 0
-        ? html`<p class="text-muted-foreground">${t.sameWork.none}</p>`
-        : html`<p class="text-muted-foreground">${t.sameWork.tracks}</p>
-            <ul class="list-disc ps-5">
-              ${work.tracks.map(
-                (track) =>
-                  html`<li>
-                    <a class="underline" href=${track.href}>${track.title}</a>
-                    <span class="text-muted-foreground">${track.artist} · ${track.publisher}</span>
-                  </li>`,
-              )}
-            </ul>`
-    }
-  </div>`;
-}
-
-function reportBody(t: PageText, report: ScanReport, scoreboardOrigin: string | undefined, work?: SameWork) {
-  const { summary } = report;
-  return html`<p class="text-sm">${t.summary(summary.files, summary.charts, summary.errors, summary.warnings)}</p>
-    ${
-      report.charts.length === 0
+      preparing
         ? nothing
-        : compactList(
-            t.charts,
-            report.charts.map((chart) =>
-              compactRow({
-                title: chart.title,
-                // The chart's detail is its Scoreboard page.
-                href:
-                  scoreboardOrigin === undefined
-                    ? undefined
-                    : scoreboardChartURL(scoreboardOrigin, chart.chartFingerprint),
-                titleHint: chart.path,
-                details: [
-                  chart.subtitle,
-                  keysLabel(chart.mode),
-                  `${bpmLabel(chart)} BPM`,
-                  chart.stats === undefined ? `${t.notes} —` : `${t.notes} ${chart.stats.notes}`,
-                  chart.stats === undefined ? '—' : lengthLabel(chart.stats.durationSeconds),
-                ],
-                extra: html`<details>
-                  <summary class="text-muted-foreground cursor-pointer">MD5</summary>
-                  <code class="break-all">${chart.md5}</code>
-                </details>`,
-              }),
-            ),
-            { charts: true },
-          )
+        : html`<p class="flex items-center gap-2 font-medium">
+            <span class="text-emerald-600 dark:text-emerald-400">${actionIcon('Check')}</span>${t.uploadComplete}
+          </p>`
     }
-    ${work === undefined ? nothing : sameWorkNote(t, work, scoreboardOrigin)}
-    <h3 class="font-medium">${t.issues}</h3>
-    ${
-      report.issues.length === 0
-        ? html`<p class="text-sm">${t.noIssues}</p>`
-        : html`<ul class="grid gap-1 text-sm">
-            ${report.issues.map(
-              (issue) =>
-                html`<li data-severity=${issue.severity}>
-                  <strong class=${issue.severity === 'error' ? 'text-destructive' : ''}
-                    >${t.severity[issue.severity]}</strong
-                  >
-                  ${issue.path === '' ? nothing : html`<code>${issue.path}</code>`} ${t.issueCodes[issue.code]}
-                  <span class="text-muted-foreground">${issue.message}</span>
-                </li>`,
-            )}
-          </ul>`
-    }`;
+    ${waitingStatus(deferred ? withValue(t.jobDeferred, formatDate(job.retryAt!, locale)) : job.state === 'running' ? status.running : status.queued)}
+    ${preparing && job.state === 'running' ? html`<p>${t.prepare.processing}</p>` : nothing}
+    ${job.state === 'running' ? jobProgressView(t, job) : nothing}
+    ${preparing ? html`<p>${preparationHint(t, input)}</p>` : registrationDeclared(input.draft) ? nothing : html`<p>${t.afterCheck}</p>`}
+    <p class="text-muted-foreground">${t.jobBackground}</p>
+    <div class="flex flex-wrap gap-2">${deferred ? control('retry') : nothing}${control('cancel')}</div>
+  </div>`;
 }
+
+const problemsOf = (input: Pick<DraftPageInput, 'draft' | 'report'>) =>
+  fileProblems(input.draft.state, input.report ?? null);
+
+/** Whether a scanned draft waits for its author to review the registration, rather than for its preparation. */
+const waitsForReview = (draft: DraftView) => draft.state === 'SCANNED' && !registrationDeclared(draft);
 
 /** States the registration can be sent in: before the files are scanned, so the scan goes on to the rest. */
-const REGISTERING_STATES: ReadonlySet<DraftState> = new Set(['DRAFT', 'UPLOADING', 'UPLOADED', 'SCANNING']);
 
 /**
  * Whether a job keeps the settings form off: a preparation reads the settings, and a scan reloads the page every few
@@ -675,38 +731,20 @@ function formErrorAlert(t: PageText, error: DraftFormError) {
   </div>`;
 }
 
-/**
- * The controls of a settings form, off while the draft refuses edits. A running job reloads the page every few
- * seconds, so the fields are off too: text typed into them would be lost on the next reload.
- */
-function settingsFields(t: PageText, draft: DraftView, content: unknown) {
-  return html`${
-      settingsWaitForJob(draft) ? html`<p class="text-muted-foreground text-sm">${t.settingsWait}</p>` : nothing
-    }
-    <fieldset class="grid min-w-0 gap-3" ?disabled=${settingsLocked(draft)}>${content}</fieldset>`;
-}
+const permissionOrder: readonly RightsUse[] = ['webPlayback', ...RIGHTS_USES.filter((use) => use !== 'webPlayback')];
 
-function visibilityOptions(t: PageText, selected: string, visibilities: readonly ReleaseVisibility[]) {
-  return visibilities.map(
-    (visibility) =>
-      html`<option value=${visibility} ?selected=${visibility === selected}>
-        ${t.publish.visibilities[visibility]}
-      </option>`,
-  );
-}
-
-function registrationOptions(
+export function registrationOptions(
   t: PageText,
   locale: Locale,
   input?: DraftPageInput,
   visibilities: readonly ReleaseVisibility[] = RELEASE_VISIBILITIES,
+  showUses = true,
 ) {
   const form = input?.form;
   const addOn = input?.addOn;
   const rights = input?.draft.config.rights;
   const declaration = input?.draft.rights.declaration ?? null;
-  const rightsValue = (name: 'role' | 'sourceURL', fallback: string) =>
-    form?.section === 'rights' || form?.section === 'settings' ? (form.values[name] ?? '') : fallback;
+  const sentRights = form?.section === 'rights' || form?.section === 'settings' ? form : undefined;
   const invalid = (name: string) => (form?.error.fields.includes(name) ? 'true' : nothing);
   const used = (use: RightsUse) =>
     form?.section === 'rights' || form?.section === 'settings'
@@ -715,45 +753,35 @@ function registrationOptions(
   const publicPackageAllowed =
     form?.section === 'settings'
       ? form.values.publicPackageAllowed === 'yes'
-      : input?.draft.config.publicPackageAllowed === true;
+      : (input?.publicGranted ?? input?.draft.config.publicPackageAllowed === true);
   const visibility =
-    form?.section === 'settings' ? form.values.releaseVisibility : input?.draft.config.releaseVisibility;
+    form?.section === 'settings'
+      ? form.values.releaseVisibility
+      : (input?.release?.visibility ?? input?.draft.config.releaseVisibility);
   const addOnPolicy =
     (form?.section === 'settings' ? form.values.addOnPolicy : input?.draft.config.addOnPolicy) ??
     input?.trackAddOnPolicy ??
     DEFAULT_ADD_ON_POLICY;
+  const fixedPlayback = input === undefined || (declaration === null && form === undefined && used('webPlayback'));
   return html`
-    <fieldset class="grid gap-2">
+    <fieldset class="grid min-w-0 gap-3" data-rights-panel>
       <legend class="font-medium">${t.rights}</legend>
-      <p class="text-muted-foreground text-sm">${t.rightsLead}</p>
-      <p class="text-sm" data-declaration>
-        ${
-          declaration === null
-            ? t.notDeclared
-            : withValue(
-                (at) => t.declared(t.roles[declaration.role], at, declaration.termsVersion),
-                formatDate(declaration.declaredAt, locale),
-              )
-        }
-      </p>
+      ${addOn === undefined && showUses ? html`<p class="text-muted-foreground text-sm">${t.rightsLead}</p>` : nothing}
+      ${
+        declaration === null
+          ? nothing
+          : html`<p class="text-sm" data-declaration>
+              ${withValue((at) => t.declared(t.roles[declaration.role], at, termsVersionLabel(declaration.termsVersion, locale)), formatDate(declaration.declaredAt, locale))}
+            </p>`
+      }
       ${
         addOn === undefined
-          ? html`<fieldset class="grid gap-1 text-sm">
-              <legend class="font-medium">${t.role}</legend>
-              ${RIGHTS_ROLES.filter((role) => role !== 'addon-author').map(
-                (role) =>
-                  html`<label class="flex items-center gap-2">
-                    <input
-                      class="input"
-                      type="radio"
-                      name="role"
-                      value=${role}
-                      ?checked=${role === rightsValue('role', declaration?.role === 'licensed-distributor' ? 'licensed-distributor' : 'author')}
-                      required
-                    />${t.roles[role]}
-                  </label>`,
-              )}
-            </fieldset>`
+          ? roleChoice(locale, {
+              chosen: sentRights === undefined ? declaration?.role : sentRights.values.role,
+              invalid: form?.error.fields.includes('role') === true,
+              previous: declaration === null ? input?.previousRole : undefined,
+              required: input !== undefined,
+            })
           : html`<p class="text-sm">
               ${t.roles['addon-author']}${
                 addOn.base === null
@@ -763,37 +791,75 @@ function registrationOptions(
             </p>`
       }
       ${addOn === undefined ? nothing : html`<p class="text-muted-foreground text-sm">${t.settings.addOnUses}</p>`}
-      <fieldset class="grid gap-1 text-sm">
-        ${RIGHTS_USES.filter((use) => addOn === undefined || use !== 'bemuseDistribution').map(
-          (use) =>
-            html`<label class="flex items-center gap-2">
-              <input
-                class="input"
-                type="checkbox"
-                name="uses"
-                ?required=${input === undefined && use === 'webPlayback'}
-                value=${use}
-                ?checked=${used(use)}
-                aria-invalid=${invalid(use)}
-              />${t.uses[use]}
-            </label>`,
-        )}
-      </fieldset>
+      ${
+        showUses
+          ? html`<fieldset class="grid min-w-0 gap-3 text-sm">
+              <legend class="mb-2 font-medium">${t.permittedUses}</legend>
+              ${permissionOrder
+                .filter((use) => addOn === undefined || use !== 'bemuseDistribution')
+                .map((use) => {
+                  const fixed = use === 'webPlayback' && fixedPlayback;
+                  return html`<label
+                    class=${fixed ? 'flex items-start gap-2 border-b pb-3' : 'flex cursor-pointer items-start gap-2'}
+                  >
+                    <input
+                      class="input mt-0.5 shrink-0"
+                      type="checkbox"
+                      name="uses"
+                      value=${use}
+                      ?checked=${fixed || used(use)}
+                      ?disabled=${fixed}
+                      aria-invalid=${invalid(use)}
+                      aria-describedby=${'use-hint-' + use}
+                    />
+                    <span class="grid gap-0.5">
+                      <span
+                        >${t.uses[use]}
+                        ${fixed ? html`<span class="badge" data-variant="secondary">${t.required}</span>` : nothing}</span
+                      >
+                      <span id=${'use-hint-' + use} class="text-muted-foreground text-xs">${t.useHints[use]}</span>
+                    </span>
+                  </label>`;
+                })}
+              ${fixedPlayback ? html`<input type="hidden" name="uses" value="webPlayback" />` : nothing}
+            </fieldset>`
+          : nothing
+      }
     </fieldset>
-    <fieldset class="grid gap-2">
-      <legend class="font-medium">${t.publish.heading}</legend>
-      <label class="grid gap-1 text-sm">
-        ${t.publish.visibility}
-        <select class="select" name="releaseVisibility" aria-invalid=${invalid('releaseVisibility')} required>
-          ${visibilityOptions(t, visibility ?? 'public', visibilities)}
-        </select>
-      </label>
-      <label class="flex items-center gap-2 text-sm">
-        <input class="input" type="checkbox" name="publicPackageAllowed" value="yes" ?checked=${publicPackageAllowed} />
-        ${t.settings.packageAllowed}
-      </label>
-      ${addOn === undefined ? addOnPolicyField(locale, addOnPolicy) : nothing}
-    </fieldset>
+    <div class="grid min-w-0 content-start gap-1.5 sm:gap-2" data-visibility-panel>
+      ${
+        visibilities.length === 0
+          ? nothing
+          : html`<fieldset class="grid min-w-0 gap-1.5 sm:gap-2">
+              <legend class="font-medium">${t.publish.visibilityHeading}</legend>
+              <p class="text-muted-foreground text-sm">${t.publish.visibilityLead}</p>
+              ${visibilities.map(
+                (value) =>
+                  html`<label
+                    class="flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-sm sm:gap-3 sm:px-3 sm:py-2 has-checked:border-primary has-checked:bg-muted"
+                  >
+                    <input
+                      type="radio"
+                      class="input shrink-0"
+                      name="releaseVisibility"
+                      value=${value}
+                      ?checked=${(visibility ?? 'public') === value}
+                      required
+                      aria-invalid=${invalid('releaseVisibility')}
+                    />
+                    ${actionIcon(visibilityIcons[value])}
+                    <span class="grid gap-0.5">
+                      <span class="font-medium"
+                        >${value === 'unlisted' ? t.publish.unlisted : t.publish.visibilities[value]}</span
+                      >
+                      <span class="text-muted-foreground text-xs">${t.publish.visibilityHints[value]}</span>
+                    </span>
+                  </label>`,
+              )}
+            </fieldset>`
+      }
+      ${visibilities.length === 0 ? nothing : publicTrackSettings(locale, t, (visibility ?? 'public') === 'public', publicPackageAllowed, addOn === undefined && !(input && FINAL_DRAFT_STATES.has(input.draft.state)) ? addOnPolicy : undefined)}
+    </div>
   `;
 }
 
@@ -802,17 +868,19 @@ function bulkForm(
   locale: Locale,
   termsVersion: string,
   visibilities: readonly ReleaseVisibility[] = RELEASE_VISIBILITIES,
+  publishes = false,
 ) {
-  return html`<form hidden data-bulk-form>
-    <div class="grid gap-3">
-      <p class="text-sm">${t.bulkLead}</p>
-      <ol class="max-h-48 overflow-y-auto text-sm" data-bulk-folders></ol>
-      <input type="hidden" name="termsVersion" value=${termsVersion} />
-      <input type="hidden" name="intent" value="process" />
-      ${registrationOptions(t, locale, undefined, visibilities)} ${termsNote(t, t.termsSaveNote)}
-      <div class="flex flex-wrap gap-2">
-        <button class="btn" type="submit">${t.bulkStart}</button>
-        <button class="btn" type="reset" data-variant="outline">${t.chooseFolder}</button>
+  return html`<form hidden data-bulk-form data-publishes=${publishes ? '' : nothing} class="min-h-0">
+    <div class="flex h-full min-h-0 flex-col gap-2 sm:gap-3">
+      <div class="grid min-h-0 content-start gap-1.5 overflow-y-auto sm:gap-3" data-bulk-content>
+        <div data-bulk-folders></div>
+        <input type="hidden" name="termsVersion" value=${termsVersion} />
+        <input type="hidden" name="intent" value="process" />
+        ${registrationOptions(t, locale, undefined, visibilities)}
+      </div>
+      <div class="mt-auto grid shrink-0 gap-2">
+        <div data-bulk-terms class="border-t pt-2 [&>p]:text-xs">${termsNote(t, t.bulkTerms)}</div>
+        <div data-bulk-actions></div>
       </div>
     </div>
   </form>`;
@@ -822,6 +890,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
   const { draft, form } = input;
   if (!registrationShown(input)) return nothing;
   const finalized = FINAL_DRAFT_STATES.has(draft.state);
+  const problems = problemsOf(input);
   // Sent before the scan finishes, the registration carries the draft on to its release without another step.
   const process = REGISTERING_STATES.has(draft.state) && !settingsWaitForJob(draft);
   // Someone who may publish sends the registration again to apply its visibility; the page has no other way to publish.
@@ -835,38 +904,81 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
     (form?.section === 'information' || form?.section === 'settings' ? form.values[name] : track[name]) ??
     scanned[name] ??
     '';
-  const invalid = (name: string) => (form?.error.fields.includes(name) ? 'true' : nothing);
-  const field = (name: 'title' | 'artist' | 'genre', label: string) =>
-    html`<label class="grid gap-1 text-sm"
-      >${label}
-      <input
-        class="input"
-        name=${name}
-        maxlength="256"
-        autocomplete="off"
-        value=${trackValue(name)}
-        aria-invalid=${invalid(name)}
-      />
-    </label>`;
+  const release = input.release;
+  const permissions = input.mayPublish && release?.state === 'published' ? input.permissions : undefined;
+  const editVisibility = release?.state === 'published' && input.publicGranted !== undefined;
   // The dialog's footer holds the button, at its bottom right, outside the section the client replaces.
   const submit = finalized
     ? nothing
-    : html`<button
-        class="btn"
-        form=${SETTINGS_FORM_ID}
-        name="intent"
-        value=${process ? 'process' : resubmit ? 'publish' : 'save'}
-        type="submit"
-        ?disabled=${settingsLocked(draft)}
-      >
-        ${actionIcon(publishes ? 'Upload' : process ? 'Play' : 'Save')}
-        ${publishes ? t.settings.start : process ? t.settings.prepare : t.save}
-      </button>`;
+    : html`<div
+          data-registration-notes
+          class="text-muted-foreground grid w-full gap-1 border-t pt-2 text-xs [&>p]:text-xs"
+        >
+          ${problems?.kind === 'partial' ? fileProblemLine(locale, problems) : nothing}
+          ${termsNote(t, publishes ? t.termsRegister : t.termsSaveNote)}
+          ${publishes ? registerNote(t, input.addOn) : process ? html`<p>${t.settings.backgroundEditor}</p>` : nothing}
+        </div>
+        <div class="min-w-fit flex-1" data-registration-actions></div>
+        <button
+          class="btn group/submit"
+          form=${SETTINGS_FORM_ID}
+          name="intent"
+          value=${process ? 'process' : resubmit ? 'publish' : 'save'}
+          type="submit"
+          ?disabled=${settingsLocked(draft)}
+        >
+          <span class="inline-flex items-center gap-2 group-aria-busy/submit:hidden"
+            >${actionIcon(publishes ? 'Upload' : process ? 'Play' : 'Save')}
+            ${publishes ? registerLabel(t, input.addOn) : process ? t.settings.prepare : t.save}</span
+          >
+          <span class="hidden items-center gap-2 group-aria-busy/submit:inline-flex"
+            ><span class=${WAITING_RING_CLASS} aria-hidden="true"></span
+            >${publishes ? t.settings.registering : t.settings.saving}</span
+          >
+        </button>`;
   return settingsDialog(
     t,
     registrationNeeded(input),
     submit,
-    html`<form
+    html`${
+        editVisibility
+          ? html`<div class="mb-4 border-b pb-4">
+              ${visibilityControl(
+                `/drafts/${draft.id}/visibility`,
+                {
+                  label: t.publish.visibilityHeading,
+                  choices: t.publish.visibilities,
+                  note: t.publish.visibilityNote,
+                  submit: t.publish.saveChanges,
+                },
+                release.visibility,
+                { releaseId: release.id },
+                publicTrackSettings(
+                  locale,
+                  t,
+                  release.visibility === 'public',
+                  input.publicGranted === true,
+                  input.addOn === undefined && input.mayPublish ? input.trackAddOnPolicy : undefined,
+                  true,
+                ),
+              )}
+            </div>`
+          : nothing
+      }
+      ${
+        release == null || permissions === undefined
+          ? nothing
+          : permissionsForm(t, locale, {
+              draftId: draft.id,
+              releaseId: release.id,
+              termsVersion: draft.rights.termsVersion,
+              addOn: input.addOn !== undefined,
+              held: release.held,
+              permissions,
+              terms: termsNote(t, t.termsSaveNote),
+            })
+      }
+      <form
         class="grid gap-3"
         id=${SETTINGS_FORM_ID}
         method="post"
@@ -879,66 +991,22 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
         ${form === undefined ? nothing : formErrorAlert(t, form.error)}
         <input type="hidden" name="generation" value=${String(draft.generation)} />
         <input type="hidden" name="termsVersion" value=${draft.rights.termsVersion} />
-        ${settingsFields(
-          t,
-          draft,
-          html`<fieldset class="grid gap-2">
-              <legend class="font-medium">${t.information}</legend>
-              <p class="text-muted-foreground text-sm">${t.settings.trackLead}</p>
-              <div class="grid gap-2 sm:grid-cols-3">
-                ${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
-              </div>
-            </fieldset>
-            ${registrationOptions(t, locale, input)}
-            ${
-              finalized
-                ? nothing
-                : html`${termsNote(t, t.termsSaveNote)}
-                  ${
-                    publishes || process
-                      ? html`<p class="text-muted-foreground text-sm">
-                          ${publishes ? t.settings.background : t.settings.backgroundEditor}
-                        </p>`
-                      : nothing
-                  } `
-            }`,
-        )}
-      </form>
-      ${finalized ? publishedAddOnPolicyForm(t, locale, input) : nothing}`,
+        ${settingsWaitForJob(draft) ? html`<p class="text-muted-foreground text-sm">${t.settingsWait}</p>` : nothing}
+        <fieldset class="grid min-w-0 gap-3" ?disabled=${settingsLocked(draft)}>
+          <fieldset class="grid min-w-0 gap-3" data-information-panel>
+            ${input.changes === undefined || finalized ? nothing : changesNote(locale, input.changes)}
+            ${problems?.kind === 'partial' ? fileProblemNote(locale, problems) : nothing}
+            <legend class="font-medium">${t.information}</legend>
+            ${input.report && !finalized ? html`<p class="text-muted-foreground text-sm">${t.settings.trackLead}</p>` : nothing}
+            ${informationFields(t, trackValue, (name) => form?.error.fields.includes(name) === true)}
+            ${finalized ? nothing : html`<p class="text-muted-foreground text-sm">${t.settings.trackHint}</p>`}
+          </fieldset>
+          ${registrationOptions(t, locale, input, editVisibility ? [] : RELEASE_VISIBILITIES, permissions === undefined)}
+        </fieldset>
+      </form> `,
   );
 }
 
-/** The add-on policy the track takes once the registration is published. */
-function addOnPolicyField(locale: Locale, selected: string) {
-  const b = browseText(locale).addOns;
-  return html`<label class="grid gap-1 text-sm">
-    ${b.policy}
-    <select class="select" name="addOnPolicy">
-      ${ADD_ON_POLICIES.map(
-        (policy) => html`<option value=${policy} ?selected=${policy === selected}>${b.policies[policy]}</option>`,
-      )}
-    </select>
-  </label>`;
-}
-
-/** A published registration's form is locked; its track's add-on policy still changes here. */
-function publishedAddOnPolicyForm(t: PageText, locale: Locale, input: DraftPageInput) {
-  if (input.addOn !== undefined || input.trackAddOnPolicy === undefined || input.mayPublish !== true) return nothing;
-  return html`<form
-    class="grid gap-3"
-    method="post"
-    action=${`/drafts/${input.draft.id}/add-on-policy`}
-    hx-post=${`/drafts/${input.draft.id}/add-on-policy`}
-    hx-target=${IN_PLACE_TARGET}
-    hx-select=${IN_PLACE_TARGET}
-    hx-swap=${IN_PLACE_SWAP}
-  >
-    ${addOnPolicyField(locale, input.trackAddOnPolicy)}
-    <div><button class="btn" type="submit">${actionIcon('Save')} ${t.save}</button></div>
-  </form>`;
-}
-
-const SETTINGS_DIALOG_ID = 'settings-dialog';
 const SETTINGS_FORM_ID = 'settings-form';
 
 /**
@@ -956,6 +1024,7 @@ export function registrationNeeded(input: DraftPageInput): boolean {
   const { draft } = input;
   if (!registrationShown(input)) return false;
   if (input.form !== undefined) return true;
+  if (problemsOf(input)?.kind === 'blocked') return false;
   // While a job runs the page polls itself; the registration opens once the job is done.
   if (draftPageRefreshes(input)) return false;
   if ((draft.state === 'SCANNED' || draft.state === 'READY') && !registrationDeclared(draft)) return true;
@@ -975,22 +1044,6 @@ const registrationDeclared = (draft: DraftView) =>
   draft.rights.missingUses.length === 0 &&
   draft.config.rights?.webPlayback === true;
 
-/** A button that opens the registration dialog. */
-function settingsOpener(t: PageText, label: string = t.settings.open) {
-  return html`<button
-    class="btn w-fit"
-    data-variant="outline"
-    data-size="sm"
-    type="button"
-    aria-haspopup="dialog"
-    command="show-modal"
-    commandfor=${SETTINGS_DIALOG_ID}
-    data-dialog-open=${SETTINGS_DIALOG_ID}
-  >
-    ${actionIcon('Settings')} ${label}
-  </button>`;
-}
-
 /**
  * The registration, out of the page until it is needed: a dialog that opens on its own when the next step waits for
  * it (`data-open-on-load`), and from its button otherwise. The client replaces `section#settings` with the section the
@@ -998,68 +1051,34 @@ function settingsOpener(t: PageText, label: string = t.settings.open) {
  */
 function settingsDialog(t: PageText, open: boolean, submit: TemplateResult | typeof nothing, body: TemplateResult) {
   return html`<dialog
-    class="dialog"
+    class=${`dialog ${OUTCOME_GROUP}`}
     id=${SETTINGS_DIALOG_ID}
     aria-labelledby="settings-heading"
     data-open-on-load=${open ? '' : nothing}
   >
-    <div class="max-w-2xl overflow-y-auto">
-      <header><h2 id="settings-heading">${t.settings.heading}</h2></header>
-      <section class="grid gap-4" id="settings">${body}</section>
-      <footer>
-        <form method="dialog">
-          <button class="btn" data-variant="outline">${actionIcon('X')} ${t.close}</button>
-        </form>
-        ${submit}
-      </footer>
+    <div class="h-[min(47rem,calc(100dvh-2rem))] w-full max-w-2xl overflow-hidden gap-3! max-sm:gap-2! max-sm:p-4!">
+      <header class="gap-3!">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="settings-heading">${t.settings.heading}</h2>
+          <form method="dialog">
+            <button class="btn" data-variant="ghost" data-size="icon" aria-label=${t.close} title=${t.close}>
+              ${actionIcon('X')}
+            </button>
+          </form>
+        </div>
+        <div data-registration-steps></div>
+      </header>
+      <section class="-mx-1 min-h-0 overflow-y-auto p-1" id="settings">${body}</section>
+      <footer class="flex-row! flex-wrap! items-center gap-2! max-sm:pt-0!">${submit}</footer>
     </div>
   </dialog>`;
-}
-
-function prepareStatus(t: PageText, locale: Locale, input: DraftPageInput) {
-  const job = currentJob(input, 'prepare');
-  if (job === null || job.state === 'succeeded') return nothing;
-  const lastError = (job.progress as { lastError?: string }).lastError;
-  const form = (action: 'cancel' | 'retry') =>
-    html`<form
-      method="post"
-      action=${`/jobs/${job.id}/${action}`}
-      hx-post=${`/jobs/${job.id}/${action}`}
-      hx-target=${IN_PLACE_TARGET}
-      hx-select=${IN_PLACE_TARGET}
-      hx-swap=${IN_PLACE_SWAP}
-    >
-      <button class="btn" data-variant=${action === 'cancel' ? 'outline' : nothing} data-size="sm" type="submit">
-        ${actionIcon(action === 'cancel' ? 'X' : 'RotateCw')}
-        ${action === 'cancel' ? t.prepare.cancel : t.prepare.retry}
-      </button>
-    </form>`;
-  switch (job.state) {
-    case 'queued':
-      if (job.retryAt !== null) {
-        return html`${waitingStatus(withValue(t.jobDeferred, formatDate(job.retryAt, locale)))} ${form('retry')}
-        ${form('cancel')}`;
-      }
-    // falls through
-    case 'running':
-      return html`${waitingStatus(job.state === 'queued' ? t.prepare.queued : t.prepare.running)}
-      ${job.state === 'running' ? jobProgressView(t, job) : nothing} ${form('cancel')}`;
-    case 'failed':
-      return html`<div class="alert" data-variant="destructive" role="alert">
-          <section>${t.prepare.failed(lastError)}</section>
-        </div>
-        ${form('retry')}`;
-    case 'cancelled':
-      return html`<p class="text-sm">${t.prepare.cancelled}</p>
-        ${form('retry')}`;
-  }
 }
 
 /**
  * How many charts the Bemuse export has and why each other one is left out (docs/registry-spec.md section 6.1), for a
  * preparation whose rights ask for Bemuse delivery.
  */
-function bemuseExportView(t: PageText, prepared: PrepareSummary | null) {
+function bemuseExportView(t: PageText, prepared: { bemuse?: PrepareSummary['bemuse'] | undefined } | null) {
   const bemuse = prepared?.bemuse;
   if (bemuse === undefined) return nothing;
   const texts = t.prepare.bemuse;
@@ -1089,87 +1108,91 @@ function prepareSection(t: PageText, input: DraftPageInput) {
   const { draft, prepared } = input;
   // The progress section shows any running or failed job. This section holds the actions after a scan.
   if (draft.state !== 'SCANNED' && draft.state !== 'READY') return nothing;
+  if (problemsOf(input)?.kind === 'blocked') return nothing;
   const declared = registrationDeclared(draft);
   // A sent registration is prepared by the Registry in its turn (one draft per Publisher at a time): a button would only
   // be refused while another draft prepares.
-  const queued = draft.state === 'SCANNED' && declared && draft.config.releaseVisibility !== undefined;
-  const start = queued
-    ? nothing
-    : !declared
-      ? html`<p class="text-muted-foreground text-sm">${t.prepare.needsRights}</p>
-          ${settingsOpener(t)}`
-      : html`<form
-          method="post"
-          action=${`/drafts/${draft.id}/prepare`}
-          hx-post=${`/drafts/${draft.id}/prepare`}
-          hx-target=${IN_PLACE_TARGET}
-          hx-select=${IN_PLACE_TARGET}
-          hx-swap=${IN_PLACE_SWAP}
-        >
-          <input type="hidden" name="generation" value=${String(draft.generation)} />
-          <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : nothing} type="submit">
-            ${actionIcon(draft.state === 'READY' ? 'RotateCw' : 'Play')}
-            ${draft.state === 'READY' ? t.prepare.again : t.prepare.start}
-          </button>
-        </form>`;
-  const ready =
-    draft.state !== 'READY' || prepared === null
-      ? nothing
-      : html`<p class="text-sm">${t.prepare.summary(prepared.charts, prepared.blobs)}</p>
-          ${
-            prepared.excludedCharts.length === 0
-              ? nothing
-              : html`<p class="text-sm">
-                  ${t.prepare.excluded} ${prepared.excludedCharts.map((chart) => html`<code>${chart.path}</code> `)}
-                </p>`
-          }
-          ${bemuseExportView(t, prepared)}
-          ${playEmbedFrame(`/drafts/${draft.id}/preview-embed`, t.prepare.previewTitle)}
-          <form method="post" action=${`/drafts/${draft.id}/try`} target="_blank">
-            <button class="btn" data-variant="outline" type="submit">${actionIcon('Play')} ${t.prepare.tryIt}</button>
-          </form>`;
+  if (waitingForPreparation(draft)) return nothing;
+  if (waitsForReview(draft) && draft.rights.declaration === null)
+    return section(
+      'prepare',
+      t.prepare.reviewHeading,
+      html`<p class="text-sm">${t.prepare.reviewLead}</p>
+        ${settingsOpener(t, t.settings.review)}`,
+    );
+  const start = !declared
+    ? html`<p class="text-muted-foreground text-sm">${t.prepare.needsRights}</p>
+        ${settingsOpener(t)}`
+    : html`<form
+        method="post"
+        action=${`/drafts/${draft.id}/prepare`}
+        hx-post=${`/drafts/${draft.id}/prepare`}
+        hx-target=${IN_PLACE_TARGET}
+        hx-select=${IN_PLACE_TARGET}
+        hx-swap=${IN_PLACE_SWAP}
+      >
+        <input type="hidden" name="generation" value=${String(draft.generation)} />
+        <button class="btn" data-variant=${draft.state === 'READY' ? 'outline' : nothing} type="submit">
+          ${actionIcon(draft.state === 'READY' ? 'RotateCw' : 'Play')}
+          ${draft.state === 'READY' ? t.prepare.again : t.prepare.start}
+        </button>
+      </form>`;
+  if (draft.state !== 'READY' || prepared === null) return section('prepare', t.prepare.heading, start);
   return section(
     'prepare',
-    t.prepare.heading,
-    html`<p class="text-muted-foreground text-sm">${t.prepare.lead}</p>
-      ${queued ? waitingStatus(t.settings.waiting, true) : nothing} ${ready} ${start}`,
+    t.prepare.readyHeading,
+    html`<div class="grid min-w-0 gap-3 text-sm">
+      <p class="flex items-start gap-2">
+        <span class="shrink-0 text-emerald-600 dark:text-emerald-400">${actionIcon('Check')}</span>
+        ${t.prepare.lead}
+      </p>
+      <p class="font-medium">${t.prepare.summary(prepared.charts, prepared.blobs)}</p>
+      ${bemuseExportView(t, prepared)} ${playEmbedFrame(`/drafts/${draft.id}/preview-embed`, t.prepare.previewTitle)}
+      <div class="flex flex-col items-start gap-2 sm:flex-row sm:gap-4">
+        <form
+          class="grid justify-items-start gap-2"
+          method="post"
+          action=${`/drafts/${draft.id}/try`}
+          target="_blank"
+          rel="noopener"
+        >
+          <button class="btn" type="submit" aria-describedby="preview-link-note">
+            ${actionIcon('Play')} ${t.prepare.tryIt} ${actionIcon('ExternalLink')}
+          </button>
+          <p class="text-muted-foreground text-xs" id="preview-link-note">${t.prepare.linkNote}</p>
+        </form>
+        ${start}
+      </div>
+    </div>`,
   );
 }
 
-/** How others reach a published Release: what its visibility means, a Be-Music Play link to copy, and both pages. */
-function shareView(t: PageText, visibility: ReleaseView['visibility'], share: DraftShareLinks | undefined) {
-  const trackURL = share?.trackURL ?? null;
-  const playURL = share?.playURL ?? null;
-  return html`<div class="grid gap-2" data-share>
-    <h3 class="text-sm font-medium">${t.publish.share}</h3>
-    <p class="text-muted-foreground text-sm">${t.publish.shareLead[visibility]}</p>
-    ${
-      playURL === null
-        ? nothing
-        : html`<label class="grid gap-1 text-sm"
-            >${t.publish.playLink} <input class="input font-mono text-xs" readonly value=${playURL}
-          /></label>`
-    }
-    ${
-      trackURL === null && playURL === null
-        ? nothing
-        : html`<div class="flex flex-wrap gap-2">
-            ${trackURL === null ? nothing : html`<a class="text-sm font-medium underline underline-offset-4" href=${trackURL}>${t.publish.openTrack}</a>`}
-            ${
-              playURL === null
-                ? nothing
-                : html`<a
-                    class="text-sm font-medium underline underline-offset-4"
-                    href=${playURL}
-                    target="_blank"
-                    rel="noopener"
-                    >${t.publish.openPlay}</a
-                  >`
-            }
-          </div>`
-    }
+function releaseSummary(t: PageText, locale: Locale, release: ReleaseView) {
+  const removed = release.state === 'yanked';
+  const message = removed
+    ? release.yankedAt === null
+      ? t.publish.yanked('')
+      : withValue(t.publish.yanked, formatDate(release.yankedAt, locale, true))
+    : release.held
+      ? t.publish.held
+      : t.publish.description[release.visibility];
+  return html`<div class="grid gap-2 text-sm">
+    <p class="flex items-start gap-2" role="status">
+      ${removed ? nothing : release.held ? html`<span class="text-destructive shrink-0">${actionIcon('TriangleAlert')}</span>` : html`<span class="shrink-0 text-emerald-600 dark:text-emerald-400">${actionIcon('Check')}</span>`}
+      <span>${message}</span>
+    </p>
+    <div class="flex flex-wrap gap-2">
+      <span class="badge" data-variant="secondary">${t.publish.revision(release.revision)}</span>
+      ${removed || release.held ? nothing : html`<span class="badge gap-1" data-variant="secondary">${actionIcon(visibilityIcons[release.visibility])} ${t.publish.visibilities[release.visibility]}</span>`}
+    </div>
   </div>`;
 }
+
+/** The Bemuse export the Release delivers: none once it may not be, and the latest one where it was allowed later. */
+const releaseExport = ({ permissions, prepared }: DraftPageInput) =>
+  permissions === undefined
+    ? prepared
+    : { bemuse: permissions.current.bemuseDistribution ? (permissions.bemuse ?? prepared?.bemuse) : undefined };
 
 /**
  * Publishing a prepared draft, and the Release it became (docs/registry-spec.md section 3.1): the visibility to publish
@@ -1178,90 +1201,66 @@ function shareView(t: PageText, visibility: ReleaseView['visibility'], share: Dr
 function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
   const { draft, release } = input;
   if (release !== undefined && release !== null) {
-    const state =
-      release.state === 'yanked'
-        ? release.yankedAt === null
-          ? t.publish.yanked('')
-          : withValue(t.publish.yanked, formatDate(release.yankedAt, locale))
-        : release.held
-          ? t.publish.held
-          : t.publish.published(release.revision, t.publish.visibilities[release.visibility]);
+    const heading = release.state === 'yanked' ? t.states.YANKED : release.held ? t.publish.review : t.publish.heading;
     return section(
       'publish',
-      t.publish.heading,
-      html`<p class="text-sm" role="status">${state}</p>
-        ${
-          release.state === 'yanked'
-            ? nothing
-            : html`${release.held ? nothing : shareView(t, release.visibility, input.share)}
-                ${bemuseExportView(t, input.prepared)}
-                ${input.embedURL === undefined ? nothing : playEmbedFrame(input.embedURL, t.publish.previewTitle)}
-                <p class="text-sm"><a href=${release.manifestURL}>${t.publish.manifest}</a></p>
-                <p class="text-sm">${t.publish.releaseId} <code data-release-id>${release.id}</code></p>
-                ${
-                  input.publicGranted === undefined
-                    ? nothing
-                    : visibilityControl(
-                        `/drafts/${draft.id}/visibility`,
-                        {
-                          label: t.publish.visibility,
-                          choices: t.publish.visibilities,
-                          note: t.publish.visibilityNote,
-                          submit: t.publish.changeVisibility,
-                        },
-                        release.visibility,
-                        { releaseId: release.id },
-                      )
-                }
-                ${
-                  input.publicGranted === undefined
-                    ? nothing
-                    : grantControl(locale, {
-                        draftId: draft.id,
-                        releaseId: release.id,
-                        publicGranted: input.publicGranted,
-                      })
-                }
-                ${updateControl(t, draft)}
-                ${takeDownControl(`/drafts/${draft.id}/take-down`, t.publish.takeDown, { releaseId: release.id })}`
-        }`,
+      heading,
+      html`${releaseSummary(t, locale, release)}
+      ${release.state === 'yanked' || release.held ? nothing : openView(locale, input.share)}
+      ${permissionsStatus(t, locale, input.permissions)}
+      ${
+        release.state === 'yanked'
+          ? nothing
+          : html`${excludedCharts(locale, input.prepared?.excludedCharts ?? [], input.report)}
+              ${release.held ? nothing : shareView(locale, input.share)} ${bemuseExportView(t, releaseExport(input))}
+              ${input.embedURL === undefined ? nothing : playEmbedFrame(input.embedURL, t.publish.previewTitle)}
+              <details class="min-w-0 text-sm">
+                <summary class="cursor-pointer font-medium">${t.publish.technical}</summary>
+                <div class="mt-2 grid gap-2">
+                  ${release.held ? nothing : html`<a class="w-fit underline underline-offset-4" href=${release.manifestURL}>${t.publish.manifest}</a>`}
+                  <p class="break-all">${t.publish.releaseId} <code data-release-id>${release.id}</code></p>
+                </div>
+              </details>`
+      }
+      ${earlierRevisionsView(locale, input.earlier)}`,
     );
   }
   if (draft.state !== 'READY' || input.prepared === null) return nothing;
-  if (input.addOn !== undefined && !input.addOn.allowed) {
-    const unavailable = input.addOn.base === null || input.addOn.base.add_on_policy === 'closed';
-    return section(
-      'publish',
-      t.publish.heading,
-      html`<p class="text-sm" role="status">
-        ${
-          input.addOn.rejected
-            ? t.settings.addOnRejected
-            : unavailable
-              ? t.settings.addOnClosed
-              : t.settings.addOnAwaiting
-        }
-      </p>`,
-    );
-  }
-  if (input.autoPublication !== undefined) {
-    return section(
-      'publish',
-      t.publish.heading,
-      input.autoPublication === 'pending'
-        ? waitingStatus(t.settings.publishing)
-        : html`<p class="text-sm" role="status">${t.settings.publishBlocked}</p>`,
-    );
-  }
-  // The registration's visibility is applied when the registration is sent: a draft that waits here waits for someone
-  // who may publish to send it.
+  const visibility = draft.config.releaseVisibility;
+  const approval = input.addOn && !input.addOn.allowed ? input.addOn : undefined;
+  const pending = input.autoPublication === 'pending';
+  const held = input.autoPublication === 'held';
+  const stopped = input.autoPublication !== undefined && !pending && !held;
+  const canReview = !approval && !pending && !held && input.mayPublish === true;
+  const status = (message: string, warning = false) =>
+    html`<p class="flex items-start gap-2 text-sm" role=${warning ? 'alert' : 'status'}>
+      ${warning ? html`<span class="text-destructive shrink-0">${actionIcon('TriangleAlert')}</span>` : nothing}
+      ${message}
+    </p>`;
+  const notice = () => {
+    if (approval) {
+      if (approval.rejected) return status(t.settings.addOnRejected, true);
+      if (!approval.base || approval.base.add_on_policy === 'closed') return status(t.settings.addOnClosed, true);
+      return status(t.settings.addOnAwaiting);
+    }
+    if (input.autoPublication === 'pending') return waitingStatus(t.settings.publishing);
+    if (input.autoPublication !== undefined) return status(publicationStopped(t, input.autoPublication), stopped);
+    return status(canReview ? t.settings.sendToPublish : t.settings.awaitingPublisher);
+  };
   return section(
     'publish',
-    t.publish.heading,
-    html`<p class="text-sm" role="status">
-        ${input.mayPublish === false ? t.settings.awaitingPublisher : t.settings.sendToPublish}
-      </p>
-      ${input.mayPublish === false ? nothing : settingsOpener(t)}`,
+    t.settings.finish,
+    html`${
+      visibility === undefined
+        ? nothing
+        : html`<p class="flex items-center gap-2 text-sm">
+            ${t.publish.visibility}
+            <span class="badge gap-1" data-variant="secondary"
+              >${actionIcon(visibilityIcons[visibility])} ${t.publish.visibilities[visibility]}</span
+            >
+          </p>`
+    }
+    ${notice()} ${canReview ? settingsOpener(t, stopped ? t.settings.reviewAgain : t.settings.review) : nothing}`,
   );
 }
 
@@ -1299,6 +1298,21 @@ const STEP_MARK: Record<StepState, string> = { done: '✓', current: '●', wait
 function progressSection(t: PageText, locale: Locale, input: DraftPageInput) {
   const { draft } = input;
   const steps = progressSteps(draft.state);
+  const scan = currentJob(input, 'scan');
+  if (scan?.state === 'failed' || scan?.state === 'cancelled') {
+    steps.upload = 'done';
+    steps.scan = scan.state === 'failed' ? 'failed' : 'waiting';
+  }
+  const preparation = currentJob(input, 'prepare');
+  if (preparation?.state === 'failed' || preparation?.state === 'cancelled') {
+    steps.upload = steps.scan = 'done';
+    steps.prepare = preparation.state === 'failed' ? 'failed' : 'waiting';
+  }
+  if (waitsForReview(draft)) steps.prepare = 'waiting';
+  if (problemsOf(input)?.kind === 'blocked') {
+    steps.scan = 'failed';
+    steps.prepare = 'waiting';
+  }
   const names = ['upload', 'scan', 'prepare', 'ready'] as const;
   return section(
     'progress',
@@ -1312,27 +1326,50 @@ function progressSection(t: PageText, locale: Locale, input: DraftPageInput) {
               data-step-state=${steps[name]}
               aria-current=${steps[name] === 'current' ? 'step' : nothing}
             >
-              <span aria-hidden="true">${STEP_MARK[steps[name]]}</span> ${t.progress.steps[name]}
+              <span
+                aria-hidden="true"
+                class=${steps[name] === 'done' ? 'text-emerald-600 dark:text-emerald-400' : nothing}
+                >${STEP_MARK[steps[name]]}</span
+              >
+              ${t.progress.steps[name]}
               <span class="sr-only">(${t.progress.stepState[steps[name]]})</span>
             </li>`,
         )}
       </ol>
-      ${scanStatus(t, locale, input)} ${prepareStatus(t, locale, input)}
-      ${
-        draft.state === 'READY' && input.autoPublication === undefined && input.mayPublish !== false
-          ? html`<p class="text-sm" role="status">${t.progress.ready}</p>`
-          : draft.state === 'PUBLISHED'
-            ? html`<p class="text-sm" role="status">${t.progress.published}</p>`
-            : nothing
-      }`,
+      ${jobStatus(t, locale, input)}`,
   );
 }
+
+/** Whether the page has the dialog that adds or replaces files: where its files section is not shown. */
+const filesDialogShown = (input: DraftPageInput, problems: FileProblems | undefined) =>
+  problems !== undefined ||
+  preparationFailed(input) ||
+  (input.changes !== undefined && !showsFileSection(input.draft.state, problems));
+
+/** What an update changes in the track's files, once it has files. */
+function changesSection(locale: Locale, input: DraftPageInput, problems: FileProblems | undefined) {
+  const { draft, uploads, changes } = input;
+  if (changes === undefined || uploads.length === 0) return nothing;
+  return updateFilesSection(locale, {
+    draftId: draft.id,
+    generation: draft.generation,
+    changes,
+    // The files wait for their check only while they are collected, and only once each has arrived.
+    check: draft.state === 'UPLOADING' && uploads.every((upload) => upload.state === 'completed'),
+    replace: filesDialogShown(input, problems),
+  });
+}
+
+/** What a draft's page calls it, as the author's lists do: by the title set or published, never by a single chart's. */
+export const draftPageName = (t: PageText, { draft, publishedTitle }: DraftPageInput): string =>
+  draftName(t, { state: draft.state, title: draft.config.track?.title || publishedTitle });
 
 /** One draft: its files and upload, the scan's results, its information, its rights and its preparation (section 3.1). */
 export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
   const t = pageText(locale);
   const { draft } = input;
   const report = input.report;
+  const problems = problemsOf(input);
   const crumbs: PageContent['crumbs'] = [
     { label: t.drafts, href: STUDIO_TRACKS_PATH },
     ...(draft.package === null
@@ -1344,16 +1381,16 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
             kind: 'package' as const,
           },
         ]),
-    { label: draft.config.track?.title ?? t.untitled, kind: 'track' },
+    { label: draftPageName(t, input), kind: 'track' },
   ];
   const body = html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${draft.config.track?.title ?? t.untitled}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">${draftPageName(t, input)}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, input.issuer)}
-        ${stateBadge(t, draft.state)}
+        ${stateBadge(t, problems?.kind === 'blocked' ? 'NEEDS_FIX' : draft.state, waitsForReview(draft) && problems?.kind !== 'blocked' ? t.myTracks.review : undefined)}
       </p>
       ${
-        draft.archivedAt === null
+        !input.showArchive || draft.archivedAt === null
           ? nothing
           : html`<div class="flex flex-wrap items-center gap-3" data-archived>
               <p class="text-sm">${t.archive.isArchived}</p>
@@ -1361,6 +1398,7 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
             </div>`
       }
       ${registrationShown(input) ? settingsOpener(t) : nothing}
+      ${FINAL_DRAFT_STATES.has(draft.state) ? nothing : html`<div hidden data-skipped-archives-of=${draft.id}></div>`}
       ${
         draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state)
           ? nothing
@@ -1382,10 +1420,14 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
             </p>`
       }
     </div>
-    ${progressSection(t, locale, input)} ${showsFileSection(draft.state) ? uploadSection(t, input) : nothing}
-    ${prepareSection(t, input)} ${publishSection(t, locale, input)} ${registrationSettings(t, locale, input)}
-    ${report === null ? nothing : section('scan', t.charts, reportBody(t, report, input.scoreboardOrigin, input.sameWork))}
-    ${archiveSection(t, draft)} ${deleteSection(t, draft)} ${draftPageRefreshes(input) ? draftPoll(draft.id) : nothing}`;
+    ${problems === undefined ? nothing : fileProblemSection(locale, problems)} ${progressSection(t, locale, input)}
+    ${changesSection(locale, input, problems)}
+    ${showsFileSection(draft.state, problems) ? uploadSection(t, locale, input) : nothing} ${prepareSection(t, input)}
+    ${publishSection(t, locale, input)} ${updateSection(t, input)} ${registrationSettings(t, locale, input)}
+    ${report === null ? nothing : section('scan', t.scanHeading, reportBody(locale, report, input.scoreboardOrigin, input.sameWork, draft.state === 'PUBLISHED'))}
+    ${input.showArchive ? archiveSection(t, draft) : nothing} ${deleteSection(t, input)} ${takeDownSection(t, input)}
+    ${filesDialogShown(input, problems) ? filesDialog(t, locale, input) : nothing}
+    ${draftPageRefreshes(input) ? draftPoll(draft.id) : nothing}`;
   return { crumbs, body };
 }
 

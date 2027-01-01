@@ -104,7 +104,7 @@ export function createLNOBJLongNoteChart(lnMode?: 1 | 2 | 3) {
   json.bms.lnObjs = ['AA'];
   json.resources.wav['01'] = 'ln.wav';
   if (lnMode) {
-    json.bms.lnMode = lnMode;
+    json.metadata.lnMode = lnMode;
   }
   json.events = [
     { measure: 1, channel: '11', position: [0, 1] as const, value: '01' },
@@ -127,9 +127,9 @@ export function createScratchLNOBJLongNoteChart() {
 export function createDynamicExRankChart() {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 480;
-  json.metadata.rank = 2;
-  json.bms.exRank['AA'] = '48';
-  json.bms.exRank['CC'] = '100';
+  json.metadata.rank = { value: 2, unit: 'index' };
+  json.resources.exRank['AA'] = '48';
+  json.resources.exRank['CC'] = '100';
   json.events = [
     { measure: 0, channel: 'A0', position: [0, 1] as const, value: 'AA' },
     { measure: 1, channel: '11', position: [0, 1] as const, value: '01' },
@@ -175,9 +175,9 @@ export function createTimelineLoggingChart() {
   json.resources.bmp['04'] = 'layer2.png';
   json.resources.bpm['01'] = 180;
   json.resources.stop['01'] = 192;
-  json.bms.scroll['01'] = 0.5;
-  json.bms.speed['01'] = 1.5;
-  json.bms.exRank['01'] = '48';
+  json.resources.scroll['01'] = 0.5;
+  json.resources.speed['01'] = 1.5;
+  json.resources.exRank['01'] = '48';
   json.events = [
     { measure: 0, channel: '04', position: [0, 1] as const, value: '01' },
     { measure: 0, channel: '06', position: [0, 1] as const, value: '02' },
@@ -220,6 +220,7 @@ export function createLandmineOnlyChart(options: { includeExplosionSound?: boole
 // passage at chart 2.0 s, then ends the run at 2.3 s. Mirrors the proven hold-through test timing so CI doesn't race.
 export const HELD_LANDMINE_INPUT: Array<{ delayMs: number; command: PlayerInputCommand }> = [
   { delayMs: 200, command: { kind: 'kitty-state', pressTokens: ['z'], repeatTokens: [], releaseTokens: [] } },
+  { delayMs: 200, command: { kind: 'lane-input', tokens: ['z'] } },
   { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
 ];
 

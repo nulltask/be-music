@@ -1,5 +1,6 @@
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import type { AppContext } from '../context.ts';
+import type {} from '../db/rows.ts';
 
 /** How many of each kind the public lists hold, as the front page counts them. */
 export interface RegistryCounts {
@@ -11,9 +12,9 @@ export interface RegistryCounts {
 }
 
 /** The tracks `/tracks` lists: a listed current Release that is not an add-on, of an active Publisher. */
-const LISTED_TRACKS = `select t.id from tracks t join publishers p on p.id = t.publisher_id
+const LISTED_TRACKS = `select t.id from tracks t
     join distributions d on d.track_id = t.id join releases r on r.id = d.current_release_id
-  where ${LISTED_RELEASE} and p.status = 'active'
+  where ${LISTED_RELEASE}
     and not exists (select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null)`;
 
 /** A public, published row of `table` (aliased `x`) owned by an active Publisher, as its search lists it. */

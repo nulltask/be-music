@@ -10,7 +10,7 @@ import type { BGAOpacityTimelines, BGAOverflow } from '@be-music/chart-model';
 import type { BGACameraFeed } from '../../media/bga-camera.ts';
 import type { LRXBGACompositor } from '../../media/lrx-bga-compositor.ts';
 import type { Texture } from 'pixi.js';
-import type { PreparedPlaybackChartData, PlayerSummary } from '@be-music/player-engine';
+import type { GuideSound, PreparedPlaybackChartData, PlayerSummary } from '@be-music/player-engine';
 import { createEmptyDisplayedScore, type SecondPlayerState } from './play-state.ts';
 import type {
   PlayerInputSignalBus,
@@ -19,7 +19,7 @@ import type {
   PlayerUIFramePayload,
   PlayerUISignalBus,
 } from '@be-music/player-engine/signals';
-import type { ScrollDistanceMapperLike, TimedPlayableNote } from '@be-music/player-engine/display';
+import type { NoteInPlay, ScrollDistanceMapperLike } from '@be-music/player-engine/display';
 import type { BeMusicReplay, ReplayViewCoalescer } from '@be-music/player-engine/replay';
 import {
   createPlayState,
@@ -34,6 +34,7 @@ import {
   type ReplayViewCursor,
   type PlayState,
 } from '@be-music/player-scene-model';
+import type { NoteDrawRules } from '../../chart/note-draw-window.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type {
   AudioBusChannel,
@@ -44,18 +45,14 @@ import type {
   TunableCompressor,
 } from '../../runtime/audio-bus.ts';
 import type { GameplayRecorder } from '../../recording/gameplay-recorder.ts';
-import type { PlayTempoRange } from './tempo-range.ts';
+import type { PlayTempoRange, ShownBPMRange } from './tempo-range.ts';
 import type { PlayChartContext } from './play-chart.ts';
 import { PlayPresentation } from './play-presentation.ts';
 import { createPlaceholderGaugeState } from './placeholder-gauge.ts';
 import type { NonstopStageMixer } from '../../runtime/nonstop-audio.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { AudioAnalyzer } from '../../runtime/audio-analysis.ts';
-import type {
-  WebAudioMIDIFile,
-  WebAudioSession,
-  WebAudioSessionSlicePlayback,
-} from '../../runtime/web-audio-session.ts';
+import type { WebAudioMIDIFile, WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
 import type { PlayAudioHandle } from '../../runtime/audio-service.ts';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import type {
@@ -66,6 +63,7 @@ import type {
   ChartPlayVariant,
 } from '@be-music/chart-model';
 import type { BGACue, NonstopStageBGATimeline } from '../../chart/bga-timeline.ts';
+import type { PlayBGAVideo } from '../../chart/play-bga.ts';
 import type { BPMGuideEvent } from '../../chart/bpm-guide.ts';
 
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
@@ -95,7 +93,8 @@ export class PlaySessionState extends PlayPresentation {
   resolvedChart: BeMusicJSON | undefined;
   /**
    * The Resolved layer of {@link resolvedChart} (`resolveChart`): its notes, tempo map, triggers, SCROLL / SPEED
-   * keyframes, bar lines and BGA cues are what this scene and the engine play.
+   * keyframes, bar lines and BGA cues are what this scene and the engine play. With `#CONDITIONAL` blocks it is the chart
+   * of their `#DEFAULT` branches; the objects of the others are in {@link preparedChart} (`everyBranch`).
    */
   resolvedPlayChart: ResolvedChart | undefined;
   /**
@@ -131,14 +130,16 @@ export class PlaySessionState extends PlayPresentation {
    * points. Falls back to plain beat-difference math when no scroll/speed events are present.
    */
   scrollMapper: ScrollDistanceMapperLike | undefined;
+  /** Whose rules say which notes and lines draw: beatoraja's when `#SCROLL` / `#SPEED` scroll the chart, else LR2's. */
+  noteDrawRules: NoteDrawRules = 'lr2';
   /** Beats of the chart's lane timelines, for the last timeline beatoraja's rules draw past the lane top. */
   laneTimelineBeats: Float64Array = new Float64Array(0);
   /**
    * Engine's `preparePlaybackChartData` result, computed once during {@link prepareChart} and forwarded to the
-   * shared engine via `engineOptions.preparedChart`. Holds the canonical `notes` / `landmineNotes` /
-   * `invisibleNotes` arrays the renderer points at (`this.notes` / `this.mineNotes` / `this.invisibleNotes`
-   * are the same instances), so any mutation the engine performs on a note's `judged` flag is automatically
-   * visible to the renderer with no separate sync step. `undefined` until the song has been prepared.
+   * shared engine via `engineOptions.preparedChart`. Holds the notes, mines and invisible objects of every
+   * `#CONDITIONAL` branch; {@link notes}, {@link drawNotes}, {@link mineNotes} and {@link invisibleNotes} list the ones
+   * in play. The note objects are the same, so any mutation the engine performs on a note's `judged` flag is
+   * automatically visible to the renderer with no separate sync step. `undefined` until the song has been prepared.
    */
   preparedChart: PreparedPlaybackChartData | undefined;
   notes: RuntimeNote[] = [];
@@ -161,7 +162,7 @@ export class PlaySessionState extends PlayPresentation {
    * visualization, not gameplay state. The renderer paints a thin green bar per entry so the chart author's hidden keysound layout is
    * legible alongside the regular note stream.
    */
-  invisibleNotes: TimedPlayableNote[] = [];
+  invisibleNotes: NoteInPlay[] = [];
   maxLongNoteBeatSpan = 0;
   chartDurationSeconds = 0;
   laneChannels: string[] = [];
@@ -265,15 +266,6 @@ export class PlaySessionState extends PlayPresentation {
    */
   recorder: GameplayRecorder | undefined;
   /**
-   * Web Audio session built in {@link prepareAudio} once `decodedSamples` and `wavCmdVolumeMultipliers` are
-   * populated. Owns every sample-playback path the view used to manage in-tree (player keysound triggers, BGM
-   * scheduled triggers, landmine explosion, bmson `c=true` continuation, `#WAVCMD` per-slot gain, dynamic
-   * `#xxx97` / `#xxx98` volume changes). The view simply forwards `event` payloads to it; the session decides
-   * routing (`keyMixer` / `bgmMixer`), gain splicing, and lifecycle (`stopChannel` for engine-driven LN early
-   * release in Phase 4b-ii). Stays `undefined` until `prepareAudio` finishes — every call site guards.
-   */
-  webAudioSession: WebAudioSession | undefined;
-  /**
    * Promise returned by {@link runEngineDriver} once the shared-engine play loop is in flight. `undefined` while
    * the driver hasn't started yet (engine launches at the same chart-start moment the LR2 PLAYSTART gate fires)
    * and after `dispose` triggers a clean abort. Used here only as a "have we already launched" guard so a
@@ -311,7 +303,7 @@ export class PlaySessionState extends PlayPresentation {
   /**
    * The interrupt the view sent the shared engine (ESC / F5 / teardown), once sent. The engine only reads its abort
    * signal at launch, so a play left mid-chart must be interrupted through its input bus: that ends the engine's loop
-   * and, for ESC, records the replay as given up (`play.aborted`), which {@link waitForReplay} hands the host.
+   * and, for ESC, records the replay as given up (`play.end`), which {@link waitForReplay} hands the host.
    */
   sharedEngineInterrupt: 'escape' | 'restart' | undefined;
   /** True once the shared engine settled the chart (every note judged) and holds the play open for the outro. */
@@ -369,10 +361,10 @@ export class PlaySessionState extends PlayPresentation {
    * (`chart/bmd-synthesis.ts`), rendered while the samples decode. `undefined` for any other chart.
    */
   synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
-  /** The voice each of those objects plays in, which a retrigger cuts in place of its `#WAVxx` slot. */
-  synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
   /** The chart's `#MIDIFILE`, or one for each NONSTOP stage that has one, rendered while the samples decode. */
   midiFiles: readonly WebAudioMIDIFile[] = [];
+  /** beatoraja's GUIDE SE: the sound of each judgment, decoded with the samples. */
+  guideSounds: ReadonlyMap<GuideSound, AudioBuffer> = new Map();
   autoSampleTriggers: TimedSampleTrigger[] = [];
   /**
    * The engine's judgment counts and scores, with the POOR the readouts show beside them: under LR2 it folds the empty
@@ -403,6 +395,8 @@ export class PlaySessionState extends PlayPresentation {
   judgeWindows: BeMusicJudgeWindows | undefined;
   /** The chart's BPM range, worked out once per {@link prepareChart}. */
   chartBPMRange: PlayTempoRange | undefined;
+  /** The lowest and highest BPM the readout (`PlaySession.displayBPM`) shows, worked out with it. */
+  shownBPMRange: ShownBPMRange | undefined;
   /**
    * Scratch lanes the engine plays itself under auto-scratch (empty when it is off), resolved per {@link prepareChart}.
    * See {@link isAutoplayedChannel}.
@@ -482,7 +476,14 @@ export class PlaySessionState extends PlayPresentation {
    */
   /** A stitched NONSTOP chart's base / layer cues split by stage (`options.nonstop`). */
   nonstopBGATimelines: NonstopStageBGATimeline[] | undefined;
-  bgaTimeline: { base: BGACue[]; layer: BGACue[]; layer2?: BGACue[]; poor: BGACue[]; opacity?: BGAOpacityTimelines } = {
+  bgaTimeline: {
+    videoFile?: BGACue;
+    base: BGACue[];
+    layer: BGACue[];
+    layer2?: BGACue[];
+    poor: BGACue[];
+    opacity?: BGAOpacityTimelines;
+  } = {
     base: [],
     layer: [],
     poor: [],
@@ -508,10 +509,7 @@ export class PlaySessionState extends PlayPresentation {
    * texture itself is also added to `bgaTextures` / `bgaLayerTextures` so the existing renderer paths pick it up
    * unchanged.
    */
-  bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string }> = new Map<
-    string,
-    { video: HTMLVideoElement; objectURL: string }
-  >();
+  bgaVideos: Map<string, PlayBGAVideo> = new Map<string, PlayBGAVideo>();
   /**
    * Tracks active BGA videos and the chart-time each cue was seeded at. Single charts use plane slots; NONSTOP
    * slots include the stage-owned BMP key so both sides of a crossfade remain active. We use this to

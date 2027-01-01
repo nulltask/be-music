@@ -1,10 +1,11 @@
 import { sourceAddedAt } from './source-additions.ts';
 import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
 import { optionSettingsSync } from '../option-settings-sync.ts';
-import { currentLibraryOwner, libraryKey, UNVERIFIED_OWNER } from './library-owner.ts';
+import { currentLibraryOwner, storageKey, UNVERIFIED_OWNER } from './library-owner.ts';
 import { registryOrigin } from '../service-links.ts';
 import { parseRegistryChartRowId, registryChartRowId } from './registry-catalog-charts.ts';
 import type { LibraryCatalogEntries, SubscriptionRequest } from './registry-library.ts';
+import { sendWithSession } from '../session-renewal.ts';
 import { SharedStore } from '../shared-store.ts';
 
 const keyOf = (target: SubscriptionRequest) => target.type + ':' + target.id;
@@ -16,6 +17,38 @@ interface Preferences {
   revision: number;
   folders: string[];
   excluded: string[];
+}
+
+/** The choices of `value`, as they are stored or as the server has them. */
+function choicesOf(value: unknown): Pick<Preferences, 'folders' | 'excluded'> {
+  const { folders, excluded } = (value ?? {}) as { folders?: unknown; excluded?: unknown };
+  const ids = (list: unknown) => (Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : []);
+  return { folders: ids(folders), excluded: ids(excluded) };
+}
+
+/**
+ * The choices to store for an account that a guest was merged into: its own, stored as `account`, with what the guest
+ * chose for charts and folders the account chose nothing for. They count as edits, for {@link LibraryMembership.sync}
+ * to send.
+ */
+export function withGuestMembership(account: string | null, guest: unknown): string {
+  const saved = (JSON.parse(account ?? '{}') ?? {}) as Record<string, unknown>;
+  const own = choicesOf(saved);
+  const theirs = choicesOf(guest);
+  const about = (id: string) => id.replace(/^include:/, '');
+  const chosen = new Set(own.excluded.map(about));
+  const folders = theirs.folders.filter((id) => !own.folders.includes(id));
+  const excluded = theirs.excluded.filter((id) => !chosen.has(about(id)));
+  if (account !== null && folders.length + excluded.length === 0) return account;
+  return JSON.stringify({
+    ...saved,
+    folders: [...own.folders, ...folders],
+    excluded: [...own.excluded, ...excluded],
+    revision: saved.revision ?? 0,
+    dirty: saved.dirty === true || folders.length + excluded.length > 0,
+    // What the server had before the guest's, which tells them from the account's.
+    base: saved.base ?? (saved.dirty === true ? undefined : saved.revision ? own : { folders: [], excluded: [] }),
+  });
 }
 
 /** Library choices on the built-in screen. Every subscribed catalog still supplies its source folders. */
@@ -141,7 +174,7 @@ export class LibraryMembership {
   public constructor(relist: () => unknown) {
     this.relist = relist;
     this.store = new SharedStore({
-      key: libraryKey('be-music.library-membership'),
+      key: storageKey('be-music.library-membership'),
       storage: () => (this.owner === UNVERIFIED_OWNER ? undefined : globalThis.localStorage),
       read: (text) => this.read(text),
       write: () =>
@@ -351,13 +384,17 @@ export class LibraryMembership {
       excluded: [...this.excluded].filter(shared),
     };
     const send = (write: boolean) =>
-      fetch(PATH, {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(5000),
-        headers: { 'be-music-library-owner': owner, 'content-type': 'application/json' },
-        ...(write ? { method: 'PUT', body: JSON.stringify(outgoing) } : {}),
-      });
+      sendWithSession(
+        () =>
+          fetch(PATH, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal: AbortSignal.timeout(5000),
+            headers: { 'be-music-library-owner': owner, 'content-type': 'application/json' },
+            ...(write ? { method: 'PUT', body: JSON.stringify(outgoing) } : {}),
+          }),
+        { owner },
+      );
     const writing = this.dirty;
     let response = await send(writing);
     const conflict = writing && response.status === 409;

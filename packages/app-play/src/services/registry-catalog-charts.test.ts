@@ -505,8 +505,8 @@ test('keeps a fixed package edition and the same chart in a newer artist release
     [
       folder,
       [
-        catalogEntryRoute({ type: 'package', name: 'Edition' }, issuer + ':' + entry.releaseId, entry, undefined),
-        catalogEntryRoute({ type: 'artist', name: 'Ann' }, issuer + ':' + current.releaseId, current, undefined),
+        catalogEntryRoute({ type: 'package', name: 'Edition' }, issuer + ':' + entry.releaseId, entry),
+        catalogEntryRoute({ type: 'artist', name: 'Ann' }, issuer + ':' + current.releaseId, current),
       ],
     ],
   ]);

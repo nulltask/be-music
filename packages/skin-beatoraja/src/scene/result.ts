@@ -1,11 +1,12 @@
-import { recordPlayFromResult, type BestRecord } from '@be-music/player-engine/records';
-import { resolveResultJudgments, type ClearLamp } from '@be-music/player-engine/ruleset';
+import type { BestRecord } from '@be-music/player-engine/records';
+import { gaugePercent, resolveResultJudgments, type ClearLamp } from '@be-music/player-engine/ruleset';
 import type {
   ChartRanking,
   CourseView,
   EarlyLateCount,
   GaugeHistorySample,
   JudgmentKind,
+  PlayGauge,
   ScoreHistorySample,
 } from '@be-music/player-scene-model';
 import { clamp } from '@be-music/shared-utils/core';
@@ -68,17 +69,19 @@ export interface BeatorajaResultFacts {
   readonly fast?: number;
   readonly slow?: number;
   readonly maxCombo: number;
-  /** The final gauge in percent, read when the engine's final gauge is not given. */
-  readonly gauge?: number;
+  /**
+   * The run's BP as beatoraja's `ScoreData.getMinbp()` counts it: BAD, POOR and empty POOR, plus the notes a run that
+   * ended early never judged (`BMSPlayer.createScoreData`), those of the stages a course never reached included. The best
+   * record keeps the same one.
+   */
+  readonly missCount: number;
+  /** The gauge the run ended on, on its own scale: beatoraja's 9 KEY gauges run to 120. */
+  readonly finalGauge: PlayGauge;
   readonly gaugeType?: string;
-  /** The gauge's clear border in percent, read with {@link gauge}. */
-  readonly gaugeBorder?: number;
-  /** The TOTAL the gauge ran on, read with {@link gauge}. */
-  readonly gaugeTotal?: number;
   /** The gauge {@link gaugeHistory} is of when it is not the play's own. */
   readonly gaugeGraphType?: string;
   readonly cleared: boolean;
-  readonly lamp?: ClearLamp;
+  readonly lamp: ClearLamp;
   readonly gaugeHistory?: readonly GaugeHistorySample[];
   readonly scoreHistory?: readonly ScoreHistorySample[];
   /** Every timed judgment, oldest first. */
@@ -89,8 +92,6 @@ export interface BeatorajaResultFacts {
   readonly course?: CourseView;
   /** What a course run's result has beside its summed score. */
   readonly courseRun?: {
-    /** The run's BP, which counts the notes of the stages it never reached. */
-    readonly missCount?: number;
     /** The notes of the stages {@link judgeTimings} are of; every note when absent. */
     readonly playedNotes?: number;
     /** The stages, whose joined history {@link gaugeHistory} holds. */
@@ -122,8 +123,6 @@ export interface BeatorajaResultInput
   readonly playConfig?: BeatorajaPlayConfigOptions;
   /** The player's name (text 2). */
   readonly playerName?: string;
-  /** The gauge the play ended on as the engine reports it (its border, TOTAL and type); else the result's gauge. */
-  readonly gauge?: BeatorajaGaugeInput;
   /** The chart's `#TOTAL` as written. */
   readonly chartTotal?: number;
   /** The chart's note kinds. */
@@ -132,28 +131,17 @@ export interface BeatorajaResultInput
   readonly chart?: BeatorajaChartTextInput;
 }
 
-const RESULT_GAUGES = new WeakMap<BeatorajaResultFacts, BeatorajaGaugeInput | undefined>();
-
-/**
- * The final gauge: the engine's, else the result's percentage out of 100 under its gauge type, with its clear border and
- * TOTAL when the result has them.
- */
-function resultGauge(input: BeatorajaResultInput): BeatorajaGaugeInput | undefined {
-  if (input.gauge !== undefined) return input.gauge;
-  const { result } = input;
-  if (RESULT_GAUGES.has(result)) return RESULT_GAUGES.get(result);
-  const gauge =
-    result.gauge !== undefined
-      ? {
-          current: result.gauge,
-          max: 100,
-          ...(result.gaugeType !== undefined ? { type: result.gaugeType } : {}),
-          ...(result.gaugeBorder !== undefined ? { clearThreshold: result.gaugeBorder } : {}),
-          ...(result.gaugeTotal !== undefined ? { effectiveTotal: result.gaugeTotal } : {}),
-        }
-      : undefined;
-  RESULT_GAUGES.set(result, gauge);
-  return gauge;
+/** The gauge the run ended on, as the gauge readouts and elements take the engine's running one. */
+function resultGauge({ result }: BeatorajaResultInput): BeatorajaGaugeInput {
+  const { finalGauge, gaugeType } = result;
+  const { current, max, border, total } = finalGauge;
+  return {
+    current,
+    max,
+    ...(gaugeType !== undefined ? { type: gaugeType } : {}),
+    ...(border !== undefined ? { clearThreshold: border } : {}),
+    ...(total !== undefined ? { effectiveTotal: total } : {}),
+  };
 }
 
 const NO_EARLY_LATE: EarlyLateCount = { early: 0, late: 0 };
@@ -268,24 +256,6 @@ function afterDot(value: number): number {
   return Math.trunc((Math.abs(value) * 100) % 100) * (value < 0 ? -1 : 1) || 0;
 }
 
-/**
- * The run's BP as beatoraja's `ScoreData.getMinbp()` counts it: BAD, POOR and empty POOR, plus the notes a run that
- * ended early never judged (`BMSPlayer.createScoreData`). This is the BP the run's best record keeps. A course adds the
- * notes of the stages it never reached, so a course run reads the BP its result was summed with.
- */
-function missCount({ result }: BeatorajaResultInput): number {
-  const { score, judgedPoor, maxCombo, cleared } = result;
-  return (
-    result.courseRun?.missCount ??
-    recordPlayFromResult({
-      score: { ...score, emptyPoor: score.emptyPoor ?? 0 },
-      ...(judgedPoor !== undefined ? { judgedPoor } : {}),
-      maxCombo,
-      cleared,
-    }).missCount
-  );
-}
-
 /** The score comparison of a result: with the record from before the run and with the target, when there is one. */
 function resultComparison({ previousBest, target }: BeatorajaResultInput): BeatorajaComparison {
   return {
@@ -300,7 +270,6 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
   let numbers = SCORE_NUMBER_INPUTS.get(input);
   if (numbers === undefined) {
     const { result } = input;
-    const gauge = resultGauge(input);
     // Without counts or timings no judgment has a side, nor in a course run with a stage that kept none.
     const earlyLate =
       result.earlyLate ??
@@ -313,7 +282,7 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
         ...(result.fast !== undefined ? { fast: result.fast } : {}),
         ...(result.slow !== undefined ? { slow: result.slow } : {}),
       },
-      ...(gauge !== undefined ? { gauge } : {}),
+      gauge: resultGauge(input),
       // A result shows the run's max combo as its combo too: the running combo has long been reset.
       combo: result.maxCombo,
       maxCombo: result.maxCombo,
@@ -367,7 +336,7 @@ export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultI
     }
     case BEATORAJA_NUM.BEST_MISSCOUNT:
     case BEATORAJA_NUM.MISSCOUNT2:
-      return missCount(input);
+      return result.missCount;
     case BEATORAJA_NUM.TARGET_MAXCOMBO:
       return (previousBest?.maxCombo ?? 0) > 0 ? previousBest!.maxCombo : undefined;
     case BEATORAJA_NUM.DIFF_MAXCOMBO:
@@ -375,9 +344,9 @@ export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultI
     case BEATORAJA_NUM.TARGET_MISSCOUNT:
       return previousBest?.missCount;
     case BEATORAJA_NUM.DIFF_MISSCOUNT:
-      return previousBest?.missCount !== undefined ? missCount(input) - previousBest.missCount : undefined;
+      return previousBest?.missCount !== undefined ? result.missCount - previousBest.missCount : undefined;
     case BEATORAJA_NUM.CLEAR:
-      return BEATORAJA_CLEAR_INDICES[result.lamp ?? 'NO_PLAY'];
+      return BEATORAJA_CLEAR_INDICES[result.lamp];
     case BEATORAJA_NUM.TARGET_CLEAR:
       return BEATORAJA_CLEAR_INDICES[previousBest?.lamp ?? 'NO_PLAY'];
     case BEATORAJA_NUM.PLAYTIME_MINUTE:
@@ -422,7 +391,7 @@ function resultComparisonOps(input: BeatorajaResultInput): number[] {
   compare(score.exScore - (previousBest?.exScore ?? 0), BEATORAJA_OP.UPDATE_SCORE, BEATORAJA_OP.DRAW_SCORE);
   compare(result.maxCombo - (previousBest?.maxCombo ?? 0), BEATORAJA_OP.UPDATE_MAXCOMBO, BEATORAJA_OP.DRAW_MAXCOMBO);
   compare(
-    (previousBest?.missCount ?? Number.POSITIVE_INFINITY) - missCount(input),
+    (previousBest?.missCount ?? Number.POSITIVE_INFINITY) - result.missCount,
     BEATORAJA_OP.UPDATE_MISSCOUNT,
     BEATORAJA_OP.DRAW_MISSCOUNT,
   );
@@ -439,7 +408,7 @@ function resultComparisonOps(input: BeatorajaResultInput): number[] {
 /**
  * The ops a result skin lights for a run: its gauge's (42 / 43, 1046), the rank ops (200-207, 300-307, 340-347;
  * {@link beatorajaRankOps}) and every generic one the EX score reaches ({@link beatorajaGenericRankOps}),
- * `RESULT_CLEAR` or `RESULT_FAIL`, the clear lamp's op (`beatorajaClearLampOp`; NO PLAY without a lamp), the
+ * `RESULT_CLEAR` or `RESULT_FAIL`, the clear lamp's op (`beatorajaClearLampOp`), the
  * judgment-exists ops, the comparisons with the record and the target ({@link resultComparisonOps}), the chart's ops
  * ({@link resolveBeatorajaChartOps}, with the chart's facts), CONSTANT's, the BGA's, and for a course its stage ops
  * ({@link resolveBeatorajaCourseStageOps}). `AUTOPLAY_ON` / `AUTOPLAY_OFF` are the play screen's alone, as beatoraja's
@@ -451,11 +420,11 @@ export function resolveBeatorajaResultOps(input: BeatorajaResultInput): number[]
   const ops = [
     ...resolveBeatorajaScreenOps(input),
     ...resolveBeatorajaConstantOps(input.playConfig?.visualConstant),
-    ...resolveBeatorajaGaugeTypeOps(resultGauge(input)?.type ?? result.gaugeType),
+    ...resolveBeatorajaGaugeTypeOps(result.gaugeType),
     ...beatorajaRankOps(score, score.total),
     ...beatorajaGenericRankOps(score),
     result.cleared ? BEATORAJA_OP.RESULT_CLEAR : BEATORAJA_OP.RESULT_FAIL,
-    beatorajaClearLampOp(result.lamp ?? 'NO_PLAY'),
+    beatorajaClearLampOp(result.lamp),
     ...computeJudgeExistOps(score),
     ...resultComparisonOps(input),
   ];
@@ -508,10 +477,9 @@ export function resolveBeatorajaResultGaugeState(input: BeatorajaResultInput): B
   return resolveBeatorajaGaugeState(resultGauge(input));
 }
 
-/** The final gauge in percent of its maximum; 0 without a gauge. */
-export function resolveBeatorajaResultGaugePercent(input: BeatorajaResultInput): number {
-  const gauge = resultGauge(input);
-  return gauge !== undefined && gauge.max > 0 ? (gauge.current / gauge.max) * 100 : 0;
+/** The final gauge in percent of its maximum. */
+export function resolveBeatorajaResultGaugePercent({ result }: BeatorajaResultInput): number {
+  return gaugePercent(result.finalGauge);
 }
 
 /**
@@ -556,10 +524,11 @@ export function resolveBeatorajaResultGaugeGraph(input: BeatorajaResultInput): B
   let graph = GAUGE_GRAPHS.get(result);
   if (graph === undefined) {
     const mode = beatorajaGaugeModeFromString(result.gaugeGraphType ?? result.gaugeType);
-    const ownBorder = result.gaugeGraphType === undefined ? result.gaugeBorder : undefined;
+    const { border, max } = result.finalGauge;
+    const ownBorder = result.gaugeGraphType === undefined && border !== undefined ? border / max : undefined;
     graph = {
       mode,
-      border: clamp((ownBorder ?? defaultGaugeBorder(mode)) / 100, 0, 1),
+      border: clamp(ownBorder ?? defaultGaugeBorder(mode) / 100, 0, 1),
       points: gaugeHistory.map(({ progress, value }) => ({ progress, value: clamp(value / 100, 0, 1) })),
       sections: courseSections(result),
     };

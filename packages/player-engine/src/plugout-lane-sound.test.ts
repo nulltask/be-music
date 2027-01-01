@@ -21,9 +21,9 @@ const chart = (...notes: string[]) =>
 
 /** A tap of lane 1 at each second: down, then up 50 ms later. */
 function taps(...seconds: number[]): ReplayInputEvent[] {
-  return seconds.flatMap((at, index) => [
-    { seq: index * 2, timeUs: at * 1e6, action: 'down', channels: ['11'], source: 0 },
-    { seq: index * 2 + 1, timeUs: at * 1e6 + 50_000, action: 'up', channels: ['11'], source: 0 },
+  return seconds.flatMap((at) => [
+    { timeUs: at * 1e6, action: 'down', channels: ['11'], source: 0 },
+    { timeUs: at * 1e6 + 50_000, action: 'up', channels: ['11'], source: 0 },
   ]);
 }
 
@@ -83,9 +83,9 @@ describe('plugout lane sounds', () => {
     // A long note from 1 s to 1.5 s, a note at 2.5 s; the empty press comes at 1.8 s.
     const json = chart('<n c="1" s="960" e="1440" p="0" />', '<n c="1" s="2400" p="1" />');
     const inputs: ReplayInputEvent[] = [
-      { seq: 0, timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 },
-      { seq: 1, timeUs: 1_500_000, action: 'up', channels: ['11'], source: 0 },
-      ...taps(1.8).map((input, index) => ({ ...input, seq: 2 + index })),
+      { timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 },
+      { timeUs: 1_500_000, action: 'up', channels: ['11'], source: 0 },
+      ...taps(1.8),
     ];
     expect(await sounds(json, 'plugout', inputs)).toEqual(['01', '02']);
     // Under LR2 the empty press is an empty POOR on the note ahead, and plays it.

@@ -134,6 +134,12 @@ const BENCH_PLAY_RESULT: PlayResult = {
   score: { total: 1, perfect: 1, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0, exScore: 2, score: 2 },
   maxCombo: 1,
   gauge: 100,
+  missCount: 0,
+  finalGauge: { current: 100, max: 100 },
+  lamp: 'MAX',
+  assisted: false,
+  savesScore: true,
+  battleMode: 'OFF',
   cleared: true,
   playSeconds: 1,
   chart: BENCH_SONG,
@@ -584,6 +590,12 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       const registry = playerBrowserAPI.createBeMusicSkinRegistry([playerBrowserAPI.synesthesiaSkin]);
       registry.resolve('synesthesia');
       registry.resolve('missing');
+    },
+  });
+  define('player-browser.resolveBeMusicSkinFeatures', {
+    run: () => {
+      playerBrowserAPI.resolveBeMusicSkinFeatures({ id: 'synesthesia' });
+      playerBrowserAPI.resolveBeMusicSkinFeatures({ id: 'missing' });
     },
   });
   define('player-browser.resolveSelectListWindow', {

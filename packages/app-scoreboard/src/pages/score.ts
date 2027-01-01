@@ -1,13 +1,15 @@
 import type { PageContent } from './template.ts';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
-import { ReportForm } from './moderation.ts';
+import { hasReported, ReportForm } from './moderation.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { openDatabase } from '../db/client.ts';
 import { loadScoreDetail } from '../scores/detail.ts';
+import { listUnscoredRulesets } from '../unscored.ts';
 import { readStoredJSON } from '../scores/stored-json.ts';
-import { LegacyLongNotesNote } from './components/legacy-long-notes.ts';
 import { ResultCards } from './components/lists.ts';
 import { Details } from './components/cards.ts';
+import { EyeOff, TriangleAlert } from 'lucide-static';
+import { Icon } from './components/icon.ts';
 import { EntityIcon } from './components/entity-icon.ts';
 import {
   CalculatedScoreNote,
@@ -73,6 +75,20 @@ function scoreCardData(detail: ScoreDetail, played: ScoreDetail['results'][numbe
   };
 }
 
+function VisibilityControls(props: { scoreId: string; hidden: boolean }, messages: Messages) {
+  const t = messages.score;
+  return html`<button
+      type="button"
+      class="btn"
+      data-variant="outline"
+      data-account-action=${props.hidden ? 'show-score' : 'hide-score'}
+      data-score-id=${props.scoreId}
+    >
+      ${props.hidden ? t.show : t.hide}
+    </button>
+    <be-music-status class="text-destructive text-sm" data-visibility-status role="status" hidden></be-music-status>`;
+}
+
 /** The play's own player hides it, or shows it again (wired by the client script's `hide-score` / `show-score`). */
 function VisibilityCard(props: { scoreId: string; hidden: boolean }, messages: Messages) {
   const t = messages.score;
@@ -81,18 +97,7 @@ function VisibilityCard(props: { scoreId: string; hidden: boolean }, messages: M
       <h2>${t.visibility}</h2>
       <p>${props.hidden ? t.visibilityHiddenLead : t.visibilityShownLead}</p>
     </header>
-    <div class="space-y-3 px-4">
-      <button
-        type="button"
-        class="btn"
-        data-variant="outline"
-        data-account-action=${props.hidden ? 'show-score' : 'hide-score'}
-        data-score-id=${props.scoreId ?? nothing}
-      >
-        ${props.hidden ? t.show : t.hide}
-      </button>
-      <p class="text-destructive text-sm" data-visibility-status role="status" hidden></p>
-    </div>
+    <div class="space-y-3 px-4" data-visibility-controls>${VisibilityControls(props, messages)}</div>
   </section>`;
 }
 
@@ -106,6 +111,19 @@ async function loadCardExcerpt(c: PageContext, documentKey: string, laneMode: st
     console.warn('could not read the chart document for a score card', error);
     return null;
   }
+}
+
+/** The play's result under each ruleset, or why one has none. */
+function PlayResults({ score, results }: ScoreDetail, displayRuleset: string, messages: Messages) {
+  return ResultCards(
+    {
+      results,
+      unscored: listUnscoredRulesets({ ...score, course: false }, results),
+      playedRuleset: score.playedRuleset,
+      displayRuleset,
+    },
+    messages,
+  );
 }
 
 /** One play under every ruleset, with how it was played. */
@@ -135,7 +153,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
     if (excerpt !== null) card.excerpt = excerpt;
   }
   const image = cardURL(detail.score.id, detail.score.cardKey);
-  const { hidden } = detail.score;
+  const { hidden, moderated } = detail.score;
   const info = toPlayInfo({
     scoreId: detail.score.id,
     createdAt: detail.score.createdAt,
@@ -150,6 +168,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
     submittedBy: detail.score.submittedBy,
     serverEngine: detail.score.serverEngine,
   });
+  const reported = viewer !== null && !isOwner && (await hasReported(db, detail.score.id, viewer.userId));
   c.header('cache-control', PAGE_CACHE);
   const t = pageMessages(c);
   // Why the rankings and lists leave a shown play out; the play's own player also reads how to change it.
@@ -207,8 +226,13 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
         }${
           hidden
             ? html`<div class="alert" role="note">
-                <h2>${t.score.hiddenTitle}</h2>
-                <section>${t.score.hiddenLead}</section>
+                <h2 class="flex items-center gap-2">
+                  ${moderated ? html`${Icon({ svg: TriangleAlert, class: 'text-destructive' })}${t.moderation.held}` : html`${Icon({ svg: EyeOff })}${t.score.hiddenTitle}`}
+                </h2>
+                <section>
+                  <p>${moderated ? t.moderation.heldLead : t.score.hiddenLead}</p>
+                  ${moderated ? nothing : html`<div class="mt-3 space-y-2" data-visibility-controls>${VisibilityControls({ scoreId: detail.score.id, hidden: true }, messages)}</div>`}
+                </section>
               </div>`
             : notPublic.length > 0
               ? html`<div class="alert" role="note">
@@ -224,11 +248,18 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
                   </section>
                 </div>`
               : null
-        }${LegacyLongNotesNote(detail.results, t.score)}${ResultCards(
-          { results: detail.results, playedRuleset: detail.score.playedRuleset, displayRuleset: displayRuleset(c) },
-          messages,
-        )}${Details({
+        }${PlayResults(detail, displayRuleset(c), messages)}${Details({
           title: t.score.details,
+          extra: {
+            title: t.score.technical,
+            rows: [
+              ...pickPlayInfoRows(info, t, ['app', 'sentFrom', 'scoredBy']),
+              [
+                t.score.fingerprint,
+                html`<span class="font-mono text-xs break-all">${detail.chart.chartFingerprint}</span>`,
+              ],
+            ],
+          },
           rows: [
             [t.score.played, LocalTime({ at: detail.score.createdAt.getTime() })],
             // What the lists' info popover shows of a play, here on every screen width, around the rows this page
@@ -255,7 +286,6 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
               >`,
               t.playInfo.verification[detail.score.verification] ?? detail.score.verification,
             ],
-            ...pickPlayInfoRows(info, t, ['app', 'sentFrom', 'scoredBy']),
             [
               t.score.chart,
               html`<a
@@ -263,10 +293,6 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
                 href=${chartHref(detail.chart.chartFingerprint) ?? nothing}
                 >${EntityIcon({ kind: 'chart', size: 'sm' })}${title}</a
               >`,
-            ],
-            [
-              t.score.fingerprint,
-              html`<span class="font-mono text-xs break-all">${detail.chart.chartFingerprint}</span>`,
             ],
             ...(detail.score.replayVisibility === 'public'
               ? ([
@@ -296,7 +322,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
                 messages,
               )
             : null
-        }${isOwner ? (detail.score.moderated ? html`<p role="status">${t.moderation.held}</p>` : VisibilityCard({ scoreId: detail.score.id, hidden: hidden }, messages)) : c.get('viewer') !== null ? ReportForm(detail.score.id, t, c.req.query('reported') === '1') : null}`,
+        }${isOwner ? (moderated ? null : VisibilityCard({ scoreId: detail.score.id, hidden: hidden }, messages)) : viewer !== null ? ReportForm(detail.score.id, t, reported) : null}`,
       }),
     ),
   );

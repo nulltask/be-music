@@ -1,12 +1,7 @@
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
-import {
-  CATALOG_SCHEMA_VERSION,
-  type BMSLibraryCatalogV0,
-  type BMSReleaseManifestV0,
-  type CatalogEntry,
-} from '@be-music/registry-schema';
+import { CATALOG_SCHEMA_VERSION, type BMSLibraryCatalogV0, type CatalogEntry } from '@be-music/registry-schema';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
-import { catalogChartsOf } from './chart-summaries.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import type { CatalogKind } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { entryAllowed } from '../packages/rules.ts';
@@ -30,35 +25,66 @@ export interface CatalogTarget {
   id: string;
 }
 
+/** A catalog as `catalog_generations` names it. */
+type TargetRow = {
+  kind: Cell<'catalog_generations', 'target_kind'>;
+  id: Cell<'catalog_generations', 'target_id'>;
+};
+
 /** Entries per page of a native catalog. */
 export const CATALOG_PAGE_SIZE = 200;
 
-/** The R2 key of a catalog generation's snapshot. */
+/**
+ * The revision of the code that builds snapshots. Raise it when the same data would give another catalog: other fields,
+ * URLs or order, or other Releases listed. Each catalog is then built again as it is next read
+ * ({@link currentCatalog}). `build.test.ts` notices such a change.
+ */
+export const CATALOG_BUILDER = 0;
+
+/** The R2 key of a catalog generation's snapshot, which names the builder that made it. */
 export const catalogSnapshotKey = (target: CatalogTarget, generation: number) =>
-  `catalogs/${target.kind}/${target.id === '' ? 'all' : target.id}/${generation}.json`;
+  `catalogs/${target.kind}/${target.id === '' ? 'all' : target.id}/${generation}-${CATALOG_BUILDER}.json`;
 
-/** The condition a Release must meet to be listed anywhere: published, public and not held for review. */
-export const LISTED_RELEASE = `r.state = 'published' and r.visibility = 'public' and r.held_at is null and ${addOnSourceAvailable('r')}`;
+/**
+ * The condition the Release `release` (its table or alias) must meet to be listed anywhere: published, public, not
+ * held for review, of an active Publisher, and, for an add-on, with its main BMS listed too. It reads the Publisher
+ * itself, so a query cannot forget to ask.
+ */
+export const listedRelease = (release: string) =>
+  `${release}.state = 'published' and ${release}.visibility = 'public' and ${release}.held_at is null and exists (
+  select 1 from distributions ld join publishers lp on lp.id = ld.publisher_id
+  where ld.id = ${release}.distribution_id and lp.status = 'active') and ${addOnSourceAvailable(release)}`;
 
-export interface ListedRow {
-  release_id: string;
-  distribution_id: string;
-  track_id: string;
-  revision: number;
-  manifest_digest: string;
-  metadata_manifest_digest: string | null;
-  manifest_key: string;
-  catalog_charts_json: string | null;
-  bemuse_prefix: string | null;
-  title: string;
-  artist: string;
-  publisher_id: string;
-  publisher_kind: 'artist' | 'team';
-  publisher_name: string;
-  /** A Package entry's place and selected charts (JSON, `null`: all). */
-  position?: number;
-  selected_chart_ids_json?: string | null;
-}
+/** {@link listedRelease} of `r`, as most queries name the Release. */
+export const LISTED_RELEASE = listedRelease('r');
+
+/**
+ * Whether a profile of the Release `r` delivers the chart revision `cr`, so Be-Music Play can open it: a chart whose
+ * sounds did not all resolve is in the manifest but in no profile. A Release published before its catalog charts were
+ * kept does not say, and counts as delivering it. The ID is looked for as text, which parses no JSON per chart.
+ */
+export const DELIVERED_CHART = `(r.catalog_charts_json is null or instr(r.catalog_charts_json, cr.chart_id) > 0)`;
+
+export type ListedRow = Row<'distributions', 'track_id'> &
+  Row<
+    'releases',
+    | 'revision'
+    | 'manifest_digest'
+    | 'metadata_manifest_digest'
+    | 'manifest_key'
+    | 'catalog_charts_json'
+    | 'bemuse_prefix'
+  > &
+  Row<'tracks', 'title' | 'artist'> & {
+    release_id: Cell<'releases', 'id'>;
+    distribution_id: Cell<'distributions', 'id'>;
+    publisher_id: Cell<'publishers', 'id'>;
+    publisher_kind: Cell<'publishers', 'kind'>;
+    publisher_name: Cell<'publishers', 'display_name'>;
+    /** A Package entry's place and selected charts (JSON, `null`: all). */
+    position?: Cell<'package_entries', 'position'>;
+    selected_chart_ids_json?: Cell<'package_entries', 'selected_chart_ids_json'>;
+  };
 
 const isPackage = (target: CatalogTarget) => target.kind === 'package' || target.kind === 'bemuse-package';
 
@@ -128,7 +154,6 @@ export async function packageDraftCatalog(
           },
         ];
   });
-  await fillLegacyChartSummaries(ctx, listed);
   return nativeSnapshot(ctx, { kind: 'package', id: pkg.id }, pkg.title, pkg.generation, listed);
 }
 
@@ -140,7 +165,7 @@ export async function packageDraftCatalog(
 async function listedReleases(ctx: CatalogContext, target: CatalogTarget): Promise<ListedRow[]> {
   if (isPackage(target)) return packageReleases(ctx, target);
   if (target.kind === 'chart') return chartRelease(ctx, target.id);
-  const conditions = [LISTED_RELEASE, `p.status = 'active'`];
+  const conditions = [LISTED_RELEASE];
   const params: string[] = [];
   if (target.kind === 'track') {
     conditions.push('d.track_id = ?');
@@ -171,7 +196,7 @@ export async function chartRelease(ctx: CatalogContext, chartId: string): Promis
     `select ${LISTED_COLUMNS}, ?2 as selected_chart_ids_json
      from distributions d join releases r on r.id = d.current_release_id join tracks t on t.id = d.track_id
        join publishers p on p.id = d.publisher_id
-     where ${LISTED_RELEASE} and p.status = 'active' and exists (
+     where ${LISTED_RELEASE} and exists (
        select 1 from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
        where rc.release_id = r.id and cr.chart_id = ?1)`,
   )
@@ -243,28 +268,6 @@ export interface NativeSnapshot extends Omit<BMSLibraryCatalogV0, 'nextCursor'> 
 
 const selectedChartIds = (row: ListedRow) =>
   row.selected_chart_ids_json == null ? undefined : (JSON.parse(row.selected_chart_ids_json) as string[]);
-
-/** Fills summaries for older releases without changing the manifests or their digests. */
-export async function fillLegacyChartSummaries(ctx: CatalogContext, rows: readonly ListedRow[]): Promise<void> {
-  const bucket = ctx.env.ARTIFACTS;
-  if (bucket === undefined) return;
-  await runWithConcurrency(
-    rows.filter((row) => row.catalog_charts_json === null),
-    6,
-    async (row) => {
-      const object = await bucket.get(row.manifest_key);
-      if (object === null) return;
-      const manifest = await object.json<BMSReleaseManifestV0>();
-      const summaries = JSON.stringify(catalogChartsOf(manifest));
-      await ctx.env.DB.prepare(
-        'update releases set catalog_charts_json = ? where id = ? and catalog_charts_json is null',
-      )
-        .bind(summaries, row.release_id)
-        .run();
-      row.catalog_charts_json = summaries;
-    },
-  );
-}
 
 /** A listed Release as a native catalog lists it (section 3.6), with the charts a Package entry selects. */
 export function catalogEntryOf(env: Env, row: ListedRow): CatalogEntry {
@@ -353,7 +356,7 @@ async function selectedChartMD5s(ctx: CatalogContext, releaseId: string, chartId
      where rc.release_id = ? and cr.chart_id in (select value from json_each(?))`,
   )
     .bind(releaseId, JSON.stringify(chartIds))
-    .all<{ md5: string }>();
+    .all<Row<'chart_revisions', 'md5'>>();
   return new Set(rows.results.map((row) => row.md5));
 }
 
@@ -364,7 +367,7 @@ async function currentEdition(ctx: CatalogContext, packageId: string) {
      where c.id = ?`,
   )
     .bind(packageId)
-    .first<{ id: string; revision: number }>();
+    .first<Row<'package_editions', 'id' | 'revision'>>();
   return row ?? undefined;
 }
 
@@ -377,7 +380,6 @@ export async function buildCatalogSnapshot(
   const name = await catalogTargetName(ctx, target);
   if (name === undefined || ctx.env.ARTIFACTS === undefined) return undefined;
   const rows = await listedReleases(ctx, target);
-  if (!target.kind.startsWith('bemuse')) await fillLegacyChartSummaries(ctx, rows);
   let snapshot;
   if (target.kind.startsWith('bemuse')) snapshot = await bemuseSnapshot(ctx, rows);
   else if (target.kind === 'package') {
@@ -398,23 +400,24 @@ export async function buildCatalogSnapshot(
  */
 export async function advanceCatalogs(ctx: CatalogContext, targets: readonly CatalogTarget[]): Promise<void> {
   if (targets.length === 0) return;
-  const now = ctx.now();
-  await ctx.env.DB.batch(
-    targets.map((target) =>
-      ctx.env.DB.prepare(
-        `insert into catalog_generations (target_kind, target_id, generation, snapshot_key, updated_at)
-         values (?1, ?2, 1, null, ?3)
-         on conflict (target_kind, target_id) do update set generation = generation + 1, snapshot_key = null,
-           updated_at = ?3`,
-      ).bind(target.kind, target.id, now),
-    ),
-  );
+  // One statement however many there are. The `where true` keeps SQLite from reading `on conflict` as a join.
+  await ctx.env.DB.prepare(
+    `insert into catalog_generations (target_kind, target_id, generation, snapshot_key, updated_at)
+     select json_extract(value, '$.kind'), json_extract(value, '$.id'), 1, null, ?2 from json_each(?1) where true
+     on conflict (target_kind, target_id) do update set generation = generation + 1, snapshot_key = null,
+       updated_at = ?2`,
+  )
+    .bind(JSON.stringify(targets.map(({ kind, id }) => ({ kind, id }))), ctx.now())
+    .run();
 }
 
 /**
  * The current generation of a catalog and its snapshot's key, building the snapshot first if no one has yet. Two
  * builders of the same generation write the same content, so they need no lock; a builder that loses to a newer
  * generation leaves its snapshot for the GC.
+ *
+ * A snapshot of another builder is replaced under a new generation, since ETags and cursors name the generation. The
+ * catalog keeps its `updated_at`: nothing was published, and an Account's summary counts what was.
  */
 export async function currentCatalog(
   ctx: CatalogContext,
@@ -427,11 +430,20 @@ export async function currentCatalog(
   )
     .bind(target.kind, target.id, ctx.now())
     .run();
-  const row = await DB.prepare(
-    'select generation, snapshot_key from catalog_generations where target_kind = ? and target_id = ?',
-  )
-    .bind(target.kind, target.id)
-    .first<{ generation: number; snapshot_key: string | null }>();
+  const read = () =>
+    DB.prepare('select generation, snapshot_key from catalog_generations where target_kind = ? and target_id = ?')
+      .bind(target.kind, target.id)
+      .first<Row<'catalog_generations', 'generation' | 'snapshot_key'>>();
+  let row = await read();
+  if (row !== null && row.snapshot_key !== null && row.snapshot_key !== catalogSnapshotKey(target, row.generation)) {
+    await DB.prepare(
+      `update catalog_generations set generation = generation + 1, snapshot_key = null
+       where target_kind = ? and target_id = ? and generation = ? and snapshot_key = ?`,
+    )
+      .bind(target.kind, target.id, row.generation, row.snapshot_key)
+      .run();
+    row = await read();
+  }
   if (row === null) return undefined;
   if (row.snapshot_key !== null) return { generation: row.generation, key: row.snapshot_key };
   const key = await buildCatalogSnapshot(ctx, target, row.generation);
@@ -462,14 +474,14 @@ export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string):
      where e.release_id in (${affected}) order by c.id`,
   )
     .bind(releaseId)
-    .all<{ id: string }>();
+    .all<Row<'packages', 'id'>>();
   const targets = packages.results.flatMap(({ id }) => catalogsOfPackage(id));
   const rows = await ctx.env.DB.prepare(
     `select distinct d.publisher_id, d.track_id, p.kind from releases r join distributions d on d.id = r.distribution_id
        join publishers p on p.id = d.publisher_id where r.id in (${affected})`,
   )
     .bind(releaseId)
-    .all<{ publisher_id: string; track_id: string; kind: 'artist' | 'team' }>();
+    .all<Row<'distributions', 'publisher_id' | 'track_id'> & Row<'publishers', 'kind'>>();
   // The chart catalogs built so far of every chart the Distributions ever delivered: an update may add or drop one.
   const charts = await ctx.env.DB.prepare(
     `select g.target_id from catalog_generations g where g.target_kind = 'chart' and g.target_id in (
@@ -479,7 +491,7 @@ export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string):
      order by g.target_id`,
   )
     .bind(releaseId)
-    .all<{ target_id: string }>();
+    .all<Row<'catalog_generations', 'target_id'>>();
   for (const { target_id } of charts.results) targets.push({ kind: 'chart', id: target_id });
   for (const row of rows.results) {
     targets.push(
@@ -490,6 +502,52 @@ export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string):
     );
   }
   return [...new Map(targets.map((target) => [`${target.kind}:${target.id}`, target])).values()];
+}
+
+/**
+ * The catalogs built so far that name a Publisher, its own first: every native one its Releases are listed in, as each
+ * entry names the Publisher of its Release. One never built takes the name when it is, and a Bemuse index names none.
+ */
+export async function catalogsNamingPublisher(ctx: CatalogContext, publisherId: string): Promise<CatalogTarget[]> {
+  const rows = await ctx.env.DB.prepare(
+    `select g.target_kind as kind, g.target_id as id from catalog_generations g
+     where (g.target_kind in ('artist', 'team') and g.target_id = ?1)
+       or (g.target_kind = 'track' and g.target_id in (select track_id from distributions where publisher_id = ?1))
+       or (g.target_kind = 'package' and g.target_id in (
+         select c.id from distributions d join releases r on r.distribution_id = d.id
+           join package_entries e on e.release_id = r.id join packages c on c.current_edition_id = e.edition_id
+         where d.publisher_id = ?1))
+       or (g.target_kind = 'chart' and g.target_id in (
+         select cr.chart_id from distributions d join releases r on r.distribution_id = d.id
+           join release_charts rc on rc.release_id = r.id join chart_revisions cr on cr.id = rc.chart_revision_id
+         where d.publisher_id = ?1))
+     order by g.target_kind not in ('artist', 'team'), g.target_kind, g.target_id`,
+  )
+    .bind(publisherId)
+    .all<TargetRow>();
+  return rows.results;
+}
+
+/**
+ * The catalogs built so far that name a Track, its own first: every native one that lists a Release of it, whichever
+ * revision and whosever add-on that is. A Bemuse index takes its names from each Release's export.
+ */
+export async function catalogsNamingTrack(ctx: CatalogContext, trackId: string): Promise<CatalogTarget[]> {
+  const rows = await ctx.env.DB.prepare(
+    `select g.target_kind as kind, g.target_id as id from catalog_generations g
+     where (g.target_kind = 'track' and g.target_id = ?1)
+       or (g.target_kind in ('artist', 'team') and g.target_id in (
+         select publisher_id from distributions where track_id = ?1))
+       or (g.target_kind = 'package' and g.target_id in (
+         select c.id from distributions d join releases r on r.distribution_id = d.id
+           join package_entries e on e.release_id = r.id join packages c on c.current_edition_id = e.edition_id
+         where d.track_id = ?1))
+       or (g.target_kind = 'chart' and g.target_id in (select id from charts where track_id = ?1))
+     order by g.target_kind <> 'track', g.target_kind, g.target_id`,
+  )
+    .bind(trackId)
+    .all<TargetRow>();
+  return rows.results;
 }
 
 /** The current snapshot of a native catalog, whole, for a page to show; `undefined` when the target does not exist. */

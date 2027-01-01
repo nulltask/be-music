@@ -138,7 +138,10 @@ function restoreBrowseBy(library: Library, snapshot: BrowseSnapshot): BrowseRest
   }
   const { focusKey } = snapshot;
   if (focusKey === undefined) return result(restored);
-  if (walked && snapshot.locate !== true) return result(restored);
+  // A saved chart directly under Library predates the All tracks folder.
+  const oldLibrary =
+    snapshot.folderPath.length === 1 && restored.state.path[0]?.kind === 'library' && focusKey.startsWith('chart:');
+  if (walked && !oldLibrary && snapshot.locate !== true) return result(restored);
   // The bar is not where the folders lead (another tree, a link's guess): where the library lists it first.
   const folderPath = locateLibraryEntry(library, focusKey);
   if (folderPath === undefined) return result(restored);

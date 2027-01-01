@@ -2,7 +2,6 @@ import * as v from 'valibot';
 import type { CatalogEntry } from '@be-music/registry-schema';
 import {
   catalogEntryOf,
-  fillLegacyChartSummaries,
   LISTED_COLUMNS,
   LISTED_RELEASE,
   type CatalogContext,
@@ -13,6 +12,7 @@ import { Problem } from '../http/problem.ts';
 import { searchPackages } from '../packages/packages.ts';
 import { issuerOf } from '../prepare/run.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
+import type { Row } from '../db/rows.ts';
 
 /*
  * What Be-Music Play's "Discover the Registry" folder lists (docs/registry-spec.md section 3.5): the public Packages and
@@ -75,7 +75,6 @@ export async function newestReleases(
     const { cursor, limit = NEWEST_PAGE_SIZE } = parsed.output;
     const conditions = [
       LISTED_RELEASE,
-      "p.status = 'active'",
       'not exists (select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null)',
     ];
     const params: (string | number)[] = [];
@@ -91,9 +90,8 @@ export async function newestReleases(
      where ${conditions.join(' and ')} order by r.published_at desc, r.id desc limit ${limit + 1}`,
     )
       .bind(...params)
-      .all<ListedRow & { published_at: number }>();
+      .all<ListedRow & Row<'releases', 'published_at'>>();
     const listed = rows.results.slice(0, limit);
-    await fillLegacyChartSummaries(ctx, listed);
     const last = listed.at(-1);
     const entries = listed.map((row) => catalogEntryOf(ctx.env, row));
     return {

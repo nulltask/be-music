@@ -153,11 +153,14 @@ describe('intake', () => {
     const job = await json(await declareAndPrepare('pru', draft));
     await registry.request(`/v0/jobs/${job.id}/cancel`, { method: 'POST', as: 'pru' });
     registry.state.background.splice(0);
-    await setIntake({ paused: true });
+    await setIntake({ paused: true, reason: 'cost alert' });
     const refused = await registry.request(`/v0/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' });
     expect(refused.status).toBe(503);
     expect(await json(refused)).toMatchObject({ code: 'intake-paused' });
-    expect((await registry.request(`/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' })).status).toBe(503);
+    const page = await registry.request(`/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' });
+    expect(page.status).toBe(503);
+    // The reason stands with the explanation, above the folded technical details.
+    expect((await page.text()).split('<details')[0]).toContain('Reason: cost alert');
     expect(registry.state.background).toHaveLength(0);
     await setIntake({ paused: false });
     expect((await registry.request(`/v0/jobs/${job.id}/retry`, { method: 'POST', as: 'pru' })).status).toBe(200);
@@ -176,6 +179,10 @@ describe('intake', () => {
       paused: true,
       reason: 'maintenance',
     });
+    expect(posted.headers.get('location')).toBe('/admin?notice=paused');
+    const paused = await (await registry.request('/admin?notice=paused', { as: 'mod' })).text();
+    expect(paused).toContain('data-admin-notice="paused"');
+    expect(paused).toContain('Reason: maintenance');
     await setIntake({ paused: false });
   });
 });

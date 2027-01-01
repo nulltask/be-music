@@ -49,9 +49,6 @@ test('starts the default Bemuse library when the saved server list is malformed'
   const official = 'https://music4.bemuse.ninja/server/';
   await page.route('**/api/player-settings', (route) => route.fulfill({ status: 204 }));
   await page.route('**/__url-load-proxy?**', (route) => route.fulfill({ status: 404 }));
-  await page.route(/^https:\/\/(?:flicknote\.bemuse\.ninja|yuinore\.net)\//, (route) =>
-    route.fulfill({ headers: { 'access-control-allow-origin': '*' }, status: 404 }),
-  );
   await page.route(`${official}**`, (route) => {
     const headers = { 'access-control-allow-origin': '*' };
     return route.request().url() === `${official}index.json`
@@ -250,9 +247,9 @@ test('shows the cached library first and suspends refreshes during gameplay', as
   await expect
     .poll(() =>
       page.evaluate(async () => {
-        const cache = await caches.open('be-music-remote-v1');
+        const cache = await caches.open('be-music-remote-v0');
         return (await cache.keys()).filter((request) =>
-          new URL(request.url).searchParams.get('key')?.startsWith('bemuse-library-v1:'),
+          new URL(request.url).searchParams.get('key')?.startsWith('bemuse-library-v0:'),
         ).length;
       }),
     )

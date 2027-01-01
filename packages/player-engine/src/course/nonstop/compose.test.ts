@@ -2,23 +2,24 @@ import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
+import { observePlay, tap } from '../../core/characterization/harness.ts';
 import { resolveChartRulesetFacts } from '../../core/play-chart.ts';
 import { resolveRuleset } from '../../ruleset/index.ts';
-import { NONSTOP_STITCH_VERSION, stitchNonstopCourse } from './compose.ts';
+import { stitchNonstopCourse } from './compose.ts';
 
 const bms = (...lines: string[]) => parseChart(lines.join('\n'), 'bms');
 
 test('NONSTOP retains exact stage VOLWAV independently of authored slot volume and intrinsic gain', () => {
   const first = bms('#BPM 120', '#VOLWAV 77', '#WAV01 a.wav', '#WAVCMD 01 01 33', '#00111:01');
-  first.resources.wavGain = { '01': 0.37 };
+  (first.prepared ??= {}).wavGain = { '01': 0.37 };
   const second = bms('#BPM 120', '#VOLWAV 141', '#WAV01 a.wav', '#WAVCMD 01 01 50', '#00111:01');
   const result = stitchNonstopCourse([{ chart: first }, { chart: second }], { connections: ['cut'] });
   if (!result.ok) throw new Error('stitch failed');
   const [a, b] = result.map.stages.map((stage) => stage.wavKeys[0]!);
-  expect(result.chart.resources.wavGain).toEqual({ [a!]: 0.77 * 0.37, [b!]: 1.41 });
+  expect(result.chart.prepared?.wavGain).toEqual({ [a!]: 0.77 * 0.37, [b!]: 1.41 });
   expect(result.chart.bms.volWAV).toBeUndefined();
   expect(result.chart.bms.wavCmds).toEqual([`01 ${a} 33`, `01 ${b} 50`]);
-  expect(first.resources.wavGain).toEqual({ '01': 0.37 });
+  expect(first.prepared?.wavGain).toEqual({ '01': 0.37 });
 });
 
 test.each([undefined, 0, 200, -1])('NONSTOP leaves ignored/unity VOLWAV %s implicit', (volume) => {
@@ -26,7 +27,7 @@ test.each([undefined, 0, 200, -1])('NONSTOP leaves ignored/unity VOLWAV %s impli
   stage.bms.volWAV = volume;
   const result = stitchNonstopCourse([{ chart: stage }], { connections: [] });
   if (!result.ok) throw new Error('stitch failed');
-  expect(result.chart.resources.wavGain).toBeUndefined();
+  expect(result.chart.prepared?.wavGain).toBeUndefined();
 });
 
 test('NONSTOP retains EXWAV-only filenames and stage-owned audio modifiers', () => {
@@ -63,6 +64,24 @@ test('NONSTOP keeps each stage’s MIDI file and font beside the stage, not on t
     { path: 'midi1/song.mid', soundFont: 'soundfont1/own.sf2' },
   ]);
   expect(result.chart.bms.midiFile).toBeUndefined();
+});
+
+test('lists each stage’s own video, with a path of its own', () => {
+  const plain = bms('#BPM 120', '#WAV01 a.wav', '#00111:01');
+  const looping = bms('#BPM 120', '#VIDEOFILE op.avi', '#VIDEOf/s 30', '#MOVIE b.mpg', '#WAV01 a.wav', '#00111:01');
+  const movie = bms('#BPM 120', '#MOVIE b.mpg', '#WAV01 a.wav', '#00111:01');
+  const result = stitchNonstopCourse([{ chart: plain }, { chart: looping }, { chart: movie }], {
+    connections: ['fade', 'fade'],
+    assetPath: (index, kind, path) => `${kind}${index}/${path}`,
+  });
+  if (!result.ok) throw new Error('stitch failed');
+  expect(result.map.stages.map((stage) => stage.videoFile)).toEqual([
+    undefined,
+    { command: 'VIDEOFILE', path: 'bmp1/op.avi', framesPerSecond: 30 },
+    { command: 'MOVIE', path: 'bmp2/b.mpg' },
+  ]);
+  expect(result.chart.bms).not.toHaveProperty('videoFile');
+  expect(result.chart.bms).not.toHaveProperty('movie');
 });
 
 /** Stage A: 120 BPM, a note every measure on lanes 1 / 2, BGM at measure 1, last note at measure 4. */
@@ -133,6 +152,20 @@ describe('stitchNonstopCourse', () => {
     expect(stitched.timing.stopPoints[0]!.seconds).toBeCloseTo((96 / 192) * (240 / 180), 6);
   });
 
+  // The long note runs from `head` to `tail` sixteenths of measure 4, where BPM 1e6 lasts from beat 1 to the STOP at 2.
+  test.each([
+    ['ends at a STOP', 1, 6, 8, ['tap']],
+    ['ends at a STOP', 2, 6, 8, ['tap']],
+    ['spans a STOP', 2, 6, 9, ['ln']],
+  ] as const)('a very short long note that %s, mode %i', (_name, mode, head, tail, kinds) => {
+    const row = Array.from({ length: 16 }, (_, index) => (index === head || index === tail ? '01' : '00')).join('');
+    const tempo = ['#BPM 130', '#BPM05 1e6', '#BPM06 150', '#STOP01 48', '#00408:00050600', '#00409:00000100'];
+    const stage = bms(...tempo, `#LNMODE ${mode}`, `#00456:${row}`);
+    const result = stitchNonstopCourse([{ chart: stage }], { connections: [], placement: 'intended' });
+    if (!result.ok) throw new Error('stitch failed');
+    expect(resolveChart(result.chart).notes.map(({ kind }) => kind)).toEqual(kinds);
+  });
+
   test('carries a negative STOP into the note times and writes no #STOP for it', () => {
     const stage = bms('#BPM 120', '#STOP01 -96', '#WAV01 a.wav', '#00109:01', '#00111:01', '#00211:01');
     const result = stitchNonstopCourse([{ chart: stage }], { connections: [] });
@@ -166,7 +199,7 @@ describe('stitchNonstopCourse', () => {
       assetPath: (stage, kind, path) => `s${stage}/${kind}/${path}`,
     });
     if (!result.ok) throw new Error('stitch failed');
-    expect(result.chart.bms.base).toBe(62);
+    expect(result.chart.idBase).toBe(62);
     const [a, b] = result.map.stages;
     expect(a!.wavKeys.map((key) => result.chart.resources.wav[key])).toEqual(
       expect.arrayContaining(['s0/wav/a1.wav', 's0/wav/a2.wav', 's0/wav/bgm-a.wav']),
@@ -224,7 +257,7 @@ describe('stitchNonstopCourse', () => {
   });
 
   test("maps each stage's BPM readout and judge rank", () => {
-    const rankedB = { ...stageB, metadata: { ...stageB.metadata, rank: 1 } };
+    const rankedB = { ...stageB, metadata: { ...stageB.metadata, rank: { value: 1, unit: 'index' as const } } };
     const intended = stitchNonstopCourse([{ chart: stageA }, { chart: rankedB }], { connections: ['fade'] });
     if (!intended.ok) throw new Error('stitch failed');
     const [a, b] = intended.map.stages.map((stage) => stage.placement);
@@ -247,36 +280,22 @@ describe('stitchNonstopCourse', () => {
     expect(lr2.map.stageRanks).toEqual([{ seconds: b!.offsetSeconds, rank: 1, table: 'lr2-nonstop' }]);
   });
 
-  test('refuses bmson under LR2 placement and, before rule version 3, BMS courses past the key space', () => {
+  test('refuses bmson under LR2 placement and a course without stages', () => {
     expect(stitchNonstopCourse([{ chart: createEmptyJSON('bmson') }], { connections: [], placement: 'lr2' })).toEqual({
       ok: false,
       reason: 'bmson',
       stage: 0,
     });
-    expect(stitchNonstopCourse([{ chart: createEmptyJSON('json') }], { connections: [] })).toEqual({
-      ok: false,
-      reason: 'bmson',
-      stage: 0,
-    });
-    // Three stages using every base-36 key (1295 each) need 3885 stitched keys, past the 3843 base 62 holds.
-    const digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    const crowded = createEmptyJSON('bms');
-    for (let index = 1; index < 36 * 36; index += 1) {
-      const key = `${digits[Math.floor(index / 36)]}${digits[index % 36]}`;
-      crowded.resources.wav[key] = `${key}.wav`;
-      crowded.events.push({ measure: Math.floor(index / 16), channel: '01', position: [index % 16, 16], value: key });
-    }
-    const crowdedStage = { chart: crowded };
-    expect(stitchNonstopCourse([crowdedStage, crowdedStage], { connections: ['fade'] }).ok).toBe(true);
-    expect(
-      stitchNonstopCourse([crowdedStage, crowdedStage, crowdedStage], { connections: [], stitch: 2 }),
-    ).toMatchObject({ ok: false, reason: 'id-space' });
     expect(stitchNonstopCourse([], { connections: [] })).toEqual({ ok: false, reason: 'no-stage' });
-    // Stitching rules this build does not know are refused, not guessed at.
-    expect(stitchNonstopCourse([], { connections: [], stitch: NONSTOP_STITCH_VERSION + 1 })).toEqual({
-      ok: false,
-      reason: 'stitch-version',
-    });
+  });
+
+  test('stitches a chart written as Be-Music JSON as a BMS stage', () => {
+    const source = bms('#BPM 120', '#WAV01 a.wav', '#00151:0101');
+    const chart = parseChart(JSON.stringify({ ...source, sourceFormat: 'json' }), 'json');
+    const result = stitchNonstopCourse([{ chart }], { connections: [] });
+    if (!result.ok) throw new Error('stitch failed');
+    expect(result).toEqual(stitchNonstopCourse([{ chart: source }], { connections: [] }));
+    expect(resolveChart(result.chart).notes.map(({ kind }) => kind)).toEqual(['ln']);
   });
 });
 
@@ -354,19 +373,8 @@ describe('bmson NONSTOP stitching', () => {
         expect(cue).toBeDefined();
       }
       expect(result.map.stageRanks.some((change) => change.table === 'bmson' && change.rank === 125)).toBe(true);
-      // The BMS stage declares no TOTAL, so the bmson stage's (a percentage) is the last one declared, as LR2 keeps
-      // it; the version 1 rules took the last stage's.
+      // The BMS stage declares no TOTAL, so the bmson stage's (a percentage) is the last one declared, as LR2 keeps it.
       expect(chart.total.unit).toBe('percent');
-      const v1 = stitchNonstopCourse(
-        stages.map((chart) => ({ chart })),
-        {
-          connections: ['blank2'],
-          placement: 'intended',
-          assetPath: (stage, _kind, path) => `s${stage}/${path}`,
-          stitch: 1,
-        },
-      );
-      expect(v1.ok && resolveChart(v1.chart).total.unit).toBe(bmsFirst ? 'percent' : 'absolute');
     },
   );
 
@@ -450,11 +458,8 @@ test('mixed NONSTOP keeps native stage judge windows and TOTAL units through rep
       }
       if (stages[1]!.sourceFormat === 'bms') expect(actual.effectiveTotal).toBe(250);
     }
-    const roundTrip = parseChart(JSON.stringify(result.chart), 'json');
-    expect(roundTrip.bmson.info.totalUnit).toBe(result.chart.bmson.info.totalUnit);
-    expect(resolveChart(roundTrip).sampleTriggers.map((trigger) => trigger.sampleOffsetSeconds)).toEqual(
-      resolveChart(result.chart).sampleTriggers.map((trigger) => trigger.sampleOffsetSeconds),
-    );
+    const saved = stages.map((chart) => ({ chart: parseChart(JSON.stringify(chart), 'json') }));
+    expect(stitchNonstopCourse(saved, { connections: ['blank2'] })).toEqual(result);
   }
 });
 
@@ -534,24 +539,18 @@ test('keeps each NONSTOP stage’s POOR BGA mode', () => {
   expect(result.map.stages.map((stage) => stage.poorBGAMode)).toEqual([1, 2]);
 });
 
-test('NONSTOP version 2 retains the last declared TOTAL, while version 1 preserves previous replay behavior', () => {
+test('NONSTOP retains the last declared TOTAL', () => {
   const first = bms('#BPM 240', '#TOTAL 80', '#00111:01');
   const second = bms('#BPM 240', '#00112:01');
-  const build = (stitch: number, tail = second) => {
-    const result = stitchNonstopCourse([{ chart: first }, { chart: tail }], { connections: ['blank2'], stitch });
+  const build = (tail: ReturnType<typeof bms>) => {
+    const result = stitchNonstopCourse([{ chart: first }, { chart: tail }], { connections: ['blank2'] });
     if (!result.ok) throw new Error(result.reason);
     return result;
   };
-  const current = build(2),
-    legacy = build(1);
-  expect(NONSTOP_STITCH_VERSION).toBe(9);
-  expect(current.chart.metadata.total).toBe(80);
-  expect(legacy.chart.metadata.total).toBeUndefined();
-  expect(resolveChart(current.chart).notes.map((note) => [note.seconds, note.endSeconds])).toEqual(
-    resolveChart(legacy.chart).notes.map((note) => [note.seconds, note.endSeconds]),
-  );
-  expect(build(2, bms('#BPM 240', '#TOTAL 300', '#00112:01')).chart.metadata.total).toBe(300);
-  expect(build(2, bms('#BPM 240', '#TOTAL 0', '#00112:01')).chart.metadata.total).toBe(0);
+  const total = (value: number) => ({ value, unit: 'absolute' });
+  expect(build(second).chart.metadata.total).toEqual(total(80));
+  expect(build(bms('#BPM 240', '#TOTAL 300', '#00112:01')).chart.metadata.total).toEqual(total(300));
+  expect(build(bms('#BPM 240', '#TOTAL 0', '#00112:01')).chart.metadata.total).toEqual(total(0));
 });
 
 test('G.ATTACK NONSTOP damage uses all remaining joined notes and the last declared TOTAL, as HARD does', () => {
@@ -616,32 +615,61 @@ test('NONSTOP keeps an up sound on its LN tail with its source slice coordinates
   const note = resolved.notes.find((note) => note.endSoundEvent !== undefined)!;
   expect(note).toBeDefined();
   expect(result.chart.resources.wav[note.endSoundEvent!.value]).toBe('s0/end.wav');
-  expect(note.endSoundEvent!.bmson).toMatchObject({ up: true, sampleOffsetSeconds: 0 });
+  expect(note.endSoundEvent).toMatchObject({ bmson: { up: true }, prepared: { sampleOffsetSeconds: 0 } });
   expect(resolved.notes.filter((note) => result.chart.resources.wav[note.sampleKey] === 's0/end.wav')).toEqual([]);
 });
 
-test('NONSTOP stitch rules before version 3 keep an up slice as the judged note they predate', () => {
-  const source = bmsonStage();
-  source.resources.wav['ZZ'] = 'end.wav';
-  source.events.push({ measure: 0, channel: '13', position: [3, 4], value: 'ZZ', bmson: { up: true, c: true } });
-  for (const stitch of [1, 2] as const) {
-    const result = stitchNonstopCourse([{ chart: source }, { chart: bmsonStage() }], {
-      connections: ['blank2'],
-      placement: 'intended',
-      assetPath: (stage, _kind, path) => `s${stage}/${path}`,
-      stitch,
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    // The note is at the end of a long note, where only a replay from before those were left out has it.
-    const resolved = resolveChart(result.chart, { keepCoveredNotes: true });
-    expect(resolved.notes.some((note) => note.endSoundEvent !== undefined)).toBe(false);
-    expect(resolved.notes.filter((note) => result.chart.resources.wav[note.sampleKey] === 's0/end.wav')).toHaveLength(
-      1,
+describe('NONSTOP keeps the end sound of a BMS long note an end sound', () => {
+  const stage = (...lines: string[]) =>
+    bms(
+      '#PLAYER 1',
+      '#BPM 240',
+      '#WAV01 hold.wav',
+      '#WAV02 release.wav',
+      '#HLNOBJ YY',
+      ...lines,
+      '#00212:0100YY00',
+      '#00212:00000200',
+      '#00311:01',
     );
-  }
-  // The source chart keeps its flag for current rules.
-  expect(source.events.at(-1)!.bmson).toMatchObject({ up: true });
+
+  test.each([
+    ['', ['#00111:01']],
+    // The stitched chart then has the sound before that of the note, whose place it took.
+    ['that sounds before the note too', ['#00111:02']],
+    // Its place then lies between two pulses, where it was a note beside the long one.
+    ['in a measure of an odd length', ['#00111:01', '#00202:0.7123']],
+  ])('%s', (_name, lines) => {
+    const chart = stage(...lines);
+    const result = stitchNonstopCourse([{ chart }, { chart }], { connections: ['blank2'] });
+    if (!result.ok) throw new Error(result.reason);
+    const { notes, coveredBmsonEvents } = resolveChart(result.chart);
+    expect(notes.map((note) => note.kind)).toEqual(['tap', 'ln', 'tap', 'tap', 'ln', 'tap']);
+    const ends = notes.flatMap(({ endSoundEvent }) => endSoundEvent ?? []);
+    expect(ends.map(({ value }) => result.chart.resources.wav[value])).toEqual(['release.wav', 'release.wav']);
+    expect(coveredBmsonEvents.size).toBe(0);
+  });
+
+  test('so it sounds when the note is let go, and not at all when nobody holds it', async () => {
+    const chart = stage('#00111:01');
+    const result = stitchNonstopCourse([{ chart }], { connections: [] });
+    if (!result.ok) throw new Error(result.reason);
+    const { chart: stitched } = result;
+    const releases = async (script: Parameters<typeof observePlay>[0]['script']) => {
+      const { audio } = await observePlay({
+        driver: 'manual',
+        chart: stitched,
+        options: { judgeRuleset: 'lr2' },
+        script,
+      });
+      return audio.filter((line) => line.includes(`:${releaseKey}@`)).map((line) => Number.parseInt(line, 10));
+    };
+    const releaseKey = Object.keys(stitched.resources.wav).find(
+      (key) => stitched.resources.wav[key] === 'release.wav',
+    )!;
+    expect(await releases([])).toEqual([]);
+    expect(await releases(tap(2000, '12', 200))).toEqual([2200]);
+  });
 });
 
 test('NONSTOP preserves source channels beyond the BMS capacity across bmson stages', () => {
@@ -690,33 +718,6 @@ test.each([false, true])('NONSTOP keeps each HDX stage mode (bmson output: %s)',
   ).toEqual(mixed ? [2, 3, 2] : [2, 3]);
 });
 
-test.each([1, 2])('historical stitch %s keeps the old BMS LN interpretation', (stitch) => {
-  const stage = bms('#BPM 120', '#LNMODE 3', '#LNTYPE 1', '#00151:01', '#00251:01');
-  const result = stitchNonstopCourse([{ chart: stage }], { connections: [], stitch });
-  if (!result.ok) throw new Error('stitch failed');
-  expect(result.chart.sourceFormat).toBe('bms');
-  expect(resolveChart(result.chart).notes[0]?.lnMode).toBe(1);
-});
-
-test.each([1, 2])('historical mixed stitch %s does not activate newly recognized HDX declarations', (stitch) => {
-  const stage = bms(
-    '#OPTION charatbeatHDX:LONGMODE 1',
-    '#BPM 120',
-    '#WAV01 a.wav',
-    '#LNTYPE 1',
-    '#00151:01',
-    '#00251:01',
-  );
-  const result = stitchNonstopCourse([{ chart: stage }, { chart: bmsonStage() }], { connections: ['blank2'], stitch });
-  if (!result.ok) throw new Error('stitch failed');
-  expect(
-    resolveChart(result.chart)
-      .notes.filter((note) => note.kind === 'ln')
-      .map((note) => note.lnMode),
-  ).toEqual([1, 2]);
-  expect(stage.bms.lnMode).toBeUndefined();
-});
-
 test('NONSTOP carries a stage EXWAV r rate and drops an EXWAV a later #WAV redefined (#1197)', () => {
   const stage = bms(
     '#BPM 120',
@@ -742,17 +743,13 @@ test.each(['SF', 'SG'])('NONSTOP keeps %s boundaries in seconds and one scoring 
     '#00311:01',
   );
   const stages = [{ chart: first }, { chart: bms('#BPM 150', '#00111:01') }];
-  const build = (stitch: number) => {
-    const result = stitchNonstopCourse(stages, { connections: ['cut'], stitch });
-    if (!result.ok) throw new Error(result.reason);
-    return resolveChart(result.chart).notes;
-  };
-  const notes = build(5);
+  const result = stitchNonstopCourse(stages, { connections: ['cut'] });
+  if (!result.ok) throw new Error(result.reason);
+  const notes = resolveChart(result.chart).notes;
   const zone = notes.find((note) => note.judgedZone);
   expect(zone?.channel).toBe('17');
   expect(zone!.endSeconds! - zone!.seconds).toBeCloseTo(0.5, 5);
   expect(notes.filter((note) => note.zoneInner)).toHaveLength(3);
-  expect(build(4).filter((note) => note.zoneInner || note.judgedZone)).toHaveLength(0);
 });
 
 test('NONSTOP leaves a FREE ZONE of 17 out and keeps the scratch notes inside it as ordinary notes', () => {

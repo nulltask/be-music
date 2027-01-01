@@ -56,6 +56,10 @@ describe('addLR2PlayOptionOps', () => {
     [{ gauge1P: 'G-ATTACK' }, true, LR2_OP.CLEAR_SAVE_HARD],
     [{ gauge1P: 'DEATH' }, true, LR2_OP.CLEAR_SAVE_FULL_COMBO],
     [{ gauge1P: 'P-ATTACK' }, true, LR2_OP.CLEAR_SAVE_FULL_COMBO],
+    // Another ruleset's gauge saves as the LR2 gauge it is nearest to.
+    [{ gauge1P: 'beatoraja:EX-HARD' }, true, LR2_OP.CLEAR_SAVE_HARD],
+    [{ gauge1P: 'plugout:EX-EASY' }, true, LR2_OP.CLEAR_SAVE_EASY],
+    [{ gauge1P: 'plugout:EX-DEATH' }, true, LR2_OP.CLEAR_SAVE_FULL_COMBO],
     [{ gauge1P: 'HARD', autoScratch1P: true }, false, LR2_OP.CLEAR_SAVE_EASY],
     [{ gauge1P: 'HARD', hsFix: 'CONSTANT' }, false, LR2_OP.CLEAR_SAVE_EASY],
     [{ gauge1P: 'HARD', random1P: 'SCATTER' }, false, LR2_OP.CLEAR_SAVE_EASY],
@@ -76,7 +80,7 @@ describe('addLR2PlayOptionOps', () => {
   });
 });
 
-it.each<[PlayOptions['gauge1P'], boolean]>([
+it.each<[string, boolean]>([
   ['GROOVE', false],
   ['EASY', false],
   ['ASSIST-EASY', false],
@@ -86,6 +90,14 @@ it.each<[PlayOptions['gauge1P'], boolean]>([
   ['G-ATTACK', true],
   ['EX-HARD', true],
   ['beatoraja:HARD', true],
+  ['plugout:EX-DEATH', true],
+  ['plugout:EX-GROOVE', false],
+  // The ids a play reports.
+  ['NORMAL', false],
+  ['EX-EASY', false],
+  ['HAZARD', true],
+  ['EXCLASS', true],
+  ['COURSE-HAZARD', true],
 ])('reads the %s gauge as red: %s', (gauge, red) => {
   expect(isLR2RedGauge(gauge)).toBe(red);
 });

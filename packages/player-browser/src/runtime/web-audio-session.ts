@@ -5,16 +5,11 @@ import {
   parseBMSDynamicVolumeGain,
   resolveBmsWAVResources,
   collectBmsWAVPlaybackModifiers,
-  usesMonophonicWAVPlayback,
+  createSoundVoiceResolver,
+  type ResolvedChart,
 } from '@be-music/chart-model';
 import type { WebAudioStageMixer } from './nonstop-audio.ts';
-import {
-  normalizeChannel,
-  normalizeObjectKey,
-  resolveBMSBase,
-  type BeMusicEvent,
-  type BeMusicJSON,
-} from '@be-music/chart-source';
+import { normalizeChannel, normalizeObjectKey, resolveIdBase, type BeMusicEvent } from '@be-music/chart-source';
 import type { AudioSession, AudioSessionBackgroundSound, GuideSound } from '@be-music/player-engine';
 import {
   normalizePath,
@@ -81,25 +76,13 @@ export interface WebAudioMIDIFile extends AudioSessionBackgroundSound {
 }
 
 /**
- * Construction-time inputs for {@link createWebAudioSession}. Decoupled from `BeMusicJSON` resolution so the player's
- * existing prepare path can decode every `#WAVxx` to an `AudioBuffer` once and reuse the same buffer cache across
- * pause / restart / replay cycles without re-decoding.
+ * What a prepared chart sounds with: its decoded and rendered sounds, and how each plays. The engine's session, the
+ * loudness analysis and the end of a play's sound all take these, so a kind of sound added here reaches each of them.
  */
-export interface WebAudioSessionContext {
-  /** Live `AudioContext` shared with the rest of the player. The session never closes the context — that's the host's
-   *  responsibility, since `AudioContext.close()` is irreversible and would brick the select / decide BGM paths. */
-  audioContext: AudioContext;
-  /** Pre-built audio bus from {@link createAudioBus} — sample sources land at `keyMixer` (player input) or `bgmMixer`
-   *  (auto-triggered BGM) per the BMS channel routing rules below. */
-  audioBus: AudioBusHandle;
-  /** Resolved chart used to look up `event.value` → `#WAVxx` slot path and to read the `#BASE` radix for slot lookups
-   *  on `#BASE 62` charts. */
-  chart: BeMusicJSON;
+export interface ChartSounds {
   /** Decoded WAV cache, keyed by lower-cased `normalizePath(resourceWAVPath)`. The session reads from this map but
    *  never mutates it; the host keeps decoding ownership so cross-session caches stay possible. */
   decodedSamples: ReadonlyMap<string, AudioBuffer>;
-  /** Native encoded rates for externally decoded/resampled buffers with EXWAV frequency, keyed by decodedSampleKey(path). */
-  nativeSampleRates?: ReadonlyMap<string, number>;
   /** Per-`#WAVxx` slot gain multiplier produced by `collectBmsWAVCmdVolumeMultipliers` /
    *  `collectBMSExWAVVolumeMultipliers`. Slots without an entry play at unity gain. */
   wavCmdVolumeMultipliers: ReadonlyMap<string, number>;
@@ -113,17 +96,37 @@ export interface WebAudioSessionContext {
    */
   synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
   /**
-   * The voice each of those objects plays in (`BMDSynthesisPlan.voiceByEvent`): the slot and the length of the gate. A
-   * retrigger cuts the sound before it in the same voice rather than in the whole slot, so objects of one slot whose
-   * gates last different times sound together.
-   */
-  synthesizedVoices?: ReadonlyMap<BeMusicEvent, string>;
-  /**
    * The chart's rendered MIDI files. The session hands them to the engine as {@link AudioSession.backgroundSounds} and
    * plays each as a BGM object: on the BGM bus at the `#xxx97` volume of its start, through its NONSTOP stage's fade and
    * rate, and at the session's playback rate.
    */
   midiFiles?: readonly WebAudioMIDIFile[];
+  /**
+   * A stitched NONSTOP chart's stages (`createNonstopStageMixer`): each sample plays at its stage's rate (FIT changes
+   * the pitch), and a stage's background voices go through its fade instead of straight to the BGM bus.
+   */
+  stageMixer?: WebAudioStageMixer;
+}
+
+/**
+ * Construction-time inputs for {@link createWebAudioSession}. Decoupled from `BeMusicJSON` resolution so the player's
+ * existing prepare path can decode every `#WAVxx` to an `AudioBuffer` once and reuse the same buffer cache across
+ * pause / restart / replay cycles without re-decoding.
+ */
+export interface WebAudioSessionContext extends ChartSounds {
+  /** Live `AudioContext` shared with the rest of the player. The session never closes the context — that's the host's
+   *  responsibility, since `AudioContext.close()` is irreversible and would brick the select / decide BGM paths. */
+  audioContext: AudioContext;
+  /** Pre-built audio bus from {@link createAudioBus} — sample sources land at `keyMixer` (player input) or `bgmMixer`
+   *  (auto-triggered BGM) per the BMS channel routing rules below. */
+  audioBus: AudioBusHandle;
+  /**
+   * The chart the engine plays, whose events it triggers: its `source` looks up `event.value` → `#WAVxx` slot path, with
+   * the `#BASE` radix of `#BASE 62` charts, and it tells which sounds cut each other (`createSoundVoiceResolver`).
+   */
+  resolvedChart: Pick<ResolvedChart, 'source' | 'sampleTriggers' | 'timing'>;
+  /** Native encoded rates for externally decoded/resampled buffers with EXWAV frequency, keyed by decodedSampleKey(path). */
+  nativeSampleRates?: ReadonlyMap<string, number>;
   /** Lead-in (ms) the engine should wait between {@link AudioSession.start} and chart's note-zero timing. The web
    *  backend doesn't fill an output buffer before playback starts (Web Audio handles its own ring), so the default
    *  `0` is fine; exposed for parity with the engine's contract. */
@@ -148,11 +151,6 @@ export interface WebAudioSessionContext {
    * renderer and judge if the host's renderer references a different anchor.
    */
   getChartStartContextTime?: () => number;
-  /**
-   * A stitched NONSTOP chart's stages (`createNonstopStageMixer`): each sample plays at its stage's rate (FIT changes
-   * the pitch), and a stage's background voices go through its fade instead of straight to the BGM bus.
-   */
-  stageMixer?: WebAudioStageMixer;
   /**
    * The playback rate of every sample (`resolveSamplePlaybackRate`): the play tempo when a tempo change moves the pitch,
    * 1 when the samples were stretched to it. A NONSTOP stage's rate multiplies with it. Defaults to 1.
@@ -338,7 +336,8 @@ function createSampleBufferCache(context: WebAudioSessionContext): {
   get(path: string, key: string): AudioBuffer | undefined;
   clear(): void;
 } {
-  const { audioContext, chart, decodedSamples } = context;
+  const { audioContext, decodedSamples } = context;
+  const chart = context.resolvedChart.source;
   const playbackModifiers = collectBmsWAVPlaybackModifiers(chart);
   const preparedBuffers = new Map<string, AudioBuffer>();
   const get = (path: string, key: string): AudioBuffer | undefined => {
@@ -376,8 +375,8 @@ interface SessionPlaybackState {
 
 /** The voices a session tracks, for retriggers, `stopChannel`, seeks and `dispose`. */
 interface VoiceTracker {
-  /** The most recent source per WAV slot (a synthesized sound's voice), for BMS monophonic retriggers. */
-  readonly bySlot: Map<string, WebAudioSourceHandle>;
+  /** The most recent source of each voice (`createSoundVoiceResolver`), which the next sound of the voice cuts. */
+  readonly byVoice: Map<string, WebAudioSourceHandle>;
   readonly bySlice: Map<string, WebAudioSourceHandle>;
   /** Active BufferSource per BMS channel (lane). Populated for player-input lanes so `stopChannel` can silence the
    *  most recent keysound when the engine releases an LN early. */
@@ -386,12 +385,12 @@ interface VoiceTracker {
 }
 
 function createVoiceTracker(): VoiceTracker {
-  return { bySlot: new Map(), bySlice: new Map(), byChannel: new Map(), sources: new Set() };
+  return { byVoice: new Map(), bySlice: new Map(), byChannel: new Map(), sources: new Set() };
 }
 
 /** Drops the tracking of every voice; the voices themselves play on unless stopped first. */
 function forgetAllVoices(voices: VoiceTracker): void {
-  voices.bySlot.clear();
+  voices.byVoice.clear();
   voices.bySlice.clear();
   voices.byChannel.clear();
   voices.sources.clear();
@@ -400,8 +399,8 @@ function forgetAllVoices(voices: VoiceTracker): void {
 /** Drops the tracking of one voice. */
 function forgetSource(voices: VoiceTracker, handle: WebAudioSourceHandle): void {
   voices.sources.delete(handle);
-  for (const [slot, active] of voices.bySlot) {
-    if (active === handle) voices.bySlot.delete(slot);
+  for (const [voice, active] of voices.byVoice) {
+    if (active === handle) voices.byVoice.delete(voice);
   }
   for (const [slice, active] of voices.bySlice) {
     if (active === handle) voices.bySlice.delete(slice);
@@ -570,14 +569,15 @@ function createSampleVoices(
   const {
     audioContext,
     audioBus,
-    chart,
+    resolvedChart,
     wavCmdVolumeMultipliers,
     bmsonSlicePlayback,
     synthesizedSamples,
-    synthesizedVoices,
     stageMixer,
   } = context;
-  const sampleIdBase = resolveBMSBase(chart);
+  const chart = resolvedChart.source;
+  const voiceOf = createSoundVoiceResolver(resolvedChart);
+  const sampleIdBase = resolveIdBase(chart);
   const wavResources = resolveBmsWAVResources(chart);
   const midiBuffers = new Map((context.midiFiles ?? []).map(({ event, buffer }) => [event, buffer]));
   /** The buffer rendered for `event` itself, which comes before its slot's decoded sample. */
@@ -670,19 +670,16 @@ function createSampleVoices(
     const resolved = resolveSamplePath(event);
     if (!resolved) return;
     const { sampleKey, path } = resolved;
-    // The key a retrigger cuts by: the slot, or for a synthesized sound its voice (the slot and the gate's length).
-    const slotKey = synthesizedVoices?.get(event) ?? sampleKey;
+    const voiceKey = voiceOf(event, sampleKey);
+    const soundingInVoice = () => (voiceKey === undefined ? undefined : voices.byVoice.get(voiceKey));
     const slice = bmsonSlicePlayback?.get(event);
     const sliceId =
       chart.sourceFormat === 'bmson'
         ? (slice?.sliceId ?? `${sampleKey}:${event.measure}:${event.position[0] / event.position[1]}`)
         : undefined;
     if (elapsedSeconds > 0 && !isStillRinging(event, sampleKey, path, elapsedSeconds)) {
-      // It has rung out, but it cut the voice of its slot or slice that started before it: that one is silent too.
-      const cut = [
-        sliceId === undefined ? undefined : voices.bySlice.get(sliceId),
-        usesMonophonicWAVPlayback(chart, sampleKey) ? voices.bySlot.get(slotKey) : undefined,
-      ];
+      // It has rung out, but it cut the sound of its voice or slice that started before it: that one is silent too.
+      const cut = [sliceId === undefined ? undefined : voices.bySlice.get(sliceId), soundingInVoice()];
       for (const previous of cut) if (previous !== undefined) stopSource(previous);
       return;
     }
@@ -725,7 +722,7 @@ function createSampleVoices(
     // Scheduled BGM cues clamp to "now" so a slightly-late polling tick still fires immediately rather than
     // throwing for a past timestamp; player-input keysounds and immediate triggers go through the no-`when` path.
     // A voice queued to start after this one (a sound scheduled ahead, then a press) cuts this one when it starts and
-    // stays the latest: the voices of a slot or slice cut each other in the order they sound, not the order queued.
+    // stays the latest: the sounds of a voice or slice cut each other in the order they sound, not the order queued.
     let cutAt: number | undefined;
     const retrigger = (previous: WebAudioSourceHandle | undefined): boolean => {
       if (previous === undefined) return true;
@@ -737,7 +734,7 @@ function createSampleVoices(
       return true;
     };
     const latestOfSlice = retrigger(previousSlice);
-    const latestOfSlot = !usesMonophonicWAVPlayback(chart, sampleKey) || retrigger(voices.bySlot.get(slotKey));
+    const latestOfVoice = retrigger(soundingInVoice());
     if (hasEnvelope && built.gain) {
       scheduleSliceEnvelope(
         built.gain.gain,
@@ -758,7 +755,7 @@ function createSampleVoices(
     voices.sources.add(built);
     built.startContextSeconds = startAt;
     if (cutAt !== undefined) stopSource(built, cutAt);
-    if (latestOfSlot) voices.bySlot.set(slotKey, built);
+    if (voiceKey !== undefined && latestOfVoice) voices.byVoice.set(voiceKey, built);
     if (sliceId !== undefined && latestOfSlice) voices.bySlice.set(sliceId, built);
     if (isPlayerLane) voices.byChannel.set(channel, built);
   };

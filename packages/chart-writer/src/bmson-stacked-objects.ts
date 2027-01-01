@@ -22,16 +22,16 @@ export interface BmsonNotePlacement {
 }
 
 /**
- * Finds how bmson holds the notes of a BMS or LRX chart or Be-Music JSON.
+ * Finds how bmson holds the notes of a BMS or LRX chart.
  *
  * - Objects at one position: bmson plays the first sound channel's note with the sounds of the others, so they must not
  *   stay on the lane. A tap at the start of a long note only sounds (`shadowedNotes`), and an object a later line
  *   replaces, with a note or an `#LNOBJ` end, does not play at all. The object on a `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ` end
  *   is that long note's end sound.
  * - A BMS object that a long note of its lane covers does not play, where bmson would play its sound.
- * - bmson has no note at the end of a long note or inside it. LRX and Be-Music JSON do, and so does the end of an
- *   `#LNTYPE 2` run: the long note ends one pulse before a long note that starts there, or a tap at its end. A tap inside
- *   becomes a background sound.
+ * - bmson has no note at the end of a long note or inside it. LRX does, and so does the end of an `#LNTYPE 2` run: the
+ *   long note ends one pulse before a long note that starts there, or a tap at its end. A tap inside becomes a
+ *   background sound.
  */
 export function placeNotesForBmson(
   json: BeMusicJSON,

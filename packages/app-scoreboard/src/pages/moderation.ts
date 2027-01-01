@@ -1,31 +1,69 @@
+import { Check } from 'lucide-static';
+import { Icon } from './components/icon.ts';
 import type { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { html, renderHTML } from '@be-music/service-web-theme/server';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { AppEnv } from '../app.ts';
-import { openDatabase } from '../db/client.ts';
+import { openDatabase, type Database } from '../db/client.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { score, scoreReport } from '../db/schema.ts';
 import { holdReportedScore } from '../scores/hold.ts';
 import { scoreHref } from './components/basics.ts';
 import type { Messages } from './i18n/index.ts';
 import { Layout, PageHeader } from './layout.ts';
-import { meta, notFound, pageMessages, withQuery, type PageContext } from './page.ts';
+import { accountsUnavailablePage, meta, notFound, pageMessages, withQuery, validOrigin } from './page.ts';
+
+/** Whether the viewer has reported the play. A play takes one report from each viewer, so they get no second form. */
+export async function hasReported(db: Database, scoreId: string, reporterId: string): Promise<boolean> {
+  const report = await db.query.scoreReport.findFirst({
+    where: and(eq(scoreReport.scoreId, scoreId), eq(scoreReport.reporterId, reporterId)),
+    columns: { scoreId: true },
+  });
+  return report !== undefined;
+}
 
 export function ReportForm(id: string, messages: Messages, sent: boolean) {
   const t = messages.moderation;
-  return sent
-    ? html`<p role="status">${t.sent}</p>`
-    : html`<details class="card p-4">
-        <summary class="cursor-pointer">${t.report}</summary>
-        <form method="post" action=${scoreHref(id) + '/report'} class="space-y-2">
-          <label>${t.reason}<textarea class="textarea w-full" name="reason" maxlength="500" required></textarea></label>
-          <button class="btn" type="submit">${t.send}</button>
-        </form>
-      </details>`;
-}
-
-function validOrigin(c: PageContext) {
-  return c.req.header('origin') === new URL(c.env.PUBLIC_ORIGIN ?? c.req.url).origin;
+  const receipt = html`<p role="status" class="flex items-center gap-2 text-sm">${Icon({ svg: Check })}${t.sent}</p>`;
+  if (sent) return receipt;
+  return html`<div data-report>
+    <details class="card p-4">
+      <summary class="cursor-pointer">${t.report}</summary>
+      <form
+        method="post"
+        action=${scoreHref(id) + '/report'}
+        class="space-y-3"
+        data-report-form
+        data-required=${t.reasonRequired}
+        data-long=${t.reasonLong}
+        data-failed=${t.failed}
+        novalidate
+      >
+        <p class="text-muted-foreground text-sm leading-relaxed" id="report-help">${t.reportLead}</p>
+        <div class="space-y-2">
+          <label class="block text-sm font-medium" for="report-reason">${t.reason}</label>
+          <textarea
+            class="textarea w-full"
+            rows="4"
+            id="report-reason"
+            name="reason"
+            placeholder=${t.reasonExample}
+            aria-describedby="report-help report-error report-count"
+            required
+          ></textarea>
+          <div class="flex items-start justify-between gap-3 text-sm">
+            <be-music-status id="report-error" role="alert" hidden></be-music-status>
+            <span class="text-muted-foreground ms-auto shrink-0 tabular-nums" id="report-count"
+              ><span data-report-count></span> / 500</span
+            >
+          </div>
+        </div>
+        <button class="btn" type="submit">${t.send}</button>
+      </form>
+    </details>
+    <div hidden data-report-receipt>${receipt}</div>
+  </div>`;
 }
 
 export function mountModeration(app: Hono<AppEnv>) {
@@ -35,7 +73,10 @@ export function mountModeration(app: Hono<AppEnv>) {
     const id = c.req.param('id');
     const body = await c.req.parseBody();
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
-    if (!reason || reason.length > 500) return c.text(pageMessages(c).moderation.invalid, 400);
+    if (!reason || reason.length > 500) {
+      const t = pageMessages(c).moderation;
+      return c.text(reason ? t.reasonLong : t.reasonRequired, 400);
+    }
     const db = openDatabase(c.env.DB);
     const found = await db.query.score.findFirst({
       where: and(eq(score.id, id), eq(score.hidden, false)),
@@ -43,23 +84,25 @@ export function mountModeration(app: Hono<AppEnv>) {
     });
     if (!found || found.userId === viewer.userId) return notFound(c, 'score');
     await db.insert(scoreReport).values({ scoreId: id, reporterId: viewer.userId, reason }).onConflictDoNothing();
-    return c.redirect(scoreHref(id) + '?reported=1', 303);
+    if (c.req.header('accept') === 'application/json') return c.body(null, 204);
+    return c.redirect(scoreHref(id), 303);
   });
   app.get('/moderation', async (c) => {
     c.header('cache-control', 'private, no-store');
+    if (c.get('accountsUnavailable')) return accountsUnavailablePage(c);
     if (!c.get('viewer')?.moderator) return notFound(c, 'page');
     const held = c.req.query('held') === '1';
     const page = Number(c.req.query('page') ?? 1);
     if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return notFound(c, 'page');
     const t = pageMessages(c).moderation;
-    const rows = await openDatabase(c.env.DB).all<{
-      id: string;
-      title: string | null;
-      handle: string;
-      reason: string | null;
-      reporter: string | null;
-      hidden: number;
-    }>(sql`
+    const rows = await openDatabase(c.env.DB).all<
+      Row<'score', 'id' | 'hidden'> &
+        Row<'chart', 'title'> &
+        Row<'profile', 'handle'> & {
+          reason: Cell<'score_report', 'reason'> | null;
+          reporter: Cell<'score_report', 'reporter_id'> | null;
+        }
+    >(sql`
  select s.id,c.title,p.handle,s.hidden,${held ? sql`null` : sql`r.reason`} as reason, ${held ? sql`null` : sql`r.reporter_id`} as reporter from score s
  join chart c on c.chart_fingerprint=s.chart_fingerprint join profile p on p.user_id=s.user_id
  ${held ? sql`where s.moderated=1 order by s.updated_at desc,s.id` : sql`join score_report r on r.score_id=s.id where r.resolved_at is null order by r.created_at,s.id,r.reporter_id`}

@@ -1,3 +1,4 @@
+import { createReplayRules } from '@be-music/player-engine/replay';
 import { parseChart } from '@be-music/chart-parser';
 import {
   computeChartFingerprint,
@@ -5,9 +6,10 @@ import {
   createChartFingerprintDocument,
   createPlayFingerprintDocument,
 } from '@be-music/chart-model';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import {
+  listChart,
   makeChart,
   makeRandomChart,
   makeReplay,
@@ -18,12 +20,12 @@ import {
   type TestChart,
 } from './test-support/support.ts';
 import { createApp } from './app.ts';
-import { eq, inArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { openDatabase } from './db/client.ts';
 import { bestScore, score, scoreResult } from './db/schema.ts';
+import { loadChartStats } from './pages/stats.ts';
 import { loadChartFiles, loadPlayRanking } from './ranking-plays.ts';
 import { RULESET_IDS } from './rulesets.ts';
-import { backfillPlayedFiles } from './scores/backfill.ts';
 import type { Env } from './env.ts';
 import { clearLampAtRank, clearLampRank } from '@be-music/player-engine/ruleset';
 
@@ -153,49 +155,11 @@ describe('POST /api/v0/scores', () => {
     const db = openDatabase(env.DB);
     const stored0 = await db.query.score.findFirst({ where: (row, { eq }) => eq(row.id, body.scoreId) });
     expect(stored0?.durationMs).toBe(7_050);
-    // A play stored before lengths were kept gets it back from its replay.
-    await db.update(score).set({ durationMs: null }).where(eq(score.id, body.scoreId));
-    expect(await backfillPlayedFiles(db, env.BLOBS)).toBeGreaterThanOrEqual(1);
-    const backfilled = await db.query.score.findFirst({ where: (row, { eq }) => eq(row.id, body.scoreId) });
-    expect(backfilled?.durationMs).toBe(7_050);
 
     // Sending the same replay again returns the stored play instead of a second one.
     const again = await submitPlay(cookie, chart, 10);
     expect(again.status).toBe(200);
     expect(((await again.json()) as { scoreId: string }).scoreId).toBe(body.scoreId);
-  });
-
-  test('fills in older plays a few at a time, each on its own', async () => {
-    const cookie = await signInAnonymously(fetchApp);
-    const ids: string[] = [];
-    for (let hits = 1; hits <= 8; hits++) {
-      const response = await submitPlay(cookie, chart, hits, true, 2);
-      expect(response.status).toBe(201);
-      ids.push(((await response.json()) as { scoreId: string }).scoreId);
-    }
-    const db = openDatabase(env.DB);
-    const plays = await db.select().from(score).where(inArray(score.id, ids));
-    await db.update(score).set({ durationMs: null }).where(inArray(score.id, ids));
-    const lost = plays.find(({ id }) => id === ids[4])!.replayKey;
-    let open = 0;
-    let most = 0;
-    const blobs = {
-      get: async (key: string) => {
-        most = Math.max(most, (open += 1));
-        try {
-          const object = await env.BLOBS.get(key);
-          if (key === lost) throw new Error('unreachable');
-          return object;
-        } finally {
-          open -= 1;
-        }
-      },
-    } as unknown as R2Bucket;
-    expect(await backfillPlayedFiles(db, blobs)).toBe(8);
-    expect(most).toBe(6);
-    const filled = await db.select().from(score).where(inArray(score.id, ids));
-    const lengths = (rows: typeof plays) => Object.fromEntries(rows.map(({ id, durationMs }) => [id, durationMs]));
-    expect(lengths(filled)).toEqual({ ...lengths(plays), [ids[4]!]: 0 });
   });
 
   test('refuses the same play from a second account (a copied replay)', async () => {
@@ -237,17 +201,16 @@ describe('POST /api/v0/scores', () => {
     // The notes never pressed taken out, which would leave a full combo.
     const dropped = await send((replay) => {
       replay.chart.notes.length = 3;
-      replay.chart.noteCount = 3;
     });
     expect(dropped).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
     // Wider judgment windows and a more generous gauge than the chart declares.
     const widened = await send((replay) => {
-      replay.chart.judgeRank = { percent: 400 };
+      replay.chart.judgeRank = { defExRank: 400 };
     });
     expect(widened).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
     expect(widened.body.detail).toMatch(/^judge-rank: /);
     const generous = await send((replay) => {
-      replay.chart.total = 9_999;
+      replay.chart.total = { value: 9_999, unit: 'absolute' };
     });
     expect(generous).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
     expect(generous.body.detail).toMatch(/^total: /);
@@ -289,8 +252,8 @@ describe('POST /api/v0/scores', () => {
 
   test('ranks a play given up with ESC as a failed play, the notes it never reached in its BP (#584)', async () => {
     const cookie = await signInAnonymously(fetchApp);
-    // Three PGREATs, then ESC at 2.1 s: the seven notes from 2.5 s on were never reached.
-    const given = makeReplay(chart, { noteCount: 10, hits: 3, play: { aborted: true, abortedAtUs: 2_100_000 } });
+    // Three PGREATs, then ESC at 3.1 s: the seven notes from 3.5 s on were never reached.
+    const given = makeReplay(chart, { noteCount: 10, hits: 3, play: { end: { reason: 'quit', timeUs: 3_100_000 } } });
     const response = await submit(cookie, submissionBody(given, chart.playDocument, chart.chartDocument));
     expect(response.status).toBe(201);
     const body = (await response.json()) as {
@@ -351,13 +314,21 @@ describe('POST /api/v0/scores', () => {
 
   test('rejects auto plays and malformed replays', async () => {
     const cookie = await signInAnonymously(fetchApp);
-    const auto = makeReplay(chart, { noteCount: 10, hits: 10, play: { mode: 'auto' } });
+    const auto = makeReplay(chart, {
+      noteCount: 10,
+      hits: 10,
+      play: { mode: 'auto', rules: createReplayRules('lr2') },
+    });
     const autoResponse = await submit(cookie, submissionBody(auto, chart.playDocument, chart.chartDocument));
     expect(autoResponse.status).toBe(422);
     expect(await autoResponse.json()).toEqual({ error: 'auto-play' });
 
     for (const battleMode of ['COUPLE', 'TWO-PLAYER'] as const) {
-      const two = makeReplay(chart, { noteCount: 10, hits: 10, play: { battleMode } });
+      const two = makeReplay(chart, {
+        noteCount: 10,
+        hits: 10,
+        play: { battle: { mode: battleMode, sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } } },
+      });
       const response = await submit(cookie, submissionBody(two, chart.playDocument, chart.chartDocument));
       expect(response.status).toBe(422);
       expect(await response.json()).toEqual({ error: 'two-player' });
@@ -417,7 +388,11 @@ describe('POST /api/v0/scores', () => {
         analogScratch: { algorithm: 'be-music/1', thresholdTicks: 2, stopMs: 100 },
       },
     });
-    const played = { ...replay, inputs: replay.inputs.map((input) => ({ ...input, source: 1 })) };
+    // Its keys were pressed at other times than those of the other plays here, or it would be one of them.
+    const played = {
+      ...replay,
+      inputs: replay.inputs.map((input) => ({ ...input, timeUs: input.timeUs + 1000, source: 1 })),
+    };
     const response = await submit(cookie, submissionBody(played, chart.playDocument, chart.chartDocument));
     expect(response.status).toBe(201);
     const { scoreId } = (await response.json()) as { scoreId: string };
@@ -426,6 +401,40 @@ describe('POST /api/v0/scores', () => {
     expect(kept.play.inputSources).toEqual(inputSources);
     expect(kept.play.analogScratch).toEqual({ algorithm: 'be-music/1', thresholdTicks: 2, stopMs: 100 });
     expect(new Set(kept.inputs.map((input) => input.source))).toEqual(new Set([1]));
+  });
+});
+
+describe("the path of the chart on the player's disk", () => {
+  const chart = makeChart(['#00111:01010101', '#00211:01010101', '#00311:0102']);
+  /** A replay as older players sent it, with the path. */
+  const withPath = (hits: number) => {
+    const replay = makeReplay(chart, { noteCount: 10, hits });
+    return { ...replay, play: { ...replay.play, native: { chartPath: 'Real Name/songs/a.bms' } } };
+  };
+
+  test('is not taken with a play', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const response = await submit(cookie, submissionBody(withPath(9), chart.playDocument, chart.chartDocument));
+    expect(response.status).toBe(422);
+    const refusal = (await response.json()) as { error: string };
+    expect(refusal.error).toBe('invalid-replay');
+    expect(JSON.stringify(refusal)).not.toContain('Real Name');
+  });
+
+  test('is left out of a replay that was stored with it', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const response = await submitPlay(cookie, chart, 8);
+    const { scoreId } = (await response.json()) as { scoreId: string };
+    const stored = withPath(8);
+    await env.BLOBS.put(`replays/${scoreId}.bmplay.json.gz`, gzipSync(JSON.stringify(stored)), {
+      httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
+    });
+    const served = await fetchApp(`/api/v0/scores/${scoreId}/replay`, { headers: { cookie } });
+    expect(served.status).toBe(200);
+    expect(JSON.parse(gunzipSync(new Uint8Array(await served.arrayBuffer())).toString('utf8'))).toEqual({
+      ...stored,
+      play: { ...stored.play, native: {} },
+    });
   });
 });
 
@@ -443,6 +452,7 @@ describe('rankings', () => {
     expect((await submitPlay(players[2]!, chart, 6, true, 4)).status).toBe(201);
     // A worse play does not lower a personal best.
     expect((await submitPlay(players[0]!, chart, 2)).status).toBe(201);
+    await listChart(env, chart.chartFingerprint);
 
     const query = `/api/v0/charts/${encodeURIComponent(chart.chartFingerprint)}/scoreboard?ruleset=lr2`;
     const publicOnly = (await (await fetchApp(query)).json()) as { players: number; entries: unknown[] };
@@ -459,7 +469,7 @@ describe('rankings', () => {
       [2, 12],
     ]);
     expect(everyone.entries[0]).toMatchObject({ playCount: 2, anonymous: true });
-    expect(everyone.entries[0]!.handle).toMatch(/^player_[a-z0-9]{8}$/);
+    expect(everyone.entries[0]!.handle).toMatch(/^[a-z]+_[a-z]+_\d{4}$/);
 
     // The second page starts inside the tie and keeps its rank.
     const secondPage = (await (await fetchApp(`${query}&anonymous=1&offset=2&limit=1`)).json()) as {
@@ -474,6 +484,60 @@ describe('rankings', () => {
       },
     );
     expect(await me.json()).toMatchObject({ rank: 2, players: 3, exScore: 12, playCount: 1 });
+  });
+
+  test('tells of a chart not listed yet only to the players of it, each of their own plays', async () => {
+    const lonely = makeChart(['#00111:0101', '#00213:0101', '#00311:01', '#00413:01010101', '#00511:01']);
+    const [first, second, stranger] = [
+      await signInAnonymously(fetchApp),
+      await signInAnonymously(fetchApp),
+      await signInAnonymously(fetchApp),
+    ];
+    const ranksOf = async (response: Response) =>
+      ((await response.json()) as { results: Array<{ rank: number; players: number }> }).results.map(
+        ({ rank, players }) => [rank, players],
+      );
+    await submitPlay(first, lonely, 10);
+    // The answer to a submission does not tell the player that somebody was there before them.
+    const answers = await ranksOf(await submitPlay(second, lonely, 6));
+    expect(answers.length).toBeGreaterThan(0);
+    expect(answers.every(([rank, players]) => rank === 1 && players === 1)).toBe(true);
+
+    const path = `/api/v0/charts/${encodeURIComponent(lonely.chartFingerprint)}/scoreboard`;
+    const read = async (cookie?: string) =>
+      (await (
+        await fetchApp(`${path}?ruleset=lr2&anonymous=1`, cookie === undefined ? undefined : { headers: { cookie } })
+      ).json()) as { players: number; entries: Array<{ rank: number; exScore: number }> };
+    expect(await read()).toMatchObject({ players: 0, entries: [] });
+    expect(await read(stranger)).toMatchObject({ players: 0, entries: [] });
+    const own = await read(second);
+    expect(own.players).toBe(1);
+    expect(own.entries.map((entry) => [entry.rank, entry.exScore])).toEqual([[1, 12]]);
+    const me = await fetchApp(`${path}/me?ruleset=lr2`, { headers: { cookie: second } });
+    expect(await me.json()).toMatchObject({ rank: 1, players: 1, exScore: 12 });
+
+    // The plays themselves, the files they came from and the page's figures keep to the same rule.
+    const db = openDatabase(env.DB);
+    const filter = {
+      chartFingerprint: lonely.chartFingerprint,
+      ruleset: 'lr2' as const,
+      assisted: false,
+      includeAnonymous: true,
+      playedHereOnly: false,
+    };
+    const figures = async (viewerId: string | undefined) => {
+      const [plays, stats] = await Promise.all([
+        loadPlayRanking(db, { ...filter, viewerId }, { everyPlay: true }, { offset: 0, limit: 10 }),
+        loadChartStats(db, { ...filter, viewerId }),
+      ]);
+      return [plays.players, plays.plays, stats.players, stats.plays, stats.lamps.total];
+    };
+    expect(await figures(undefined)).toEqual([0, 0, 0, 0, 0]);
+    expect(await figures(await userIdOf(second))).toEqual([1, 1, 1, 1, 1]);
+
+    await listChart(env, lonely.chartFingerprint);
+    expect((await read()).players).toBe(2);
+    expect(await figures(undefined)).toEqual([2, 2, 2, 2, 2]);
   });
 
   test('ranks every play, or the plays of one chart file, from the plays themselves', async () => {
@@ -495,12 +559,14 @@ describe('rankings', () => {
     expect((await play(second, 9, fileA)).status).toBe(201);
 
     const db = openDatabase(env.DB);
+    await listChart(env, fileChart.chartFingerprint);
     const filter = {
       chartFingerprint: fileChart.chartFingerprint,
       ruleset: 'lr2' as const,
       assisted: false,
       includeAnonymous: true,
       playedHereOnly: false,
+      viewerId: undefined,
     };
     const page = { offset: 0, limit: 10 };
 
@@ -519,7 +585,7 @@ describe('rankings', () => {
     expect(onlyB.entries.map((entry) => entry.exScore)).toEqual([16]);
     expect(onlyB).toMatchObject({ players: 1, plays: 1 });
 
-    expect(await loadChartFiles(db, fileChart.chartFingerprint)).toEqual([
+    expect(await loadChartFiles(db, filter)).toEqual([
       { sha256: fileA, md5: fileA.slice(0, 32), plays: 2, players: 2 },
       { sha256: fileB, md5: fileB.slice(0, 32), plays: 1, players: 1 },
     ]);
@@ -528,12 +594,17 @@ describe('rankings', () => {
   test('ranks assisted plays apart from unassisted ones', async () => {
     const assistedChart = makeChart(['#00111:0101', '#00211:0101', '#00311:0101', '#00411:0101', '#00511:0101']);
     const cookie = await signInAnonymously(fetchApp);
-    const replay = makeReplay(assistedChart, { noteCount: 10, hits: 10, play: { autoScratch: true } });
+    const replay = makeReplay(assistedChart, {
+      noteCount: 10,
+      hits: 10,
+      play: { autoScratch: { p1: true, p2: true } },
+    });
     const response = await submit(
       cookie,
       submissionBody(replay, assistedChart.playDocument, assistedChart.chartDocument),
     );
     expect(response.status).toBe(201);
+    await listChart(env, assistedChart.chartFingerprint);
     const base = `/api/v0/charts/${encodeURIComponent(assistedChart.chartFingerprint)}/scoreboard?ruleset=lr2&anonymous=1`;
     expect(((await (await fetchApp(base)).json()) as { players: number }).players).toBe(0);
     expect(((await (await fetchApp(`${base}&assisted=1`)).json()) as { players: number }).players).toBe(1);
@@ -560,7 +631,10 @@ describe('rankings', () => {
     const battle = makeReplay(assistedChart, {
       noteCount: 10,
       hits: 9,
-      play: { battleMode: 'BATTLE', judgeRuleset: 'dx' },
+      play: {
+        battle: { mode: 'BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+        rules: createReplayRules('dx'),
+      },
     });
     const stored = await submit(
       cookie,
@@ -575,7 +649,7 @@ describe('rulesets the Scoreboard does not rank', () => {
   test('a play under plugout is accepted, and scored and ranked under the ranked rulesets only', async () => {
     const chart = makeChart(['#00111:0101', '#00211:0101', '#00311:0101', '#00411:0101', '#00711:0101']);
     const cookie = await signInAnonymously(fetchApp);
-    const replay = makeReplay(chart, { noteCount: 10, hits: 10, play: { judgeRuleset: 'plugout' } });
+    const replay = makeReplay(chart, { noteCount: 10, hits: 10, play: { rules: createReplayRules('plugout') } });
     const body = submissionBody(replay, chart.playDocument, chart.chartDocument);
     const accepted = await submit(cookie, body);
     expect(accepted.status).toBe(201);
@@ -642,9 +716,9 @@ describe('GET /api/v0/scores/:id', () => {
   });
 });
 
-describe('reassignScores', () => {
+describe('mergeAccount', () => {
   test('moves plays to the linked account and rebuilds its personal bests', async () => {
-    const { reassignScores } = await import('./scores/reassign.ts');
+    const { mergeAccount } = await import('./merge-account.ts');
     const chart = makeChart(['#00112:01010101', '#00212:01010101', '#00312:0101']);
     const anonymous = await signInAnonymously(fetchApp);
     const linked = await signInAnonymously(fetchApp);
@@ -652,7 +726,7 @@ describe('reassignScores', () => {
     await submitPlay(linked, chart, 4);
 
     const db = openDatabase(env.DB);
-    await reassignScores(db, await userIdOf(anonymous), await userIdOf(linked));
+    await mergeAccount(db, await userIdOf(anonymous), await userIdOf(linked));
 
     const me = await fetchApp(
       `/api/v0/charts/${encodeURIComponent(chart.chartFingerprint)}/scoreboard/me?ruleset=lr2`,
@@ -663,9 +737,8 @@ describe('reassignScores', () => {
     expect(await me.json()).toMatchObject({ exScore: 18, playCount: 2 });
   });
 
-  test('moves a player with many charts, played under two rulesets, past what one statement can carry', async () => {
-    const { reassignScores } = await import('./scores/reassign.ts');
-    const { rebuildBestScores } = await import('./scores/bests.ts');
+  test('moves a player with many charts, played under two rulesets', async () => {
+    const { mergeAccount } = await import('./merge-account.ts');
     const charts = makeCharts(30, '14');
     const anonymous = await signInAnonymously(fetchApp);
     const linked = await signInAnonymously(fetchApp);
@@ -674,7 +747,7 @@ describe('reassignScores', () => {
         ['lr2', 6],
         ['beatoraja', 8],
       ] as const) {
-        const replay = makeReplay(chart, { noteCount: 10, hits, play: { judgeRuleset } });
+        const replay = makeReplay(chart, { noteCount: 10, hits, play: { rules: createReplayRules(judgeRuleset) } });
         const response = await submit(anonymous, submissionBody(replay, chart.playDocument, chart.chartDocument));
         expect(response.status).toBe(201);
       }
@@ -682,31 +755,24 @@ describe('reassignScores', () => {
 
     const db = openDatabase(env.DB);
     const linkedId = await userIdOf(linked);
-    await reassignScores(db, await userIdOf(anonymous), linkedId);
-    // Every play is ranked under all three rulesets: 90 best rows, where one insert carries 7.
-    const expectBests = async () => {
-      const rows = await db.select().from(bestScore).where(eq(bestScore.userId, linkedId));
-      expect(rows).toHaveLength(charts.length * RULESET_IDS.length);
-      for (const row of rows) {
-        expect(row).toMatchObject({
-          bestEx: 16,
-          playCount: 2,
-          playedHere: row.ruleset === 'lr2' || row.ruleset === 'beatoraja',
-        });
-      }
-    };
-    await expectBests();
-
-    // More charts than one statement can list (most never played, the played ones split across two statements)
-    // rebuild to the same bests.
-    const unplayed = Array.from({ length: 100 }, (_, index) => `unplayed-${index}`);
-    const played = charts.map((chart) => chart.chartFingerprint);
-    await rebuildBestScores(db, linkedId, [...unplayed.slice(0, 80), ...played, ...unplayed.slice(80)], Date.now());
-    await expectBests();
+    const anonymousId = await userIdOf(anonymous);
+    await mergeAccount(db, anonymousId, linkedId);
+    // Every play is ranked under all three rulesets.
+    const rows = await db.select().from(bestScore).where(eq(bestScore.userId, linkedId));
+    expect(rows).toHaveLength(charts.length * RULESET_IDS.length);
+    for (const row of rows) {
+      expect(row).toMatchObject({
+        bestEx: 16,
+        playCount: 2,
+        playedHere: row.ruleset === 'lr2' || row.ruleset === 'beatoraja',
+      });
+    }
+    // The guest holds no play now, so it leaves the rankings before its account goes.
+    expect(await db.select().from(bestScore).where(eq(bestScore.userId, anonymousId))).toEqual([]);
   });
 
   test('the linked account counts towards listing the charts it takes over', async () => {
-    const { reassignScores } = await import('./scores/reassign.ts');
+    const { mergeAccount } = await import('./merge-account.ts');
     const { claimAccount } = await import('./accounts.ts');
     const db = openDatabase(env.DB);
     const [shared, onlyAnonymous] = makeCharts(2, '17') as [TestChart, TestChart];
@@ -728,7 +794,7 @@ describe('reassignScores', () => {
       )?.status;
     expect(await status(shared)).toBe('provisional');
 
-    await reassignScores(db, await userIdOf(anonymous), await userIdOf(linked));
+    await mergeAccount(db, await userIdOf(anonymous), await userIdOf(linked));
     // Bob and the linked account have both played the shared chart now; the other one still has a single player.
     expect(await status(shared)).toBe('listed');
     expect(await status(onlyAnonymous)).toBe('provisional');
@@ -751,6 +817,7 @@ describe('accounts', () => {
 
     const chart = makeChart(['#00113:01010101', '#00213:01010101', '#00313:0101']);
     expect((await submitPlay(cookie, chart, 8)).status).toBe(201);
+    await listChart(env, chart.chartFingerprint);
     const ranking = `/api/v0/charts/${encodeURIComponent(chart.chartFingerprint)}/scoreboard?ruleset=lr2`;
     expect(((await (await fetchApp(ranking)).json()) as { players: number }).players).toBe(0);
 
@@ -838,8 +905,8 @@ test('stores an affected bmson zero-total play without moving ordinary rankings 
   const replay = makeReplay(chart, {
     noteCount: 2,
     hits: 2,
-    chart: { sourceFormat: 'bmson', total: 0 },
-    play: { bmsonTotalMode: 'spec', gauge: 'GROOVE' },
+    chart: { sourceFormat: 'bmson', total: { value: 0, unit: 'percent' } },
+    play: { bmsonTotalMode: 'spec', gauge: { p1: 'GROOVE' } },
   });
   const cookie = await signInAnonymously(fetchApp);
   const response = await submit(cookie, submissionBody(replay, chart.playDocument, chart.chartDocument));
@@ -886,6 +953,8 @@ test('records a shifted input sequence across accounts without changing ranks or
   expect(original.row.matchingScoreId).toBeNull();
   const repeat = await play(first, 10);
   expect(repeat.row.matchingScoreId).toBeNull();
+  // Listed, the chart tells the second player of the first.
+  await listChart(env, chart.chartFingerprint);
   const shifted = await play(second, 1);
   expect([original.scoreId, repeat.scoreId]).toContain(shifted.row.matchingScoreId);
   expect(shifted.row).toMatchObject({ verification: 'L5', unranked: null, assisted: false });

@@ -1,5 +1,20 @@
 # @be-music/chart-editor
 
+## 0.6.0
+
+### Minor Changes
+
+- 30654a3: Keep the `editor` section of a chart, where tools store their own editing data, through every edit and in Be-Music JSON files.
+- 536b59d: `saveJSONFile` refuses a chart prepared for play, such as a stitched NONSTOP course. A file cannot hold what was worked out for it, and it would play differently without that. Save the chart it was made from.
+
+### Patch Changes
+
+- 484df61: `bms-editor` refuses a measure or a position that is not a whole number instead of storing `null` in the chart, and an unknown command is an error with exit code 1.
+- 8e7960f: Keep a bmson chart consistent after an edit: the editor sets a value such as the title or TOTAL in `metadata`, its only place, and gives a rank or TOTAL the unit of the chart's format.
+- 574710c: Fix long notes missing from a chart started with `createBlankJSON` or `bms-editor init`, on the `5x` / `6x` channels and by `#LNOBJ`, and from its BMS and bmson exports. A blank chart is now a BMS chart (`sourceFormat` `bms`), and a chart file saved earlier with `json` is read as one.
+- c72925d: Fix a note added at the place of another one not playing where the chart has several lines for that measure and channel, or a `#RANDOM` branch has one. The added note now counts as the last line of the file, in Be-Music JSON and in the BMS written from it.
+- Updated dependencies: `@be-music/chart-model@0.15.0`, `@be-music/chart-parser@0.10.0`, `@be-music/chart-source@0.11.0`, `@be-music/chart-writer@0.9.0`, `@be-music/shared-utils@0.10.0`
+
 ## 0.5.0
 
 ### Minor Changes

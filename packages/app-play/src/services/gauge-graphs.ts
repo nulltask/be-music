@@ -23,13 +23,16 @@ export function resolveResultGaugeGraphs(result: GaugeGraphResult): ResultGaugeG
   if (result.run !== undefined && result.run !== 'single') return [];
   const endProgress = result.gaugeHistory.at(-1)?.progress ?? 1;
   const chartUs = chartSeconds * 1_000_000;
-  const histories = resolveReplayGaugeHistories(replay, endProgress < 1 ? { untilUs: endProgress * chartUs } : {});
-  return histories.map(({ gauge, initial, samples }) => {
+  // Only a play that stopped as its gauge emptied has judgments left in its replay: one the player left ends there itself.
+  const stopped = endProgress < 1 && replay.play.end.reason === 'complete';
+  const histories = resolveReplayGaugeHistories(replay, stopped ? { untilUs: endProgress * chartUs } : {});
+  return histories.map(({ gauge, initial, samples, final }) => {
     const history = [{ progress: 0, value: initial }];
     for (const sample of samples)
       history.push({ progress: Math.max(0, Math.min(endProgress, sample.atUs / chartUs)), value: sample.gauge });
     // The graph reaches the end of the play, as the play's own does.
     history.push({ progress: endProgress, value: history.at(-1)!.value });
+    if (final !== history.at(-1)!.value) history.push({ progress: endProgress, value: final });
     return { type: gauge, history };
   });
 }

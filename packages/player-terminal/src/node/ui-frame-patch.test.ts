@@ -3,44 +3,87 @@ import type { PlayerUIFrameNote, PlayerUIFramePayload } from '@be-music/player-e
 import { createUIFramePatchBuilder } from './ui-frame-patch.ts';
 import { createUIWorkerFrameState } from './ui-worker-frame-state.ts';
 
-function frameOf(notes: PlayerUIFrameNote[]): PlayerUIFramePayload {
-  return { currentBeat: 0, currentSeconds: 0, totalSeconds: 10, notes } as unknown as PlayerUIFramePayload;
+type NotesInFrame = Pick<PlayerUIFramePayload, 'notes' | 'landmineNotes' | 'invisibleNotes'>;
+
+function frameOf(notes: NotesInFrame): PlayerUIFramePayload {
+  return { currentBeat: 0, currentSeconds: 0, totalSeconds: 10, ...notes } as unknown as PlayerUIFramePayload;
 }
 
-describe('ui frame patch', () => {
-  test('carries a #CONDITIONAL branch note showing or hiding to the worker frame', () => {
-    const build = createUIFramePatchBuilder();
-    const notes: PlayerUIFrameNote[] = [
-      { channel: '11', beat: 4, seconds: 2, judged: false },
-      { channel: '12', beat: 4, seconds: 2, judged: true, conditionalHidden: true },
-    ];
-    const frameState = createUIWorkerFrameState({
-      initialPaused: false,
-      initialHighSpeed: 1,
-      initialJudgeCombo: { judge: 'READY', combo: 0, updatedAtMs: 0 },
-      applyPaused: vi.fn(),
-      applyHighSpeed: vi.fn(),
-      applyJudgeCombo: vi.fn(),
-      applyTerminalSize: vi.fn(),
-      syncFrameLayout: vi.fn(),
-      requestFrameRender: vi.fn(),
-    });
-    // The worker gets its own copy of the first frame, as it would through a message.
-    frameState.setFrame(structuredClone(build(frameOf(notes))));
-    expect(frameState.getFrame()!.notes[1]!.conditionalHidden).toBe(true);
+/** Sends frames to a worker that gets its own copy of each, as it would through a message. */
+function openWorker() {
+  const build = createUIFramePatchBuilder();
+  const frameState = createUIWorkerFrameState({
+    initialPaused: false,
+    initialHighSpeed: 1,
+    initialJudgeCombo: { judge: 'READY', combo: 0, updatedAtMs: 0 },
+    applyPaused: vi.fn(),
+    applyHighSpeed: vi.fn(),
+    applyJudgeCombo: vi.fn(),
+    applyTerminalSize: vi.fn(),
+    syncFrameLayout: vi.fn(),
+    requestFrameRender: vi.fn(),
+  });
+  return {
+    send: (notes: NotesInFrame) => {
+      const patch = build(frameOf(notes));
+      frameState.setFrame(structuredClone(patch));
+      return patch;
+    },
+    shown: (): NotesInFrame => {
+      const { notes, landmineNotes, invisibleNotes } = frameState.getFrame()!;
+      return { notes, landmineNotes, invisibleNotes };
+    },
+  };
+}
 
-    // The block takes the second branch: its note wakes, the default's retires.
-    notes[0] = { ...notes[0]!, judged: true, conditionalHidden: true };
-    const { conditionalHidden: _hidden, ...woken } = notes[1]!;
-    notes[1] = { ...woken, judged: false };
-    const patch = build(frameOf(notes));
-    expect(patch.noteStateUpdates).toEqual([
-      { index: 0, judged: true, visibleUntilBeat: undefined, conditionalHidden: true },
-      { index: 1, judged: false, visibleUntilBeat: undefined },
-    ]);
-    frameState.setFrame(structuredClone(patch));
-    const applied = frameState.getFrame()!.notes;
-    expect(applied[0]!.conditionalHidden).toBe(true);
-    expect(applied[1]!.conditionalHidden).toBeUndefined();
+const note = (channel: string, extra: Partial<PlayerUIFrameNote> = {}): PlayerUIFrameNote => ({
+  channel,
+  beat: 4,
+  seconds: 2,
+  judged: false,
+  ...extra,
+});
+
+describe('ui frame patch', () => {
+  test('sends the worker the notes, mines and invisible objects a #CONDITIONAL branch brings', () => {
+    const worker = openWorker();
+    const start = {
+      notes: [note('11')],
+      landmineNotes: [note('16', { mine: true })],
+      invisibleNotes: [note('17', { invisible: true })],
+    };
+    worker.send(start);
+    expect(worker.shown()).toEqual(start);
+
+    // The block takes the other branch: the frames come with other lists.
+    const taken = {
+      notes: [note('12')],
+      landmineNotes: [note('14', { mine: true })],
+      invisibleNotes: [note('15', { invisible: true })],
+    };
+    worker.send(taken);
+    expect(worker.shown()).toEqual(taken);
+  });
+
+  test('sends a branch that changes the mines only', () => {
+    const worker = openWorker();
+    const notes = [note('11')];
+    worker.send({ notes, landmineNotes: [note('16', { mine: true })], invisibleNotes: [] });
+    const landmineNotes = [note('14', { mine: true })];
+    worker.send({ notes, landmineNotes, invisibleNotes: [] });
+    expect(worker.shown().landmineNotes).toEqual(landmineNotes);
+  });
+
+  test('sends what changed of the notes while the lists stay', () => {
+    const worker = openWorker();
+    const notes = [note('11'), note('12')];
+    const lists = { notes, landmineNotes: [note('16', { mine: true })], invisibleNotes: [] };
+    worker.send(lists);
+    notes[1]!.judged = true;
+    const patch = worker.send(lists);
+    expect(patch.notes).toBeUndefined();
+    expect(patch.landmineNotes).toBeUndefined();
+    expect(patch.noteStateUpdates).toEqual([{ index: 1, judged: true, visibleUntilBeat: undefined }]);
+    expect(worker.shown()).toEqual(lists);
   });
 });

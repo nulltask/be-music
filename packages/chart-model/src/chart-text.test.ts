@@ -62,7 +62,7 @@ test('STOP timing delays later text cues on the same chart clock', () => {
 
 test('base-62 text ids retain case, zero is a rest, and invalid clock times do not select text', () => {
   const json = chart();
-  json.bms.base = 62;
+  json.idBase = 62;
   json.resources.text = { '0a': 'lower', '0A': 'upper', '00': 'miss' };
   json.events = ['0a', '0A', '00'].map((value, measure) => ({ measure, channel: '99', position: [0, 1], value }));
   const timeline = buildChartTextTimeline(json);

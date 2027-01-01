@@ -1,5 +1,5 @@
 import { localOnly } from '../local-only.ts';
-import { libraryKey } from './library-owner.ts';
+import { storageKey } from './library-owner.ts';
 import { validateCatalogEntries, type CatalogEntry } from '@be-music/registry-schema';
 import {
   levelFolders,
@@ -88,7 +88,7 @@ async function readPage(
   if (options.snapshotId !== undefined) url.searchParams.set('snapshotId', options.snapshotId);
   const response = await (options.fetch ?? fetch)(url.href, readOptions(options.signal));
   if ((cursor !== undefined || options.snapshotId !== undefined) && response.status === 409)
-    throw new StaleCursorError('Refresh Discover');
+    throw new StaleCursorError('The Registry changed the list');
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return { body: await response.json(), url: url.href };
 }
@@ -277,6 +277,17 @@ interface ExploreDeps {
 }
 
 /**
+ * What to store of a Registry's offer for an account that a guest was merged into: the charts either of them hid, and
+ * the account's own choices for the rest, where it made any.
+ */
+export function withGuestDiscovery(account: string | null, guest: string): string {
+  if (account === null) return guest;
+  const [own, theirs] = [account, guest].map((text) => (JSON.parse(text) ?? {}) as { hidden?: unknown });
+  const hidden = [own, theirs].flatMap((saved) => (Array.isArray(saved?.hidden) ? (saved.hidden as unknown[]) : []));
+  return JSON.stringify({ ...own, hidden: [...new Set(hidden)] });
+}
+
+/**
  * The Registry's offer as the select screen lists it: the first pages read once a session from {@link start}, what
  * follows on {@link more}. Every change lists the rows through `charts` and asks the host to relist.
  */
@@ -388,7 +399,7 @@ export class RegistryExplore {
     };
     this.origin = this.deps.origin();
     this.preferences = new SharedStore({
-      key: libraryKey(`be-music.discovery:${this.origin}`),
+      key: storageKey('be-music.discovery:', String(this.origin)),
       storage: () => globalThis.localStorage,
       read: (text) => this.readPreferences(text),
       write: () => JSON.stringify({ enabled: this.enabled, range: this.range, hidden: [...this.hidden] }),

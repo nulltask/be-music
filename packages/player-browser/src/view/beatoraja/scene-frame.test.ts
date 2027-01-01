@@ -88,6 +88,37 @@ describe('resolveBeatorajaChartText', () => {
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.TABLE_NAME, { skin })).toBe('');
   });
 
+  it('leaves empty the texts listed here alone', () => {
+    // The rest of the lists: `unanswered-ids.ts` of `@be-music/skin-beatoraja`.
+    const unanswered: readonly number[] = [
+      // The one a play is compared with; decide is not told of a target.
+      BEATORAJA_TEXT.RIVAL,
+      BEATORAJA_TEXT.TARGET,
+      // The song list's.
+      BEATORAJA_TEXT.SEARCHWORD,
+      BEATORAJA_TEXT.DIRECTORY,
+      // What a result was scored under.
+      BEATORAJA_TEXT.SCORING_RULE,
+      BEATORAJA_TEXT.PRIMARY_SCORING_DETAILS,
+      // The judge ruleset, which the view does not pass on.
+      BEATORAJA_TEXT.PRIMARY_SCORING_RULE,
+      BEATORAJA_TEXT.DISPLAY_SCORING_RULE,
+      BEATORAJA_TEXT.CONFIGURED_PRIMARY_SCORING_RULE,
+    ];
+    const titles = Array.from({ length: 10 }, (_, index) => `Stage ${index + 1}`);
+    const options: Required<Parameters<typeof resolveBeatorajaChartText>[1]> = {
+      chart: makeSong(),
+      skin,
+      playerName: 'Player',
+      playOptions: { ...DEFAULT_PLAY_OPTIONS, scoreTarget: 'RATE_AAA' },
+      course: { kind: 'nonstop', title: 'Course', stageIndex: 0, stages: titles.map((title) => ({ title })) },
+      hostFacts: { hashes: { md5: 'aa', sha256: 'bb' }, table: { name: 'Table', level: '12' } },
+      host: { version: 'Version', rankingName: 'Ranking', rankingPlayerName: 'Me' },
+    };
+    const empty = Object.values(BEATORAJA_TEXT).filter((id) => (resolveBeatorajaChartText(id, options) ?? '') === '');
+    expect(new Set(empty)).toEqual(new Set(unanswered));
+  });
+
   it("names the chart's file by the hashes the host knows, and the options", () => {
     const chartEntry = makeSong();
     const read = (ref: number, hostFacts?: HostChartFacts) =>

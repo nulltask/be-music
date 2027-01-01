@@ -3,7 +3,7 @@ import { optionDefault } from './option-defaults.ts';
 // camera, and whether it is mirrored. They belong to this browser's cameras, so they stay in this browser's
 // `localStorage` and are not part of the synced Options document (`option-settings.ts`).
 
-/** `localStorage` key of the BGA camera settings. Reset deletes it with the other `be-music.*` settings. */
+/** `localStorage` key of the BGA camera settings. */
 export const BGA_CAMERA_STORAGE_KEY = 'be-music.bga-camera';
 
 export interface BGACameraSettings {

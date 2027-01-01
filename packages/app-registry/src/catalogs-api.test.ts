@@ -1,15 +1,8 @@
-import {
-  computeManifestDigest,
-  validateBMSLibraryCatalog,
-  validateBMSReleaseManifest,
-  type BMSReleaseManifestV0,
-} from '@be-music/registry-schema';
+import { validateBMSLibraryCatalog } from '@be-music/registry-schema';
 import { sha256Hex } from '@be-music/shared-utils/hash';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { advanceCatalogs, catalogSnapshotKey } from './catalogs/build.ts';
-import { sweepCatalogMetadata } from './catalogs/metadata-backfill.ts';
-import { outboxBackoffMs, processOutbox } from './catalogs/outbox.ts';
-import { releaseManifestKey } from './releases/manifest-path.ts';
+import { advanceCatalogs, catalogSnapshotKey, type CatalogTarget } from './catalogs/build.ts';
+import { outboxBackoffMs } from './catalogs/outbox.ts';
 import type { Env } from './env.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
 import { CATALOG_SNAPSHOT_GRACE_MS, collectGarbage, PREPARATION_GRACE_MS } from './gc/collect.ts';
@@ -136,7 +129,7 @@ describe('native catalogs', () => {
         sourcePath: expect.stringMatching(/\.bms$/),
         mode: expect.any(String),
         bpm: expect.objectContaining({ initial: expect.any(Number) }),
-        noteCount: { value: expect.any(Number), algorithm: 'be-music-unconditional-v1' },
+        noteCount: { value: expect.any(Number), algorithm: 'be-music-unconditional-v0' },
       }),
     ]);
     const generation = catalog.revision;
@@ -185,100 +178,7 @@ describe('native catalogs', () => {
     expect(preview.mediaType).toBe('audio/ogg');
     const catalog = await json(await registry.request(`/v0/catalogs/track/${manifest.trackId}`));
     expect(catalog.entries[0].charts[0].presentation).toEqual({ preview });
-    expect(await (await registry.request(preview.url)).text()).toMatch(/^preview-ogg-1:/);
-  });
-
-  test('fills catalog summaries for releases published before the summary was stored', async () => {
-    const { release } = await published('cat-old', titled('Older release'));
-    const before = await registry.request(new URL(release.manifestURL).pathname);
-    const manifest = await json(before);
-    await env.DB.prepare('update releases set catalog_charts_json = null where id = ?').bind(release.id).run();
-    await advanceCatalogs({ env, now: Date.now }, [{ kind: 'track', id: manifest.trackId }]);
-    const catalog = await json(await registry.request(`/v0/catalogs/track/${manifest.trackId}`));
-    expect(catalog.entries[0].charts).toEqual([expect.objectContaining({ chartId: manifest.charts[0].chartId })]);
-    const stored = await env.DB.prepare('select catalog_charts_json from releases where id = ?')
-      .bind(release.id)
-      .first<{ catalog_charts_json: string }>();
-    expect(JSON.parse(stored!.catalog_charts_json)).toEqual(catalog.entries[0].charts);
-    const after = await registry.request(new URL(release.manifestURL).pathname);
-    expect(after.headers.get('etag')).toEqual(before.headers.get('etag'));
-  });
-
-  test('recalculates legacy chart metadata and links an immutable enriched manifest without replacing the release', async () => {
-    const { release } = await published('cat-backfill', {
-      files: {
-        'song/a.bms': `${TEST_CHART}\n#PLAYLEVEL 7\n#DIFFICULTY 3\n#BPM 168\n#00211:01`,
-        'song/kick.wav': 'RIFFkick',
-      },
-    });
-    const originalPath = new URL(release.manifestURL).pathname;
-    const publishedManifest = (await (await registry.request(originalPath)).json()) as BMSReleaseManifestV0;
-    const legacy = {
-      ...publishedManifest,
-      charts: publishedManifest.charts.map(
-        ({ bpm: _bpm, durationMs: _duration, noteCount: _notes, level: _level, difficulty: _difficulty, ...chart }) =>
-          chart,
-      ),
-    };
-    const legacyDigest = computeManifestDigest(legacy);
-    await env.ARTIFACTS!.put(releaseManifestKey(release.id), JSON.stringify(legacy));
-    await env.DB.prepare(
-      'update releases set manifest_digest = ?, catalog_charts_json = ?, catalog_metadata_due_at = 0 where id = ?',
-    )
-      .bind(legacyDigest, JSON.stringify(legacy.charts), release.id)
-      .run();
-
-    const target = { kind: 'track', id: legacy.trackId } as const;
-    const ctx = { env, now: registry.scanRunner.now };
-    const catalogPath = `/v0/catalogs/track/${legacy.trackId}`;
-    await advanceCatalogs(ctx, [target]);
-    const before = await registry.request(catalogPath);
-    const priorETag = before.headers.get('etag')!;
-    expect((await json(before)).entries[0].charts[0]).not.toHaveProperty('noteCount');
-
-    await sweepCatalogMetadata(env, ctx.now());
-    await processOutbox(ctx);
-    const response = await registry.request(catalogPath, { headers: { 'if-none-match': priorETag } });
-    expect(response.status).toBe(200);
-    const entry = (await json(response)).entries[0];
-    const { bpm, durationMs, noteCount, level, difficulty } = publishedManifest.charts[0]!;
-    expect(entry.charts[0]).toMatchObject({
-      chartId: legacy.charts[0]!.chartId,
-      bpm,
-      durationMs,
-      noteCount,
-      level,
-      difficulty,
-    });
-    expect(entry.releaseId).toBe(release.id);
-    expect((await json(await registry.request(`/v0/catalogs/artist/${legacy.publisher.id}`))).entries[0]).toEqual(
-      entry,
-    );
-    const regeneratedPath = new URL(entry.manifestURL, release.manifestURL);
-    expect(regeneratedPath.searchParams.get('metadata')).toBe(entry.manifestDigest);
-    const regenerated = await registry.request(regeneratedPath.pathname + regeneratedPath.search);
-    const newManifest = (await regenerated.json()) as BMSReleaseManifestV0;
-    expect(validateBMSReleaseManifest(newManifest).ok).toBe(true);
-    expect(newManifest).toEqual(publishedManifest);
-    expect(regenerated.headers.get('x-manifest-digest')).toBe(computeManifestDigest(newManifest));
-    expect(await json(await registry.request(`/v0/releases/${release.id}`))).toMatchObject({
-      id: release.id,
-      revision: release.revision,
-      manifestURL: regeneratedPath.href,
-      manifestDigest: entry.manifestDigest,
-    });
-
-    const original = await registry.request(originalPath);
-    expect(original.headers.get('x-manifest-digest')).toBe(legacyDigest);
-    expect(await original.json()).toEqual(legacy);
-    expect((await registry.request(`${originalPath}?metadata=${legacyDigest}`)).status).toBe(404);
-    await sweepCatalogMetadata(env, ctx.now());
-    expect(await processOutbox(ctx)).toBe(0);
-
-    await registry.request(`/v0/releases/${release.id}/yank`, { method: 'POST', as: 'cat-backfill', json: {} });
-    expect((await registry.request(regeneratedPath.pathname + regeneratedPath.search)).status).toBe(410);
-    expect((await registry.request(originalPath)).status).toBe(410);
-    await registry.runBackground();
+    expect(await (await registry.request(preview.url)).text()).toMatch(/^preview-ogg-0:/);
   });
 
   test("list a Track's Releases", async () => {
@@ -287,6 +187,62 @@ describe('native catalogs', () => {
     const catalog = await json(await registry.request(`/v0/catalogs/track/${manifest.trackId}`));
     expect(catalog.target).toMatchObject({ type: 'track', name: 'Track Catalog' });
     expect(catalog.entries).toHaveLength(1);
+  });
+});
+
+describe('a catalog snapshot another builder made', () => {
+  /** Makes the current snapshot of `target` one another builder stored, saying `text`; its generation. */
+  async function storedByAnother(target: CatalogTarget, text: string): Promise<number> {
+    const row = await env.DB.prepare(
+      'select generation from catalog_generations where target_kind = ? and target_id = ?',
+    )
+      .bind(target.kind, target.id)
+      .first<{ generation: number }>();
+    // As the Registry named every snapshot before the name said who made it.
+    const key = `catalogs/${target.kind}/${target.id}/${row!.generation}.json`;
+    await env.ARTIFACTS!.delete(catalogSnapshotKey(target, row!.generation));
+    await env.ARTIFACTS!.put(key, text);
+    await env.DB.prepare(
+      'update catalog_generations set snapshot_key = ?, updated_at = 5 where target_kind = ? and target_id = ?',
+    )
+      .bind(key, target.kind, target.id)
+      .run();
+    return row!.generation;
+  }
+
+  test('is built again when it is next read, as a new generation, once', async () => {
+    const { release } = await published('cat-builder', titled('Rebuilt', BEMUSE));
+    const { id } = await json(await registry.request('/v0/me/artist', { as: 'cat-builder' }));
+    const url = `/v0/catalogs/artist/${id}`;
+    const target = { kind: 'artist' as const, id };
+    const before = await registry.request(url);
+    const catalog = await json(before);
+    const generation = await storedByAnother(target, JSON.stringify({ ...catalog, entries: [] }));
+
+    const headers = { 'if-none-match': before.headers.get('etag')! };
+    const reads = await Promise.all([1, 2, 3].map(async () => registry.request(url, { headers })));
+    expect(reads.map(({ status }) => status)).toEqual([200, 200, 200]);
+    for (const response of reads) {
+      expect(await json(response)).toMatchObject({ revision: generation + 1, entries: [{ releaseId: release.id }] });
+    }
+    // A walk through the other builder's snapshot starts again.
+    expect((await registry.request(`${url}?cursor=${generation}.0`)).status).toBe(409);
+    // Nothing was published, so an Account's summary counts no update (`updated_at`).
+    const row = await env.DB.prepare(
+      'select generation, snapshot_key as key, updated_at as updatedAt from catalog_generations where target_id = ?',
+    )
+      .bind(id)
+      .first();
+    expect(row).toEqual({
+      generation: generation + 1,
+      key: catalogSnapshotKey(target, generation + 1),
+      updatedAt: 5,
+    });
+
+    const bemuse = { kind: 'bemuse-artist' as const, id };
+    expect((await registry.request(`/bemuse/artists/${id}/index.json`)).status).toBe(200);
+    await storedByAnother(bemuse, '{"songs":[]}');
+    expect((await json(await registry.request(`/bemuse/artists/${id}/index.json`))).songs).toHaveLength(1);
   });
 });
 
@@ -332,23 +288,21 @@ describe('visibility after publication', () => {
 
 describe('moderation', () => {
   test('a rights report holds the Release until a moderator dismisses it', async () => {
-    const { release } = await published('mod-ann');
-    const report = (fields: Partial<typeof RIGHTS_REPORT>) =>
+    const { draft, release } = await published('mod-ann');
+    const report = (fields: Partial<Record<keyof typeof RIGHTS_REPORT, string>>) =>
       registry.request('/v0/reports', {
         method: 'POST',
         as: 'mod-reporter',
         key: steps.key(),
         json: { releaseId: release.id, category: 'rights', details: 'Mine.', ...fields },
       });
-    for (const field of ['name', 'contact', 'work', 'basis'] as const) {
-      const { [field]: _left, ...others } = RIGHTS_REPORT;
-      const refused = await report(others);
-      expect(refused.status).toBe(400);
-      expect((await json(refused)).issues).toEqual([{ path: field, message: expect.any(String) }]);
-    }
-    expect((await json(await report({}))).issues).toHaveLength(4);
+    expect((await report({ name: '' })).status).toBe(422);
     expect((await registry.request(new URL(release.manifestURL).pathname)).status).toBe(200);
     const filed = await json(await report(RIGHTS_REPORT));
+    const held = await (await registry.request(`/drafts/${draft.id}`, { as: 'mod-ann' })).text();
+    expect(held).toMatch(/Under review[^]*?lucide-triangle-exclamation-point[^]*?Distribution is paused/);
+    expect(held).not.toContain('data-share');
+    expect(held).not.toContain('data-open-links');
     await registry.runBackground();
     expect((await registry.request(new URL(release.manifestURL).pathname)).status).toBe(410);
     expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(410);
@@ -373,6 +327,52 @@ describe('moderation', () => {
       json: { decision: 'takedown' },
     });
     expect(again.status).toBe(409);
+  });
+
+  test('of two decisions racing on one report, the first stands and the other changes nothing', async () => {
+    const { release } = await published('mod-eve');
+    const file = async () =>
+      (
+        await json(
+          await registry.request('/v0/reports', {
+            method: 'POST',
+            as: 'mod-reporter',
+            key: steps.key(),
+            json: { releaseId: release.id, category: 'rights', details: 'Mine.', ...RIGHTS_REPORT },
+          }),
+        )
+      ).id as string;
+    const decide = (id: string, as: string, decision: string) =>
+      registry.request(`/v0/admin/reports/${id}/decision`, { method: 'POST', as, json: { decision } });
+    const audited = async (id: string) =>
+      (
+        await env.DB.prepare(`select action, actor_sub from audit_events where target_id = ? order by created_at, id`)
+          .bind(id)
+          .all()
+      ).results.filter((event) => (event.action as string).startsWith('moderation.'));
+
+    const id = await file();
+    // Both moderators read the report as open. The dismissal is written first.
+    const DB = env.DB;
+    let raced: Response | undefined;
+    env.DB = new Proxy(DB, {
+      get(target, property) {
+        const value = Reflect.get(target, property) as unknown;
+        if (typeof value !== 'function') return value;
+        if (property !== 'batch') return (value as (...args: unknown[]) => unknown).bind(target);
+        return async (statements: D1PreparedStatement[]) => {
+          env.DB = DB;
+          raced = await decide(id, 'mod-two', 'dismiss');
+          return target.batch(statements);
+        };
+      },
+    });
+    const late = await decide(id, 'mod-one', 'takedown').finally(() => void (env.DB = DB));
+    expect(raced?.status).toBe(200);
+    expect(late.status).toBe(409);
+    expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(200);
+    expect(await audited(id)).toEqual([{ action: 'moderation.report.dismiss', actor_sub: 'mod-two' }]);
+    expect(await audited(release.id)).toEqual([]);
   });
 
   test('the hold stays until every rights report on the Release is decided', async () => {
@@ -470,6 +470,13 @@ describe('moderation', () => {
     expect(await page.text()).toContain('Bad file.');
     const form = new FormData();
     form.set('decision', 'takedown');
+    const unconfirmed = await registry.request(`/admin/reports/${filed.id}/decision`, {
+      method: 'POST',
+      as: 'mod-one',
+      body: form,
+    });
+    expect(unconfirmed.status).toBe(400);
+    form.set('confirm', 'yes');
     const decided = await registry.request(`/admin/reports/${filed.id}/decision`, {
       method: 'POST',
       as: 'mod-one',
@@ -496,7 +503,7 @@ describe('author pages', () => {
     const view = await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' });
     const ready = await view.text();
     expect(ready).not.toContain(`action="/drafts/${draft.id}/publish"`);
-    expect(ready).toContain('Send the registration to publish it');
+    expect(ready).toContain('Review and submit your registration');
     const { config, generation } = await json(await registry.request(`/v0/drafts/${draft.id}`, { as: 'page-ann' }));
     const registration = (visibility: string) => {
       const form = new FormData();
@@ -519,10 +526,19 @@ describe('author pages', () => {
     expect(sent.status).toBe(303);
     const published = await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' });
     const text = await published.text();
-    expect(text).toContain('Published as revision 1 (Unlisted (link only)).');
+    expect(text).toMatch(
+      /Track registration complete[^]*?Only people with the link can play it[^]*?Revision 1[^]*?Unlisted \(link only\)/,
+    );
+    expect(text).toMatch(
+      /<details class="min-w-0 text-sm">[^]*?Technical information[^]*?Manifest[^]*?data-release-id[^]*?<\/details>/,
+    );
     const releaseId = /name="releaseId" value="([0-9a-f-]{36})"/.exec(text)?.[1];
     // Its visibility can change after publication, to private and back.
-    expect(text).toContain(`action="/drafts/${draft.id}/visibility"`);
+    const dialog = text.split('id="settings-dialog"')[1]!.split('</dialog>')[0]!;
+    expect(dialog).toContain(`action="/drafts/${draft.id}/visibility"`);
+    expect(dialog).toMatch(/data-visibility-control[^]*?value="unlisted" selected/);
+    expect(dialog).not.toContain('name="releaseVisibility"');
+    expect(text.match(/data-visibility-control/g)).toHaveLength(1);
     const visibility = new FormData();
     visibility.set('releaseId', releaseId ?? '');
     visibility.set('visibility', 'private');
@@ -532,9 +548,13 @@ describe('author pages', () => {
       body: visibility,
     });
     expect(changed.status).toBe(303);
-    expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' })).text()).toContain(
-      'Published as revision 1 (Private).',
+    const privatePage = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' })).text();
+    expect(privatePage).toMatch(
+      /Other players can’t access this track. You can change its visibility[^]*?Revision 1[^]*?lucide-lock[^]*?Private/,
     );
+    expect(privatePage).not.toContain('data-share');
+    expect(privatePage).not.toContain('data-open-links');
+    expect(privatePage).toMatch(/data-visibility-control[^]*?value="private" selected/);
     const takeDown = new FormData();
     takeDown.set('releaseId', releaseId ?? '');
     const unconfirmed = await registry.request(`/drafts/${draft.id}/take-down`, {
@@ -545,7 +565,9 @@ describe('author pages', () => {
     expect(unconfirmed.status).toBe(400);
     takeDown.set('confirm', 'yes');
     await registry.request(`/drafts/${draft.id}/take-down`, { method: 'POST', as: 'page-ann', body: takeDown });
-    expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' })).text()).toContain('Taken down');
+    expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' })).text()).toMatch(
+      /Taken down[^]*?This track was taken down on <be-music-local-time[^>]*precision="date"[^>]*><time/,
+    );
   });
 });
 

@@ -43,8 +43,11 @@ list (`LibraryEntry`). A `Library` is the charts plus the course folders; the br
   `libraryRootFolders` lists those folders, then the course folders, and keeps the result per chart list. A library
   with `rootFolders` lists those instead, in their own order whatever the sort.
 - **Categories.** The built-in select screen lists the library by category (`buildLibraryCategories`), while the LR2
-  and beatoraja screens keep their own folders. Library is every chart except the ones only tried (a Registry
-  release opened by its own link); Favorites lists the charts marked and every chart of the music marked
+  and beatoraja screens keep their own folders. Library excludes charts only tried, such as a Registry release opened by link.
+  It lists All tracks first, then By title, By artist, By genre and By BPM. Titles group by digit (0–9), Latin initial
+  (A–Z), kana row or Other. Artist and genre use the chart's labels with surrounding whitespace removed.
+  Initial BPMs below 100 share a folder, followed by bands of 20 starting at 100. Missing values go under Unknown.
+  Favorites lists the charts marked and every chart of the music marked
   (`chartMusicKey`: the catalog's track, else the chart's directory, never its title); Recent lists the charts played or
   opened lately, the charts added lately and the courses played lately; Level groups the library by `#PLAYLEVEL` as
   written (`levelFolders`) and Records by best clear lamp (`recordFolders`), then by package. Records includes recent trials with a lamp. NO PLAY covers the library alone. Challenges lists the host's Overtaken folder, where a rival passed the player
@@ -247,7 +250,7 @@ FLIP, note arrangement and gauge type per side. `@be-music/player-skin-sdk` expo
 The play state (`PlayState`) is what every gameplay screen reads of a play: the running gauge and EX score with their
 graphs, the combo and max combo (and a course stage's course-wide combo), every timed judgment with the early / late
 count of each judgment, and the view — the hi-speed and the lane covers. It is immutable and fed by events through
-`reducePlayState`: the engine's frames and judgments, its `trigger-poor-bga` command (an empty POOR, through
+`reducePlayState`: the engine's frames and judgments (an empty POOR's too), its `note-passed` command (through
 `playEventFromUICommand`), a seek (`seek`, with the engine's `PlaySeekSnapshot`), the final summary, and the player's and
 the host's hi-speed and cover changes. No clock is read: chart time and play-clock time come in with the events.
 
@@ -342,11 +345,22 @@ its end (`playOptions`, `target`), whether the play skin flips the result (`flip
 belongs to (`course`, a course view). A course run's scroll modifier is that of the stage last played.
 `@be-music/player-skin-sdk` exports it as `BeMusicResultData`.
 
+What follows from the play and not from a skin is worked out once, by the builders below, and is required on every
+result: the lamp (`lamp`), the BP (`missCount`), the gauge on its own scale (`finalGauge`), whether the play was assisted
+(`assisted`), whether its score may better a record (`savesScore`) and its BATTLE mode (`battleMode`). A replay played
+back says them of the play it recorded, not of the options selected now. A screen shows these and never works them out
+again. `packages/player-browser/src/view/result-conformance.test.ts` reads a table of plays through every skin family and
+fails on a difference that its list of exceptions does not explain.
+
 - `playResultFromPlayState` reads a play's result off its final play state.
 - `playResultFromCourseRun` reads a course run (`ReplayCourseResult`) as one play: the summed score, LR2's money score
   over the course's notes under LR2 (plugout's own score under plugout), the course under its first stage's chart, the stages reached, the trophy and the
   run's BP (`courseRun`). Its graphs are the history it is given: the last stage's, as LR2 draws a course result, or every
   stage's joined (`joinCourseStageHistories`), as beatoraja draws one; `courseRun.stageHistories` keeps every stage's.
+- `playResultFromNonstopRun` reads a NONSTOP run, which is one play of its stitched chart: the result of that play, with
+  only what the course decides said over it (the lamp and the verdict, the BP, the course's name, the stages reached and
+  the trophy). A practice run leaves no course log and reads as its play. `playResultFromCourseRun` reads a NONSTOP run
+  whose play is not at hand from its course log alone.
 - `resolveResultPresentation` says how a run is shown, as LR2 does: a course run on the course-result skin with the
   course jingles and no quick retry; a NONSTOP run as a single play.
 
@@ -400,7 +414,6 @@ beatoraja's guide sounds (`guidePG` … `guideMS`).
 | `CourseComboState`, `createCourseCombo`, `advanceCourseCombo`                       | `player-browser` `scene/core/course-combo.ts` | Same names, but `advanceCourseCombo` is replaced by the pure `reduceCourseCombo`       |
 | `ReplayViewCursor`, `resolveBeatorajaReplayView`                                    | `player-browser` `scene/replay-view.ts`       | `ReplayViewCursor`; every play view resolves its view with `captureReplayView`         |
 | `buildCourseResultData`, `joinCourseStageHistories`, `resolveResultPresentation`    | `app-play` `course-result.ts`                 | `playResultFromCourseRun`, … (re-exported under the old names)                         |
-| `resolveResultViewJingles`                                                          | `app-play` `result-jingles.ts`                | Stays, over `resolveResultJingles`                                                     |
 
 Every family's select screen browses with these models (`reduceBrowse`, `browseEntries`, `captureBrowse` /
 `restoreBrowse`, `browseSystemSound`). Every play screen keeps one `PlayState` and reads its result off it

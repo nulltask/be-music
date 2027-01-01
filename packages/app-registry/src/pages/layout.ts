@@ -1,4 +1,5 @@
-import { publisherLabel, teamAvatar } from './publisher-label.ts';
+import { adminText } from './admin-text.ts';
+import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
 import {
   serviceOrigins,
@@ -24,6 +25,8 @@ import { publisherPath } from '../browse/browse.ts';
 import { breadcrumbs, type Crumb } from './breadcrumbs.ts';
 import { browseText } from './browse-text.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
+import { pageMetaTags, type PublicPageMeta } from './link-preview.ts';
+import { WAITING_RING_CLASS } from './waiting-status.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
@@ -39,11 +42,14 @@ export interface PageFrame {
   locale: Locale;
   requestURL: string;
   account?: ServiceHeaderAccount;
+  /** Whether the signed-in Account moderates this Registry, whose account menu then leads to the moderators' page. */
+  moderator?: boolean;
   /** The Publisher the signed-in Account acts as, and the ones it can switch to (`publisherContextOf`). */
   context?: PublisherContext;
   buildInfo?: BuildInfo;
   /** The client script's URL, on the signed-in author's pages: it uploads and keeps forms signed in. */
   clientScript?: string;
+  embedScript?: string;
   /**
    * Seconds between reads of the page while a job runs (polling, section 3.2). With the client script the page
    * polls itself in place (src/pages/in-place.ts); without it the page reloads itself.
@@ -51,6 +57,8 @@ export interface PageFrame {
   refreshSeconds?: number;
   /** A difficulty table's header URL, which `<meta name="bmstable">` names for the tools that read tables. */
   bmstable?: string;
+  /** What a public page tells search engines and link previews; without it the page stays out of search engines. */
+  publicMeta?: PublicPageMeta;
 }
 
 /**
@@ -72,6 +80,12 @@ export const STUDIO_TRACKS_PATH = `${STUDIO_PATH}/tracks`;
 
 /** The terms of use an upload is made under. */
 export const TERMS_PATH = '/terms';
+
+/** The guide for those who publish a BMS here. */
+export const GUIDE_PATH = '/guide';
+
+/** The moderators' page, a 404 for anyone else. */
+export const ADMIN_PATH = '/admin';
 
 /** The sections of the public pages' navigation, in order, with the path each one starts at. */
 export const SECTIONS = [
@@ -213,16 +227,30 @@ export function contextSwitcher(
         </button>
       </div>`,
   })}
-  ${newTeamDialog(t, returnTo)}`;
+  ${newTeamDialog(t)}`;
 }
 
 const NEW_TEAM_DIALOG = 'new-team-dialog';
 
+/** Opens the dialog that makes a Team, which every author page's switcher brings along. */
+export function newTeamButton(t: PublisherText): TemplateResult {
+  return html`<button
+    class="btn w-fit"
+    type="button"
+    aria-haspopup="dialog"
+    command="show-modal"
+    commandfor=${NEW_TEAM_DIALOG}
+    data-dialog-open=${NEW_TEAM_DIALOG}
+  >
+    ${actionIcon('Plus')} ${t.newTeam}
+  </button>`;
+}
+
 /**
- * The form that makes a Team, in a dialog the switcher opens (client/dialog.ts, or the browser's own `command`).
- * Making one acts as it at once and returns to the page the dialog was opened on.
+ * The form that makes a Team, in a dialog the switcher and the Teams page open (client/dialog.ts, or the browser's own
+ * `command`). Making one acts as it at once and opens its settings, where its members are invited.
  */
-function newTeamDialog(t: PublisherText, returnTo: string) {
+function newTeamDialog(t: PublisherText) {
   return html`<dialog class="dialog" id=${NEW_TEAM_DIALOG} aria-labelledby="new-team-title">
     <div class="max-w-md">
       <header>
@@ -230,16 +258,24 @@ function newTeamDialog(t: PublisherText, returnTo: string) {
         <p>${t.newTeamLead}</p>
       </header>
       <section>
-        <form class="grid gap-3" method="post" action="/teams" id="new-team-form">
-          <input type="hidden" name="returnTo" value=${returnTo} />
+        <form class="grid gap-3" method="post" action="/teams" id="new-team-form" data-update>
           <label class="grid gap-1 text-sm"
             >${t.displayName} <input class="input" name="displayName" required maxlength="64" autocomplete="off"
           /></label>
         </form>
       </section>
       <footer>
-        <form method="dialog"><button class="btn" data-variant="outline">${actionIcon('X')} ${t.cancel}</button></form>
-        <button class="btn" type="submit" form="new-team-form">${actionIcon('Plus')} ${t.create}</button>
+        <form method="dialog">
+          <button class="btn max-sm:w-full" data-variant="outline">${actionIcon('X')} ${t.cancel}</button>
+        </form>
+        <button class="btn group/submit" type="submit" form="new-team-form">
+          <span class="inline-flex items-center gap-2 group-aria-busy/submit:hidden"
+            >${actionIcon('Plus')} ${t.create}</span
+          >
+          <span class="hidden items-center gap-2 group-aria-busy/submit:inline-flex"
+            ><span class=${WAITING_RING_CLASS} aria-hidden="true"></span>${t.creating}</span
+          >
+        </button>
       </footer>
     </div>
   </dialog>`;
@@ -308,7 +344,7 @@ function registryNavigation(frame: PageFrame, pathname: string, authorSection: A
   const publicPath = SECTIONS.find(([name]) => name === current)?.[1] ?? '/';
   // From a public page, Studio opens on the same category; inside Studio, it leads back to Studio's overview.
   const authorPath = mine ? STUDIO_PATH : (CREATE_ITEMS.find(([name]) => name === current)?.[1] ?? STUDIO_PATH);
-  const scope = (href: string, label: string, icon: 'Search' | 'Settings', active: boolean) =>
+  const scope = (href: string, label: string, icon: 'Compass' | 'PanelsTopLeft', active: boolean) =>
     html`<a
       class="${UNDERLINED} justify-center px-1.5 py-2.5 sm:ps-1.5 sm:pe-2.5 ${
         active ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'
@@ -346,7 +382,7 @@ function registryNavigation(frame: PageFrame, pathname: string, authorSection: A
     );
   const label = mine ? nav.studio : nav.explore;
   return html`<nav class="flex shrink-0 gap-1 text-sm sm:gap-3" aria-label=${nav.scope} data-registry-scope>
-      ${scope(publicPath, nav.explore, 'Search', !mine)} ${scope(authorPath, nav.studio, 'Settings', mine)}
+      ${scope(publicPath, nav.explore, 'Compass', !mine)} ${scope(authorPath, nav.studio, 'PanelsTopLeft', mine)}
     </nav>
     <nav class="hidden self-stretch text-sm lg:flex" aria-label=${label} data-registry-sections>
       <span class="me-4.5 h-5 self-center border-l" aria-hidden="true"></span>${links(false)}
@@ -364,11 +400,10 @@ function registryNavigation(frame: PageFrame, pathname: string, authorSection: A
 }
 
 /** Publisher controls stay separate from the shared category links. */
-function authorNavigation(frame: PageFrame, section: AuthorSection | 'home', pathname: string, returnTo: string) {
+function authorNavigation(frame: PageFrame, returnTo: string) {
   const t = publisherText(frame.locale);
   const context = frame.context;
   if (context === undefined) return nothing;
-  const teams = context.options.filter((publisher) => publisher.kind === 'team');
   const nav = browseText(frame.locale).nav;
   const createNew = pageText(frame.locale).createNew;
   return html`<div class="grid gap-3 border-b pb-4" data-author-nav>
@@ -406,26 +441,6 @@ function authorNavigation(frame: PageFrame, section: AuthorSection | 'home', pat
         })}
       </div>
     </div>
-    ${
-      section !== 'teams' || teams.length === 0
-        ? nothing
-        : html`<nav
-            class="flex flex-wrap items-center gap-x-4 gap-y-1 border-l-2 pl-3 text-sm"
-            aria-label=${t.teams}
-            data-team-nav
-          >
-            ${teams.map((team) => {
-              const current = pathname === teamManagePath(team.id);
-              return html`<a
-                class="hover:text-foreground inline-flex items-center gap-1.5 ${navLinkClass(current)}"
-                href=${teamManagePath(team.id)}
-                aria-current=${current ? 'page' : nothing}
-              >
-                ${teamAvatar(team, 18)}${team.displayName}
-              </a>`;
-            })}
-          </nav>`
-    }
   </div>`;
 }
 
@@ -446,13 +461,14 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
   const authorSection = authorSectionOf(pathname);
   const pt = publisherText(frame.locale);
   const myPage = myPagePath(frame);
+  const fullTitle = title === t.service ? title : `${title} · ${t.service}`;
   return renderHTML(
     html`<!doctype html>
       <html lang=${frame.locale} class="scroll-pt-40">
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
-          <meta name="robots" content="noindex" />
+          ${pageMetaTags(frame.publicMeta, fullTitle, frame.locale, frame.requestURL)}
           ${
             frame.refreshSeconds === undefined
               ? nothing
@@ -464,8 +480,9 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
                   )
           }
           ${frame.bmstable === undefined ? nothing : html`<meta name="bmstable" content=${frame.bmstable} />`}
-          <title>${title === t.service ? title : `${title} · ${t.service}`}</title>
+          <title>${fullTitle}</title>
           <link rel="stylesheet" href=${SERVICE_STYLESHEET_PATH} />
+          ${frame.embedScript === undefined ? nothing : html`<script src=${frame.embedScript} defer></script>`}
           ${frame.clientScript === undefined ? nothing : html`<script src=${frame.clientScript} defer></script>`}
         </head>
         <body class="bg-background text-foreground min-h-svh antialiased">
@@ -482,10 +499,13 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
               // What an author reaches from anywhere: their registrations and publisher settings, then the Account.
               accountMenu: {
                 links: [
-                  { kind: 'registrations', label: nav.studio, href: STUDIO_PATH },
                   ...(myPage === undefined ? [] : [{ kind: 'player' as const, label: pt.myPage, href: myPage }]),
-                  { kind: 'settings', label: pt.settings, href: PROFILE_PATH },
+                  { kind: 'registrations', label: nav.studio, href: STUDIO_PATH },
                   { kind: 'teams', label: pt.teamsTitle, href: TEAMS_PATH },
+                  { kind: 'settings', label: pt.editProfile, href: PROFILE_PATH },
+                  ...(frame.moderator === true
+                    ? [{ kind: 'moderation' as const, label: adminText(frame.locale).heading, href: ADMIN_PATH }]
+                    : []),
                 ],
                 // The session ends on this host and, through the shared sign-in cookie, on the others; the author pages
                 // need a sign-in, so the form returns to the top page.
@@ -511,8 +531,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
             ),
           )}
           <main class="mx-auto grid max-w-5xl gap-8 px-4 pt-8 pb-12" id="main">
-            ${authorSection === undefined ? nothing : authorNavigation(frame, authorSection, pathname, requestPath)}
-            ${body}
+            ${authorSection === undefined ? nothing : authorNavigation(frame, requestPath)} ${body}
           </main>
           ${
             frame.clientScript === undefined

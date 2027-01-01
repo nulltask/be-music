@@ -5,10 +5,10 @@ import { StoredList } from './services/stored-list.ts';
 // (`assets/metadata.json`) and the `*.bemuse` chunks the asset index points into. The formats and the rules below follow
 // Bemuse's own loader (docs/bemuse-spec.md). Everything here is pure; the fetching lives in `services/bemuse-servers.ts`.
 import { decodeBMSText } from '@be-music/chart-parser/core';
-import { PLAYER_STORAGE_PREFIX } from './player-storage.ts';
+import type { PlayerStorage } from './player-storage.ts';
 
 /** `localStorage` key of the registered Bemuse music server URLs, loaded again each time the player opens. */
-export const BEMUSE_SERVER_URLS_STORAGE_KEY = `${PLAYER_STORAGE_PREFIX}bemuse-server-urls`;
+export const BEMUSE_SERVER_URLS_STORAGE_KEY = 'be-music.bemuse-server-urls';
 
 /**
  * What the index says about a chart beyond its file and MD5 (`charts[]`), kept as the index gives it. Be-Music reads
@@ -493,13 +493,14 @@ export function parseStoredBemuseServerURLs(
   return [...fallback];
 }
 
+/** The Bemuse music server a player starts with, as its index URL: Bemuse's official server. */
+export const DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = ['https://music4.bemuse.ninja/server/index.json'];
+
 /**
- * The public Bemuse music servers a player starts with, as index URLs: Bemuse's official server, and the servers its
- * documentation and server list (bemusic/bemuse-meta `servers.yml`) link that still serve songs. The two nekokan servers
- * send no CORS header and are read through the player's proxy.
+ * The other servers that earlier versions registered to start with. A list stored by an earlier version may hold them
+ * without the player having chosen them, so a merged guest's do not join an account that lacks them.
  */
-export const DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = [
-  'https://music4.bemuse.ninja/server/index.json',
+export const FORMER_DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = [
   'https://flicknote.bemuse.ninja/index.json',
   'https://bmson.nekokan.dyndns.info/mettatunes/index.json',
   'https://bmson.nekokan.dyndns.info/forgetalia/index.json',
@@ -507,10 +508,10 @@ export const DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = [
 ];
 
 /**
- * The registered server index URLs. Missing or malformed settings use {@link DEFAULT_BEMUSE_SERVER_URLS}.
- * An explicitly empty list means the player has removed every server.
+ * The registered server index URLs as `storage` has them ({@link bemuseServerList} has the page's). Missing or
+ * malformed settings use {@link DEFAULT_BEMUSE_SERVER_URLS}. An explicitly empty list means the player has removed every server.
  */
-export function readStoredBemuseServerURLs(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): string[] {
+export function readStoredBemuseServerURLs(storage: Pick<PlayerStorage, 'getItem'> | undefined): string[] {
   try {
     return parseStoredBemuseServerURLs(
       readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs'),
@@ -527,11 +528,3 @@ export const bemuseServerList = new StoredList<string>({
   clean: (urls) => parseStoredBemuseServerURLs(JSON.stringify(urls)),
   keys: { [BEMUSE_SERVER_URLS_STORAGE_KEY]: (urls) => urls },
 });
-
-function defaultStorage(): Storage | undefined {
-  try {
-    return typeof window === 'undefined' ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
-}

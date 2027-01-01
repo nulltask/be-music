@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { TRACKS_PER_PAGE } from '../drafts/tracks.ts';
 import { DEFAULT_TERMS_VERSION } from '../drafts/rights.ts';
 import { UPLOAD_RIGHTS_USES } from '../drafts/start.ts';
 import type { Env } from '../env.ts';
 import { sweepAndDispatch } from '../jobs/dispatch.ts';
 import { DEFAULT_PREPARE_SLOTS } from '../prepare/slots.ts';
+import { draftSteps, TEST_CHART } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
-import { bpmLabel, draftFormError, keysLabel, lengthLabel, progressSteps, showsFileSection } from './draft-pages.ts';
 import { SERVICE_CSS, SERVICE_STYLESHEET_PATH } from '@be-music/service-web-theme';
 import { CREATE_ITEMS, pageCSP } from './layout.ts';
 
@@ -14,9 +15,12 @@ let dispose: () => Promise<void>;
 let registry: ReturnType<typeof createTestRegistry>;
 let keyCounter = 0;
 
+/** A page without the dialog that makes a Team, which every author page brings along with its own waiting ring. */
+const withoutTeamDialog = (page: string) => page.replace(/<dialog[^>]*id="new-team-dialog"[^]*?<\/dialog>/, '');
+
 beforeAll(async () => {
   ({ env, dispose } = await startTestBindings());
-  registry = createTestRegistry({ ...env, SHOW_COURSES_AND_TABLES: 'true' });
+  registry = createTestRegistry({ ...env, SHOW_COURSES_AND_TABLES: 'true', SHOW_REGISTRATION_ARCHIVE: 'true' });
 }, 60_000);
 
 afterAll(async () => {
@@ -46,96 +50,6 @@ async function draftThroughPage(as: string, title?: string) {
   expect(response.status).toBe(201);
   return ((await response.json()) as { id: string }).id;
 }
-
-describe('the chart list labels', () => {
-  test('show a mode as its keys, a tempo as one number or its range, and a length as minutes', () => {
-    expect([
-      keysLabel('7'),
-      keysLabel('14'),
-      keysLabel('9-pms'),
-      keysLabel('generic-6'),
-      keysLabel('keyboard'),
-    ]).toEqual(['7KEY', '14KEY', '9KEY', '6KEY', 'keyboard']);
-    const stats = { notes: 1, durationSeconds: 1 };
-    expect(bpmLabel({ bpm: 150 })).toBe('150');
-    expect(bpmLabel({ bpm: 150, stats: { ...stats, bpmMin: 150, bpmMax: 150 } })).toBe('150');
-    expect(bpmLabel({ bpm: 150, stats: { ...stats, bpmMin: 75, bpmMax: 300.456 } })).toBe('75–300.46');
-    expect([lengthLabel(0), lengthLabel(59.6), lengthLabel(125)]).toEqual(['0:00', '1:00', '2:05']);
-  });
-});
-
-describe('progressSteps', () => {
-  test('place a draft on its way from the upload to a release that can be tried', () => {
-    expect(progressSteps('UPLOADING')).toEqual({
-      upload: 'current',
-      scan: 'waiting',
-      prepare: 'waiting',
-      ready: 'waiting',
-    });
-    expect(progressSteps('SCANNING')).toEqual({
-      upload: 'done',
-      scan: 'current',
-      prepare: 'waiting',
-      ready: 'waiting',
-    });
-    expect(progressSteps('NEEDS_FIX').scan).toBe('failed');
-    expect(progressSteps('PREPARING')).toEqual({ upload: 'done', scan: 'done', prepare: 'current', ready: 'waiting' });
-    expect(progressSteps('READY')).toEqual({ upload: 'done', scan: 'done', prepare: 'done', ready: 'current' });
-    expect(progressSteps('PUBLISHED').ready).toBe('done');
-    expect(progressSteps('FAILED')).toEqual({
-      upload: 'waiting',
-      scan: 'waiting',
-      prepare: 'waiting',
-      ready: 'waiting',
-    });
-  });
-});
-
-describe('draftFormError', () => {
-  test('tells a changed draft, changed terms and a locked state apart', () => {
-    expect(draftFormError({ code: 'generation-mismatch' })).toEqual({ kind: 'stale', fields: [] });
-    expect(draftFormError({ code: 'terms-changed' })).toEqual({ kind: 'terms-changed', fields: [] });
-    expect(draftFormError({ code: 'invalid-state' })).toEqual({ kind: 'locked', fields: [] });
-    expect(draftFormError({ code: 'intake-paused' })).toEqual({ kind: 'other', fields: [] });
-  });
-
-  test('names the form fields an invalid body points at, once each', () => {
-    expect(
-      draftFormError({
-        code: 'invalid-body',
-        issues: [
-          { path: 'rights.licenseURL', message: 'Invalid URL' },
-          { path: 'track.title', message: 'Too long' },
-          { path: 'rights.licenseURL', message: 'Not https' },
-        ],
-      }),
-    ).toEqual({ kind: 'invalid', fields: ['licenseURL', 'title'] });
-    expect(draftFormError({ code: 'invalid-body', issues: [] })).toEqual({ kind: 'other', fields: [] });
-  });
-
-  test('explains the main BMS an add-on chart needs', () => {
-    const issues = [{ path: 'sourceURL', message: 'An add-on chart needs the URL of the main BMS.' }];
-    expect(draftFormError({ code: 'invalid-body', issues })).toEqual({ kind: 'addon-source', fields: ['sourceURL'] });
-    expect(draftFormError({ code: 'invalid-body', issues: [{ path: 'sourceURL', message: 'Invalid URL' }] })).toEqual({
-      kind: 'invalid',
-      fields: ['sourceURL'],
-    });
-  });
-});
-
-describe('showsFileSection', () => {
-  test('shows the files before the upload is done and when a scan sends them back', () => {
-    for (const state of ['DRAFT', 'UPLOADING', 'NEEDS_FIX'] as const) expect(showsFileSection(state)).toBe(true);
-  });
-
-  test('hides the files once they are uploaded', () => {
-    for (const state of ['UPLOADED', 'SCANNING', 'SCANNED', 'PREPARING', 'READY', 'FAILED', 'CANCELLED'] as const) {
-      expect(showsFileSection(state)).toBe(false);
-    }
-    expect(showsFileSection('PUBLISHED')).toBe(false);
-    expect(showsFileSection('YANKED')).toBe(false);
-  });
-});
 
 test('the initial release shows tracks and packages without course or difficulty table pages', async ({
   onTestFinished,
@@ -195,10 +109,11 @@ describe('author pages', () => {
     expect(page).toContain('パッケージ');
     expect(page).toContain('href="/tracks"');
     expect(page).toContain('/api/auth/sign-in');
+    expect(page).toContain('ログインして Studio を開く');
     const guest = await registry.request('/', { as: 'page-guest', headers: { 'x-test-guest': '1' } });
     const guestPage = await guest.text();
     expect(guestPage).toContain('data-landing');
-    expect(guestPage).toContain('Guest accounts cannot register a BMS');
+    expect(guestPage).toContain('To publish your work, add a passkey');
     // An author page still asks a visitor to sign in and come back.
     const draft = await (await registry.request('/settings')).text();
     expect(draft).toContain(encodeURIComponent('/settings'));
@@ -210,6 +125,26 @@ describe('author pages', () => {
     }
   });
 
+  test('hide only the publishing card while intake is paused', async () => {
+    const intake = env.DB.prepare(
+      `insert or replace into registry_settings (key, value_json, updated_at, updated_by_sub) values ('intake', ?, 0, 'mod')`,
+    );
+    await intake.bind(JSON.stringify({ paused: true })).run();
+    try {
+      const page = await (await registry.request('/')).text();
+      expect(page).toContain('data-home-about');
+      expect(page).not.toContain('data-home-publish');
+      // The guide is still linked and read, without the way in to publish.
+      expect(page).toContain('href="/guide"');
+      const guide = await (await registry.request('/guide')).text();
+      expect(guide).toContain('data-intake-paused');
+      expect(guide).not.toContain('class="btn" href="/studio"');
+    } finally {
+      await intake.bind(JSON.stringify({ paused: false })).run();
+    }
+    expect(await (await registry.request('/')).text()).toContain('data-home-publish');
+  });
+
   test("open Studio on the overview of the Publisher's work, apart from the front page", async () => {
     const id = await draftThroughPage('page-studio', 'Studio song');
     const studio = await (await registry.request('/studio', { as: 'page-studio' })).text();
@@ -217,12 +152,12 @@ describe('author pages', () => {
     expect(studio).toContain('data-author-nav');
     expect(studio).not.toContain('data-landing');
     expect(studio).not.toContain('data-home-search');
-    // Each kind's tile counts what the Publisher has and starts a new one.
+    // Each kind has its list, which offers to make the first one while it has none.
     for (const kind of ['tracks', 'packages', 'courses', 'tables'])
-      expect(studio).toContain(`data-studio-count="${kind}"`);
-    expect(studio).toContain('href="/studio/tracks#new-track-dialog"');
+      expect(studio).toContain(`data-studio-list="${kind}"`);
+    expect(studio).toMatch(/No packages yet\.[^]*?href="\/studio\/packages#new-package-dialog"/);
     expect(studio).toContain(`href="/drafts/${id}"`);
-    expect(studio).not.toContain('data-studio-attention');
+    expect(studio).not.toContain('data-studio-list="attention"');
     // The Studio scope link leads here from a page outside the categories.
     expect(studio).toMatch(/data-registry-scope[\s\S]*href="\/studio"[\s\S]*aria-current="true"/);
     const asked = await registry.request('/studio', { redirect: 'manual' });
@@ -233,6 +168,7 @@ describe('author pages', () => {
     const id = await draftThroughPage('page-front', 'Front song');
     const front = await (await registry.request('/', { as: 'page-front' })).text();
     expect(front).toContain('data-landing');
+    expect(front).toContain('Open Studio');
     expect(front).toContain('href="/studio"');
     expect(front).not.toContain(`/drafts/${id}`);
     expect(front).not.toContain('action="/drafts"');
@@ -251,10 +187,11 @@ describe('author pages', () => {
     // The avatar opens the author's menu rather than going straight to the Account.
     const menu = front.slice(front.indexOf('id="account-menu"'), front.indexOf('</header>')).replace(/\s+/g, ' ');
     const entries = [
-      'href="/studio" data-account-menu="registrations"',
       'href="/artists/page-front" data-account-menu="player"',
-      'href="/settings" data-account-menu="settings"',
+      'href="/studio" data-account-menu="registrations"',
       'href="/teams" data-account-menu="teams"',
+      'href="/settings" data-account-menu="settings"',
+      'data-account-menu="dashboard"',
       'href="/api/auth/manage" data-account-menu="account-settings"',
       'action="/api/auth/sign-out?returnTo=%2F"',
     ].map((entry) => menu.indexOf(entry));
@@ -262,16 +199,16 @@ describe('author pages', () => {
     expect([...entries].sort((a, b) => a - b)).toEqual(entries);
   });
 
-  test('explain a problem in the page’s language and keep the API’s detail below it', async () => {
+  test('explain a problem in the page’s language and fold the API’s detail below it', async () => {
     const missing = await registry.request('/drafts/00000000-0000-4000-8000-000000000000', {
       as: 'page-ivy',
       headers: { 'accept-language': 'ja' },
     });
     expect(missing.status).toBe(404);
     const page = await missing.text();
-    expect(page).toContain('<h1 class="text-2xl font-semibold tracking-tight">見つかりません</h1>');
-    expect(page).toContain('ページが見つからないか、表示する権限がありません。');
-    expect(page).toContain('<p lang="en">The draft');
+    expect(page).toContain('<h1 class="text-2xl font-semibold tracking-tight">ページが見つかりません</h1>');
+    expect(page).toContain('リンクが正しくないか、公開されていない可能性があります。');
+    expect(page).toMatch(/<details[^>]*data-problem-detail\s*>[^]*?技術情報[^]*?lang="en">The draft/);
   });
 
   test('return a visitor to the page they asked for once signed in', async () => {
@@ -295,11 +232,11 @@ describe('author pages', () => {
   });
 
   test('name a guest by its Accounts profile, never by its internal ID', async () => {
-    registry.profiles.set('guest-internal-id', { handle: 'player_abcd1234', displayName: 'Chosen name' });
+    registry.profiles.set('guest-internal-id', { handle: 'happy_note_0427', displayName: 'Chosen name' });
     const visit = async () =>
       (await registry.request('/', { as: 'guest-internal-id', headers: { 'x-test-guest': '1' } })).text();
     const named = await visit();
-    expect(named).toContain('@player_abcd1234');
+    expect(named).toContain('@happy_note_0427');
     expect(named).not.toContain('guest-internal-id');
     registry.state.accountsDown = true;
     try {
@@ -354,6 +291,66 @@ describe('author pages', () => {
     expect(scope).not.toContain('href="/studio/tracks"');
   });
 
+  test('says what the track list is for, and how to fill it while it is empty', async () => {
+    const as = 'page-empty-studio';
+    await registry.artistOf(as);
+    const read = async (lang: string) => (await registry.request(`/studio/tracks?lang=${lang}`, { as })).text();
+    const ja = await read('ja');
+    expect(ja).toContain('BMS をアップロードして公開したり、登録済みの楽曲を更新したりできます。');
+    expect(ja).toContain('最初の楽曲を登録しましょう');
+    expect(ja).toContain('BMS をアップロードすると、ここに表示されます。');
+    expect(ja).toMatch(/commandfor="new-track-dialog"[^>]*>[^]*?lucide-upload[^]*?BMS をアップロード\s*<\/button>/);
+    const en = await read('en');
+    expect(en).toMatch(/Upload and publish your BMS, or update tracks you(?:'|&#39;|&#x27;)ve already registered\./);
+    expect(en).toContain('Register your first track');
+    expect(en).toContain('Upload a BMS and it will appear here.');
+    expect(en).not.toContain('data-registration-total');
+    await draftThroughPage(as, 'Only one');
+    expect(await read('ja')).toMatch(/data-registration-total>全1曲</);
+    expect(await read('en')).toMatch(/data-registration-total>1 track</);
+    expect(await read('en')).not.toContain('Pages of your tracks');
+  });
+
+  test('pages through the tracks beyond what one page holds', async () => {
+    const as = 'page-many-registrations';
+    const newest = await draftThroughPage(as, 'Newest');
+    // Older copies share creation times in pairs, so a page may end between two drafts of the same moment.
+    await env.DB.prepare(
+      `with recursive n(i) as (select 1 union all select i + 1 from n where i < ?)
+       insert into drafts (id, publisher_id, created_by_account_sub, config_json, created_at, updated_at)
+       select printf('00000000-0000-4000-8000-%012d', i), publisher_id, created_by_account_sub, '{}', i / 2, i / 2
+       from n, drafts where drafts.id = ?`,
+    )
+      .bind(TRACKS_PER_PAGE * 2, newest)
+      .run();
+    const read = async (path: string) => (await registry.request(path, { as })).text();
+    const rows = (html: string) => {
+      const list = html.slice(html.indexOf('id="registration-list"'));
+      return [...new Set([...list.matchAll(/href="\/drafts\/([0-9a-f-]{36})"/g)].map((match) => match[1]))];
+    };
+    const to = (html: string, rel: string) =>
+      /href="([^"]*)"/
+        .exec(html.match(/<a\b[^>]*>/g)?.find((tag) => tag.includes(`rel="${rel}"`)) ?? '')?.[1]
+        ?.replaceAll('&amp;', '&');
+    const first = await read('/studio/tracks');
+    expect(first).toContain('401 tracks');
+    expect(first).toContain('Page 1 of 3');
+    const second = await read(to(first, 'next') ?? '');
+    expect(second).toContain('Page 2 of 3');
+    const third = await read(to(second, 'next') ?? '');
+    expect(third).toContain('Page 3 of 3');
+    expect(to(third, 'next')).toBeUndefined();
+    const seen = [first, second, third].map(rows);
+    expect(seen.map((ids) => ids.length)).toEqual([TRACKS_PER_PAGE, TRACKS_PER_PAGE, 1]);
+    expect(new Set(seen.flat()).size).toBe(401);
+    expect(rows(await read(to(third, 'prev') ?? ''))).toEqual(seen[1]);
+    expect(rows(await read(to(second, 'prev') ?? '/studio/tracks'))).toEqual(seen[0]);
+    // A page emptied since it was linked leads to the first one, and a malformed cursor is refused.
+    const gone = await read('/studio/tracks?cursor=0.00000000-0000-4000-8000-000000000000');
+    expect(gone).toContain('Page 1 of 3');
+    expect((await registry.request('/studio/tracks?cursor=nope', { as })).status).toBe(400);
+  });
+
   test('starts BMS registration with a BMS upload in the New dialog', async () => {
     const as = 'page-bms-upload-dialog';
     const publisherId = await registry.artistOf(as);
@@ -362,13 +359,65 @@ describe('author pages', () => {
     const dialog = /<dialog[^>]*id="new-track-dialog"[\s\S]*?<\/dialog>/.exec(list)?.[0] ?? '';
     expect(dialog).toContain(`data-publisher-id="${publisherId}"`);
     expect(dialog).toContain(`data-terms-version="${DEFAULT_TERMS_VERSION}"`);
-    expect(dialog).toContain('data-drop-zone');
+    expect(dialog).toContain('Upload a BMS');
+    expect(dialog).toContain('review the track details and visibility settings');
+    expect(dialog).not.toContain('To resume an interrupted upload');
+    expect(dialog).toMatch(
+      /data-drop-zone[^>]*>[^]*?lucide-upload[^]*?type="file" multiple[^]*?webkitdirectory[^]*?<details[^>]*>[^]*?Register multiple tracks at once/,
+    );
+    const ja = await (await registry.request('/studio/tracks?lang=ja', { as })).text();
+    expect(ja).toContain('楽曲情報や公開範囲は、アップロード後に確認できます。');
+    expect(ja).toContain('複数の楽曲をまとめて登録する');
+    expect(ja).toContain('「My Collection」を選択すると、3曲をまとめて登録できます。');
+    expect(dialog).toContain('select “My Collection” to register all three tracks');
+    expect(dialog).toMatch(
+      /<summary class="cursor-pointer py-1 font-medium">[^]*?My Collection[^]*?Northern Lights[^]*?Daybreak[^]*?Moonrise/,
+    );
+    expect(dialog.match(/lucide-folder"/g)).toHaveLength(4);
     expect(dialog).toContain('type="file"');
     expect(dialog).toContain('href="/terms"');
+    expect(dialog).toMatch(
+      /data-bulk-terms[^]*?href="\/terms"[^>]*target="_blank"[^]*?lucide-external-link[^]*?declare your rights to each track[^]*?data-bulk-actions/,
+    );
+    expect(ja).toContain('選択した内容で各楽曲の権利を申告したことになります。');
+    expect(dialog).toContain('Set track visibility to Public to accept add-on charts.');
+    expect(ja).toContain('パッケージへの収録を許可するには、楽曲の公開範囲を「公開」にしてください。');
     expect(dialog).not.toContain('name="title"');
     expect(dialog).not.toContain('name="artist"');
     expect(dialog).not.toContain('name="genre"');
     expect(dialog).toContain('data-bulk-form');
+    expect(dialog).toMatch(/data-bulk-content[^]*?data-visibility-panel[^]*?data-bulk-actions/);
+    expect(dialog).toContain('Track permissions');
+    expect(dialog).toMatch(/name="addOnPolicy"[^]*?value="approval" selected[^>]*>Publish after approval/);
+    expect(dialog).toContain('lucide-triangle-exclamation-point');
+    expect(dialog).toContain('without your approval');
+    expect(ja).toContain('新しい差分譜面の投稿を受け付けません。');
+    expect(ja).toContain('ほかのクリエイターが投稿した差分譜面の公開方法を選んでください。');
+    expect(ja).toContain('あなたの承認を待たずに公開されます。');
+    expect(ja).toContain('差分譜面を受け付けるには、楽曲の公開範囲を「公開」にしてください。');
+    expect(dialog).toMatch(/name="releaseVisibility"[^>]*value="public"[^>]*checked/);
+    expect(dialog).toContain('Track visibility');
+    expect(dialog).toContain('This track won’t appear in search results or lists. Anyone with the link can play it.');
+    expect(ja).toContain('楽曲の公開範囲');
+    expect(ja).toContain('この楽曲を誰に公開するか選んでください。');
+    expect(ja).toContain('ほかのプレイヤーには公開されません。');
+    expect(ja).toContain('ほかのクリエイターによる収録を許可する');
+    expect(dialog).toContain('Other creators can add this track to public packages they create.');
+    expect(dialog).toMatch(/data-package-permission[^]*?lucide-package[^]*?Allow other creators to include this track/);
+    expect(dialog).not.toMatch(/name="publicPackageAllowed"[^>]*checked/);
+    expect(dialog).not.toContain('No declaration yet.');
+    expect(dialog).not.toContain('redistribute the original audio');
+    expect(dialog).toContain('Players can also play supported charts in Bemuse.');
+    expect(dialog).toMatch(/value="webPlayback"[^>]*disabled[^]*?Required[^]*?value="originalDownload"/);
+    expect(dialog).toMatch(/value="webPlayback"[^>]*checked[^>]*disabled/);
+    expect(dialog).toContain('type="hidden" name="uses" value="webPlayback"');
+    expect(ja).toContain('自分で制作した楽曲');
+    expect(ja).toContain('あなたの立場を選んでください。');
+    expect(dialog).not.toMatch(/name="role"[^>]*\s(?:checked|required)/);
+    expect(dialog).not.toContain('data-previous-role');
+    expect(ja).toContain('権利者から配布の許可を得た楽曲');
+    expect(ja).toContain('楽曲の利用許可');
+    expect(ja).toContain('ファイルの変換とプレビューの生成');
     for (const name of ['role', 'uses', 'releaseVisibility', 'publicPackageAllowed', 'addOnPolicy']) {
       expect(dialog).toContain(`name="${name}"`);
     }
@@ -644,9 +693,9 @@ describe('author pages', () => {
     expect(staleForm).toMatch(/name="title"[^>]*value="One submission"/);
     expect(staleForm).toContain('name="publicPackageAllowed"');
     expect(staleForm).toMatch(/name="addOnPolicy"[\s\S]*<option value="approval" selected/);
-    // The dialog's footer holds the button that sends the form, after the one that closes it.
+    // The header closes the dialog and the footer submits the settings form.
     expect(staleForm).toMatch(
-      /<footer>[\s\S]*method="dialog"[\s\S]*form="settings-form"[^>]*name="intent"[\s\S]*<\/footer>/,
+      /<header[^>]*>[\s\S]*method="dialog"[\s\S]*<\/header>[\s\S]*<footer[^>]*>[\s\S]*form="settings-form"[^>]*name="intent"[\s\S]*<\/footer>/,
     );
     const incompatible = await submit({ releaseVisibility: 'private' });
     expect(incompatible.status).toBe(422);
@@ -669,11 +718,13 @@ describe('author pages', () => {
     }
     const finished = await submit();
     expect(finished.status).toBe(303);
-    const registrations = async () => (await registry.request('/studio/tracks', { as })).text();
+    const registrations = async () =>
+      withoutTeamDialog(await (await registry.request('/studio/tracks', { as })).text());
     expect(await registrations()).toContain('hx-target="#registration-list"');
     expect(await registrations()).toContain('registry-waiting-ring');
-    const scanning = await page();
-    expect(scanning).not.toContain('Register and apply visibility');
+    const scanning = withoutTeamDialog(await page());
+    expect(scanning).not.toContain('Register track');
+    expect(scanning).not.toContain('Register and publish');
     expect(scanning).toContain('http-equiv="refresh"');
     expect(scanning).toContain('class="registry-waiting-ring" aria-hidden="true"');
     expect(scanning).not.toContain('id="settings-dialog"');
@@ -879,7 +930,10 @@ describe('author pages', () => {
     if (!mayPublish) {
       expect(release).toBeNull();
       const page = await registry.request(`/drafts/${draftId}`, { as: `${as}-replacement` });
-      expect(await page.text()).toContain('The release could not be created.');
+      const blocked = await page.text();
+      expect(blocked).toContain('We couldn’t apply your visibility settings.');
+      expect(blocked).toContain('Review registration again');
+      expect(blocked).toMatch(/Complete your track registration[^]*?lucide-globe[^]*?Public[^]*?role="alert"/);
       return;
     }
     expect(release?.visibility).toBe(visibility);
@@ -892,7 +946,7 @@ describe('author pages', () => {
     const draft = (await (
       await registry.request('/v0/drafts', { method: 'POST', as: 'page-gus', key: key(), json: { publisherId } })
     ).json()) as { id: string };
-    const bytes = new TextEncoder().encode('#TITLE Scanned\n#WAV01 missing.wav\n#00111:01');
+    const bytes = new TextEncoder().encode('#TITLE Scanned\n#BMP01 missing.png\n#00104:01\n#00111:01');
     const session = (await (
       await registry.request(`/v0/drafts/${draft.id}/uploads`, {
         method: 'POST',
@@ -914,6 +968,11 @@ describe('author pages', () => {
       key: key(),
       headers: { 'if-match': '"1"' },
     });
+    const queued = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text();
+    expect(queued).toContain('Waiting to check your files');
+    expect(queued).toMatch(/<h1[^>]*>New track<\/h1>/);
+    expect(queued).toContain('Once the check is complete');
+    expect(queued).toContain('Upload complete');
     // The registration waits for the scan, so nothing typed is lost when the page reloads.
     expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text()).toContain(
       'http-equiv="refresh"',
@@ -943,11 +1002,22 @@ describe('author pages', () => {
       .bind(JSON.stringify({ stage: 'read', done: 3, total: 8 }), draft.id)
       .run();
     const running = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text();
+    expect(running).toContain('Checking charts and audio files');
     expect(running).toContain('Step 1 of 2: Reading the files');
     expect(running).toContain('3 of 8');
     expect(running).toMatch(/class="progress"[^>]* role="progressbar"[^>]* aria-valuemax="8"[^>]* aria-valuenow="3"/);
     expect(running).toContain('<span style="width:37.5%"></span>');
     expect(running).not.toContain('<progress');
+    await env.DB.prepare(`update jobs set state = 'failed', progress_json = ? where draft_id = ?`)
+      .bind(JSON.stringify({ lastError: 'diagnostic <issue>' }), draft.id)
+      .run();
+    const failed = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-gus' })).text();
+    expect(failed).toContain('Check files again');
+    expect(failed).toMatch(/data-step="upload"\s+data-step-state="done"/);
+    expect(failed).toMatch(/data-step="scan"\s+data-step-state="failed"/);
+    expect(failed).toMatch(
+      /<details class="text-muted-foreground">[^]*?Technical details[^]*?diagnostic &lt;issue&gt;[^]*?<\/details>/,
+    );
     await env.DB.prepare(`update jobs set state = 'queued', progress_json = '{}' where draft_id = ?`)
       .bind(draft.id)
       .run();
@@ -959,7 +1029,28 @@ describe('author pages', () => {
     // Once scanned, the registration starts from the title the charts carry.
     expect(page).toContain('id="settings-dialog"');
     expect(page).toMatch(/name="title"[^>]*value="Scanned"/);
-    expect(page).toContain('Sounds the chart uses are missing.');
+    expect(page).toContain('Review track registration');
+    expect(page).toMatch(
+      /<footer[^>]*>[^]*?data-registration-notes[^]*?By registering[^]*?href="\/terms"[^>]*target="_blank"[^]*?lucide-external-link[^]*?published automatically once it is ready[^]*?Register and publish[^]*?Registering…[^]*?<\/footer>/,
+    );
+    expect(page).toContain('Choose how to publish add-on charts submitted by other creators.');
+    expect(page).toMatch(/name="addOnPolicy"[^]*?value="approval" selected[^>]*>Publish after approval/);
+    expect(page).toMatch(/id="policy-hint"[^]*?lucide-triangle-exclamation-point[^]*?without your approval/);
+    expect(page).toContain('Choose who can access this track.');
+    expect(page).toContain('Allow other creators to include this track');
+    expect(page).toContain(
+      'Set track visibility to Public to allow other creators to include this track in their packages.',
+    );
+    expect(page).not.toMatch(/name="publicPackageAllowed"[^>]*checked/);
+    expect(page).toContain('This track appears in Registry search results and lists. Anyone can play it.');
+    expect(page).toMatch(
+      /data-rights-panel[^]*?Track permissions[^]*?value="webPlayback"[^]*?value="originalDownload"/,
+    );
+    expect(page).toContain('placeholder="Enter the track title"');
+    expect(page).toContain('placeholder="Enter the artist name"');
+    expect(page).toContain('placeholder="Enter the genre"');
+    expect(page).toContain('If you leave a field blank');
+    expect(page).toContain('Images the chart uses are missing. It can still be distributed.');
   });
 
   test('prepare a draft and open it in Be-Music Play', async () => {
@@ -993,7 +1084,9 @@ describe('author pages', () => {
     });
     await registry.runBackground();
     const pageOf = async () => (await registry.request(`/drafts/${draft.id}`, { as: 'page-ivy' })).text();
-    expect(await pageOf()).toContain('Turn on playing in the browser under Rights to prepare.');
+    expect(await pageOf()).toContain(
+      'We’ll start preparing this track once you review and submit its registration details.',
+    );
     const generation = () =>
       registry
         .request(`/v0/drafts/${draft.id}`, { as: 'page-ivy' })
@@ -1008,16 +1101,44 @@ describe('author pages', () => {
     const preparing = await pageOf();
     expect(preparing).toContain('http-equiv="refresh"');
     expect(preparing).toMatch(/data-step="prepare"\s+data-step-state="current"/);
+    expect(preparing).toContain('After preparation, review the registration');
+    const setJob = (state: string, progress: object) =>
+      env.DB.prepare("update jobs set state = ?, progress_json = ? where draft_id = ? and kind = 'prepare'")
+        .bind(state, JSON.stringify(progress), draft.id)
+        .run();
+    await setJob('running', { stage: 'convert', done: 2, total: 5 });
+    const processing = await pageOf();
+    expect(processing).toContain('Preparing your track for distribution');
+    expect(processing).toContain('2 of 5');
+    expect(processing).toContain('aria-valuenow="2"');
+    await setJob('failed', { lastError: 'conversion <error>' });
+    const failure = await pageOf();
+    expect(failure).toMatch(/data-step="prepare"\s+data-step-state="failed"/);
+    expect(failure).toMatch(
+      /<details class="text-muted-foreground">[^]*?Technical details[^]*?conversion &lt;error&gt;[^]*?<\/details>/,
+    );
+    await setJob('cancelled', {});
+    expect(await pageOf()).toContain('Preparation cancelled.');
+    await setJob('queued', {});
     await registry.runBackground();
     // Ready: the publish form starts as public, and the preparation can be run again by hand.
-    expect(await pageOf()).toMatch(/<option value="public" selected/);
+    expect(await pageOf()).toMatch(/name="releaseVisibility"[^>]*value="public"[^>]*checked/);
     expect(await pageOf()).toContain(`action="/drafts/${draft.id}/prepare"`);
     const prepared = await post(`/drafts/${draft.id}/prepare`, 'page-ivy', { generation: String(await generation()) });
     expect(prepared.status).toBe(303);
     expect(await pageOf()).toContain('http-equiv="refresh"');
     await registry.runBackground();
     const ready = await pageOf();
-    expect(ready).toContain('1 playable chart, 2 files.');
+    expect(ready).toContain('1 chart · 2 files');
+    expect(ready).toContain('Test your track');
+    expect(ready).toMatch(
+      /Complete your track registration[^]*?Review and submit your registration[^]*?command="show-modal"[^]*?Review registration/,
+    );
+    expect(ready).toMatch(
+      /aria-describedby="preview-link-note"[^]*?Test in Be-Music Play[^]*?Anyone with the preview link can open it for one hour\.[^]*?<\/form>/,
+    );
+    expect(ready).not.toContain('We excluded the following charts');
+    expect(preparing).not.toContain('preview-link-note');
     const tried = await post(`/drafts/${draft.id}/try`, 'page-ivy', {});
     expect(tried.status).toBe(303);
     const release = new URL(tried.headers.get('location')!).searchParams.get('release')!;
@@ -1090,8 +1211,14 @@ describe('author pages', () => {
     const page = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-auto' })).text();
     expect(page).toMatch(/name="title"[^>]*value="Auto"/);
     expect(page).toMatch(/data-step="ready"\s+data-step-state="current"/);
-    expect(page).toContain('2 playable charts');
+    expect(page).toContain('2 charts ·');
     // The chart list: keys, tempo, notes, length and the chart's Scoreboard page.
+    expect(page).toContain('File check results');
+    expect(page).toContain('0 errors');
+    expect(page).toContain('0 warnings');
+    expect(page).toContain('File check complete.');
+    expect(page).not.toContain('data-severity=');
+    expect(page).toMatch(/MD5 [0-9a-f]{32}/);
     expect(page).toContain('data-chart-list');
     expect(page).toMatch(/title="\d+KEY"/);
     expect(page).toContain('150 BPM');
@@ -1105,6 +1232,20 @@ describe('author pages', () => {
       any
     >;
     expect(again).toMatchObject({ state: 'READY', generation: 2, config: { track: { title: 'Mine' } } });
+  });
+
+  test('shows a localized warning when the chart references missing audio', async () => {
+    const as = 'page-warning';
+    const draft = await draftSteps(registry).scannedDraft(as, {
+      files: { 'warning.bms': TEST_CHART, 'whole.bms': '#TITLE Whole\n#00111:01' },
+    });
+    const page = await (await registry.request(`/drafts/${draft.id}?lang=ja`, { as })).text();
+    expect(page).toContain('公開前に警告の内容を確認してください。');
+    expect(page).toContain('2 譜面のうち 1 譜面は配信されません');
+    expect(page).toContain('kick.wav');
+    expect(page).toContain('警告 1 件');
+    expect(page).toContain('data-severity="warning"');
+    expect(page).toContain('warning.bms');
   });
 
   test('serves the versioned client script and the ZIP worker', async () => {
@@ -1175,7 +1316,7 @@ describe('managing a draft from its page', () => {
       });
       expect(saved.status).toBe(204);
     }
-    const list = async () => (await registry.request('/studio/tracks', { as })).text();
+    const list = async () => withoutTeamDialog(await (await registry.request('/studio/tracks', { as })).text());
     expect((await list()).match(/registry-waiting-ring/g)).toHaveLength(3);
     // Every folder is scanned before any is prepared, as when scans run side by side: they wait for the slot.
     const intake = env.DB.prepare(
@@ -1188,7 +1329,8 @@ describe('managing a draft from its page', () => {
       expect(await (await registry.request(`/v0/drafts/${id}`, { as })).json()).toMatchObject({ state: 'SCANNED' });
       // Each waits its turn: the page says so and offers no button that the Registry would refuse meanwhile.
       const page = await (await registry.request(`/drafts/${id}`, { as })).text();
-      expect(page).toContain('The Registry will start preparation when capacity is available.');
+      expect(page).toContain('Waiting for this track’s turn to be prepared.');
+      expect(page).toContain('the visibility you selected will take effect automatically.');
       expect(page).not.toContain(`action="/drafts/${id}/prepare"`);
     }
     // A Publisher prepares one draft at a time; one sweep starts the first, and each that ends starts the next.
@@ -1222,12 +1364,11 @@ describe('managing a draft from its page', () => {
         visibility: 'public',
       });
       const publicForm = await (await registry.request(listed.headers.get('location')!, { as })).text();
-      const visibilitySelect = (page: string) =>
-        /<form hidden data-bulk-form>[\s\S]*?<select[^>]*name="releaseVisibility"[\s\S]*?<\/select>/.exec(page)?.[0] ??
-        '';
-      expect(visibilitySelect(publicForm)).toContain('value="public"');
-      expect(visibilitySelect(publicForm)).not.toContain('value="unlisted"');
-      expect(visibilitySelect(publicForm)).not.toContain('value="private"');
+      const visibilityCards = (page: string) =>
+        /<form hidden data-bulk-form[^>]*>[\s\S]*?data-visibility-panel[\s\S]*?<\/fieldset>/.exec(page)?.[0] ?? '';
+      expect(visibilityCards(publicForm)).toContain('value="public"');
+      expect(visibilityCards(publicForm)).not.toContain('value="unlisted"');
+      expect(visibilityCards(publicForm)).not.toContain('value="private"');
 
       const created = await post('/packages', as, {
         ownerPublisherId,
@@ -1240,8 +1381,8 @@ describe('managing a draft from its page', () => {
       const read = async () => (await registry.request(edit, { as })).text();
       // The Package page offers the same bulk settings as the registrations page and a place for their progress.
       const fresh = await read();
-      expect(visibilitySelect(fresh)).toContain('value="unlisted"');
-      expect(visibilitySelect(fresh)).not.toContain('value="private"');
+      expect(visibilityCards(fresh)).toContain('value="unlisted"');
+      expect(visibilityCards(fresh)).not.toContain('value="private"');
       expect(fresh).toContain('data-bulk-form');
       expect(fresh).toContain('data-bulk-progress');
       expect(fresh).toContain(`data-package-id="${packageId}"`);
@@ -1285,7 +1426,8 @@ describe('managing a draft from its page', () => {
         expect(saved.status).toBe(204);
       }
       // The page lists them and polls while the Registry carries them on.
-      const waiting = await read();
+      const waiting = withoutTeamDialog(await read());
+      expect(waiting.match(/New track/g)?.length).toBeGreaterThanOrEqual(2);
       for (const id of ids) expect(waiting).toContain(`href="/drafts/${id}"`);
       expect(waiting.match(/registry-waiting-ring/g)).toHaveLength(2);
       expect(waiting).toMatch(new RegExp(`data-poll\\s+hx-get="${edit}"[^>]*hx-select="#package-uploads"`));
@@ -1315,6 +1457,24 @@ describe('managing a draft from its page', () => {
     },
   );
 
+  test('call a track whose charts share no title the same on its page and in the list', async () => {
+    const as = 'page-two-titles';
+    const id = await draftThroughPage(as);
+    await upload(as, id, 'a.bms', new TextEncoder().encode('#TITLE Dawn\n#00111:01'));
+    await upload(as, id, 'b.bms', new TextEncoder().encode('#TITLE Rain\n#00111:01'));
+    const committed = await registry.request(`/v0/drafts/${id}/inventory/commit`, {
+      method: 'POST',
+      as,
+      key: key(),
+      headers: { 'if-match': '"1"' },
+    });
+    expect(committed.status).toBe(202);
+    await registry.runBackground();
+    const page = await (await registry.request(`/drafts/${id}`, { as })).text();
+    expect(page).toMatch(/<h1[^>]*>Title not set<\/h1>/);
+    expect(await (await registry.request('/studio/tracks', { as })).text()).toContain('Title not set');
+  });
+
   test('remove files sent by mistake, and only the draft’s own', async () => {
     const id = await draftThroughPage('page-fay', 'Files');
     const kept = await upload('page-fay', id, 'song/a.bms');
@@ -1336,6 +1496,11 @@ describe('managing a draft from its page', () => {
     const id = await draftThroughPage('page-gus', 'Gone');
     const page = await (await registry.request(`/drafts/${id}`, { as: 'page-gus' })).text();
     expect(page).toContain(`action="/drafts/${id}/delete"`);
+    expect(page).toMatch(
+      /id="delete-draft-dialog"[^]*?Delete this draft[^]*?Gone[^]*?name="confirm"[^>]*required[^]*?disabled[^>]*data-confirm-action/,
+    );
+    expect(page).not.toContain('Deleting this draft won’t affect the current release.');
+    expect(page).toContain('lucide-trash');
     expect((await post(`/drafts/${id}/delete`, 'page-gus', {})).status).toBe(400);
     expect((await post(`/drafts/${id}/delete`, 'page-hal', { confirm: 'yes' })).status).toBe(404);
     const deleted = await post(`/drafts/${id}/delete`, 'page-gus', { confirm: 'yes' });
@@ -1343,8 +1508,31 @@ describe('managing a draft from its page', () => {
     expect(deleted.headers.get('location')).toBe('/studio/tracks?notice=deleted');
     expect((await registry.request(`/drafts/${id}`, { as: 'page-gus' })).status).toBe(404);
     expect(await (await registry.request('/studio/tracks?notice=deleted', { as: 'page-gus' })).text()).toContain(
-      'The registration was deleted.',
+      'Draft deleted.',
     );
+  });
+
+  test('hides the registration archive by default in both languages', async () => {
+    const initial = createTestRegistry(env);
+    const as = 'page-archive-hidden';
+    const id = await draftThroughPage(as, 'Hidden controls');
+    for (const lang of ['en', 'ja']) {
+      const read = async (path: string) =>
+        (await initial.request(path, { as, headers: { 'accept-language': lang } })).text();
+      const list = await read(`/studio/tracks?archived=${id}`);
+      expect(list).toContain(`href="/drafts/${id}"`);
+      expect(list).not.toContain('/studio/archived');
+      expect(list).not.toContain('data-archived-notice');
+      const detail = await read(`/drafts/${id}`);
+      expect(detail).toContain('Hidden controls');
+      expect(detail).not.toContain('data-archive');
+      expect(detail).not.toContain('id="archive"');
+    }
+    expect((await initial.request('/studio/archived', { as })).status).toBe(404);
+    for (const action of ['archive', 'restore'])
+      expect(
+        (await initial.request(`/drafts/${id}/${action}`, { as, method: 'POST', redirect: 'manual' })).status,
+      ).toBe(404);
   });
 
   test('archive a registration from its page, offer to undo it on the list, and restore it from the archive', async () => {

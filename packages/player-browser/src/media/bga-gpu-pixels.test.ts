@@ -26,6 +26,11 @@ describe('resolveBGAPixelUniforms', () => {
     expect(resolveBGAPixelUniforms({}).tint).toEqual([1, 1, 1]);
     expect(resolveBGAPixelUniforms({ tint: 0xff8000 }).tint).toEqual([1, 128 / 255, 0]);
   });
+
+  test('turns a colour depth into the levels of each channel, 0 when there is none', () => {
+    expect(resolveBGAPixelUniforms({}).levels).toEqual([0, 0, 0]);
+    expect(resolveBGAPixelUniforms({ colorDepth: [5, 6, 5] }).levels).toEqual([32, 64, 32]);
+  });
 });
 
 describe('drawBGAPixelsOnGPU', () => {

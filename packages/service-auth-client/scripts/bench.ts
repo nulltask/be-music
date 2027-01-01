@@ -1,5 +1,13 @@
 import { Bench } from 'tinybench';
-import { handleAuth, readSession, returnPath, silentSignInPath, verifyAccess, type OIDCEnv } from '../src/index.ts';
+import {
+  handleAuth,
+  readAccess,
+  readLinkedGuests,
+  readSession,
+  returnPath,
+  silentSignInPath,
+  type OIDCEnv,
+} from '../src/index.ts';
 import {
   isSharedSignInDomain,
   readSharedSignIn,
@@ -30,8 +38,26 @@ bench.add('readSession: anonymous visitor', async () => {
 bench.add('handleAuth: session endpoint for anonymous visitor', async () => {
   _sink = await handleAuth(request, env);
 });
-bench.add('verifyAccess: missing bearer credentials', async () => {
-  _sink = await verifyAccess(request, env);
+bench.add('readAccess: missing bearer credentials', async () => {
+  _sink = await readAccess(request, env);
+});
+const accounts: OIDCEnv = {
+  ...env,
+  ACCOUNTS: {
+    fetch: async ({ url }) =>
+      Response.json(
+        url.endsWith('/userinfo')
+          ? { sub: 'user', 'https://be-music.app/linked-guests': ['guest-1', 'guest-2'] }
+          : {
+              issuer: env.AUTH_ISSUER,
+              jwks_uri: `${env.AUTH_ISSUER}/jwks`,
+              userinfo_endpoint: `${env.AUTH_ISSUER}/oauth2/userinfo`,
+            },
+      ),
+  },
+};
+bench.add('readLinkedGuests: two guests', async () => {
+  _sink = await readLinkedGuests('token', accounts);
 });
 bench.add('handleAuth: browser visit suppressed after explicit sign-out', async () => {
   _sink = await handleAuth(

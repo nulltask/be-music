@@ -20,7 +20,7 @@ import { clampTempoPercent, TEMPO_PERCENT_MAX, TEMPO_PERCENT_MIN, tempoFromPerce
 import { onPlayerLangChange, playerLang, playerText } from '../player-copy.ts';
 import { dialogShortcutAria, dialogShortcutHint } from './dialog-shortcuts.ts';
 import { optionLabel } from './options/labels.ts';
-import { practiceGaugeItems } from './options/play-option-items.ts';
+import { isCommonGauge, offeredItems, practiceGaugeItems } from './options/play-option-items.ts';
 import {
   describePracticeBars,
   layoutPracticeScore,
@@ -77,6 +77,8 @@ export interface PracticeBarsDialogDeps {
   readonly playOptions: () => Readonly<PlayOptions>;
   /** The judge ruleset, whose gauges and tables PRACTICE reads. */
   readonly ruleset: () => RulesetId;
+  /** Whether the gauge list offers the other rulesets' gauges too. */
+  readonly showAllOptions: () => boolean;
   /** Sets play options as the Options dialog does: kept, saved and shown on its controls. */
   readonly setPlayOptions: (changes: Partial<PlayOptions>) => void;
   /**
@@ -127,6 +129,7 @@ export class PracticeBarsDialog {
   private readonly memory: PracticeBarsMemory;
   private readonly playOptions: PracticeBarsDialogDeps['playOptions'];
   private readonly ruleset: PracticeBarsDialogDeps['ruleset'];
+  private readonly showAllOptions: PracticeBarsDialogDeps['showAllOptions'];
   private readonly setPlayOptions: PracticeBarsDialogDeps['setPlayOptions'];
   private readonly tempo: PracticeBarsDialogDeps['tempo'];
   private readonly setTempo: PracticeBarsDialogDeps['setTempo'];
@@ -143,6 +146,7 @@ export class PracticeBarsDialog {
     this.memory = deps.memory;
     this.playOptions = deps.playOptions;
     this.ruleset = deps.ruleset;
+    this.showAllOptions = deps.showAllOptions;
     this.setPlayOptions = deps.setPlayOptions;
     this.tempo = deps.tempo;
     this.setTempo = deps.setTempo;
@@ -402,7 +406,7 @@ export class PracticeBarsDialog {
                 (event.target as HTMLSelectElement).value as PracticeSettings['practiceGauge'],
               )}
           >
-            ${practiceGaugeItems(ruleset, gauge).map(
+            ${offeredItems(practiceGaugeItems(ruleset, gauge), isCommonGauge, [gauge], this.showAllOptions()).map(
               (item) => html`<option value=${item.value} ?selected=${item.value === gauge}>${item.text}</option>`,
             )}
           </select>

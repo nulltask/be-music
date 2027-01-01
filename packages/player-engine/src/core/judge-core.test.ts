@@ -1,5 +1,5 @@
-import { resolveChart } from '@be-music/chart-model';
-import { createEmptyJSON, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { createReplayRules } from '../replay/rules.ts';
+import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -9,14 +9,14 @@ import {
   type ReplayNote,
 } from '../replay/format.ts';
 import { simulateReplay } from '../replay/simulate.ts';
-import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
-import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
-import type { ConditionalPlay } from './conditional-play.ts';
+import { type RulesetId } from '../ruleset/index.ts';
+import { createInitialPlayerSummary } from './judge-player-score.ts';
+import { createConditionalRun, type ConditionalPlay } from './conditional-play.ts';
 import { readEmptyPoorNotes } from './judge-core-conditional.ts';
+import { reopenRetiredLandmines } from './judge-core-mines.ts';
 import {
   advanceJudgeCoreReplay,
   createJudgeCoreReplay,
-  createJudgeCoreState,
   isJudgeCoreSettled,
   resolveInputSeconds,
   resolveJudgeInputChannels,
@@ -25,16 +25,17 @@ import {
   resolveLandmineSampleKey,
   stepJudgeCore,
   toJudgeClock,
+  type JudgeCoreConfig,
   type JudgeCoreEffect,
   type JudgeCoreState,
 } from './judge-core.ts';
-import { createScoreTracker } from './scoring.ts';
+import { createTestJudgeCore } from '../test-support/judge-core.ts';
 
 /** BPM 240 → one measure per second, so `measure` + `position` read directly as seconds. */
 function chart(events: BeMusicJSON['events'], setup: (json: BeMusicJSON) => void = () => {}): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.events = events;
   setup(json);
   return json;
@@ -64,45 +65,19 @@ const LONG_AND_MINE = chart(
 function createCore(
   json: BeMusicJSON,
   ruleset: RulesetId = 'lr2',
-  options: {
-    autoScratch?: boolean;
-    judgeMsPerChartSecond?: number;
-    endOnFailure?: boolean;
-    practiceFromSeconds?: number;
-    omitTraceEffects?: boolean;
-    conditional?: ConditionalPlay;
-  } = {},
+  options: Partial<
+    Pick<
+      JudgeCoreConfig,
+      | 'autoScratch'
+      | 'judgeMsPerChartSecond'
+      | 'endOnFailure'
+      | 'practiceFromSeconds'
+      | 'omitTraceEffects'
+      | 'conditional'
+    >
+  > = {},
 ): JudgeCoreState {
-  const source = structuredClone(json);
-  const resolved = resolveChart(source);
-  const prepared = preparePlaybackChart(resolved);
-  const config = resolveRuleset(rulesetChartFactsFromChart(source, prepared), ruleset);
-  return createJudgeCoreState(
-    {
-      ruleset: config,
-      scorableNotes: prepared.scorableNotes,
-      landmineNotes: prepared.landmineNotes,
-      invisibleNotes: prepared.invisibleNotes,
-      laneSoundNotes: prepared.laneSoundNotes,
-      scratchChannels: new Set(
-        prepared.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),
-      ),
-      autoScratch: options.autoScratch ?? false,
-      judgeMsPerChartSecond: options.judgeMsPerChartSecond ?? 1000,
-      ...(options.omitTraceEffects ? { omitTraceEffects: true } : {}),
-      endOnFailure: options.endOnFailure ?? false,
-      practiceFromSeconds: options.practiceFromSeconds,
-      wavResources: source.resources.wav,
-      idBase: resolveBMSBase(source),
-      sourceFormat: source.sourceFormat,
-      reversalSeconds: resolved.reversal?.seconds,
-      ...(options.conditional !== undefined ? { conditional: options.conditional } : {}),
-    },
-    {
-      ...createInitialPlayerSummary(config, config.noteCount),
-      scoreTracker: createScoreTracker({ moneyScore: config.moneyScore }),
-    },
-  );
+  return createTestJudgeCore(structuredClone(json), ruleset, options);
 }
 
 /**
@@ -153,7 +128,7 @@ function replay(json: BeMusicJSON, inputs: ReplayInputEvent[], ticks: readonly n
 }
 
 function inputs(...events: Array<[timeUs: number, action: 'down' | 'up', channel: string]>): ReplayInputEvent[] {
-  return events.map(([timeUs, action, channel], seq) => ({ seq, timeUs, action, channels: [channel], source: 0 }));
+  return events.map(([timeUs, action, channel]) => ({ timeUs, action, channels: [channel], source: 0 }));
 }
 
 describe('judge core', () => {
@@ -170,11 +145,9 @@ describe('judge core', () => {
       'ui',
       'sound',
       'gauge',
-      'poor-bga',
       'combo',
       'trace',
       'judge-combo',
-      'poor-trace',
     ]);
     expect(effects.find((effect) => effect.kind === 'judge-combo')).toMatchObject({
       judge: 'PERFECT',
@@ -219,6 +192,20 @@ describe('judge core', () => {
     expect(effects.find((effect) => effect.kind === 'record-input')).toMatchObject({ seconds: 1.001 });
     expect(state.summary.perfect).toBe(1);
     expect(state.advancedThroughSeconds).toBe(1.001);
+  });
+
+  test('a key event is judged at the whole microsecond its replay records', () => {
+    // LR2's PGREAT ends 18 ms before the tap at 1 s. A press 0.4 µs inside it is recorded, and so judged, at its edge;
+    // one 0.4 µs outside, too. One 0.6 µs outside is a microsecond past the edge.
+    const judgeAt = (seconds: number) => {
+      const state = createCore(NOTES);
+      const effects = stepJudgeCore(state, press(seconds, '11'));
+      const recorded = effects.find((effect) => effect.kind === 'record-input');
+      return [recorded?.kind === 'record-input' && recorded.seconds, state.summary.perfect];
+    };
+    expect(judgeAt(0.9820004)).toEqual([0.982, 1]);
+    expect(judgeAt(0.9819996)).toEqual([0.982, 1]);
+    expect(judgeAt(0.9819994)).toEqual([0.981999, 0]);
   });
 
   test('a replay applies each input at its recorded instant, however its advances are spaced', () => {
@@ -294,7 +281,7 @@ describe('judge core', () => {
         ],
         (json) => {
           json.bms.lnType = 1;
-          json.bms.lnMode = lnMode;
+          json.metadata.lnMode = lnMode;
         },
       );
       const state = createCore(json, 'lr2');
@@ -327,6 +314,28 @@ describe('judge core', () => {
     expect(state.summary.emptyPoor).toBe(1);
     expect(state.config.scorableNotes[0]!.judged).toBe(false);
     expect(effects.some((effect) => effect.kind === 'record-empty-poor')).toBe(true);
+  });
+
+  test.each(['lr2', 'beatoraja'] as const)('%s: an LN pressed after its tail settles with the press', (ruleset) => {
+    // Its tail lies 30 ms behind its head, and the press comes 60 ms after the head.
+    const short = chart(
+      [
+        { measure: 1, channel: '11', position: [0, 100], value: '01' },
+        { measure: 1, channel: '11', position: [3, 100], value: 'AA' },
+        { measure: 1, channel: '12', position: [1, 2], value: '01' },
+      ],
+      (json) => {
+        json.bms.lnObjs = ['AA'];
+      },
+    );
+    const state = createCore(short, ruleset);
+    stepJudgeCore(state, press(1.06, '11'));
+    expect(state.activeLongNotes.size).toBe(0);
+    expect(state.combo).toBe(1);
+    // One whose tail is still to come is held.
+    const held = createCore(short, ruleset);
+    stepJudgeCore(held, press(1.03, '11'));
+    expect(held.activeLongNotes.size).toBe(1);
   });
 
   test('an LN released early is a BAD at the release instant under LR2', () => {
@@ -396,7 +405,7 @@ describe('judge core', () => {
 
   test('a held LR2 mine drains the gauge and counts one POOR without breaking combo', () => {
     const state = createCore(LONG_AND_MINE, 'lr2');
-    stepJudgeCore(state, { kind: 'hold', channels: new Set(['12']) });
+    stepJudgeCore(state, press(0.5, '12'));
     const before = state.summary.gauge!.current;
     const effects = [...stepJudgeCore(state, advance(2.49)), ...stepJudgeCore(state, advance(2.6))];
 
@@ -410,7 +419,7 @@ describe('judge core', () => {
     '%s: a lane held through a mine detonates it',
     (ruleset) => {
       const state = createCore(LONG_AND_MINE, ruleset);
-      stepJudgeCore(state, { kind: 'hold', channels: new Set(['12']) });
+      stepJudgeCore(state, press(0.5, '12'));
       const effects = [...stepJudgeCore(state, advance(2.49)), ...stepJudgeCore(state, advance(2.6))];
       expect(effects.filter((effect) => effect.kind === 'trace' && effect.name === 'mine-hit')).toHaveLength(1);
     },
@@ -428,9 +437,23 @@ describe('judge core', () => {
     expect(effects.filter((effect) => effect.kind === 'trace' && effect.name === 'mine-hit')).toHaveLength(hits);
   });
 
+  test('a mine behind a note goes off once, also when a press that waited looks at it again', () => {
+    const behindNote = chart([
+      { measure: 2, channel: '12', position: [9, 20], value: '01' },
+      { measure: 2, channel: 'D2', position: [1, 2], value: '0A' },
+    ]);
+    const state = createCore(behindNote, 'lr2');
+    // It crosses the line behind the note, and goes off once a press has judged that one.
+    const effects = [...stepJudgeCore(state, advance(2.51)), ...stepJudgeCore(state, press(2.52, '12'))];
+    expect(effects.filter((effect) => effect.kind === 'trace' && effect.name === 'mine-hit')).toHaveLength(1);
+    // A press at 2.46 s that waited for its lane has the mines crossed since checked again, but for those that went off.
+    reopenRetiredLandmines(state, 2.46);
+    expect(state.config.landmineNotes.map(({ judged }) => judged)).toEqual([true]);
+  });
+
   test('beatoraja: a mine held through detonates as soon as time moves past the crossing', () => {
     const state = createCore(LONG_AND_MINE, 'beatoraja');
-    stepJudgeCore(state, { kind: 'hold', channels: new Set(['12']) });
+    stepJudgeCore(state, press(0.5, '12'));
     expect(
       stepJudgeCore(state, advance(2.499)).some((effect) => effect.kind === 'trace' && effect.name === 'mine-hit'),
     ).toBe(false);
@@ -483,8 +506,7 @@ describe('judge core', () => {
     }
 
     function toReplayInputs(events: readonly KeyEvent[]): ReplayInputEvent[] {
-      return events.map(([ms, action, token], seq) => ({
-        seq,
+      return events.map(([ms, action, token]) => ({
         timeUs: Math.round(ms * 1000),
         action,
         channels: ['12'],
@@ -506,22 +528,28 @@ describe('judge core', () => {
     }
 
     function simulatedMineHits(ruleset: RulesetId, events: readonly KeyEvent[]): number {
-      const tap: ReplayNote = { id: 0, channel: '12', type: 'normal', timeUs: 3_000_000 };
-      const mine: ReplayNote = { id: 1, channel: '12', type: 'mine', timeUs: 2_500_000, damage: 10 };
+      const tap: ReplayNote = { channel: '12', type: 'normal', timeUs: 3_000_000 };
+      const mine: ReplayNote = { channel: '12', type: 'mine', timeUs: 2_500_000, damage: 10 };
       const replay = (notes: ReplayNote[]): BeMusicReplay => ({
         format: BE_MUSIC_REPLAY_FORMAT,
         version: BE_MUSIC_REPLAY_VERSION,
         clock: { unit: 'us', origin: 'chart-zero' },
         chart: {
           sourceFormat: 'bms',
-          laneMode: '7keys',
+          laneMode: '7 KEY SP',
           lnMode: 1,
-          judgeRank: { percent: 75, sourceRank: 2 },
-          noteCount: 1,
+          judgeRank: { rank: { value: 2, unit: 'index' } },
           notes,
         },
         inputs: toReplayInputs(events),
-        play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE' },
+        play: {
+          inputSources: [],
+          mode: 'manual',
+          autoScratch: { p1: false, p2: false },
+          rules: createReplayRules('lr2'),
+          end: { reason: 'complete' },
+          gauge: { p1: 'GROOVE' },
+        },
       });
       const withMine = simulateReplay(replay([tap, mine]), { ruleset });
       const without = simulateReplay(replay([tap]), { ruleset });
@@ -660,14 +688,15 @@ describe('judge core', () => {
   });
 
   test('the judge clock mirrors past an LR2 negative-BPM reversal, and the pump clamps strictly below it', () => {
-    const config = { reversalSeconds: 2 };
+    const config = { reversalSeconds: 2, reversalAnchor: undefined };
+    const none = { reversalSeconds: undefined, reversalAnchor: undefined };
     expect(toJudgeClock(config, 1.5)).toBe(1.5);
     expect(toJudgeClock(config, 2)).toBe(2);
     expect(toJudgeClock(config, 2.25)).toBeCloseTo(1.75, 9);
-    expect(toJudgeClock({}, 2.25)).toBe(2.25);
+    expect(toJudgeClock(none, 2.25)).toBe(2.25);
     expect(clampToReversal(config, 1.5)).toBe(1.5);
     expect(clampToReversal(config, 5)).toBeLessThan(2);
-    expect(clampToReversal({}, 5)).toBe(5);
+    expect(clampToReversal(none, 5)).toBe(5);
   });
 
   test('past an LR2 reversal a press is judged on the mirrored clock but lands on the true one', () => {
@@ -682,7 +711,7 @@ describe('judge core', () => {
 
   test('past an LR2 reversal nothing is missed or detonated, and finish empties the gauge', () => {
     const state = createCore(REVERSED);
-    stepJudgeCore(state, { kind: 'hold', channels: new Set(['12', '13']) });
+    stepJudgeCore(state, press(0.5, '12'));
     stepJudgeCore(state, press(1.5, '13'));
     for (const seconds of [1.6, 2.2, 2.6, 3.5, 10]) {
       stepJudgeCore(state, advance(seconds));
@@ -805,18 +834,18 @@ describe('practice start', () => {
           channel,
           position: [half, 2],
           value: '01',
-          conditional: { block: 0, branch: 0 },
+          prepared: { conditional: { block: 0, branch: 0 } },
         })),
       ),
-      { measure: 3, channel: '11', position: [0, 1], value: '01', conditional: { block: 0, branch: 1 } },
+      { measure: 3, channel: '11', position: [0, 1], value: '01', prepared: { conditional: { block: 0, branch: 1 } } },
       { measure: 5, channel: '12', position: [0, 1], value: '01' },
     ]);
     const conditional = (when: string): ConditionalPlay => ({
       blocks: [{ seconds: 3, branches: [{ when }, { default: true }], defaultBranch: 1 }],
       startSeconds: [3],
-      lamp: 0,
+      lamp: 'NO_PLAY',
       auto: false,
-      selections: [undefined],
+      run: createConditionalRun(1),
     });
 
     test.each([
@@ -828,7 +857,7 @@ describe('practice start', () => {
     ])('leaves the notes of %s on', (_name, when, from, branch, left) => {
       const play = conditional(when);
       const state = createCore(branches, 'lr2', { practiceFromSeconds: from, conditional: play });
-      expect(play.selections).toEqual([branch]);
+      expect(play.run.selections).toEqual([branch]);
       expect([state.remainingScorableNotes, state.remainingLandmineNotes, state.remainingInvisibleNotes]).toEqual(left);
       const { scorableNotes, landmineNotes, invisibleNotes } = state.config;
       const unjudged = [scorableNotes, landmineNotes, invisibleNotes].map((notes) =>
@@ -846,12 +875,12 @@ describe('practice start', () => {
       const play = conditional('MISS<1');
       const state = createCore(branches, 'lr2', { practiceFromSeconds: 2.9, conditional: play });
       // Until then the default branch stands: its tap and the one at 5 s.
-      expect(play.selections).toEqual([undefined]);
+      expect(play.run.selections).toEqual([undefined]);
       expect([state.remainingScorableNotes, state.remainingLandmineNotes, state.remainingInvisibleNotes]).toEqual([
         2, 0, 0,
       ]);
       stepJudgeCore(state, advance(6));
-      expect(play.selections).toEqual([0]);
+      expect(play.run.selections).toEqual([0]);
       expect(state.summary.poor).toBe(3);
       expect(isJudgeCoreSettled(state)).toBe(true);
     });
@@ -875,7 +904,7 @@ test.each([false, true])(
     json.resources.wav['00'] = 'explosion.wav';
     const state = createCore(json, 'beatoraja');
     if (silent) state.config.landmineNotes[0]!.silent = true;
-    stepJudgeCore(state, { kind: 'hold', channels: new Set(['12']) });
+    stepJudgeCore(state, press(0.5, '12'));
     const effects = [...stepJudgeCore(state, advance(2.49)), ...stepJudgeCore(state, advance(2.6))];
     // beatoraja mines are gauge-only: the hit still deals its damage, with or without the sample.
     const hit = effects.find((effect) => effect.kind === 'trace' && effect.name === 'mine-hit');
@@ -904,7 +933,7 @@ test.each([
   json.resources.wav.b1 = 'b.wav';
   const state = createCore(json, 'beatoraja');
   Object.assign(state.config, { landmineSampleKeys: cues });
-  stepJudgeCore(state, { kind: 'hold', channels: new Set(['12']) });
+  stepJudgeCore(state, press(0.5, '12'));
   const effects = [...stepJudgeCore(state, advance(2.49)), ...stepJudgeCore(state, advance(2.6))];
   const sounds = effects.filter((effect) => effect.kind === 'sound' && effect.source === 'mine-hit');
   expect(sounds.map((effect) => (effect.kind === 'sound' ? effect.event.value : undefined))).toEqual(
@@ -928,7 +957,7 @@ describe('bmson layered input audio', () => {
     json.sourceFormat = 'bmson';
     json.bmson.info.resolution = 240;
     json.bmson.info.modeHint = 'beat-7k';
-    json.bmson.info.judgeRank = 100;
+    json.metadata.rank = { value: 100, unit: 'percent' };
     return json;
   }
 
@@ -1018,7 +1047,7 @@ describe('bmson LN end keysounds', () => {
     ]);
     json.sourceFormat = 'bmson';
     json.bmson.info.resolution = 240;
-    json.bmson.info.judgeRank = 100;
+    json.metadata.rank = { value: 100, unit: 'percent' };
     return json;
   }
   function release(seconds: number): Parameters<typeof stepJudgeCore>[1] {
@@ -1116,7 +1145,7 @@ test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
       ({ kind: 'turntable', device: 'controller', label: 'tt', direction }) as const;
     const channels = new Set(['16']);
     for (const direction of ['up', 'down'] as const) {
-      stepJudgeCore(state, { kind: 'hold', channels, source: turntable(direction) });
+      stepJudgeCore(state, { kind: 'hold', channels });
       stepJudgeCore(state, {
         kind: 'press',
         channels,

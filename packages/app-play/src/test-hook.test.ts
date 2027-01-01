@@ -1,7 +1,12 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseLR2CourseFile } from '@be-music/player-engine/course';
 import type { SelectScene } from '@be-music/player-browser/host';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import {
+  type BeMusicCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
 import { liveTestHookState, type LiveTestHookDeps } from './services/test-hook.ts';
@@ -47,13 +52,16 @@ function stageLog(options: {
   poor: number;
   final: number;
   start?: number;
-  aborted?: boolean;
+  givenUp?: boolean;
 }): BeMusicReplay {
   return {
     chart: { title: options.title },
     play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
       mode: 'auto',
-      ...(options.aborted === true ? { aborted: true } : {}),
+      rules: createReplayRules('lr2'),
+      end: options.givenUp === true ? { reason: 'quit', timeUs: 1 } : { reason: 'complete' },
       course: {
         kind: 'grade',
         ...(options.start !== undefined ? { carryIn: { gauge: options.start, combo: 0, maxCombo: 0 } } : {}),
@@ -121,8 +129,8 @@ describe('TestHookRecorder', () => {
   });
 });
 
-describe('contract v1', () => {
-  test("state() answers v1's fields, the live ones read from the app's scenes and services", () => {
+describe('contract v0', () => {
+  test("state() answers v0's fields, the live ones read from the app's scenes and services", () => {
     const select = {
       identity: { kind: 'select', family: 'built-in' },
       focused: () => ({ kind: 'chart', chart: chartEntry('Fixture A') }),
@@ -144,7 +152,7 @@ describe('contract v1', () => {
     recorder.recordLoad();
     recorder.recordStatus('1 chart loaded');
     expect(target.__beMusicTest!.state()).toEqual({
-      version: 1,
+      version: 0,
       scene: { kind: 'select', family: 'built-in' },
       status: '1 chart loaded',
       statusLog: ['1 chart loaded'],
@@ -206,6 +214,11 @@ describe('results', () => {
       score: { total: 12, perfect: 10, great: 1, good: 0, bad: 1, poor: 0, emptyPoor: 0, exScore: 21, score: 0 },
       maxCombo: 11,
       gauge: 80,
+      missCount: 1,
+      finalGauge: { current: 80, max: 100, border: 80 },
+      assisted: false,
+      savesScore: true,
+      battleMode: 'OFF',
       cleared: true,
       playSeconds: 6.5,
       chart: chartEntry('Fixture A'),
@@ -234,6 +247,11 @@ describe('results', () => {
       score: { total: 5, perfect: 3, great: 0, good: 0, bad: 0, poor: 2, emptyPoor: 0, exScore: 6, score: 6 },
       maxCombo: 3,
       gauge: 40,
+      missCount: 2,
+      finalGauge: { current: 40, max: 100, border: 80 },
+      assisted: false,
+      savesScore: true,
+      battleMode: 'OFF',
       cleared: false,
       playSeconds: 4,
       chart: chartEntry('Fixture B'),
@@ -261,7 +279,7 @@ describe('results', () => {
       course: { name: 'FIX GRADE', kind: 'grade', constraints: [], trophies: [] },
       stages: [
         { played: true, replay: stageLog({ title: 'A', pgreat: 12, poor: 0, final: 100 }) },
-        { played: true, replay: stageLog({ title: 'B', pgreat: 3, poor: 1, final: 97, start: 100, aborted: true }) },
+        { played: true, replay: stageLog({ title: 'B', pgreat: 3, poor: 1, final: 97, start: 100, givenUp: true }) },
         { played: false, facts: {} },
       ],
     } as unknown as BeMusicCourseReplay;

@@ -1,4 +1,5 @@
 import { resolveChart } from '@be-music/chart-model';
+import { resolveReplayQuitUs } from '../../replay/end.ts';
 import { parseChart } from '@be-music/chart-parser';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
@@ -225,9 +226,10 @@ describe('the time before the chart', () => {
     });
     expect(play.outcome).toBe('completed');
     const replay = recorded(play);
-    expect(replay.play).toMatchObject({ aborted: true, openingMeasureUs: 1_000_000 });
-    expect(replay.play.abortedAtUs).toBeLessThan(0);
-    expect(replay.play.abortedAtUs).toBeGreaterThan(-700_000);
+    expect(replay.play).toMatchObject({ end: { reason: 'quit' }, openingMeasureUs: 1_000_000 });
+    const quitUs = resolveReplayQuitUs(replay.play.end);
+    expect(quitUs).toBeLessThan(0);
+    expect(quitUs).toBeGreaterThan(-700_000);
     expect(play.summary).toMatchObject({ perfect: 0, poor: 0 });
     expect(play.simulated!.lr2!.judge).toEqual(replay.results!.native!.judge);
   });

@@ -7,6 +7,7 @@ import type { BrowserAssetSource } from '../collection/types.ts';
 import {
   bgaVideoKeys,
   collectPlayBGAResources,
+  collectPlayVideoFiles,
   estimateBGADownloadBytes,
   loadPlayBGA,
   registerSubRegionBGATextures,
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   loadTextureFromBytes: vi.fn(),
   loadVideoTexture: vi.fn(),
   createColorKeyVideoTexture: vi.fn(),
+  readVideoFrameRate: vi.fn(),
 }));
 
 vi.mock('../collection/collection.ts', () => ({
@@ -31,6 +33,8 @@ vi.mock('../collection/collection.ts', () => ({
 }));
 
 vi.mock('../media/color-key-video.ts', () => ({ createColorKeyVideoTexture: mocks.createColorKeyVideoTexture }));
+
+vi.mock('../media/video-frame-rate.ts', () => ({ readVideoFrameRate: mocks.readVideoFrameRate }));
 
 vi.mock('../media/textures.ts', () => ({
   loadTextureFromBytes: mocks.loadTextureFromBytes,
@@ -313,7 +317,7 @@ describe('loadPlayBGA', () => {
 
   test('loads host-remapped SWBGA frames with long ids even when the stitched chart has no A5 controls', async () => {
     const chart = createEmptyJSON('bmson');
-    chart.bms.base = 62;
+    chart.idBase = 62;
     chart.resources.bmp.longImage = 'stage/image.png';
     chart.bms.bga.longAlias = 'longImage 0 0 1 1 32 64';
     mocks.loadTextureFromBytes.mockImplementation(
@@ -724,7 +728,7 @@ describe('registerSubRegionBGATextures', () => {
 
   test('resolves a long internal bmson dependency chain without recursive calls', () => {
     const chart = createEmptyJSON('bmson');
-    chart.bms.base = 62;
+    chart.idBase = 62;
     chart.resources.bmp['root'] = 'sheet.png';
     // All generated IDs are valid base-62 strings, and deliberately list consumers before dependencies.
     for (let index = 0; index < 5000; index++)
@@ -739,7 +743,7 @@ describe('registerSubRegionBGATextures', () => {
   });
   test('loads and cuts internal long resource ids from mixed NONSTOP bmson output without truncation', () => {
     const chart = createEmptyJSON('bmson');
-    chart.bms.base = 62;
+    chart.idBase = 62;
     chart.resources.bmp['101'] = 'source.png';
     chart.bms.bga['100'] = '101 8 4 24 20 10 12';
     const resources = collectPlayBGAResources(
@@ -852,5 +856,150 @@ describe('bgaVideoKeys', () => {
       '01',
       `${nul}layer2:01`,
     ]);
+  });
+});
+
+describe("a chart's own video", () => {
+  const KEY = 'videofile:0';
+  const EMPTY = { base: [], layer: [], poor: [] };
+
+  beforeEach(() => {
+    for (const mock of Object.values(mocks)) mock.mockReset();
+    mocks.resolveChartBGAAsset.mockImplementation((_source, _chartPath, path: string) =>
+      path.startsWith('missing') ? undefined : { entry: path, path },
+    );
+    mocks.loadAssetBytes.mockImplementation(async (path: string) => new TextEncoder().encode(path));
+    mocks.loadAssetFile.mockImplementation(async (path: string) => new TextEncoder().encode(path));
+    mocks.loadTextureFromBytes.mockImplementation(async () => new Texture());
+    mocks.loadVideoTexture.mockImplementation(async (path: string) => ({
+      texture: sourceTexture(),
+      objectURL: `blob:${path}`,
+      video: { pause: vi.fn(), loop: false, playbackRate: 1, defaultPlaybackRate: 1 },
+    }));
+  });
+
+  const load = async (chart: BeMusicJSON, options: Partial<Parameters<typeof loadPlayBGA>[0]> = {}) => {
+    const into = emptyResources();
+    await loadPlayBGA({
+      chart,
+      source: SOURCE,
+      chartPath: 'x.bms',
+      tempo: 1.5,
+      into,
+      timeline: EMPTY,
+      ...options,
+    });
+    return into;
+  };
+
+  test('loads a #VIDEOFILE to loop at its own rate, and a #MOVIE to play once', async () => {
+    const chart = bmsChart({});
+    chart.bms.videoFile = 'back.mp4';
+    const looping = (await load(chart)).videos.get(KEY)!;
+    expect(looping.file).toEqual({ command: 'VIDEOFILE', rate: 1, startSeconds: 0 });
+    expect(looping.video).toMatchObject({ loop: true, playbackRate: 1.5, defaultPlaybackRate: 1.5 });
+    expect(mocks.readVideoFrameRate).not.toHaveBeenCalled();
+
+    const movie = bmsChart({});
+    movie.bms.movie = 'opening.mp4';
+    const once = (await load(movie)).videos.get(KEY)!;
+    expect(once.file).toEqual({ command: 'MOVIE', rate: 1, startSeconds: 0 });
+    expect(once.video.loop).toBe(false);
+  });
+
+  test("applies #VIDEOf/s and #VIDEODLY by the file's frame rate, and drops them when it is not known", async () => {
+    const chart = bmsChart({});
+    Object.assign(chart.bms, { videoFile: 'back.mpg', videoFPS: 30, videoDelay: 45 });
+    mocks.readVideoFrameRate.mockResolvedValueOnce(15);
+    const known = (await load(chart)).videos.get(KEY)!;
+    expect(known.file).toEqual({ command: 'VIDEOFILE', rate: 2, startSeconds: 3 });
+    expect(known.video.playbackRate).toBe(3);
+    mocks.readVideoFrameRate.mockResolvedValueOnce(undefined);
+    expect((await load(chart)).videos.get(KEY)!.file).toEqual({ command: 'VIDEOFILE', rate: 1, startSeconds: 0 });
+  });
+
+  test('reduces the colours of a #VIDEOFILE to its #VIDEOCOLORS, and keeps them where that fails', async () => {
+    const chart = bmsChart({});
+    Object.assign(chart.bms, { videoFile: 'back.mp4', videoColors: 8 });
+    const reduced = { texture: sourceTexture(), dispose: vi.fn() };
+    mocks.createColorKeyVideoTexture.mockReturnValueOnce(reduced);
+    const into = await load(chart);
+    expect(mocks.createColorKeyVideoTexture).toHaveBeenCalledExactlyOnceWith(into.videos.get(KEY)!.video, {
+      colorDepth: [3, 3, 2],
+    });
+    expect(into.textures.get(KEY)).toBe(reduced.texture);
+    expect(into.videos.get(KEY)!.dispose).toBe(reduced.dispose);
+    mocks.createColorKeyVideoTexture.mockImplementationOnce(() => {
+      throw new Error('no context');
+    });
+    expect((await load(chart)).videos.has(KEY)).toBe(true);
+  });
+
+  test.each(['missing.mp4', 'still.png'])('plays on without a file that is no video (%s)', async (path) => {
+    const chart = bmsChart({ '01': 'a.png' });
+    chart.bms.videoFile = path;
+    const onProgress = vi.fn();
+    const into = await load(chart, { timeline: { ...EMPTY, base: [{ seconds: 0, bmpKey: '01' }] }, onProgress });
+    expect(into.videos.size).toBe(0);
+    expect([...into.textures.keys()]).toEqual(['01']);
+    expect(onProgress).toHaveBeenLastCalledWith(1);
+  });
+
+  test('keys the black out of the base images over a #VIDEOFILE alone', async () => {
+    const timeline = { ...EMPTY, base: [{ seconds: 0, bmpKey: '01' }], poor: [{ seconds: 0, bmpKey: '02' }] };
+    const options = async (headers: Record<string, string>) => {
+      mocks.loadTextureFromBytes.mockClear();
+      const chart = bmsChart({ '01': 'base.png', '02': 'poor.png' });
+      Object.assign(chart.bms, headers);
+      await load(chart, { timeline });
+      return mocks.loadTextureFromBytes.mock.calls.map((call) => call[2]);
+    };
+    expect(await options({ videoFile: 'back.mp4' })).toEqual([{ keyOutBlack: true }, { keyOutBlack: true }]);
+    expect(await options({ videoFile: 'missing.mp4' })).toEqual([undefined, undefined]);
+    expect(await options({ movie: 'opening.mp4' })).toEqual([undefined, undefined]);
+  });
+
+  test('loads the video of each NONSTOP stage under its own key, at the rate of the stage', async () => {
+    const chart = bmsChart({ a: 'a.png', b: 'b.png' });
+    const stages = [
+      { windowStart: 0, windowEnd: 10, bmpKeys: ['a'], videoFile: { command: 'MOVIE', path: 's0/m.mp4' } as const },
+      { windowStart: 10, windowEnd: 20, bmpKeys: [] },
+      {
+        windowStart: 20,
+        windowEnd: 30,
+        bmpKeys: ['b'],
+        videoFile: { command: 'VIDEOFILE', path: 's2/v.mp4' } as const,
+        placement: { offsetSeconds: 21, rate: 1.25 },
+      },
+    ];
+    const videoFiles = collectPlayVideoFiles(chart, stages);
+    expect(videoFiles.map(({ key, stageRate }) => [key, stageRate])).toEqual([
+      ['videofile:0', 1],
+      ['videofile:2', 1.25],
+    ]);
+    const into = await load(chart, {
+      videoFiles,
+      timeline: {
+        ...EMPTY,
+        base: [
+          { seconds: 0, bmpKey: 'a' },
+          { seconds: 20, bmpKey: 'b' },
+        ],
+      },
+    });
+    expect(into.videos.get('videofile:2')!.file).toEqual({ command: 'VIDEOFILE', rate: 1.25, startSeconds: 0 });
+    // Only the stage of the `#VIDEOFILE` shows it through its images.
+    expect(mocks.loadTextureFromBytes.mock.calls.map((call) => [call[0], call[2]])).toEqual([
+      ['a.png', undefined],
+      ['b.png', { keyOutBlack: true }],
+    ]);
+  });
+
+  test('counts the video in what the chart downloads', () => {
+    const chart = bmsChart({});
+    chart.bms.videoFile = 'back.mp4';
+    const file = new DeferredDroppedFile({ name: 'back.mp4', file: vi.fn() }, 'back.mp4', 4096);
+    mocks.resolveChartBGAAsset.mockReset().mockReturnValue({ entry: file });
+    expect(estimateBGADownloadBytes({ chart, source: SOURCE, chartPath: 'chart.bms' })).toBe(4096);
   });
 });

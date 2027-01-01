@@ -1,3 +1,4 @@
+import type { RankedRulesetId } from '@be-music/registry-schema';
 import { localOnly } from '../local-only.ts';
 // What the Scoreboard knows of the charts around the select screen's cursor (docs/scoreboard.md section 9): how many
 // play and clear each, the player's place, and a rival to compare with. Asked for once the cursor rests, kept for a few
@@ -14,11 +15,11 @@ import {
 import type { BeMusicChartScoreboard } from '@be-music/player-skin-sdk';
 import { rowChartFingerprint } from './library-chart-fingerprint.ts';
 import { LIST_RETRY_MS, RetryLaterError } from './paged-list.ts';
+import { ScoreboardCache, type ScoreboardCaches } from './scoreboard-caches.ts';
 import {
   fetchChartSummaries,
   rankedRuleset,
   type ChartSummary,
-  type RankedRulesetId,
   type Rival,
   type ScoreboardBest,
 } from './scoreboard-lists.ts';
@@ -39,6 +40,7 @@ export interface FolderOpponent {
 }
 
 export interface ChartSummariesDeps {
+  readonly caches: ScoreboardCaches;
   readonly ruleset: () => string;
   /** The rival whose folder is among `path`, if any. */
   readonly opponentIn: (path: readonly LibraryFolder[]) => FolderOpponent | undefined;
@@ -60,7 +62,7 @@ interface KeptSummary {
   readonly readAt: number;
 }
 
-export class ChartSummaries {
+export class ChartSummaries extends ScoreboardCache {
   private readonly deps: Required<ChartSummariesDeps>;
   /** By ruleset and chart fingerprint. */
   private kept = new Map<string, KeptSummary>();
@@ -87,6 +89,7 @@ export class ChartSummaries {
   private shown: { state: ChartRankingState; chart: LibraryChart | undefined; sinceMs: number } | undefined;
 
   public constructor(deps: ChartSummariesDeps) {
+    super(deps.caches);
     this.deps = {
       now: () => Date.now(),
       screenNow: () => performance.now(),

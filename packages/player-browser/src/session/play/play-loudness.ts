@@ -39,6 +39,7 @@ import {
   samplePlaybackRate,
   type PlayMediaContext,
 } from './play-media.ts';
+import { playChartSounds, type PlaySoundsState } from './play-sounds.ts';
 
 const log = logger('loudness');
 
@@ -322,29 +323,13 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
  * ({@link PlayLoudnessOptions.onProgress}).
  */
 export function startPlayLoudnessAnalysis(
-  ctx: Pick<
-    PlayMediaContext,
-    | 'options'
-    | 'chart'
-    | 'resolvedChart'
-    | 'preparedChart'
-    | 'disposed'
-    | 'audioBus'
-    | 'decodedSamples'
-    | 'wavCmdVolumeMultipliers'
-    | 'bmsonSlicePlayback'
-    | 'synthesizedSamples'
-    | 'synthesizedVoices'
-    | 'midiFiles'
-    | 'tempo'
-    | 'playbackTempo'
-  >,
+  ctx: PlaySoundsState &
+    Pick<PlayMediaContext, 'options' | 'preparedChart' | 'disposed' | 'audioBus' | 'tempo' | 'playbackTempo'>,
   onProgress?: (fraction: number) => void,
 ): PlayLoudnessAnalysis | undefined {
   const { options } = ctx;
   if (options.loudnessNormalization !== true || ctx.disposed) return undefined;
-  const chart = ctx.resolvedChart ?? ctx.chart?.chart;
-  if (chart === undefined || ctx.audioBus === undefined || ctx.preparedChart === undefined) return undefined;
+  if (ctx.audioBus === undefined || ctx.preparedChart === undefined) return undefined;
   const unsupported = isSilentJudgeTimingPlay(options)
     ? 'LR2 SILENT'
     : options.nonstop !== undefined
@@ -358,14 +343,9 @@ export function startPlayLoudnessAnalysis(
   }
   return analyzePlayLoudness(
     {
-      chart,
-      resolved: ctx.preparedChart.resolvedChart,
-      decodedSamples: ctx.decodedSamples,
-      wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
-      ...(ctx.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: ctx.bmsonSlicePlayback } : {}),
-      ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
-      ...(ctx.synthesizedVoices !== undefined ? { synthesizedVoices: ctx.synthesizedVoices } : {}),
-      midiFiles: ctx.midiFiles,
+      // The mix of the `#DEFAULT` branches: which ones the play takes is not known before it starts.
+      resolved: ctx.preparedChart.defaultChart,
+      ...playChartSounds(ctx),
       playbackRate: samplePlaybackRate(ctx),
       tempo: ctx.playbackTempo,
       bus: snapshotAudioBusSettings(ctx.audioBus),

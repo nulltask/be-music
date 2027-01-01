@@ -1,5 +1,17 @@
 # @be-music/chart-audio-renderer
 
+## 0.7.0
+
+### Minor Changes
+
+- 484df61: `bms-audio-render` refuses an unknown option, a missing or invalid value and a third file instead of rendering without them. `--sample-rate 44.1` or `--tail 2s` used to be cut to a number or read as `NaN`.
+
+### Patch Changes
+
+- 21d8e2d: A rendered chart picks the same sound files as the browser player: when `kick.wav` is missing, `kick.opus` comes before `kick.mp3`, a file that does not decode is passed over for the next one that does, and letter case never matters.
+- d680fbb: A rendered chart no longer sounds its invisible notes (`#xxx31`-`39` / `41`-`49`, their 24 / 48 KEY lanes and bmson `key_channels`), which AUTO play and the previews keep silent. An invisible note after the last sound no longer lengthens the file either, and a `97` / `98` volume change past a negative-BPM reversal no longer takes effect.
+- Updated dependencies: `@be-music/audio-sample@0.3.0`, `@be-music/chart-model@0.15.0`, `@be-music/chart-parser@0.10.0`, `@be-music/chart-source@0.11.0`, `@be-music/shared-utils@0.10.0`
+
 ## 0.6.0
 
 ### Minor Changes

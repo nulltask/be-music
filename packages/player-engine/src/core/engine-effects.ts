@@ -109,11 +109,7 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
           effect.inferred,
           effect.spin,
           effect.code,
-          effect.undecided,
         );
-        return;
-      case 'record-wait':
-        replayRecorder?.recordWait();
         return;
       case 'record-empty-poor':
         replayRecorder?.recordEmptyPoor();
@@ -183,20 +179,8 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
         }
         return;
       case 'poor-bga':
-        uiSignals.pushCommand(
-          effect.action === 'trigger'
-            ? { kind: 'trigger-poor-bga', seconds: effect.seconds }
-            : { kind: 'clear-poor-bga' },
-        );
-        return;
-      case 'poor-trace':
-        if (!uiEnabled) {
-          if (effect.action === 'trigger') {
-            playbackEventTracer.logPoorTriggered(effect.seconds);
-          } else {
-            playbackEventTracer.logPoorCleared(effect.seconds);
-          }
-        }
+        uiSignals.pushCommand({ kind: 'trigger-poor-bga', seconds: effect.seconds });
+        if (!uiEnabled) playbackEventTracer.logPoorTriggered(effect.seconds);
         return;
       case 'judge-combo':
         if (judgeTimingMode === 'BEATORAJA' && effect.seconds !== undefined) {

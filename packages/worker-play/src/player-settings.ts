@@ -2,25 +2,35 @@
 //
 // `__Host-be-music.device` is set with `Set-Cookie`, so it is not script-writable storage. Safari's seven-day cap
 // deletes `localStorage` and IndexedDB after seven days of Safari use without a visit; this cookie stays, and the
-// next visit reads the document back from R2. New objects are gzip-compressed JSON; a plain JSON object written
-// earlier still reads. The bytes share the play bucket with the ffmpeg core, under `player-settings/`, which
-// `/ffmpeg-core/` refuses because that route reaches only the core's own files.
+// next visit reads the document back from R2. The objects are gzip-compressed JSON, and one stored without compression
+// reads as well. The bytes share the play bucket with the ffmpeg core, under `player-settings/`, which `/ffmpeg-core/`
+// refuses because that route reaches only the core's own files.
+
+import type { LOCAL_STORAGE } from '@be-music/app-play/player-storage';
+import { IssuerUnavailableError } from '@be-music/service-auth-client';
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const LIBRARY_PREFERENCES_PATH = '/api/library-preferences';
+/** The guests merged into the account, and under it what each left here, by its subject ({@link handleLinkedGuests}). */
+export const LINKED_GUESTS_PATH = '/api/linked-guests';
 const DEVICE_COOKIE = '__Host-be-music.device';
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 400;
-const MAX_BODY_BYTES = 64 * 1024;
+/**
+ * The largest document a player may store: some 9,000 favourites, at the 115 bytes a Registry chart's id takes, which are
+ * most of a large one. It keeps a browser that sends something else from filling the bucket. A refusal is final until the
+ * player removes something, so Play tells them (`OptionSettingsSync.tooLarge`).
+ */
+const MAX_BODY_BYTES = 1024 * 1024;
 const KEY_PREFIX = 'player-settings';
 
 /**
  * The document the player stores. Field checks happen when the browser reads it back. `0` while the shape is still
- * being defined: any other stamp is unreadable. The browser copy uses the same number.
+ * being defined: any other stamp is unreadable. Its type is the version of the browser copy, so the two change together.
  */
-const DOCUMENT_VERSION = 0;
+const DOCUMENT_VERSION: (typeof LOCAL_STORAGE)['be-music.option-settings']['document']['version'] = 0;
 
 interface OptionSettingsDocument {
-  version: 0;
+  version: typeof DOCUMENT_VERSION;
   updatedAt: number;
   settings: Record<string, unknown>;
   deleted?: true;
@@ -45,6 +55,8 @@ export interface PlayerSettingsObject {
 
 export interface PlayerSettingsBucket {
   get(key: string): Promise<PlayerSettingsObject | null>;
+  /** Whether there is an object, without reading it. */
+  head(key: string): Promise<unknown>;
   put(
     key: string,
     value: ArrayBuffer | string,
@@ -95,8 +107,8 @@ export async function handlePlayerSettings(
   const origin = request.headers.get('origin');
   const target = new URL(request.url).origin;
   if (origin !== target) return json({ error: 'origin' }, 403, device.id);
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return json({ error: 'too-large' }, 413, device.id);
+  const text = await bodyText(request);
+  if (text === undefined) return json({ error: 'too-large' }, 413, device.id);
   let body: unknown;
   try {
     body =
@@ -115,6 +127,81 @@ export async function handlePlayerSettings(
   if (stored === 'stale') return json({ error: 'stale-settings' }, 409, device.id);
   if (!stored) return json({ error: 'conflict' }, 409, device.id);
   return json(stored, 200, device.id);
+}
+
+/**
+ * Names the guests that Accounts has merged into the account of the session, and reads (`GET`) or deletes (`DELETE`) the
+ * copies of one of them. `linkedGuests` asks Accounts, and nothing else opens a guest's copies: not the cookie of the
+ * browser it played in, nor the page's word. The page adds them to the account's and deletes them once the account's
+ * are stored (`@be-music/app-play` services/linked-guests.ts). A path of its own, which an earlier Worker does not take
+ * for the account's own copy.
+ */
+export async function handleLinkedGuests(
+  request: Request,
+  bucket: PlayerSettingsBucket,
+  subject: string | undefined,
+  linkedGuests: () => Promise<readonly string[] | undefined>,
+  syncLibrary = true,
+): Promise<Response> {
+  const device = deviceId(request);
+  if (!subject) return json({ error: 'sign-in-required' }, 401, device.id);
+  if (request.headers.get('be-music-library-owner') !== 'account-' + encodeURIComponent(subject))
+    return json({ error: 'session-changed' }, 409, device.id);
+  const { origin, pathname } = new URL(request.url);
+  let guests: readonly string[] | undefined;
+  try {
+    guests = await linkedGuests();
+  } catch (error) {
+    if (!(error instanceof IssuerUnavailableError)) throw error;
+    return json({ error: 'accounts-unavailable' }, 503, device.id);
+  }
+  // Accounts no longer takes the session's token, as after a sign-out there.
+  if (guests === undefined) return json({ error: 'sign-in-required' }, 401, device.id);
+  if (pathname === LINKED_GUESTS_PATH) {
+    if (request.method !== 'GET') return json({ error: 'method' }, 405, device.id);
+    // The page looks for all of them in the browser, at every visit, and asks here only for those with a copy.
+    const kept = await Promise.all(guests.map((id) => hasCopies(bucket, id)));
+    return json({ guests, copies: guests.filter((_, index) => kept[index]) }, 200, device.id);
+  }
+  const guest = guests.find((id) => pathname === `${LINKED_GUESTS_PATH}/${encodeURIComponent(id)}`);
+  if (guest === undefined || guest === subject) return json({ error: 'not-linked' }, 403, device.id);
+  // Not half of it: the page deletes all of it at once.
+  if (!syncLibrary) return json({ error: 'sync-paused' }, 503, device.id);
+  const { library, membership, own } = accountCopies(guest);
+  if (request.method === 'DELETE') {
+    if (request.headers.get('origin') !== origin) return json({ error: 'origin' }, 403, device.id);
+    await Promise.all(Object.values(accountCopies(guest)).map((key) => bucket.delete(key)));
+    return json(null, 204, device.id);
+  }
+  if (request.method !== 'GET') return json({ error: 'method' }, 405, device.id);
+  const [current, previous] = await snapshots(bucket, [library, own]);
+  // Written by a newer version: kept until this one can read it.
+  if (current?.etag !== undefined && !current.document) return json({ error: 'unreadable' }, 503, device.id);
+  const settings = current?.document ?? previous?.document;
+  const preferences = await bucket.get(membership);
+  if (!settings && !preferences) return json(null, 204, device.id);
+  return json(
+    { settings: settings ?? null, membership: preferences ? JSON.parse(await storedText(preferences)) : null },
+    200,
+    device.id,
+  );
+}
+
+/** Where each copy of an account is kept: its settings, its library choices, and its settings as first stored. */
+function accountCopies(subject: string) {
+  const own = accountKey(subject);
+  return { library: own + '/library', membership: own + '/membership', own };
+}
+
+async function hasCopies(bucket: PlayerSettingsBucket, subject: string): Promise<boolean> {
+  const copies = await Promise.all(Object.values(accountCopies(subject)).map((key) => bucket.head(key)));
+  return copies.some((copy) => copy !== null);
+}
+
+/** The body of a write, or `undefined` when it is larger than {@link MAX_BODY_BYTES}. */
+async function bodyText(request: Request): Promise<string | undefined> {
+  const bytes = await request.arrayBuffer();
+  return bytes.byteLength > MAX_BODY_BYTES ? undefined : new TextDecoder().decode(bytes);
 }
 
 interface Snapshot {
@@ -199,7 +286,7 @@ async function storeNewer(
   return undefined;
 }
 
-/** gzip of the JSON stored in R2. Objects written as plain JSON still read. */
+/** gzip of the JSON stored in R2. */
 async function gzipText(text: string): Promise<ArrayBuffer> {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
   return await new Response(stream).arrayBuffer();
@@ -259,8 +346,8 @@ async function libraryPreferences(
   const object = await bucket.get(key);
   const current = object ? JSON.parse(await storedText(object)) : { revision: 0, folders: [], excluded: [] };
   if (request.method === 'GET') return json(current, 200, device);
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return json({ error: 'too-large' }, 413, device);
+  const text = await bodyText(request);
+  if (text === undefined) return json({ error: 'too-large' }, 413, device);
   let body: unknown;
   try {
     body = JSON.parse(text);

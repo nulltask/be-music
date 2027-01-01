@@ -1,7 +1,8 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { assertIntakeOpen } from '../operations/intake.ts';
-import { auditIfChangedStatement } from '../audit.ts';
+import { auditRecord } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
+import { ChangeRecord, runChange } from '../db/change.ts';
 import { drafts, jobs, uploadSessions, type JobState } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import {
@@ -14,7 +15,7 @@ import {
   type RegistrationSettings,
   type StoredDraftConfig,
 } from './drafts.ts';
-import { draftRightsStatements, makeRightsDeclaration } from './rights-model.ts';
+import { draftRightsRecords, makeRightsDeclaration } from './rights-model.ts';
 
 export interface JobView {
   id: string;
@@ -94,8 +95,8 @@ export async function commitInventory(
   }
   const now = c.get('deps').now();
   const jobId = newId(c);
-  const [moved] = await c.env.DB.batch([
-    c.env.DB.prepare(
+  const moved = await runChange(c.env.DB, {
+    change: c.env.DB.prepare(
       `update drafts set state = 'UPLOADED', updated_at = ?3,
          config_json = coalesce(?4, config_json),
          package_id = case when ?4 is null then package_id else ?5 end
@@ -109,25 +110,33 @@ export async function commitInventory(
       config === undefined ? null : JSON.stringify(config),
       settings?.packageId ?? null,
     ),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: 'draft.inventory.commit',
-      targetId: draftId,
-      detail: { generation: expectedGeneration, files: sessions.length, jobId },
-    }),
-    ...(declaration === undefined ? [] : draftRightsStatements(c, declaration)),
-    c.env.DB.prepare(
-      `insert into jobs (id, draft_id, generation, kind, state, attempts, progress_json, created_at, updated_at)
-       select ?1, ?2, ?3, 'scan', 'queued', 0, '{}', ?4, ?4 where changes() > 0`,
-    ).bind(jobId, draftId, expectedGeneration, now),
-    c.env.DB.prepare(
-      `insert into upload_inventory (draft_id, generation, path, session_id, expected_size)
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'draft.inventory.commit',
+        targetId: draftId,
+        detail: { generation: expectedGeneration, files: sessions.length, jobId },
+      }),
+      ...(declaration === undefined ? [] : draftRightsRecords(c, declaration)),
+      ChangeRecord.insert(c.env.DB, jobs, {
+        id: jobId,
+        draftId,
+        generation: expectedGeneration,
+        kind: 'scan',
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ],
+    after: [
+      c.env.DB.prepare(
+        `insert into upload_inventory (draft_id, generation, path, session_id, expected_size)
        select draft_id, ?2, path, id, expected_size from upload_sessions
        where draft_id = ?1 and state = 'completed' and exists (select 1 from jobs where id = ?3)`,
-    ).bind(draftId, expectedGeneration, jobId),
-  ]);
-  if (moved!.meta.changes === 0) throw generationMismatch();
+      ).bind(draftId, expectedGeneration, jobId),
+    ],
+  });
+  if (!moved) throw generationMismatch();
   const db = c.get('db');
   const [updated, job] = await Promise.all([
     db.query.drafts.findFirst({ where: eq(drafts.id, draftId) }),

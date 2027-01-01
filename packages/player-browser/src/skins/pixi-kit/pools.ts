@@ -88,8 +88,12 @@ export class ChildPool {
   private idleFramesTexts = 0;
   private readonly layer: Container;
 
-  public constructor(layer: Container) {
+  private readonly createGraphics: () => Graphics;
+
+  /** `createGraphics` makes the pool's `Graphics`: plain ones by default. */
+  public constructor(layer: Container, createGraphics: () => Graphics = () => new Graphics()) {
     this.layer = layer;
+    this.createGraphics = createGraphics;
     this.graphicsHost = new Container();
     this.spriteHost = new Container();
     this.textHost = new Container();
@@ -140,7 +144,7 @@ export class ChildPool {
   public acquireGraphics(): Graphics {
     let graphics = this.graphics[this.graphicsCursor];
     if (!graphics) {
-      graphics = new Graphics();
+      graphics = this.createGraphics();
       this.graphicsHost.addChild(graphics);
       this.graphics.push(graphics);
     }

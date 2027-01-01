@@ -76,6 +76,17 @@ describe('withBeatorajaIds', () => {
 });
 
 describe('beatoraja’s ids by screen', () => {
+  /** A play that cleared, as far as beatoraja’s result ids read it. */
+  const played = {
+    chart,
+    cleared: true,
+    lamp: 'NORMAL',
+    maxCombo: 4,
+    missCount: 0,
+    finalGauge: { current: 80, max: 100 },
+    playSeconds: 1,
+  };
+
   test('decide shows the chart’s long-note mode, or the player’s', () => {
     const frame = { clock, chart, playChart: json, playOptions: options } as unknown as DecideFrame;
     expect(readDecideIds(frame, new FrameRate()).button(308)).toBe(1);
@@ -90,7 +101,7 @@ describe('beatoraja’s ids by screen', () => {
     expect([...ids.ops]).toEqual(expect.arrayContaining([1906, 1991, 19196]));
 
     const score = { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 0, exScore: 7, score: 7 };
-    const result = { chart, cleared: true, score, maxCombo: 4, playSeconds: 1, judgeRuleset: 'beatoraja' };
+    const result = { ...played, score, judgeRuleset: 'beatoraja' };
     const shown = new ResultIds({ name: 'skin' }).read({ clock, result, chartFacts: {} } as unknown as ResultFrame);
     expect([shown.text(1974), shown.number(1980), shown.button(1987)]).toEqual(['AA', 0, 0]);
     expect([...shown.ops]).toContain(1986);
@@ -137,7 +148,7 @@ describe('beatoraja’s ids by screen', () => {
     const scrolled = parseChart([...lines, '#SCROLL01 0.5', '#000SC:01'].join('\n'), 'bms');
     expect(valuesOf(playOf(resolveChart(scrolled)))).toEqual([60, 30, 120]);
 
-    const result = { chart, cleared: true, score: { total: 2 }, maxCombo: 2, scrollModifier: 'REMOVE' };
+    const result = { ...played, score: { total: 2 }, maxCombo: 2, scrollModifier: 'REMOVE' };
     const ids = new ResultIds({ name: 'skin' });
     ids.read({ clock, result, playChart: soflan } as unknown as ResultFrame);
     expect(valuesOf(ids)).toEqual([60]);
@@ -146,13 +157,10 @@ describe('beatoraja’s ids by screen', () => {
   test('result counts early and late judgments and names the lamps', () => {
     const score = { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 0, exScore: 7, score: 7 };
     const result = {
-      chart,
-      cleared: true,
+      ...played,
       lamp: 'HARD',
       score,
-      maxCombo: 4,
       earlyLate: { PERFECT: { early: 2, late: 1 }, GREAT: { early: 0, late: 1 } },
-      playSeconds: 1,
     } as unknown as PlayResult;
     const frame = {
       clock,
@@ -235,6 +243,8 @@ describe('the internet ranking on a CSV skin of beatoraja’s dialect', () => {
       lamp: 'HARD',
       score: { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 0, exScore: 7, score: 7 },
       maxCombo: 4,
+      missCount: 0,
+      finalGauge: { current: 80, max: 100 },
       playSeconds: 1,
     } as unknown as PlayResult;
     const frame = { clock, result, chartFacts: hostFacts } as unknown as ResultFrame;

@@ -24,6 +24,8 @@ export interface SkinFamilySwitchDeps {
 export class SkinFamilySwitch {
   private readonly deps: SkinFamilySwitchDeps;
   private readonly switches = new Latest();
+  /** The last restore asked for, which the next one waits for. */
+  private lastRestore: Promise<void> = Promise.resolve();
 
   public constructor(deps: SkinFamilySwitchDeps) {
     this.deps = deps;
@@ -58,6 +60,25 @@ export class SkinFamilySwitch {
     if (!(await this.install(family))) return;
     const play = this.playOnStage();
     await (play !== undefined ? this.deps.switchPlayFamily(play) : this.deps.selectRoute.dropSelect());
+  }
+
+  /**
+   * Puts the picked family in force from a remembered folder's skins of `families`. The first select screen can already
+   * be showing by then. Folders that finish together take turns: one would otherwise drop the select screen another is
+   * making again, and leave the stage empty.
+   */
+  public restore(families: ReadonlySet<SkinFamilyId>): Promise<void> {
+    const restored = this.lastRestore.then(() => this.restoreNow(families));
+    this.lastRestore = restored.catch(() => undefined);
+    return restored;
+  }
+
+  private async restoreNow(families: ReadonlySet<SkinFamilyId>): Promise<void> {
+    const { guiState, router } = this.deps;
+    const family = guiState.skinFamilyOverride;
+    if (family === 'auto' || family === 'default' || !families.has(family)) return;
+    if (router.current?.identity.kind === 'select') await this.pick(family);
+    else await this.drop(family);
   }
 
   /** Puts `value` in force once its theme has loaded; `false` when another switch has been asked for since. */

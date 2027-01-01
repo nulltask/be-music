@@ -20,6 +20,12 @@ export interface ReplayGaugeHistory {
   readonly initial: number;
   /** The gauge just after each judgment, in scoring order: chart µs and percent of its maximum. */
   readonly samples: readonly { readonly atUs: number; readonly gauge: number }[];
+  /**
+   * The gauge at the end of the play, in percent of its maximum. It is not the last sample's where something else changed
+   * the gauge after it: a mine, or notes left behind an LR2 reversal, which empty it. A play cut off at
+   * {@link ReplayGaugeHistoriesOptions.untilUs} ends at its last sample.
+   */
+  readonly final: number;
 }
 
 export interface ReplayGaugeHistoriesOptions {
@@ -43,9 +49,9 @@ export function resolveReplayGaugeHistories(
   replay: BeMusicReplay,
   options: ReplayGaugeHistoriesOptions = {},
 ): ReplayGaugeHistory[] {
-  const ruleset = options.ruleset ?? replay.play.judgeRuleset ?? 'lr2';
+  const ruleset = options.ruleset ?? replay.play.rules.ruleset;
   const untilUs = options.untilUs ?? Number.POSITIVE_INFINITY;
   // The line-up is the gauge's own source's: a qualified pick steps through that source's gauges (#1171).
-  const source = resolveGaugePickSource(replay.play.gauge, ruleset);
+  const source = resolveGaugePickSource(replay.play.gauge.p1, ruleset);
   return simulateReplayGaugeSamples(replay, ruleset, resolveGaugeShiftLadder(source, options.courseKind), untilUs);
 }

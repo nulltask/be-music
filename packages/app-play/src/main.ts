@@ -1,5 +1,6 @@
 import { localOnly } from './local-only.ts';
 import { LOCAL_OWNER, readLibraryOwner, setLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
+import { takeOverLinkedGuests } from './services/linked-guests.ts';
 import { onPlayerLangChange } from './player-copy.ts';
 import { defineServiceUI } from '@be-music/service-web-theme/client';
 import { render } from 'lit';
@@ -10,10 +11,11 @@ import {
   disposeBrowserWorkers,
 } from '@be-music/player-browser/compute';
 import { configureLoudnessMeasurementStore } from '@be-music/player-browser/audio';
-import { migratePlayerStorage } from './player-storage.ts';
 import { createIndexedDBLoudnessStore } from './services/loudness-database.ts';
-import { readWorkerCount } from './worker-settings.ts';
+import { readPageOptionSettings } from './option-settings.ts';
 import { optionSettingsSync } from './option-settings-sync.ts';
+import { flushSharedStoresOnLeave } from './shared-store.ts';
+import { defaultStorage } from './player-storage.ts';
 // The player's bootstrap: the page's markup, the browser check, the device classes and the Help modal, then the app
 // (`app/app.ts`) once the UI fonts are ready, with the test hook installed over it before it starts.
 import { checkBrowserCompat } from '@be-music/player-browser/collection';
@@ -33,14 +35,6 @@ import { registerServiceWorker, shouldRegisterServiceWorker } from './service-wo
 import './web-fonts.ts';
 import './styles.css';
 
-let workerStorage: Storage | undefined;
-try {
-  workerStorage = globalThis.localStorage;
-} catch {
-  /* Storage can be disabled. */
-}
-migratePlayerStorage(workerStorage);
-setBrowserWorkerCount(readWorkerCount(workerStorage, navigator.hardwareConcurrency));
 configureBrowserWorkers(() => new Worker(new URL('./compute-worker.ts', import.meta.url), { type: 'module' }));
 // A BGA video the browser can't play streams through these while ffmpeg.wasm transcodes it.
 configureBGAVideoWorkers({
@@ -49,7 +43,9 @@ configureBGAVideoWorkers({
 });
 // Loudness normalization measures a chart's mix once and keeps the result in IndexedDB.
 configureLoudnessMeasurementStore(createIndexedDBLoudnessStore());
-window.addEventListener('online', () => void optionSettingsSync.retryLibraryEdits());
+window.addEventListener('online', () => void optionSettingsSync.retryPendingEdits());
+// What waits to be stored goes first: with an edit of a list, the settings that go to the account are written as well.
+flushSharedStoresOnLeave(window);
 window.addEventListener('pagehide', (event) => {
   void optionSettingsSync.flush();
   if (!event.persisted) disposeBrowserWorkers();
@@ -102,37 +98,42 @@ if (
   registerServiceWorker(navigator.serviceWorker);
 }
 
-void Promise.all([
-  waitForDefaultUIFonts(),
-  localOnly
-    ? setLibraryOwner(LOCAL_OWNER)
-    : readLibraryOwner().then((owner) => setLibraryOwner(owner ?? UNVERIFIED_OWNER)),
-])
-  .then(() => (localOnly ? undefined : optionSettingsSync.reconcile()))
-  .finally(() => {
-    setBrowserWorkerCount(readWorkerCount(workerStorage, navigator.hardwareConcurrency));
-    // `window.__beMusicTest` for the end-to-end suite (`?e2e=1` or a development build; `test-hook.ts`).
-    const testHook = isTestHookEnabled(window.location.href, import.meta.env.DEV) ? new TestHookRecorder() : undefined;
-    const player = new PlayApp({
-      elements: {
-        stage: document.querySelector<HTMLDivElement>('#stage')!,
-        shell: document.querySelector<HTMLDivElement>('.shell')!,
-        chartInput: document.querySelector<HTMLInputElement>('#songs')!,
-        filesInput: document.querySelector<HTMLInputElement>('#files')!,
-        searchInput: document.querySelector<HTMLInputElement>('#search')!,
-        loadingOverlay: document.querySelector<HTMLDivElement>('#loading-overlay')!,
-        loadingLabel: document.querySelector<HTMLDivElement>('#loading-label')!,
-        loadingBarFill: document.querySelector<HTMLElement>('#loading-bar-fill')!,
-        loadingCounter: document.querySelector<HTMLDivElement>('#loading-counter')!,
-        loadingCancel: document.querySelector<HTMLButtonElement>('#loading-cancel')!,
-      },
-      deviceProfile,
-      testHook,
-    });
-    // Installed before the app starts, so the hook sees the first select screen come up.
-    if (testHook !== undefined) {
-      const testHookDeps = player.testHookDeps();
-      testHook.install(window, () => liveTestHookState(testHookDeps));
-    }
-    player.start();
+/** Finds out whose page it is, and brings in what the account has elsewhere and what its guests left. */
+async function openLibrary(): Promise<void> {
+  if (localOnly) return setLibraryOwner(LOCAL_OWNER);
+  const page = await readLibraryOwner();
+  setLibraryOwner(page?.owner ?? UNVERIFIED_OWNER);
+  await optionSettingsSync.reconcile();
+  if (page?.hasLinkedGuests) await takeOverLinkedGuests();
+}
+
+void Promise.all([waitForDefaultUIFonts(), openLibrary()]).finally(() => {
+  // The owner is known and the account's copy is in, so this is the page's one read of the stored settings.
+  const settings = readPageOptionSettings(defaultStorage());
+  if (settings.workerCount !== undefined) setBrowserWorkerCount(settings.workerCount);
+  // `window.__beMusicTest` for the end-to-end suite (`?e2e=1` or a development build; `test-hook.ts`).
+  const testHook = isTestHookEnabled(window.location.href, import.meta.env.DEV) ? new TestHookRecorder() : undefined;
+  const player = new PlayApp({
+    elements: {
+      stage: document.querySelector<HTMLDivElement>('#stage')!,
+      shell: document.querySelector<HTMLDivElement>('.shell')!,
+      chartInput: document.querySelector<HTMLInputElement>('#songs')!,
+      filesInput: document.querySelector<HTMLInputElement>('#files')!,
+      searchInput: document.querySelector<HTMLInputElement>('#search')!,
+      loadingOverlay: document.querySelector<HTMLDivElement>('#loading-overlay')!,
+      loadingLabel: document.querySelector<HTMLDivElement>('#loading-label')!,
+      loadingBarFill: document.querySelector<HTMLElement>('#loading-bar-fill')!,
+      loadingCounter: document.querySelector<HTMLDivElement>('#loading-counter')!,
+      loadingCancel: document.querySelector<HTMLButtonElement>('#loading-cancel')!,
+    },
+    deviceProfile,
+    settings,
+    testHook,
   });
+  // Installed before the app starts, so the hook sees the first select screen come up.
+  if (testHook !== undefined) {
+    const testHookDeps = player.testHookDeps();
+    testHook.install(window, () => liveTestHookState(testHookDeps));
+  }
+  player.start();
+});

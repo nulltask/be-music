@@ -283,7 +283,7 @@ describe('remembered folders', () => {
     expect(loaded).toEqual([['Pack/a.bms', 'Pack/kick.wav']]);
     await vi.waitFor(() => expect(snapshots.kept).toBeDefined());
     expect(snapshots.kept).toEqual({
-      version: 1,
+      version: 0,
       text: 'Pack/\na.bms\nkick.wav',
       fileCount: 2,
       charts: [{ path: 'Pack/a.bms', size: 10, lastModified: 1, key: 'key:a.bms' }],
@@ -296,7 +296,7 @@ describe('remembered folders', () => {
   test('lists a folder from its snapshot at once, then walks it and leaves an unchanged library alone', async () => {
     remembered.saved = [grantedFolder('Pack')];
     const listing = listingOf('Pack', { 'a.bms': 10 });
-    const snapshot: FolderSnapshot = { version: 1, ...listing, charts: [{ ...listing.charts[0]!, key: 'kept' }] };
+    const snapshot: FolderSnapshot = { version: 0, ...listing, charts: [{ ...listing.charts[0]!, key: 'kept' }] };
     const walksBeforeListing: number[] = [];
     const { target, loaded, list, options } = folderHarness([listing], memorySnapshots(snapshot), (_files, origin) => {
       // The charts are listed before the folder is touched, under the keys the snapshot kept.
@@ -315,7 +315,7 @@ describe('remembered folders', () => {
     const before = listingOf('Pack', { 'a.bms': 10 });
     const { target, origins, options, list } = folderHarness(
       [listingOf('Pack', { 'a.bms': 10, 'b.bms': 20 })],
-      memorySnapshots({ version: 1, ...before }),
+      memorySnapshots({ version: 0, ...before }),
     );
     await target.restoreFolder();
     await vi.waitFor(() => expect(options.refreshCharts).toHaveBeenCalledTimes(1));
@@ -328,7 +328,7 @@ describe('remembered folders', () => {
   test('reports a folder that is gone, and has the library drop its charts', async () => {
     remembered.saved = [grantedFolder('Pack')];
     const before = listingOf('Pack', { 'a.bms': 10 });
-    const { target, origins, options } = folderHarness([], memorySnapshots({ version: 1, ...before }));
+    const { target, origins, options } = folderHarness([], memorySnapshots({ version: 0, ...before }));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await target.restoreFolder();
     await vi.waitFor(() => expect(options.refreshCharts).toHaveBeenCalledTimes(1));
@@ -345,6 +345,30 @@ describe('remembered folders', () => {
     await target.restoreFolder();
     expect(loaded).toEqual([]);
     expect(list).not.toHaveBeenCalled();
+  });
+
+  test('offers that folder on the select screen, and loads it as a reconnected one', async () => {
+    const folder = grantedFolder('Pack');
+    Object.assign(folder, { queryPermission: async () => 'prompt', requestPermission: async () => 'granted' });
+    remembered.saved = [folder];
+    const { options, origins } = folderHarness([listingOf('Pack', { 'a.bms': 10 })]);
+    const offerReconnect = vi.fn<NonNullable<DropTargetOptions['offerReconnect']>>();
+    const target = new DropTarget({ ...options, offerReconnect });
+    await target.restoreFolder();
+    const [folders, reconnect] = offerReconnect.mock.lastCall!;
+    expect(folders).toEqual([folder]);
+    reconnect(folder);
+    await vi.waitFor(() => expect(offerReconnect.mock.lastCall![0]).toEqual([]));
+    expect(origins).toMatchObject([{ startup: false, reconnect: true }]);
+  });
+
+  test('counts a folder walked after the first screen among the loads that may bring the skin', async () => {
+    remembered.saved = [grantedFolder('Pack')];
+    const { options, loaded } = folderHarness([listingOf('Pack', { 'a.bms': 10 })]);
+    const trackStartupLoad = vi.fn((load: Promise<void>) => load);
+    await new DropTarget({ ...options, trackStartupLoad }).restoreFolder(Promise.resolve());
+    await trackStartupLoad.mock.lastCall![0];
+    expect(loaded).toEqual([['Pack/a.bms']]);
   });
 
   test('restores the other folders when the browser never answers one permission query', async () => {

@@ -1,16 +1,12 @@
-import type { BmsonBGAEventCue, KeyBoundBGACue } from '@be-music/chart-model';
-import { createAbortError, isAbortError } from '@be-music/shared-utils/core';
+import { createAbortError, isAbortError, withoutUndefined } from '@be-music/shared-utils/core';
 import type { LogEntry } from '@be-music/shared-utils/log';
 import { effect } from 'alien-signals';
 import { MessageChannel, type MessagePort, Worker } from 'node:worker_threads';
-import type { LaneBinding } from '../manual-input.ts';
 import {
   resolveHighSpeedMultiplier,
   type PlayerStateSignals,
   type PlayerUISignalBus,
 } from '@be-music/player-engine/signals';
-import type { ImageResizeAlgorithm, TUINoteHeight } from '@be-music/player-engine/display';
-import type { RulesetId } from '@be-music/player-engine/ruleset';
 import { createDeferredUIFlush } from './deferred-ui-flush.ts';
 import { createSEAWorker, isSEARuntime } from './sea-worker.ts';
 import { createUIFramePatchBuilder } from './ui-frame-patch.ts';
@@ -18,31 +14,17 @@ import type {
   NodeUIWorkerInboundMessage,
   NodeUIWorkerInitData,
   NodeUIWorkerOutboundMessage,
+  PlayUIInit,
 } from './node-ui-worker-protocol.ts';
 
-export interface NodeUIRuntimeOptions {
-  keyBoundBGACues?: readonly KeyBoundBGACue[];
-  bmsonBGACues?: readonly BmsonBGAEventCue[];
-  json: NodeUIWorkerInitData['json'];
-  mode: NodeUIWorkerInitData['mode'];
-  laneDisplayMode: string;
-  laneBindings: LaneBinding[];
-  speed: number;
-  uiFPS?: number;
-  tuiVisibleNotesLimit?: number;
-  tuiNoteHeight: TUINoteHeight;
-  judgeWindowMs: number;
-  judgeRuleset: RulesetId;
-  highSpeed: number;
-  imageResizeAlgorithm: ImageResizeAlgorithm;
+export interface NodeUIRuntimeOptions extends Omit<
+  PlayUIInit,
+  'showLaneChannels' | 'initialPaused' | 'initialJudgeCombo'
+> {
   showLaneChannels?: boolean;
-  randomPatternSummary?: string;
-  kittyGraphics?: boolean;
-  videoBGAStreaming?: boolean;
   stateSignals?: PlayerStateSignals;
   uiSignals?: PlayerUISignalBus;
   initialFrame?: ReturnType<PlayerUISignalBus['getFrame']>;
-  baseDir: string;
   loadSignal?: AbortSignal;
   onBGALoadProgress?: (progress: { ratio: number; detail?: string }) => void;
   onLog?: (entry: LogEntry) => void;
@@ -282,7 +264,7 @@ function postWorkerMessageAndWaitForAck(
 }
 
 function createWorkerInitData(options: NodeUIRuntimeOptions): NodeUIWorkerInitData {
-  return {
+  return withoutUndefined<NodeUIWorkerInitData>({
     json: options.json,
     mode: options.mode,
     laneDisplayMode: options.laneDisplayMode,
@@ -295,7 +277,7 @@ function createWorkerInitData(options: NodeUIRuntimeOptions): NodeUIWorkerInitDa
     judgeRuleset: options.judgeRuleset,
     highSpeed: resolveHighSpeedMultiplier(options.highSpeed),
     imageResizeAlgorithm: options.imageResizeAlgorithm,
-    showLaneChannels: options.showLaneChannels,
+    showLaneChannels: options.showLaneChannels ?? false,
     randomPatternSummary: options.randomPatternSummary,
     baseDir: options.baseDir,
     kittyGraphics: options.kittyGraphics,
@@ -312,7 +294,7 @@ function createWorkerInitData(options: NodeUIRuntimeOptions): NodeUIWorkerInitDa
         combo: 0,
         updatedAtMs: 0,
       },
-  };
+  });
 }
 
 function shouldUseAlternateScreen(platform: NodeJS.Platform): boolean {

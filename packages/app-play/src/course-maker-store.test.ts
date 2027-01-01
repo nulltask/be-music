@@ -44,7 +44,7 @@ describe('made courses storage', () => {
     );
     expect(read.defaultConnection).toBe('cut');
     expect(read.courses).toEqual([nonstop, grade]);
-    const legacy = JSON.parse(
+    const other = JSON.parse(
       JSON.stringify(
         serializeMadeCourses({
           courses: [nonstop],
@@ -54,8 +54,8 @@ describe('made courses storage', () => {
         }),
       ),
     );
-    legacy.version = 1;
-    expect(parseMadeCourses(legacy)).toEqual({
+    other.version = 1;
+    expect(parseMadeCourses(other)).toEqual({
       courses: [],
       defaultConnection: 'fade',
       randomMixSettings: MIX,

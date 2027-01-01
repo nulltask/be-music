@@ -58,6 +58,7 @@ test('puts the service links before Account settings, then Sign out', () => {
         { kind: 'dashboard', label: 'Dashboard', href: '/dashboard' },
         { kind: 'registrations', label: 'Your registrations', href: '/studio/tracks' },
         { kind: 'player', label: 'Your page', href: 'https://scoreboard.example/players/alice', newTab: true },
+        { kind: 'moderation', label: 'Moderation', href: '/admin' },
       ],
       signOut: { formAction: '/sign-out' },
     },
@@ -66,14 +67,39 @@ test('puts the service links before Account settings, then Sign out', () => {
     ['dashboard', '/dashboard', false],
     ['registrations', '/studio/tracks', false],
     ['player', 'https://scoreboard.example/players/alice', true],
+    ['moderation', '/admin', false],
     ['account-settings', '/account', false],
   ]);
   expect(view.account.menu.links[0]?.iconHTML).toContain('lucide-layout-dashboard');
   expect(view.account.menu.links[1]?.iconHTML).toContain('lucide-folder-open');
+  expect(view.account.menu.links[3]?.iconHTML).toContain('lucide-shield');
   expect(view.account.menu.signOut).toMatchObject({ label: 'Sign out', formAction: '/sign-out' });
   expect(view.account.menu.signOut?.iconHTML).toContain('lucide-log-out');
   const button = resolveServiceHeader({ ...base, accountMenu: { signOut: { button: true } } }).account.menu.signOut;
   expect(button).toMatchObject({ label: 'Sign out' });
   expect(button?.formAction).toBeUndefined();
   expect(resolveServiceHeader(base).account.menu.signOut).toBeUndefined();
+});
+
+test('keeps Dashboard on the configured service or preview site', () => {
+  const account = { handle: 'alice', displayName: 'Alice', anonymous: false };
+  const view = resolveServiceHeader({
+    ...base,
+    account,
+    locale: 'ja',
+    services: { current: 'play', origins: { dashboard: 'https://dashboard.example/' } },
+    accountNewTab: true,
+  });
+  expect(view.account.menu.links[0]).toMatchObject({
+    key: 'dashboard',
+    label: 'ダッシュボード',
+    href: 'https://dashboard.example/dashboard',
+    newTab: true,
+  });
+  const preview = resolveServiceHeader({
+    ...base,
+    account,
+    services: { current: 'registry', hostname: 'registry.preview.be-music.app' },
+  });
+  expect(preview.account.menu.links[0]?.href).toBe('https://preview.be-music.app/dashboard');
 });

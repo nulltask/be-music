@@ -12,16 +12,17 @@ import {
 } from '@be-music/player-engine/course';
 import type { BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
 import {
+  readRecordedPlayOptions,
   resolvePlayOptions,
   resolveCourseView,
   type PlayOptionOf,
   type PlayOptions,
 } from '@be-music/player-scene-model';
 import { withoutUndefined, type NoneLeftOut } from '@be-music/shared-utils/core';
-import type { ActiveCourse, CourseStagePlay } from '../course-flow.ts';
+import type { ActiveCourse } from '../course-flow.ts';
 import { tempoFromPercent } from '../play-tempo-settings.ts';
 import type { PlayerGUIState } from '../types.ts';
-import type { NonstopPlay } from './routes/nonstop.ts';
+import { isAutoPlay, replayOf, type Play } from './play-kind.ts';
 
 /** The Options dialog's state a play is made with: its lane, gauge, tempo, audio and debug options. */
 export type PlaySceneGUIState = Pick<
@@ -75,19 +76,13 @@ export interface PlaySceneOptionsInput {
   readonly guiState: PlaySceneGUIState;
   /** The play options in force (`PlayOptionsService.current`): the covers, HS-FIX, BGA and score graph. */
   readonly playOptions: PlayOptions;
-  /** The start's AUTO; the Options dialog's when it set none. */
-  readonly autoPlay?: boolean;
-  /** A replay to play back instead of the player's input. */
-  readonly replay?: BeMusicReplay;
+  /** The play being made: its AUTO, the replay it plays back, and the course stage or NONSTOP run it is. */
+  readonly play: Play;
   readonly fixedArrangement?: Pick<BeMusicReplay, 'chart' | 'play'>;
   /** The chart file's hashes, which the replay records. */
   readonly chartHashes?: ChartFileHashes;
-  /** The EXPERT / GRADE course stage this play is. */
-  readonly courseStage?: CourseStagePlay;
   /** The EXPERT / GRADE course being played, whose run limits a stage's lane options. */
   readonly activeCourse?: Pick<ActiveCourse, 'run'>;
-  /** The NONSTOP course whose stitched chart this play is. */
-  readonly nonstop?: NonstopPlay;
   /** The compressor's parameters as the Options dialog tunes them. */
   readonly audioCompressorParams: PlaySceneSettings['audioCompressorParams'];
   /** The compressor architecture every play mounts with (`?compressor=`). */
@@ -157,9 +152,8 @@ export type OptionMissingFromAReplay = NoneLeftOut<
   Exclude<PlayOptionOf<'arrangement' | 'judge'>, keyof DecidedSettings | ReadFromTheReplay>
 >;
 
-/** A play's settings and course, and the AUTO and tempo it runs with, which its record keys depend on. */
+/** A play's settings and course, and the tempo it runs at, which its record keys depend on. */
 export interface PlaySceneOptions {
-  readonly autoPlay: boolean;
   /** The tempo the play starts at: the slider's, a replay's recorded one, or 1 on an LR2 GRADE course. */
   readonly tempo: number;
   readonly settings: PlaySceneSettings;
@@ -180,10 +174,7 @@ export function resolveBPMGuideKinds(
 }
 
 /** The course the play is a stage of: an EXPERT / GRADE stage, or a NONSTOP run as one stage. */
-function resolveSceneCourse(
-  courseStage: CourseStagePlay | undefined,
-  nonstop: NonstopPlay | undefined,
-): PlaySceneCourse | undefined {
+function resolveSceneCourse({ courseStage, nonstop }: Play): PlaySceneCourse | undefined {
   if (nonstop !== undefined)
     return {
       stage: resolveCourseStageSettings(nonstop.course.definition),
@@ -199,16 +190,18 @@ function resolveSceneCourse(
  * what a course allows, a replay's recorded setup in place of the player's, and the tempo chosen.
  */
 export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlaySceneOptions {
-  const { guiState, replay, courseStage, nonstop } = input;
+  const { guiState, play } = input;
+  const { courseStage, nonstop } = play;
+  const replay = replayOf(play);
   const courseDefinition = nonstop?.course.definition ?? courseStage?.definition;
   const scenePlayOptions =
     courseDefinition === undefined
       ? input.playOptions
       : resolveLR2GradeCoursePlaySettings(courseDefinition, input.playOptions);
-  const playOptions = replay?.play.options
-    ? resolvePlayOptions({ ...scenePlayOptions, ...replay.play.options })
-    : scenePlayOptions;
-  const autoPlay = input.autoPlay ?? guiState.autoPlay;
+  const playOptions =
+    replay !== undefined
+      ? resolvePlayOptions({ ...scenePlayOptions, ...readRecordedPlayOptions(replay.play) })
+      : scenePlayOptions;
   // A course limits the lane options (both sides and DP FLIP) to what its constraint allows (`grade` none,
   // `grade_mirror` MIRROR, ...), a NONSTOP course's stitched play included, and an LR2 GRADE course also turns off
   // what LR2 turns off when one starts (EASY gauge, HIDDEN / SUDDEN, auto scratch, FLIP, the tempo; the BATTLE modes,
@@ -241,7 +234,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     // The replay-relevant options (auto play / random / DP flip / auto scratch / gauge / judge) read from
     // `guiState` — the Options dialog's "Play options" folder and the LR2 select panel two-way sync into it, and it
     // is the surface that exists on every family (default / beatoraja selects have no LR2 PLAY OPTION panel).
-    autoPlay,
+    autoPlay: isAutoPlay(play),
     autoPauseOnBlur: guiState.autoPauseOnBlur,
     // The remembered hi-speed (two-way synced with the LR2 select panel's HS); in-play changes come back to be
     // remembered for the next play.
@@ -272,7 +265,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     randomFixedLane2P: playOptions.randomFixedLane2P,
     lr2RandomScratch1P: lanes.lr2RandomScratch1P,
     lr2RandomScratch2P: lanes.lr2RandomScratch2P,
-    judgeAlgorithm: replay?.play.judgeAlgorithm ?? playOptions.judgeAlgorithm,
+    judgeAlgorithm: playOptions.judgeAlgorithm,
     longNoteModifier: playOptions.longNoteModifier,
     longNoteOverride:
       courseDefinition === undefined
@@ -306,8 +299,8 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     // Replay playback restores the RECORDED play setup: the log's auto-scratch / gauge / judge ruleset govern
     // judging and the gauge readout, and the lane transforms stay off because the view re-applies the recorded
     // arrangement directly (see `PlaySceneOptions.replay`).
-    autoScratch1P: replay !== undefined ? (replay.play.autoScratch1P ?? replay.play.autoScratch) : lanes.autoScratch1P,
-    autoScratch2P: replay !== undefined ? (replay.play.autoScratch2P ?? replay.play.autoScratch) : lanes.autoScratch2P,
+    autoScratch1P: replay !== undefined ? replay.play.autoScratch.p1 : lanes.autoScratch1P,
+    autoScratch2P: replay !== undefined ? replay.play.autoScratch.p2 : lanes.autoScratch2P,
     // ANY KEY is the PC edition's assist, offered with the `dx` judge rules only (#751).
     anyKey: replay !== undefined ? replay.play.anyKey === true : guiState.anyKey && guiState.judgeRuleset === 'dx',
     // The player's own keys; a replay plays its recorded lanes, which no key reaches.
@@ -319,7 +312,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     dpFlip: replay !== undefined ? false : lanes.dpFlip,
     random1P: replay !== undefined ? ('OFF' as const) : lanes.random1P,
     random2P: replay !== undefined ? ('OFF' as const) : lanes.random2P,
-    gauge: replay !== undefined ? replay.play.gauge : lanes.gauge,
+    gauge: replay !== undefined ? replay.play.gauge.p1 : lanes.gauge,
     hiSpeedLocked: courseStage?.hiSpeedLocked,
     nonstop: nonstop?.prepared.stitched.map,
     // A replay plays at the tempo its log recorded (the scene reads it from `replay`); the pitch setting applies to
@@ -356,9 +349,8 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     showInvisibleNotes: guiState.showInvisibleNotes,
     bpmGuideKinds: resolveBPMGuideKinds({ ...guiState, bpmGuide: playOptions.bpmGuide }),
   });
-  const course = resolveSceneCourse(courseStage, nonstop);
+  const course = resolveSceneCourse(play);
   return {
-    autoPlay,
     tempo,
     settings,
     playOptions: scenePlayOptions,

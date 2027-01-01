@@ -1,6 +1,6 @@
 {
   "name": "@be-music/app-registry",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Be-Music Registry: publishers, BMS registration and delivery for Be-Music",
   "license": "MIT",
@@ -31,17 +31,17 @@
     "@be-music/shared-utils": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.4",
-    "hono": "^5.0.0",
+    "hono": "^5.0.6",
     "lit": "^3.3.3",
-    "lucide-static": "1.61.0",
-    "valibot": "^1.5.0"
+    "lucide-static": "1.96.0",
+    "valibot": "^1.6.0"
   },
   "devDependencies": {
     "@be-music/audio-synth": "workspace:*",
     "@be-music/chart-audio-renderer": "workspace:*",
     "@cloudflare/vite-plugin": "^2.2.3",
-    "@cloudflare/workers-types": "^5.20261022.1",
-    "cf": "^1.0.0",
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "cf": "^1.4.0",
     "drizzle-kit": "^0.31.11",
     "esbuild": "0.28.2",
     "htmx.org": "4.0.2",

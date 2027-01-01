@@ -55,6 +55,7 @@ describe("the replay's view on the built-in and LR2 play screens", () => {
       hiSpeed: 2,
       hiSpeedScale: 'be-music',
       hsFix: 'OFF',
+      bpmGuide: false,
       covers: [{ side: '1P', sudden: 0.25, hidden: 0, lift: 0 }],
       // 8 beats / 2 × (1 - 0.25) at 120 BPM.
       visibleMs: 1500,
@@ -109,6 +110,7 @@ describe("the replay's view on the built-in and LR2 play screens", () => {
       hiSpeed: 2,
       hiSpeedScale: 'beatoraja',
       hsFix: 'OFF',
+      bpmGuide: false,
       covers: [{ side: '1P', sudden: 0.25, hidden: 0, lift: 0 }],
       visibleMs: 600,
     });

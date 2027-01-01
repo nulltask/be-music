@@ -31,20 +31,19 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": {
         "sourceFormat": "bms",
         "laneMode": "5 KEY SP",
         "lnMode": 1,
-        "judgeRank": {"percent":100,"sourceRank":3,"stageRanks":[{"timeUs":2000000,"rank":0,"table":"chart"}]},
-        "noteCount": 5,
+        "judgeRank": {"rank":{"value":3,"unit":"index"},"stageRanks":[{"timeUs":2000000,"rank":0,"table":"chart"}]},
         "notes": [
-          {"id":0,"channel":"11","type":"normal","timeUs":1000000},
-          {"id":1,"channel":"12","type":"normal","timeUs":1500000},
-          {"id":2,"channel":"11","type":"normal","timeUs":2000000},
-          {"id":3,"channel":"14","type":"normal","timeUs":2000000},
-          {"id":4,"channel":"14","type":"normal","timeUs":2800000}
+          {"channel":"11","type":"normal","timeUs":1000000},
+          {"channel":"12","type":"normal","timeUs":1500000},
+          {"channel":"11","type":"normal","timeUs":2000000},
+          {"channel":"14","type":"normal","timeUs":2000000},
+          {"channel":"14","type":"normal","timeUs":2800000}
         ],
         "headerBPM": 150,
         "bpmRange": {"min":150,"max":150},
@@ -53,16 +52,16 @@
         "title": "nonstop"
       },
       "inputs": [
-        {"seq":0,"timeUs":1030000,"action":"down","channels":["11"],"source":0},
-        {"seq":1,"timeUs":1080000,"action":"up","channels":["11"],"source":0},
-        {"seq":2,"timeUs":1470000,"action":"down","channels":["12"],"source":1},
-        {"seq":3,"timeUs":1520000,"action":"up","channels":["12"],"source":1},
-        {"seq":4,"timeUs":2000000,"action":"down","channels":["11"],"source":0},
-        {"seq":5,"timeUs":2030000,"action":"down","channels":["14"],"source":2},
-        {"seq":6,"timeUs":2050000,"action":"up","channels":["11"],"source":0},
-        {"seq":7,"timeUs":2080000,"action":"up","channels":["14"],"source":2},
-        {"seq":8,"timeUs":2770000,"action":"down","channels":["14"],"source":2},
-        {"seq":9,"timeUs":2820000,"action":"up","channels":["14"],"source":2}
+        {"timeUs":1030000,"action":"down","channels":["11"],"source":0},
+        {"timeUs":1080000,"action":"up","channels":["11"],"source":0},
+        {"timeUs":1470000,"action":"down","channels":["12"],"source":1},
+        {"timeUs":1520000,"action":"up","channels":["12"],"source":1},
+        {"timeUs":2000000,"action":"down","channels":["11"],"source":0},
+        {"timeUs":2030000,"action":"down","channels":["14"],"source":2},
+        {"timeUs":2050000,"action":"up","channels":["11"],"source":0},
+        {"timeUs":2080000,"action":"up","channels":["14"],"source":2},
+        {"timeUs":2770000,"action":"down","channels":["14"],"source":2},
+        {"timeUs":2820000,"action":"up","channels":["14"],"source":2}
       ],
       "play": {
         "inputSources": [
@@ -71,11 +70,10 @@
           {"id":2,"kind":"key","device":"keyboard","label":"d"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 1,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout",
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "course": {"kind":"nonstop"}
       },
@@ -106,8 +104,8 @@
         "maxCombo": 5,
         "djLevel": "D",
         "gauge": {"type":"COURSE","final":100,"cleared":true},
-        "course": {"combo":5,"maxCombo":5},
-        "score": 100000
+        "score": 100000,
+        "course": {"combo":5,"maxCombo":5}
       },
       "beatoraja": {
         "ruleset": "beatoraja/0",
@@ -143,8 +141,8 @@
         "maxCombo": 5,
         "djLevel": "B",
         "gauge": {"type":"COURSE","final":100,"cleared":true},
-        "course": {"combo":5,"maxCombo":5},
-        "score": 60000
+        "score": 60000,
+        "course": {"combo":5,"maxCombo":5}
       }
     },
     "audio": [
@@ -171,27 +169,22 @@
     "ui": [
       "1030.000 flash-lane 11",
       "1030.000 flash-lane 11",
-      "1030.000 clear-poor-bga",
       "1030.000 press-lane 11",
       "1080.000 release-lane 11",
       "1470.000 flash-lane 12",
       "1470.000 flash-lane 12",
-      "1470.000 clear-poor-bga",
       "1470.000 press-lane 12",
       "1520.000 release-lane 12",
       "2000.000 flash-lane 11",
       "2000.000 flash-lane 11",
-      "2000.000 clear-poor-bga",
       "2000.000 press-lane 11",
       "2030.000 flash-lane 14",
       "2030.000 flash-lane 14",
-      "2030.000 clear-poor-bga",
       "2030.000 press-lane 14",
       "2050.000 release-lane 11",
       "2080.000 release-lane 14",
       "2770.000 flash-lane 14",
       "2770.000 flash-lane 14",
-      "2770.000 clear-poor-bga",
       "2770.000 press-lane 14",
       "2820.000 release-lane 14"
     ],
@@ -271,7 +264,7 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": "(same as manual)",
@@ -282,11 +275,10 @@
           {"id":2,"kind":"key","device":"keyboard","label":"d"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 1,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout",
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "course": {"kind":"nonstop"}
       },
@@ -318,27 +310,22 @@
       "1033.333 press-lane 11",
       "1033.333 flash-lane 11",
       "1033.333 flash-lane 11",
-      "1033.333 clear-poor-bga",
       "1083.333 release-lane 11",
       "1483.333 press-lane 12",
       "1483.333 flash-lane 12",
       "1483.333 flash-lane 12",
-      "1483.333 clear-poor-bga",
       "1533.333 release-lane 12",
       "2000.000 press-lane 11",
       "2000.000 flash-lane 11",
       "2000.000 flash-lane 11",
-      "2000.000 clear-poor-bga",
       "2033.333 press-lane 14",
       "2033.333 flash-lane 14",
       "2033.333 flash-lane 14",
-      "2033.333 clear-poor-bga",
       "2050.000 release-lane 11",
       "2083.333 release-lane 14",
       "2783.333 press-lane 14",
       "2783.333 flash-lane 14",
       "2783.333 flash-lane 14",
-      "2783.333 clear-poor-bga",
       "2833.333 release-lane 14"
     ],
     "frames": {
@@ -397,18 +384,17 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": [],
       "play": {
         "inputSources": [],
         "mode": "auto",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 1,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout",
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "course": {"kind":"nonstop"}
       },
@@ -439,8 +425,8 @@
         "maxCombo": 5,
         "djLevel": "AAA",
         "gauge": {"type":"COURSE","final":100,"cleared":true},
-        "course": {"combo":5,"maxCombo":5},
-        "score": 200000
+        "score": 200000,
+        "course": {"combo":5,"maxCombo":5}
       },
       "beatoraja": {
         "ruleset": "beatoraja/0",
@@ -476,8 +462,8 @@
         "maxCombo": 5,
         "djLevel": "AAA",
         "gauge": {"type":"COURSE","final":100,"cleared":true},
-        "course": {"combo":5,"maxCombo":5},
-        "score": 100000
+        "score": 100000,
+        "course": {"combo":5,"maxCombo":5}
       }
     },
     "audio": [

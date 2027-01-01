@@ -2,8 +2,9 @@ import { relative } from 'node:path';
 import readline from 'node:readline';
 import type { BeMusicPlayLevel } from '@be-music/chart-source';
 import type { PlayerSummary } from '@be-music/player-engine';
-import type { RulesetId } from '@be-music/player-engine/ruleset';
-import { formatScoreReadout } from '../score-readout.ts';
+import { recordPlayFromSummary } from '@be-music/player-engine/records';
+import { gaugePercent, type RulesetId } from '@be-music/player-engine/ruleset';
+import { formatScoreReadout, shownPoorOf } from '../score-readout.ts';
 import { formatNotesProgress } from '../tui/hud.ts';
 import { resolveResultScreenActionFromKey, type ResultScreenAction } from './music-select-navigation.ts';
 import { formatPlayLevelLabel, formatPlayerLabel, formatRankLabel, truncateForDisplay } from './selection-format.ts';
@@ -41,7 +42,7 @@ export async function showResultScreen(
   const relativePath = relative(rootDir, played.chartPath).replaceAll('\\', '/');
   const titleLine = played.title ?? relativePath;
   const artistLine = played.artist ? `ARTIST ${played.artist}` : undefined;
-  const gaugeLine = formatGrooveGaugeResultLine(played.summary);
+  const gaugeLine = formatGrooveGaugeResultLine(played.summary, played.judgeRuleset);
 
   const inputCapture = beginRawInputCapture();
   process.stdout.write('\u001b[?25l');
@@ -66,7 +67,7 @@ export async function showResultScreen(
     lines.push(`NOTES ${formatNotesProgress(played.summary)}`);
     lines.push(formatScoreReadout(played.summary, played.judgeRuleset, 'EX-SCORE'));
     lines.push(
-      `PGREAT ${played.summary.perfect}  GREAT ${played.summary.great}  GOOD ${played.summary.good}  BAD ${played.summary.bad}  POOR ${played.summary.poor}`,
+      `PGREAT ${played.summary.perfect}  GREAT ${played.summary.great}  GOOD ${played.summary.good}  BAD ${played.summary.bad}  POOR ${shownPoorOf(played.summary, played.judgeRuleset)}`,
     );
     lines.push(`FAST ${played.summary.fast}  SLOW ${played.summary.slow}`);
     lines.push('');
@@ -109,13 +110,15 @@ export async function showResultScreen(
   });
 }
 
-function formatGrooveGaugeResultLine(summary: PlayerSummary): string | undefined {
+/** The gauge the play ended on, and whether it cleared: by the lamp its record keeps, which LR2 gives a full combo too. */
+function formatGrooveGaugeResultLine(summary: PlayerSummary, ruleset: RulesetId): string | undefined {
   const gauge = summary.gauge;
   if (!gauge) {
     return undefined;
   }
-  const status = gauge.cleared ? 'CLEAR' : 'FAILED';
-  return `GAUGE ${renderPlainGrooveGaugeBar(gauge.current, gauge.max, 24)} ${gauge.current.toFixed(2)}% ${status} TOTAL ${formatGrooveGaugeNumber(gauge.effectiveTotal)}`;
+  const { lamp } = recordPlayFromSummary(summary, 0, ruleset);
+  const status = lamp === 'FAILED' ? 'FAILED' : 'CLEAR';
+  return `GAUGE ${renderPlainGrooveGaugeBar(gauge.current, gauge.max, 24)} ${gaugePercent(gauge).toFixed(2)}% ${status} TOTAL ${formatGrooveGaugeNumber(gauge.effectiveTotal)}`;
 }
 
 function renderPlainGrooveGaugeBar(current: number, max: number, width: number): string {

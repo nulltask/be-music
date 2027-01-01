@@ -37,7 +37,7 @@ export function readBmsonConditionalBlocks(document: unknown): BmsonConditionalB
   return blocks.sort((left, right) => left.y - right.y);
 }
 
-/** The blocks as `bms.conditionalBlocks` lists them: the pulse as a measure, its fraction the position in it. */
+/** The blocks as `prepared.conditionalBlocks` lists them: the pulse as a measure, its fraction the position in it. */
 export function toConditionalBlocks(
   blocks: ReadonlyArray<BmsonConditionalBlockSource>,
   positionResolver: (y: number) => { measure: number; position: BeMusicPosition },
@@ -52,8 +52,8 @@ export function toConditionalBlocks(
 }
 
 /**
- * Takes the objects `push` adds to `json.events` as branch `branch` of block `block`: a `default` branch's objects stay
- * and are marked (`event.bmson.conditional`), the others move to `json.bmson.conditional.events`, tagged.
+ * Takes the objects `push` adds to `json.events` as branch `branch` of block `block`, each marked with it
+ * (`event.bmson.conditional`): a `default` branch's objects stay, the others move to `json.bmson.conditional.events`.
  */
 export function collectBmsonConditionalBranch(
   json: BeMusicJSON,
@@ -66,13 +66,8 @@ export function collectBmsonConditionalBranch(
   const added = json.events.splice(start);
   const conditional = json.bmson.conditional!;
   for (const event of added) {
-    if (isDefault) {
-      event.bmson = { ...event.bmson, conditional: { ...tag } };
-      json.events.push(event);
-    } else {
-      event.conditional = { ...tag };
-      conditional.events.push(event);
-    }
+    event.bmson = { ...event.bmson, conditional: { ...tag } };
+    (isDefault ? json : conditional).events.push(event);
   }
 }
 
@@ -82,21 +77,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Makes a bmson chart's `conditional_blocks` play as resolved BMS `#CONDITIONAL` blocks do with every branch kept:
- * tags the `default` branches' objects, adds the other branches' and lists the blocks in `bms.conditionalBlocks`.
+ * adds the objects of the other branches than `default`, tags those of all and lists the blocks in
+ * `prepared.conditionalBlocks`.
  * `json` is changed in place; it has no `bmson.conditional` afterwards, so a second call does nothing.
  */
 export function expandBmsonConditionalBranches(json: BeMusicJSON): void {
   const conditional = json.bmson.conditional;
   if (conditional === undefined) return;
   delete json.bmson.conditional;
+  for (const event of conditional.events) json.events.push(event);
   for (const event of json.events) {
     const tag = event.bmson?.conditional;
-    if (tag !== undefined) event.conditional = { ...tag };
+    if (tag !== undefined) event.prepared = { ...event.prepared, conditional: { ...tag } };
   }
-  for (const event of conditional.events) json.events.push(event);
   json.events.sort(
     (left, right) =>
       left.measure - right.measure || left.position[0] / left.position[1] - right.position[0] / right.position[1],
   );
-  json.bms.conditionalBlocks = conditional.blocks;
+  json.prepared = { ...json.prepared, conditionalBlocks: conditional.blocks };
 }

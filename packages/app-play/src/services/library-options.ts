@@ -11,11 +11,12 @@ import type {
 import type { BeatorajaThemeBundle, SkinFamilyId } from '@be-music/player-browser/skin';
 import type { BestRecord } from '@be-music/player-engine/records';
 import type { RulesetId } from '@be-music/player-engine/replay';
-import type { BrowseSnapshot, LibraryChart, LibraryCategorySources } from '@be-music/player-scene-model';
+import type { BrowseSnapshot, LibraryChart } from '@be-music/player-scene-model';
 import type { LR2PlaySkinMap, LR2Skin } from '@be-music/skin-lr2';
 import type { LoadingOverlayElements } from '../loading-overlay.ts';
-import type { PlayAppElements } from '../types.ts';
+import type { PlayAppElements, SkinFamilyOverride } from '../types.ts';
 import type { ChartDateBook } from './chart-additions.ts';
+import type { ScoreboardCaches } from './scoreboard-caches.ts';
 
 export interface LibraryServiceOptions {
   /** The loading overlay a URL load shows and every load reports its progress on, and the shell (`.playing`). */
@@ -29,7 +30,6 @@ export interface LibraryServiceOptions {
   readonly bemuseReplayGain?: () => boolean;
   /** The course maker, whose saved courses are listed in their own folders. */
   readonly courseMaker: Pick<CourseMaker, 'courses'>;
-  readonly showDiscovery: (offer: LibraryCategorySources['explore']) => void;
   /** The select screen the router keeps, on the stage or off it; `undefined` before the first. */
   readonly selectView: () => SelectScene | undefined;
   /** The kind of screen on the stage; `undefined` between screens. */
@@ -55,8 +55,13 @@ export interface LibraryServiceOptions {
   readonly resultSkin: () => LR2Skin | undefined;
   /** The beatoraja theme. */
   readonly beatorajaTheme: () => BeatorajaThemeBundle | undefined;
-  /** Confirms a detected skin before replacing any loaded theme; cancellation leaves charts importable. */
+  /** The skin family picked in the Options dialog. */
+  readonly skinFamily: () => SkinFamilyOverride;
+  /** Restores the selected family after a remembered folder loads. */
+  readonly restoreSkin: (families: ReadonlySet<SkinFamilyId>) => Promise<void>;
   readonly confirmSkinDrop: (families: ReadonlySet<SkinFamilyId>) => Promise<SkinFamilyId | undefined>;
+  /** What the Scoreboard's lists join, to hear of the player, their plays and the judge ruleset. */
+  readonly scoreboardCaches: ScoreboardCaches;
   /** The judge ruleset in force, whose records the Scoreboard's lists compare; LR2 when left out. */
   readonly judgeRuleset?: () => RulesetId;
   /** A chart's best record on this device, as far as it is known without hashing the chart. */
@@ -71,6 +76,11 @@ export interface LibraryLoadOrigin {
   readonly registryRows?: ReadonlyMap<string, string | undefined>;
   /** Refreshes an active select screen without interrupting other scenes. */
   readonly startup?: boolean;
+  /**
+   * A saved folder the player allowed to be read again: its skins return as at the start, without a prompt, and the
+   * cursor stays where it is.
+   */
+  readonly reconnect?: boolean;
   readonly showLibraryRoot?: boolean;
   readonly entries?: readonly FileSystemEntry[];
   /** Publish this subset while the first background refresh parses the full folder. */

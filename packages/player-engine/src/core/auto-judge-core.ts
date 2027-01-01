@@ -1,4 +1,3 @@
-import { toJudgeUs } from './judge-core-score.ts';
 import { retireDummyNotes, rewindDummyNotes } from './dummy-notes.ts';
 import { compareJudgedNotes } from './note-order.ts';
 import {
@@ -31,6 +30,7 @@ import {
 } from './judge-rules.ts';
 import { clampToReversal } from './judge-core-score.ts';
 import { applyJudgeToSummary } from './scoring.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * The judge core of AUTO play: every judgment resolves as a PGREAT when chart time reaches it — a tap note and a charge
@@ -43,6 +43,7 @@ import { applyJudgeToSummary } from './scoring.ts';
  * head, ahead of the judgment).
  */
 
+/** Everything about an AUTO play that stays fixed while it runs. As in `JudgeCoreConfig`, no field is optional. */
 export interface AutoJudgeConfig {
   ruleset: RulesetConfig;
   /** Judged notes, sorted by time. The core marks them `judged` (and sets `visibleUntilBeat` on long notes). */
@@ -50,19 +51,21 @@ export interface AutoJudgeConfig {
   landmineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
   /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
-  dummyNotes?: TimedPlayableNote[] | undefined;
+  dummyNotes: TimedPlayableNote[] | undefined;
+  /** The FREE ZONE notes of `17` and `27`, which are only drawn: a `#CONDITIONAL` block switches them with the others. */
+  freeZoneNotes: TimedPlayableNote[] | undefined;
   /** Lane channel → key label, for the trace's `key` field. */
   keyLabels: ReadonlyMap<string, string>;
   /** Skip building `trace` effects (see `JudgeCoreConfig.omitTraceEffects`). */
-  omitTraceEffects?: boolean;
+  omitTraceEffects: boolean;
   /**
    * Chart second of the LR2 negative-BPM reversal, when the chart has one (see `JudgeCoreConfig.reversalSeconds`).
    * AUTO play freezes there the same way: nothing at or past it is judged, and a play that ends with notes
    * outstanding empties the gauge.
    */
-  reversalSeconds?: number;
-  /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); absent for a chart without any. */
-  conditional?: ConditionalPlay;
+  reversalSeconds: number | undefined;
+  /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); `undefined` for a chart without any. */
+  conditional: ConditionalPlay | undefined;
 }
 
 export interface AutoJudgeState {
@@ -118,7 +121,7 @@ export function runAutoJudgeStep(state: AutoJudgeState, input: AutoJudgeInput, e
   if (input.kind !== 'finish' && state.config.conditional) {
     const { conditional } = state.config;
     let block = nextConditionalSeconds(conditional, state.conditionalCursor);
-    while (block !== undefined && toJudgeUs(block) <= toJudgeUs(input.nowSec)) {
+    while (block !== undefined && toMicroseconds(block) <= toMicroseconds(input.nowSec)) {
       const at = clampToReversal(state.config, block);
       applyDueJudgements(state, at, emit);
       if (input.kind === 'advance') drainPendingLongNotes(state, at, emit);
@@ -286,7 +289,10 @@ function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emi
   const safeReferenceSeconds = referenceSeconds + JUDGE_TIME_EPSILON_SECONDS;
   while (state.judgeCursor < scorableNotes.length) {
     const note = scorableNotes[state.judgeCursor]!;
-    if (note.seconds > safeReferenceSeconds || (block !== undefined && toJudgeUs(note.seconds) >= toJudgeUs(block))) {
+    if (
+      note.seconds > safeReferenceSeconds ||
+      (block !== undefined && toMicroseconds(note.seconds) >= toMicroseconds(block))
+    ) {
       break;
     }
     state.judgeCursor += 1;
@@ -343,7 +349,7 @@ function drainPendingLongNotes(state: AutoJudgeState, referenceSeconds: number, 
     const pending = pendingNotes[0]!;
     if (
       pending.endSeconds > safeReferenceSeconds ||
-      (block !== undefined && toJudgeUs(pending.endSeconds) >= toJudgeUs(block))
+      (block !== undefined && toMicroseconds(pending.endSeconds) >= toMicroseconds(block))
     ) {
       break;
     }

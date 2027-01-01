@@ -54,6 +54,6 @@ What each side does with the answers:
 
 ## Considered options
 
-- **Public HTTP APIs instead of bindings**: the Scoreboard's `/api/v1/charts/{fingerprint}` and the Registry's `/v0/charts/resolve` already exist. Calling them goes over the public network, through Cloudflare Access on the preview, and needs a request per chart, where a binding takes a page's charts at once.
+- **Public HTTP APIs instead of bindings**: the Scoreboard's `/api/public/v0/charts/{fingerprint}` and the Registry's `/v0/charts/resolve` already exist. Calling them goes over the public network, through Cloudflare Access on the preview, and needs a request per chart, where a binding takes a page's charts at once.
 - **Store each other's data**: the Registry could keep play counts and the Scoreboard track links, refreshed in the background. Pages would not wait on the other Worker, but both would show stale data and need new tables and refresh jobs. The time-limited call keeps the data fresh and bounds the wait.
 - **A third Worker that both call**: it would break the cycle, but it adds a deployment for calls each Worker answers from its own D1.

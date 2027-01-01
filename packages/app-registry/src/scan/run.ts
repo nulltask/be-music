@@ -1,6 +1,7 @@
 import { readBlob, type BlobBody } from '../storage/blob-read.ts';
 import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { addOnBaseForRelease } from '../drafts/add-ons.ts';
+import { currentManifestKey } from '../releases/manifest-path.ts';
 import { addOnAssetLookup } from './add-on-assets.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { sha256HexAsync, sha256HexOfBytes } from '@be-music/shared-utils/hash';
@@ -16,7 +17,8 @@ import {
   type JobRunner,
 } from '../jobs/runner.ts';
 import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
-import type { UploadSessionSource } from '../db/schema.ts';
+import { NextChange, runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { blobKey } from '../storage/blob-key.ts';
 import type { DraftConfig } from '../drafts/drafts.ts';
 import { queuePrepareAfterScan } from '../prepare/auto.ts';
@@ -58,14 +60,12 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
      where i.draft_id = ? and i.generation = ? order by i.path`,
   )
     .bind(draftId, generation)
-    .all<{
-      path: string;
-      r2_key: string;
-      size: number;
-      sha256: string | null;
-      source: UploadSessionSource;
-      modified_at: string | null;
-    }>();
+    .all<
+      Row<'upload_inventory', 'path'> &
+        Row<'upload_sessions', 'r2_key' | 'sha256' | 'source' | 'modified_at'> & {
+          size: Cell<'upload_sessions', 'expected_size'>;
+        }
+    >();
   const files: ScanFileInput[] = Array.from({ length: rows.results.length });
   const chartBytes = new Map<string, Uint8Array>();
   const readable = chartPathsToRead(rows.results);
@@ -125,10 +125,11 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
     await progress('analyze', 0, 1);
     const draft = await DB.prepare('select add_on_release_id from drafts where id = ?')
       .bind(job.draft_id)
-      .first<{ add_on_release_id: string | null }>();
+      .first<Row<'drafts', 'add_on_release_id'>>();
     const releaseId = draft?.add_on_release_id;
     const base = releaseId == null ? null : await addOnBaseForRelease(DB, releaseId);
-    const object = base === null ? null : await runner.env.ARTIFACTS?.get(base.manifest_key);
+    const object =
+      base === null ? null : await runner.env.ARTIFACTS?.get(currentManifestKey({ ...base, id: base.release_id }));
     if (releaseId != null && object == null) throw new PermanentJobError('The main BMS is no longer available.');
     const baseAssets = object == null ? undefined : addOnAssetLookup(await object.json<BMSReleaseManifestV0>());
     report = analyzeDraftFiles({ generation: job.generation, files, chartBytes, baseAssets });
@@ -143,18 +144,18 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
   const nextState = report.summary.errors > 0 ? 'NEEDS_FIX' : 'SCANNED';
   // The author may save the settings while the scan runs, so the update only lands on the settings it read: when they
   // changed meanwhile it reads them again.
-  let draft: { config_json: string; publisher_id: string } | null = null;
+  let draft: Row<'drafts', 'config_json' | 'publisher_id'> | null = null;
   let config: DraftConfig | undefined;
   for (let attempt = 0; config === undefined; attempt += 1) {
     draft = await DB.prepare(`select config_json, publisher_id from drafts where id = ?`)
       .bind(job.draft_id)
-      .first<{ config_json: string; publisher_id: string }>();
+      .first<Row<'drafts', 'config_json' | 'publisher_id'>>();
     if (draft === null) return 'superseded';
     const saved = JSON.parse(draft.config_json) as DraftConfig;
     const track = fillTrackInformation(saved.track, inferTrackInformation(report.charts));
     const next: DraftConfig = track === undefined ? saved : { ...saved, track };
-    const [moved] = await DB.batch([
-      DB.prepare(
+    const moved = await runChange(DB, {
+      change: DB.prepare(
         `update drafts set state = ?3, config_json = ?5, updated_at = ?4
          where id = ?1 and generation = ?2 and state = 'SCANNING' and config_json = ?6
            and exists (select 1 from jobs where id = ?7 and state = 'running' and attempts = ?8)`,
@@ -168,18 +169,26 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
         job.id,
         job.attempts,
       ),
-      DB.prepare(
+      next: new NextChange(
+        DB,
         `update jobs set state = 'succeeded', report_key = ?2, progress_json = ?3, lease_until = null, updated_at = ?4
-         where id = ?1 and state = 'running' and attempts = ?5 and changes() > 0`,
-      ).bind(job.id, key, JSON.stringify(report.summary), finished, job.attempts),
-      systemAudit(runner, job, 'draft.scan.finish', {
-        generation: job.generation,
-        state: nextState,
-        ...report.summary,
-        ...(track === undefined ? {} : { filled: Object.keys(track).filter((name) => !(name in (saved.track ?? {}))) }),
-      }),
-    ]);
-    if (moved!.meta.changes > 0) {
+         where id = ?1 and state = 'running' and attempts = ?5`,
+        [job.id, key, JSON.stringify(report.summary), finished, job.attempts],
+        {
+          records: [
+            systemAudit(runner, job, 'draft.scan.finish', {
+              generation: job.generation,
+              state: nextState,
+              ...report.summary,
+              ...(track === undefined
+                ? {}
+                : { filled: Object.keys(track).filter((name) => !(name in (saved.track ?? {}))) }),
+            }),
+          ],
+        },
+      ),
+    });
+    if (moved) {
       config = next;
       break;
     }

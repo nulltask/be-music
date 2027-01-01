@@ -17,7 +17,7 @@ test('mine REMOVE changes the shared judged/rendered mine list and leaves source
   const removed = preparePlaybackChart(resolved, { mineModifier: 'REMOVE' });
   expect(ordinary.landmineNotes).toHaveLength(3);
   expect(removed.landmineNotes).toEqual([]);
-  expect(removed.mineModifierChangeCount).toBe(3);
+  expect(removed.removedMines).toHaveLength(3);
   expect(removed.notes).toEqual(ordinary.notes);
   expect(removed.invisibleNotes).toEqual(ordinary.invisibleNotes);
   expect(removed.renderNotes).toBe(removed.notes);
@@ -26,9 +26,9 @@ test('mine REMOVE changes the shared judged/rendered mine list and leaves source
 
 test('REMOVE on a mine-free chart records zero actual changes; OFF retains every mine', () => {
   const resolved = resolveChart(parseChart('#BPM 120\n#00011:01', 'bms'));
-  expect(preparePlaybackChart(resolved, { mineModifier: 'REMOVE' }).mineModifierChangeCount).toBe(0);
+  expect(preparePlaybackChart(resolved, { mineModifier: 'REMOVE' }).removedMines).toHaveLength(0);
   const off = preparePlaybackChart(source(), { mineModifier: 'OFF' });
-  expect(off.mineModifierChangeCount).toBe(0);
+  expect(off.removedMines).toHaveLength(0);
   expect(off.landmineNotes).toHaveLength(3);
 });
 
@@ -220,6 +220,65 @@ test('restored generated mines retain original lanes after a recorded arrangemen
   ).toThrow(/mine lane/);
 });
 
+test('a recorded ADDMINE mine less than a microsecond off a source row stays off it', () => {
+  // Measure 2 starts 0.2 µs after beat 8, where the mine is. A cell of the row is open for the modifiers after this one.
+  const resolved = resolveChart(parseChart('#BPM 120\n#00102:1.0000001\n#00201:01', 'bms'), { playVariant: '7' });
+  expect(resolved.sampleTriggers[0]!.beat).toBeCloseTo(8.0000004, 9);
+  const { mines } = prepareMineModifier(resolved, 'NANASI_ADD', {
+    placements: [{ channel: '11', timeUs: 4_000_000, damage: 1 }],
+  });
+  expect(mines.map(({ beat, seconds }) => [beat, seconds])).toEqual([[8, 4]]);
+});
+
+test('a mine keeps its row where a very fast tempo puts several rows in one microsecond', () => {
+  const text = '#BPM 120\n#BPM01 1e12\n#BPM02 120\n#00108:01\n#00101:01010101\n#00208:02\n#00211:01';
+  const resolved = resolveChart(parseChart(text, 'bms'), { playVariant: '7' });
+  const { mines } = prepareMineModifier(resolved, 'ADD_BLANK', {});
+  const cells = mines.map(({ channel, beat }) => `${channel}:${beat}`);
+  // Measure 1 and the start of measure 2 are at 2 s: only the mines of the last of those rows go without their beat.
+  expect(mines.filter(({ recordsBeat }) => recordsBeat === true).map(({ beat }) => beat)).toEqual(
+    [4, 5, 6, 7].flatMap((beat) => Array.from({ length: 8 }, () => beat)),
+  );
+  const placementOf = ({ channel, seconds, beat, recordsBeat }: (typeof mines)[number]) => ({
+    channel,
+    timeUs: Math.round(seconds * 1e6),
+    damage: 10,
+    silent: true,
+    ...(recordsBeat === true ? { beat } : {}),
+  });
+  const placements = mines.map(placementOf);
+  const restored = prepareMineModifier(resolved, 'ADD_BLANK', { placements }).mines;
+  expect(restored.map(({ channel, beat }) => `${channel}:${beat}`)).toEqual(cells);
+  expect(restored.map(placementOf)).toEqual(placements);
+  // A beat that is not at the recorded time, or on no row, counts for nothing.
+  const shared = placements.find(({ timeUs }) => timeUs === 2_000_000)!;
+  const moved = [16, 4.5].map((beat) => ({ ...shared, beat }));
+  expect(prepareMineModifier(resolved, 'ADD_BLANK', { placements: moved }).mines.map(({ beat }) => beat)).toEqual([
+    8, 8,
+  ]);
+});
+
+test('a mine keeps its row under scroll REMOVE, which puts the rows of a very fast tempo at nearly one beat', () => {
+  const text = '#BPM 120\n#BPM01 1e12\n#BPM02 120\n#00108:01\n#00101:01010101\n#00208:02\n#00211:01';
+  const resolved = resolveChart(parseChart(text, 'bms'), { playVariant: '7' });
+  const options = { scrollModifier: 'REMOVE', mineModifier: 'ADD_BLANK', extraNoteDepth: 1 } as const;
+  const played = preparePlaybackChart(resolved, options);
+  const beats = [...new Set(played.landmineNotes.map(({ beat }) => beat))].filter((beat) => Math.abs(beat - 4) < 1e-9);
+  expect(beats).toHaveLength(5);
+  const mineModifierPlacements = played.landmineNotes.map(({ channel, seconds, beat, recordsBeat }) => ({
+    channel,
+    timeUs: Math.round(seconds * 1e6),
+    damage: 10,
+    silent: true,
+    ...(recordsBeat === true ? { beat } : {}),
+  }));
+  const restored = preparePlaybackChart(resolved, { ...options, mineModifierPlacements });
+  const cellsOf = ({ landmineNotes }: typeof played) => landmineNotes.map(({ channel, beat }) => `${channel}:${beat}`);
+  expect(cellsOf(restored)).toEqual(cellsOf(played));
+  // The mines fill every cell of the background sounds' rows, so EXTRA NOTE adds none.
+  expect(restored.notes).toHaveLength(played.notes.length);
+});
+
 test("nanasigroove's ADDMINE takes a chart with more notes than a call takes arguments", () => {
   const resolved = resolveChart(parseChart('#BPM 120\n#00011:01\n#00111:01', 'bms'), { playVariant: '7' });
   const note = resolved.notes[0]!;
@@ -240,4 +299,43 @@ test("nanasigroove's ADDMINE finds the measure of a mine among measures of any l
       placements: [{ channel: '11', timeUs: beat * 500_000, damage: 1 }],
     }).mines.map((mine) => mine.event.measure);
   expect([1, 2, 9, 10, 14, 14.5, 15, 23].map(measureAt)).toEqual([[0], [1], [1], [2], [3], [3], [4], [6]]);
+});
+
+test("a replay leaves the mines of LR2's ADD MINES to its seed, and the chart's own to the chart", () => {
+  const resolved = resolveChart(parseChart('#BPM 120\n#WAV00 m.wav\n#000D1:0A\n#00112:01', 'bms'), {
+    playVariant: '7',
+  });
+  const authored = { channel: '11', timeUs: 0, damage: resolved.mines[0]!.damage };
+  const added = { channel: '13', timeUs: 2_000_000, damage: 10, silent: true };
+  const byLR2 = { channel: '12', timeUs: 1_000_000, damage: 4, silent: true };
+  const restore = (lr2AddMines: boolean) =>
+    prepareMineModifier(resolved, 'ADD_RANDOM', { placements: [authored, byLR2, added], lr2AddMines });
+  // LR2's is between the rows, where beatoraja puts none.
+  expect(() => restore(false)).toThrow(/source timeline/);
+  const { mines, changes } = restore(true);
+  expect(mines.map((mine) => [mine.channel, mine.silent])).toEqual([
+    ['11', undefined],
+    ['13', true],
+  ]);
+  expect(mines[0]!.event).toBe(resolved.mines[0]!.event);
+  expect(changes).toBe(1);
+});
+
+test('a replay may lack the mines of the lanes whose mines went to the background', () => {
+  const resolved = resolveChart(parseChart('#BPM 120\n#000D6:0A\n#00119:01\n#00211:01', 'bms'), { playVariant: '7' });
+  const live = prepareMineModifier(resolved, 'ADD_NEAR');
+  const cells = (mines: typeof live.mines) => mines.map((mine) => `${mine.channel}@${mine.seconds}`);
+  expect(cells(live.mines)).toEqual(['19@0', '16@0', '18@2', '16@2', '12@4']);
+  const placements = live.mines
+    .filter((mine) => mine.channel !== '16')
+    .map((mine) => ({ channel: mine.channel, timeUs: mine.seconds * 1e6, damage: 10, silent: true }));
+  // The chart's own mine stays where it is without a placement: a later conversion can drop it, as the play's did.
+  expect(cells(prepareMineModifier(resolved, 'ADD_NEAR', { placements }).mines)).toEqual([
+    '19@0',
+    '16@0',
+    '18@2',
+    '12@4',
+  ]);
+  const restored = prepareMineModifier(resolved, 'ADD_NEAR', { placements, unrecordedLanes: new Set(['16']) });
+  expect(cells(restored.mines)).toEqual(cells(live.mines));
 });

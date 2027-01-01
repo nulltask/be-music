@@ -37,7 +37,14 @@ describe.each(RULESETS)('a nested block under %s', (judgeRuleset) => {
     expect(counts).toEqual({ ...NONE, pgreat: 2 });
     expect(replay.chart.conditionalBlocks).toEqual([
       { timeUs: 2_000_000, defaultBranch: 1, branch: 0 },
-      { timeUs: 2_000_000, defaultBranch: 1, branch: 2 },
+      {
+        timeUs: 2_000_000,
+        defaultBranch: 1,
+        branch: 2,
+        parent: { block: 0, branch: 1 },
+        // The choice of its parent closed it.
+        earlierTimes: [{ timeUs: 4_000_000, until: 0 }],
+      },
     ]);
   });
 
@@ -48,7 +55,7 @@ describe.each(RULESETS)('a nested block under %s', (judgeRuleset) => {
     expect(counts).toEqual({ ...NONE, pgreat: 3 });
     expect(replay.chart.conditionalBlocks).toEqual([
       { timeUs: 2_000_000, defaultBranch: 1, branch: 1 },
-      { timeUs: 4_000_000, defaultBranch: 1, branch: 1 },
+      { timeUs: 4_000_000, defaultBranch: 1, branch: 1, parent: { block: 0, branch: 1 } },
     ]);
   });
 

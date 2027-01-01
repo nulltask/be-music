@@ -1,3 +1,5 @@
+import type { GaugeName } from '../ruleset/gauge-id.ts';
+import type { RulesetId } from '../ruleset/ruleset-id.ts';
 import type { ScratchSpin } from './scratch-spin.ts';
 import type { ChartOptionState, LongNoteMode, TempoReversalPoint } from '@be-music/chart-model';
 import type { BmsonBGAFrame } from './bmson-bga.ts';
@@ -71,14 +73,14 @@ export interface PlayerGaugeSummary {
   /**
    * Ruleset-scoped gauge id — `'GROOVE'` / `'EASY'` / `'HARD'` / `'DEATH'` under LR2, `'NORMAL'` /
    * `'ASSIST-EASY'` / `'EX-HARD'` / `'HAZARD'` under beatoraja, `'ASSISTED-EASY'` / `'EX-HARD'` under That-Which-Must-Not-Be-Named.
-   * Free-form because each ruleset has its own line-up.
+   * A host's placeholder names the player's pick. `describeGauge` tells what kind of gauge the name is.
    */
-  type?: string;
+  type?: GaugeName;
   /**
    * The source whose gauge {@link type} names, when the play runs another source's gauge than the judge ruleset's own
    * (`'lr2:HARD'` under beatoraja judging, #1171). Absent: the judge ruleset's own.
    */
-  source?: 'lr2' | 'beatoraja' | 'dx' | 'plugout';
+  source?: RulesetId;
   /** True for gauges that fail at 0 % instead of clearing on a threshold (HARD / EX-HARD / HAZARD families). */
   survival?: boolean;
   /** True once a survival gauge bottomed out mid-play; the run keeps judging but can no longer clear. */
@@ -98,8 +100,8 @@ export interface PlayerUIFrameNote {
   invisible?: boolean;
   /** A KaleidBeat dummy note, long note, mine or potion: drawn, never judged. */
   dummy?: boolean;
-  /** A note of a KaleidBeat `#CONDITIONAL` branch the play is not taking: never drawn. */
-  conditionalHidden?: true;
+  /** A frame holds the notes in play only (`listNotesInPlay`), so the lists of every `#CONDITIONAL` branch do not fit. */
+  conditionalHidden?: never;
   /**
    * Long-note mode for the note's pair: `1` = LN (legacy long note), `2` = CN (charge note),
    * `3` = HCN (hell charge note). Only meaningful when `endBeat` is set. Undefined for tap
@@ -153,6 +155,10 @@ export interface PlayerUIFramePayload {
   summary: PlayerUIFrameSummary;
   /** The 2P player's summary of a two-player play (LR2 BATTLE); `summary` is the 1P player's. */
   summary2P?: PlayerUIFrameSummary;
+  /**
+   * The notes, mines and invisible objects in play, by beat. The arrays are the same from frame to frame until a
+   * `#CONDITIONAL` branch or a seek changes what is in play, which replaces all three.
+   */
   notes: PlayerUIFrameNote[];
   /** Authoritative HCN animation state; absent before a judge is created. */
   hcnLanes?: readonly PlayerHCNLaneState[];
@@ -243,7 +249,12 @@ export type PlayerUICommand =
   | { kind: 'hold-lane-until-beat'; channel: string; beat: number }
   | { kind: 'press-lane'; channel: string }
   | { kind: 'release-lane'; channel: string }
+  /**
+   * The POOR image shows from chart second `seconds`, for `DEFAULT_POOR_BGA_DISPLAY_SECONDS`. The engine alone decides
+   * which judgments show it (`showPoorBGA`), so a host only times it; a later judgment does not end it.
+   */
   | { kind: 'trigger-poor-bga'; seconds: number }
+  /** A seek took the play away from the miss: the POOR image is gone at once. */
   | { kind: 'clear-poor-bga' }
   /**
    * A long note's head was hit (or autoplayed) and the hold began. `beat` is the head's beat, which identifies the long
@@ -276,6 +287,41 @@ export interface PlayerUISignalBus {
   drainCommands: () => PlayerUICommand[];
 }
 
+/** The fields a published frame carries: every one of the payload, or this does not compile. */
+const FRAME_FIELDS = Object.keys({
+  chartText: true,
+  chartOptions: true,
+  keyBoundBGA: true,
+  bmsonBGA: true,
+  currentBeat: true,
+  currentSeconds: true,
+  displayBeat: true,
+  reversalSeconds: true,
+  reversalActivation: true,
+  totalSeconds: true,
+  summary: true,
+  summary2P: true,
+  notes: true,
+  hcnLanes: true,
+  judgedNoteCount: true,
+  landmineNotes: true,
+  invisibleNotes: true,
+  audioBackend: true,
+  activeAudioFiles: true,
+  activeAudioVoiceCount: true,
+  generation: true,
+  clock: true,
+} satisfies Record<keyof PlayerUIFramePayload, true>) as readonly (keyof PlayerUIFramePayload)[];
+
+/** Copies a field of `from`, which clears it when `from` has none. */
+function copyFrameField<Field extends keyof PlayerUIFramePayload>(
+  to: PlayerUIFramePayload,
+  from: PlayerUIFramePayload,
+  field: Field,
+): void {
+  to[field] = from[field];
+}
+
 export function createPlayerUISignalBus(initialFrame: PlayerUIFramePayload): PlayerUISignalBus {
   const frameTick = signal(0);
   const commandTick = signal(0);
@@ -283,28 +329,7 @@ export function createPlayerUISignalBus(initialFrame: PlayerUIFramePayload): Pla
   const commandQueue: PlayerUICommand[] = [];
 
   const publishFrame = (frame: PlayerUIFramePayload): void => {
-    frameState.chartText = frame.chartText;
-    frameState.chartOptions = frame.chartOptions;
-    frameState.keyBoundBGA = frame.keyBoundBGA;
-    frameState.bmsonBGA = frame.bmsonBGA;
-    frameState.currentBeat = frame.currentBeat;
-    frameState.currentSeconds = frame.currentSeconds;
-    frameState.displayBeat = frame.displayBeat;
-    frameState.reversalSeconds = frame.reversalSeconds;
-    frameState.reversalActivation = frame.reversalActivation;
-    frameState.totalSeconds = frame.totalSeconds;
-    frameState.summary = frame.summary;
-    frameState.summary2P = frame.summary2P;
-    frameState.notes = frame.notes;
-    frameState.hcnLanes = frame.hcnLanes;
-    frameState.judgedNoteCount = frame.judgedNoteCount;
-    frameState.landmineNotes = frame.landmineNotes;
-    frameState.invisibleNotes = frame.invisibleNotes;
-    frameState.audioBackend = frame.audioBackend;
-    frameState.activeAudioFiles = frame.activeAudioFiles;
-    frameState.activeAudioVoiceCount = frame.activeAudioVoiceCount;
-    frameState.generation = frame.generation;
-    frameState.clock = frame.clock;
+    for (const field of FRAME_FIELDS) copyFrameField(frameState, frame, field);
     frameTick(frameTick() + 1);
   };
 

@@ -1,5 +1,18 @@
 # @be-music/service-avatar
 
+## 0.3.0
+
+### Minor Changes
+
+- 98d4e36: Add `generateHandle`, which makes the handle of a new account from an adjective, a noun and four digits (`happy_note_0427`). Accounts and the Scoreboard share it.
+- e53b90d: Export `normalizeHandle`, `normalizeDisplayName` and `DISPLAY_NAME_MAX`, the rules for a player's handle and display name. The Dashboard and the Scoreboard each had a copy, so one could have come to store a name the other refuses.
+- f8f5d19: The generated avatar of an account is now a signal flag, a few large straight-edged fields in three colours, instead of a turntable. The new `generatedTeamAvatarSVG` draws a Team's: a flag on a crest, so a Team reads apart from a person by the picture as well as by its outline. `GENERATED_AVATAR_VERSION` changes with it, so caches fetch the new pictures.
+
+### Patch Changes
+
+- 50c9a44: The version in the address of a generated avatar is now `g0`, so browsers fetch the picture again once.
+- Updated dependencies: `@be-music/shared-utils@0.10.0`
+
 ## 0.2.0
 
 ### Minor Changes

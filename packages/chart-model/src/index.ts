@@ -95,6 +95,8 @@ export {
   type StopBeatWindow,
 } from './timelines.ts';
 
+export { countBmsonBarLines, createBmsonLinePulses } from './bmson-bar-lines.ts';
+
 export {
   resolvePoorBGAMode,
   type PoorBGAMode,
@@ -121,6 +123,7 @@ export {
   detectFootPedal,
   hasFootPedalPath,
   resolveChart,
+  resolveChartTotal,
   type ResolveChartOptions,
   type ScoredNoteCount,
   type ResolvedChart,
@@ -175,12 +178,14 @@ export {
   type FingerprintTimelineType,
   type FingerprintTotal,
 } from './fingerprint.ts';
+export { countBeatorajaNote } from './beatoraja-note-count.ts';
 export { resolveChartMainBPM, type MainBPMChart } from './main-bpm.ts';
 export { canonicalizeJSONValue } from './fingerprint-document.ts';
 export { sha256Hex } from '@be-music/shared-utils/hash';
 
 export {
   compareEvents,
+  compareLineOrders,
   sortEventsInPlace,
   createBeatResolver,
   eventToBeat,
@@ -227,7 +232,25 @@ export {
   type BMDSoundRender,
   type BMDSynthesisPlan,
 } from './bmd-synthesis.ts';
+export {
+  createSoundVoiceResolver,
+  listAutoPlaySounds,
+  listPlayedVolumeChanges,
+  type SoundVoiceResolver,
+} from './sound-playback.ts';
 export { createMIDIFileEvent, midiFileSampleKey, resolveChartMIDIFile, type ChartMIDIFile } from './midi-file.ts';
+export {
+  chartVideoFileKey,
+  needsVideoFrameRate,
+  reduceVideoColors,
+  resolveChartVideoFile,
+  resolveVideoColorDepth,
+  resolveVideoFilePlayback,
+  resolveVideoFilePosition,
+  type ChartVideoFile,
+  type VideoColorDepth,
+  type VideoFilePlayback,
+} from './video-file.ts';
 export { resolvePotionRecovery } from './potion-dummy-notes.ts';
 export {
   detectBGAOverflow,
@@ -250,7 +273,14 @@ export { resolveBMSSubartist } from './subartist.ts';
 export { resolveChartReferenceBPM } from './reference-bpm.ts';
 export { buildChartTextTimeline, pickChartText, type ChartTextCue, type ChartTextTimeline } from './chart-text.ts';
 export { collectBmsWAVPlaybackModifiers, resolveBmsWAVPlayback, type BmsWAVPlaybackModifiers } from './wav-playback.ts';
+export { readLR2ObjectKind, type LR2ObjectKind } from './lr2-channels.ts';
 export { wavNameBytePrefixOfText } from './wav-name-bytes.ts';
+export {
+  keepWAVDeclarations,
+  listWAVDeclarations,
+  mergeBranchWAVDeclarations,
+  type WAVDeclaration,
+} from './wav-lines.ts';
 export {
   buildBGAOpacityTimelines,
   pickBGAOpacity,
@@ -334,7 +364,6 @@ export {
   compileChartPlayOptions,
   hasChartPlayOptions,
   isChartPlayOptionDeclaration,
-  isLegacyChartPlayOptionProgram,
   parseChartPlayOption,
   playerChartPlayOptionsOf,
   withPlayerChartPlayOptions,
@@ -362,7 +391,6 @@ export {
   CHART_HIDDEN_FADE,
   CHART_HIDDEN_OPTIONS,
   CHART_VISUAL_OPTION_FIELDS,
-  chartVisualOptionFieldsOf,
   hasChartVisualOptions,
   isChartVisualOptionValue,
   parseChartVisualOption,
@@ -439,3 +467,9 @@ export {
   resolveChartBGAKey,
   type ChartAssetLookup,
 } from './asset-resolution.ts';
+export {
+  openChartFolder,
+  type ChartFolder,
+  type FindChartFileOptions,
+  type FindChartSoundOptions,
+} from './node-chart-folder.ts';

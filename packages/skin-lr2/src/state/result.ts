@@ -1,11 +1,5 @@
 import { resolveLR2ClearOptions, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
-import {
-  isRulesetId,
-  resolveClearLamp,
-  resolveResultJudgments,
-  type ClearLamp,
-  type GaugeType,
-} from '@be-music/player-engine/ruleset';
+import { describeGauge, isRulesetId, resolveResultJudgments } from '@be-music/player-engine/ruleset';
 import { isAutoPlayResult, type PlayOptions, type PlayResult, type PlaySide } from '@be-music/player-scene-model';
 import { LR2_BARGRAPH, LR2_NUM, LR2_OP, LR2_SLIDER, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
 import { isLR2RankingPlaceImproved, lr2UnansweredNumber, type LR2BestRecord } from './chart-facts.ts';
@@ -38,7 +32,7 @@ import {
   resolveLR2SongSceneText,
   type LR2SongSceneInput,
 } from './song-scene.ts';
-import { lr2RecordAfter, resolveLR2UpdateNumber, resolveLR2UpdateOps } from './updates.ts';
+import { lr2RecordAfter, resolveLR2UpdateNumber, resolveLR2UpdateOps, type LR2PlayedStats } from './updates.ts';
 
 /**
  * What the LR2 result screen shows: a play's result, the course it belongs to, what the player has on the chart and the
@@ -107,26 +101,14 @@ export function showsLR2RankingCounts(skin: {
 }
 
 /** A result as LR2 keeps the player's status after a play. */
-function resultStats(result: PlayResult): LR2PlayerStats {
-  return lr2PlayerStats(resolveResultJudgments(result), {
+function resultStats(result: PlayResult): LR2PlayedStats {
+  const stats = lr2PlayerStats(resolveResultJudgments(result), {
     // No running combo on the result: the stock skin's max-combo panel falls back to number 104.
     combo: result.maxCombo,
     maxCombo: result.maxCombo,
     gauge: result.gauge,
   });
-}
-
-/** The play's lamp, else the one clear-lamp rule over its result. */
-function resultLamp(result: PlayResult): ClearLamp {
-  return (
-    result.lamp ??
-    resolveClearLamp({
-      cleared: result.cleared,
-      score: result.score,
-      ...(result.gaugeType !== undefined ? { gauge: result.gaugeType } : {}),
-      ...(result.judgeRuleset !== undefined ? { ruleset: result.judgeRuleset } : {}),
-    })
-  );
+  return { ...stats, missCount: result.missCount };
 }
 
 /** The result as LR2 keeps it: the play, both players' slots, the paces and the record before and after. */
@@ -134,7 +116,7 @@ interface ResultScene {
   /** The input with the best record the play leaves, which every best-record id reads. */
   readonly input: LR2ResultInput;
   /** The player's own play, whichever slot it is in. */
-  readonly own: LR2PlayerStats;
+  readonly own: LR2PlayedStats;
   /** The first and second players as they are drawn: swapped on a flipped result. */
   readonly player: LR2PlayerStats;
   readonly second: LR2PlayerStats;
@@ -155,10 +137,11 @@ function resultScene(source: LR2ResultInput): ResultScene {
       : target !== undefined
         ? lr2TargetStats(target.exScore, own.rateNotes, own.total)
         : lr2EmptyStats(own.total);
-  // An AUTO play saves nothing. A replay's play is one of the record's already, so it stands for a record not passed.
-  const saved = !isAutoPlayResult(result) && (result.fromReplay !== true || before === undefined);
-  const lamp = resultLamp(result);
-  const { replay } = result;
+  // An AUTO play and a practice save nothing. A replay's play is one of the record's already, so it stands for a record
+  // not passed.
+  const saved =
+    !isAutoPlayResult(result) && result.practice !== true && (result.fromReplay !== true || before === undefined);
+  const { lamp, replay } = result;
   const ruleset =
     result.judgeRuleset !== undefined && isRulesetId(result.judgeRuleset) ? result.judgeRuleset : undefined;
   const policy = replay !== undefined ? resolveReplayRecordPolicy(replay, ruleset) : undefined;
@@ -190,8 +173,9 @@ function resultScene(source: LR2ResultInput): ResultScene {
 /** The options the result was played with: those passed, with what the result itself says of the gauges and players. */
 function resultOptions(input: LR2ResultInput): Partial<PlayOptions> {
   const { result } = input;
-  const gauge1P = result.gaugeType as GaugeType | undefined;
-  const gauge2P = result.secondPlayer?.gaugeType as GaugeType | undefined;
+  // The result names the gauge by its ruleset's id (`HAZARD`, `NORMAL`), which LR2's options do not have.
+  const gauge1P = describeGauge(result.gaugeType)?.lr2;
+  const gauge2P = describeGauge(result.secondPlayer?.gaugeType)?.lr2;
   return {
     ...(result.secondPlayer !== undefined ? { battleMode: 'TWO-PLAYER' as const } : {}),
     ...input.options,

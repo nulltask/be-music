@@ -1,3 +1,5 @@
+import type { Row } from '../db/rows.ts';
+
 /** Why a file a recipe's extension names is delivered as it is. */
 export type KeptReason = 'not-convertible' | 'conversion-failed' | 'not-smaller';
 
@@ -10,12 +12,7 @@ const SOURCES_PER_QUERY = 90;
 /** Pointers written in one batch: a job that dies loses at most this many, which its rerun converts again. */
 export const DERIVED_WRITE_BATCH = 50;
 
-interface DerivedRow {
-  source_sha256: string;
-  sha256: string | null;
-  size: number | null;
-  kept: KeptReason | null;
-}
+type DerivedRow = Row<'derived_files', 'source_sha256' | 'sha256' | 'size' | 'kept'>;
 
 /** The pointers a recipe has for these sources, by the source's SHA-256, in one round trip. */
 export async function loadDerivedPointers(

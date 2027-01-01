@@ -6,17 +6,23 @@
  * and the live note it matches cross their judgment lines together.
  *
  * It writes its lane effects into the play's own maps under its 2P lanes (which a single-play chart never uses), and
- * gives the view a playfield that adds its lanes, notes and HUD to the live play's ({@link SidePlayfieldGhost.present}).
+ * gives the view a playfield that adds its lanes and notes to the live play's ({@link SidePlayfieldGhost.present}).
  * The live play's arrays and state are never touched, so the engine judges and records only the live notes.
  */
 
 import type { TimingResolver } from '@be-music/chart-model';
-import type { TimedLandmineNote, TimedPlayableNote } from '@be-music/player-engine/display';
-import { resolveLR2MoneyScore, createEmptyScore, type ScoreSummary } from '@be-music/player-engine/ruleset';
+import type { MineInPlay, NoteInPlay } from '@be-music/player-engine/display';
+import {
+  createEmptyScore,
+  poorCountsEmptyPoors,
+  resolveDisplayedPoor,
+  resolveLR2MoneyScore,
+  type ScoreSummary,
+} from '@be-music/player-engine/ruleset';
 import { createPlayState, type PlayState } from '@be-music/player-scene-model';
 import type { BeMusicJudgmentKind } from '../../../skin/be-music/types.ts';
 import type { PlayfieldRuntime, RuntimeMineNote, RuntimeNote } from '../../../view/shared/playfield/context.ts';
-import { selectNotesInPlay, type NotesInPlayContext } from '../notes-in-play.ts';
+import type { SecondPlayerStanding } from '../../../view/types.ts';
 import type { PlayJudgeSideState } from '../play-presentation.ts';
 import type { GhostPresentation } from './ghost.ts';
 import { toGhostChannel, type GhostSide } from './ghost-side.ts';
@@ -40,9 +46,9 @@ export interface SidePlayfieldGhostTarget {
 }
 
 /** The live chart the ghost's notes are placed on: its notes (for their beats) and its timing. */
-export interface GhostFieldChart extends NotesInPlayContext {
-  readonly notes: readonly TimedPlayableNote[];
-  readonly mineNotes: readonly TimedLandmineNote[];
+export interface GhostFieldChart {
+  readonly notes: readonly NoteInPlay[];
+  readonly mineNotes: readonly MineInPlay[];
   readonly timingResolver: Pick<TimingResolver, 'beatToSeconds'> | undefined;
 }
 
@@ -107,13 +113,12 @@ export interface GhostField {
 /** Places `timeline`'s notes and mines on the ghost's lanes of the live chart `chart`. */
 export function buildGhostField(timeline: GhostTimeline, chart: GhostFieldChart): GhostField {
   const points: { seconds: number; beat: number }[] = [];
-  // The notes of the `#CONDITIONAL` branches not in play sit on the clocks of their own branches.
-  for (const note of selectNotesInPlay(chart, chart.notes)) {
+  for (const note of chart.notes) {
     points.push({ seconds: note.seconds, beat: note.beat });
     if (note.endSeconds !== undefined && note.endBeat !== undefined)
       points.push({ seconds: note.endSeconds, beat: note.endBeat });
   }
-  for (const mine of selectNotesInPlay(chart, chart.mineNotes)) points.push({ seconds: mine.seconds, beat: mine.beat });
+  for (const mine of chart.mineNotes) points.push({ seconds: mine.seconds, beat: mine.beat });
   const beatAt = createSecondsToBeat(points, chart.timingResolver);
   // The view reads nothing of a note's source event; any of the chart's keeps the type whole.
   const event = chart.notes[0]?.event ?? chart.mineNotes[0]?.event;
@@ -173,7 +178,8 @@ export class SidePlayfieldGhost implements GhostPresentation {
   private settleCursor = 0;
   private judgmentCursor = 0;
   private inputCursor = 0;
-  private secondPlayer: { score: ScoreSummary; playState: PlayState; name?: string } | undefined;
+  /** The ghost's figures at its last judgment, as the 2P player's. */
+  public second: SecondPlayerStanding;
   private readonly name: string | undefined;
   private merged: { notes: RuntimeNote[]; liveNotes: readonly RuntimeNote[] } | undefined;
   private mergedDraw: { notes: RuntimeNote[]; liveNotes: readonly RuntimeNote[] } | undefined;
@@ -193,7 +199,7 @@ export class SidePlayfieldGhost implements GhostPresentation {
     this.side = side;
     this.target = target;
     this.place(field);
-    this.secondPlayer = this.resolveSecondPlayer(-1);
+    this.second = this.resolveSecondPlayer(-1);
   }
 
   public update(seconds: number, nowMs: number): void {
@@ -233,7 +239,7 @@ export class SidePlayfieldGhost implements GhostPresentation {
         this.target.bombJudge.set(channel, step.judgment);
       }
     }
-    if (this.judgmentCursor !== before) this.secondPlayer = this.resolveSecondPlayer(this.judgmentCursor - 1);
+    if (this.judgmentCursor !== before) this.second = this.resolveSecondPlayer(this.judgmentCursor - 1);
   }
 
   public present(play: PlayfieldRuntime): PlayfieldRuntime {
@@ -258,7 +264,7 @@ export class SidePlayfieldGhost implements GhostPresentation {
       drawNotes,
       maxLongNoteBeatSpan: Math.max(play.maxLongNoteBeatSpan, this.maxLongNoteBeatSpan),
       mineNotes: this.mergedMines.mines,
-      secondPlayer: this.secondPlayer,
+      twoPlayer: true,
       ghostSide: '2P',
     });
   }
@@ -302,10 +308,10 @@ export class SidePlayfieldGhost implements GhostPresentation {
       this.target.laneReleasedAt.delete(channel);
     }
     this.target.judgeSideState['2P'] = { judge: '', until: 0, combo: 0 };
-    this.secondPlayer = this.resolveSecondPlayer(-1);
+    this.second = this.resolveSecondPlayer(-1);
   }
 
-  private resolveSecondPlayer(index: number): { score: ScoreSummary; playState: PlayState; name?: string } {
+  private resolveSecondPlayer(index: number): SecondPlayerStanding {
     const step = index >= 0 ? this.timeline.judgments[index] : undefined;
     const counts = step?.counts;
     const score: ScoreSummary = {
@@ -323,7 +329,7 @@ export class SidePlayfieldGhost implements GhostPresentation {
       exScore: step?.exScore ?? 0,
     };
     score.score = this.timeline.ruleset === 'lr2' ? resolveLR2MoneyScore(score) : score.exScore;
-    const playState: PlayState = {
+    const state: PlayState = {
       ...createPlayState(),
       gaugeType: this.timeline.gaugeType,
       gauge: step?.gauge ?? this.timeline.judgments[0]?.gauge ?? 0,
@@ -331,6 +337,10 @@ export class SidePlayfieldGhost implements GhostPresentation {
       combo: step?.combo ?? 0,
       maxCombo: step?.maxCombo ?? 0,
     };
-    return { score, playState, ...(this.name !== undefined ? { name: this.name } : {}) };
+    return {
+      state,
+      score: { ...score, shownPoor: resolveDisplayedPoor(score, poorCountsEmptyPoors(this.timeline.ruleset)) },
+      ...(this.name !== undefined ? { name: this.name } : {}),
+    };
   }
 }

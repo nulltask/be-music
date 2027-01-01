@@ -15,7 +15,6 @@ export default defineConfig({
       'cli-path': 'src/cli-path.ts',
       log: 'src/log.ts',
       'optional-node-module': 'src/optional-node-module.ts',
-      path: 'src/path.ts',
       pcm: 'src/pcm.ts',
       png: 'src/png.ts',
       workerize: 'src/workerize.ts',

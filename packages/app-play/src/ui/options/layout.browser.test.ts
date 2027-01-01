@@ -7,10 +7,10 @@ import { buildAudioFolder, refreshLoudnessOffsetVisibility } from './audio.ts';
 import { refreshCompressorStageVisibility } from './compressor.ts';
 import { OptionsDialog } from './index.ts';
 import { OptionLayout, parseOptionsLayout } from './layout.ts';
-import { rebuildSkinSettingsFolder } from './skin.ts';
+import { rebuildSkinFamilyPicker, rebuildSkinSettingsFolder } from './skin.ts';
 import { rebuildBeatorajaSkinPickers } from './skin-pickers.ts';
 import { runtimeOptionDefaults } from './runtime-defaults.ts';
-import { storedSkinSettings } from '../../skin-settings.ts';
+import { SkinSettingsStore } from '../../skin-settings.ts';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -20,11 +20,11 @@ function mount(pages: unknown[]) {
   dialog.append(content);
   document.body.append(dialog);
   const gui = OptionFolder.dialog(dialog, content, 'Options');
-  const layout = new OptionLayout(parseOptionsLayout({ version: 1, tabs: 'options', pages }), gui, vi.fn());
+  const layout = new OptionLayout(parseOptionsLayout({ version: 0, tabs: 'options', pages }), gui, vi.fn());
   return { dialog, gui, layout, tabs: layout.tabs('options'), place: layout.place.bind(layout) };
 }
 
-test('keyboard navigation and the LR2 shortcut respect a page omitted by the layout', async () => {
+test('keyboard navigation skips a page omitted by the layout, and the LR2 shortcut shows its folder', async () => {
   const mounted = mount([
     { title: 'Play', items: [] },
     {
@@ -38,8 +38,6 @@ test('keyboard navigation and the LR2 shortcut respect a page omitted by the lay
   const setting = place('glow').addBinding({ glow: true }, 'glow', { label: 'Glow' });
   const menu = mounted as unknown as OptionsDialog;
 
-  OptionsDialog.prototype.openLR2ManiaOptions.call(menu);
-  expect(dialog.open).toBe(false);
   expect(tabs.pages[1]!.element.hidden).toBe(true);
   tabs.select(1);
   expect(tabs.pages[1]!.element.hidden).toBe(true);
@@ -51,8 +49,9 @@ test('keyboard navigation and the LR2 shortcut respect a page omitted by the lay
   expect(document.activeElement?.textContent?.trim()).toBe('Audio');
   expect(setting.element.getClientRects().length).toBe(0);
 
-  tabs.omitPage(1, false);
+  gui.expanded = false;
   OptionsDialog.prototype.openLR2ManiaOptions.call(menu);
+  expect(dialog.open).toBe(true);
   expect(tabs.pages[1]!.element.hidden).toBe(false);
   expect(setting.element.getClientRects().length).toBeGreaterThan(0);
 });
@@ -123,7 +122,7 @@ test('rebuilding the skin controls replaces only the relocated group and preserv
   const menu = {
     ...mounted,
     skinSettingRows: [],
-    skinSettings: storedSkinSettings(),
+    skinSettings: new SkinSettingsStore(),
     deps: { beMusicSkin: () => skin },
   } as unknown as OptionsDialog;
   rebuildSkinSettingsFolder.call(menu);
@@ -389,6 +388,7 @@ test('resetting the loaded beatoraja skin section removes the override and selec
   const liveSwitch = vi.fn();
   const menu = {
     ...mounted,
+    guiState: { beatorajaSkinPaths: Object.fromEntries(overrides) },
     beatorajaSkinPickerFolder: folder,
     beatorajaSkinPickerControllers: new Map(),
     beatorajaSkinOverridesByType: overrides,
@@ -403,6 +403,22 @@ test('resetting the loaded beatoraja skin section removes the override and selec
   expect(picker.selectedOptions[0]?.textContent).toContain('Custom');
   folder.element.querySelector<HTMLButtonElement>('.options-section-reset button')!.click();
   expect(overrides.has(type)).toBe(false);
+  expect(menu.guiState.beatorajaSkinPaths).toEqual({});
   expect(picker.selectedOptions[0]?.textContent).toContain('Default');
   expect(liveSwitch).toHaveBeenCalledExactlyOnceWith(type, base.entryPath, [base, other]);
+});
+
+test.each(['default', 'lr2', 'beatoraja'])('keeps %s selected while folders load', (family) => {
+  const mounted = mount([{ title: 'Skin', items: [{ option: 'skinFamilyOverride', kind: 'select' }] }]);
+  const menu = {
+    ...mounted,
+    guiState: { skinFamilyOverride: family },
+    deps: {
+      familyDispatchState: () => ({ playSkins: {} }),
+      beatorajaTheme: () => undefined,
+    },
+  } as unknown as OptionsDialog;
+  rebuildSkinFamilyPicker.call(menu);
+  expect(menu.guiState.skinFamilyOverride).toBe(family);
+  expect(menu.activeSkinSystem).toBe(family);
 });

@@ -1,3 +1,4 @@
+import { createReplayRules } from '@be-music/player-engine/replay';
 import { describe, expect, it } from 'vite-plus/test';
 import type { BeMusicResultData } from './result-data.ts';
 import {
@@ -38,6 +39,33 @@ describe('resolveResultLamp', () => {
 
   it('reads CLEAR for a play that stopped before its last note', () => {
     expect(resolveResultLamp({ cleared: true, score: score({ perfect: 60 }) })).toBe('CLEAR');
+  });
+});
+
+describe('resolveResultLamp of a play that says its lamp', () => {
+  const allPGreat = score({ perfect: 100, exScore: 200 });
+
+  it('keeps to the lamp where the judgments alone would tell a better one', () => {
+    // A full combo with an assisted option, under LR2, beatoraja and DX Mode.
+    for (const lamp of ['EASY', 'LIGHT_ASSIST_EASY', 'ASSIST_EASY'] as const)
+      expect(resolveResultLamp({ cleared: true, lamp, score: allPGreat })).toBe('CLEAR');
+    // A 9 KEY course whose combo two empty POORs cut.
+    expect(resolveResultLamp({ cleared: true, lamp: 'NORMAL', score: score({ perfect: 100, emptyPoor: 2 }) })).toBe(
+      'CLEAR',
+    );
+  });
+
+  it('reads a full combo of nothing but PGREATs as PERFECT, whether or not its ruleset has a lamp for it', () => {
+    expect(resolveResultLamp({ cleared: true, lamp: 'FULL_COMBO', score: allPGreat })).toBe('PERFECT');
+    expect(resolveResultLamp({ cleared: true, lamp: 'MAX', score: allPGreat })).toBe('PERFECT');
+    const withGreats = score({ perfect: 90, great: 10 });
+    expect(resolveResultLamp({ cleared: true, lamp: 'FULL_COMBO', score: withGreats })).toBe('FULL COMBO');
+    expect(resolveResultLamp({ cleared: true, lamp: 'PERFECT', score: withGreats })).toBe('FULL COMBO');
+  });
+
+  it('reads the other lamps as CLEAR or FAILED', () => {
+    expect(resolveResultLamp({ cleared: true, lamp: 'EX_HARD', score: score({ bad: 1 }) })).toBe('CLEAR');
+    expect(resolveResultLamp({ cleared: false, lamp: 'FAILED', score: allPGreat })).toBe('FAILED');
   });
 });
 
@@ -104,8 +132,15 @@ describe('resolveResultPlayTag', () => {
     play: Partial<NonNullable<BeMusicResultData['replay']>['play']> = {},
   ): NonNullable<BeMusicResultData['replay']> =>
     ({
-      chart: { notes: [{ id: 0, channel: '11', type: 'normal', timeUs: 0 }] },
-      play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
+      chart: { notes: [{ channel: '11', type: 'normal', timeUs: 0 }] },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        end: { reason: 'complete' },
+        ...play,
+      },
     }) as unknown as NonNullable<BeMusicResultData['replay']>;
 
   it('tags a full AUTO play, by its flag or by the mode of the replay it recorded', () => {
@@ -114,8 +149,14 @@ describe('resolveResultPlayTag', () => {
   });
 
   it('tags a play whose replay used an assisted option', () => {
-    expect(resolveResultPlayTag({ replay: replay({ autoScratch: true }) })).toBe('ASSIST');
+    expect(resolveResultPlayTag({ replay: replay({ autoScratch: { p1: true, p2: true } }) })).toBe('ASSIST');
     expect(resolveResultPlayTag({ replay: replay({ judgeWindowOverrideMs: 50 }) })).toBe('ASSIST');
+  });
+
+  it('goes by what the result says of the play, which a replay played back has no recorded replay for', () => {
+    expect(resolveResultPlayTag({ assisted: true })).toBe('ASSIST');
+    expect(resolveResultPlayTag({ assisted: false, replay: replay({ judgeWindowOverrideMs: 50 }) })).toBeUndefined();
+    expect(resolveResultPlayTag({ assisted: true, autoPlay: true })).toBe('AUTO PLAY');
   });
 
   it('leaves a plain play untagged, and a play without a replay that was not AUTO', () => {
@@ -164,7 +205,7 @@ describe('resolveResultCourseCard', () => {
       course: { ...course, kind: 'expert' },
       courseRun: { stagesPlayed: 3, trophy: 'goldmedal' },
     });
-    expect(card?.kind).toBe('COURSE');
+    expect(card?.kind).toBe('EXPERT');
     expect(card?.detail).toBe('3 / 3 STAGES · goldmedal');
   });
 

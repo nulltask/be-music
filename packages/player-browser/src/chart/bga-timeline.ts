@@ -7,8 +7,12 @@ import {
   pickBGATint,
   type BGAOpacityTimelines,
   type BGATimelines,
+  type ChartVideoFile,
   type TimingResolver,
+  type VideoFilePlayback,
   buildBGATimelines,
+  chartVideoFileKey,
+  resolveChartVideoFile,
 } from '@be-music/chart-model';
 import { pickActiveBGACue as pickActiveCoreBGACue } from '@be-music/player-engine/display';
 
@@ -45,6 +49,11 @@ export function toBrowserBGATimeline(timelines: BGATimelines): {
     layer2: timelines.layer2.map(toBrowserBGACue),
     poor: timelines.poor.map(toBrowserBGACue),
   };
+}
+
+/** The cue that starts the video `chart` plays by itself (`#VIDEOFILE` or `#MOVIE`) at the head of the chart. */
+export function chartVideoFileCue(chart: BeMusicJSON): BGACue | undefined {
+  return resolveChartVideoFile(chart) === undefined ? undefined : { seconds: 0, bmpKey: chartVideoFileKey() };
 }
 
 export function collectBGATextureLoadKeys(
@@ -175,6 +184,8 @@ export function resolveOverflowBGAImageRect(
 export interface ActiveBGAKeys {
   opacity?: Record<keyof BGAOpacityTimelines, number>;
   tint?: Record<keyof BGAOpacityTimelines, number>;
+  /** The chart's `#VIDEOFILE`, under every other plane. */
+  videoFile?: string | undefined;
   base: string | undefined;
   layer: string | undefined;
   layer2?: string | undefined;
@@ -192,6 +203,7 @@ export function buildSkinBGAFrame<Image>(
   resolve: (key: string, track: 'base' | 'layer', tint?: number) => Image | undefined,
   subRegionOrigins?: ReadonlyMap<string, { x: number; y: number }>,
 ): {
+  videoFile?: Image;
   base?: Image;
   layer?: Image;
   layer2?: Image;
@@ -203,6 +215,7 @@ export function buildSkinBGAFrame<Image>(
 } {
   const image = (key: string, map: 'base' | 'layer', plane: keyof BGAOpacityTimelines): Image | undefined =>
     keys.tint ? resolve(key, map, keys.tint[plane]) : resolve(key, map);
+  const videoFile = keys.videoFile !== undefined ? resolve(keys.videoFile, 'base') : undefined;
   const base = keys.base !== undefined ? image(keys.base, 'base', 'base') : undefined;
   const layer = keys.layer !== undefined ? image(keys.layer, 'layer', 'layer') : undefined;
   const layer2 = keys.layer2 !== undefined ? image(keys.layer2, 'layer', 'layer2') : undefined;
@@ -215,6 +228,7 @@ export function buildSkinBGAFrame<Image>(
     if (origin !== undefined) origins[track] = origin;
   }
   return {
+    ...(videoFile !== undefined ? { videoFile } : {}),
     ...(base !== undefined ? { base } : {}),
     ...(layer !== undefined ? { layer } : {}),
     ...(layer2 !== undefined ? { layer2 } : {}),
@@ -235,12 +249,16 @@ export interface NonstopBGAStage {
   bmpKeys: readonly string[];
   bgaFadeIn?: { start: number; end: number };
   bgaFadeOut?: { start: number; end: number };
+  /** The stage's `#VIDEOFILE` or `#MOVIE`, which starts at the stage's own time 0 and runs at its rate. */
+  videoFile?: ChartVideoFile;
+  placement?: { readonly offsetSeconds: number; readonly rate: number };
 }
 
 /**
  * A stage's own base, layer and POOR BGA cues, the stitched timeline's cues split by the stage that owns each BMP key.
  */
 export interface NonstopStageBGATimeline {
+  videoFile?: BGACue;
   base: BGACue[];
   layer: BGACue[];
   layer2?: BGACue[];
@@ -267,7 +285,20 @@ export function splitNonstopBGATimeline(
     const index = stages.findIndex((stage) => seconds < stage.windowEnd);
     return index < 0 ? stages.length - 1 : index;
   };
-  const split = stages.map((): NonstopStageBGATimeline => ({ base: [], layer: [], layer2: [], poor: [] }));
+  const split = stages.map((stage, index): NonstopStageBGATimeline => ({
+    ...(stage.videoFile !== undefined
+      ? {
+          videoFile: {
+            seconds: stage.placement?.offsetSeconds ?? stage.windowStart,
+            bmpKey: chartVideoFileKey(index),
+          },
+        }
+      : {}),
+    base: [],
+    layer: [],
+    layer2: [],
+    poor: [],
+  }));
   for (const track of ['base', 'layer', 'layer2', 'poor'] as const) {
     for (const cue of timeline[track] ?? []) {
       const stage = (cue.bmpKey !== undefined ? stageOfKey.get(cue.bmpKey) : undefined) ?? stageAt(cue.seconds);
@@ -305,6 +336,8 @@ export interface BGAStack {
   opacity?: Record<keyof BGAOpacityTimelines, number>;
   poorOverlays?: boolean;
   alpha: number;
+  /** The chart's own video, once it has started ({@link placeChartVideo} decides where it goes). */
+  videoFileCue?: BGACue;
   baseCue: BGACue | undefined;
   layerCue: BGACue | undefined;
   layer2Cue?: BGACue | undefined;
@@ -323,6 +356,7 @@ export interface BGAStacksInput {
   poorBGAMode?: 0 | 1 | 2;
   /** The chart's cues; its POOR cues, when given, are picked during a POOR. */
   timeline: {
+    videoFile?: BGACue;
     base: readonly BGACue[];
     layer: readonly BGACue[];
     layer2?: readonly BGACue[];
@@ -348,6 +382,7 @@ export function resolveBGAStacks(input: BGAStacksInput): BGAStack[] {
   const { seconds } = input;
   const pick = (
     timeline: {
+      videoFile?: BGACue;
       base: readonly BGACue[];
       layer: readonly BGACue[];
       layer2?: readonly BGACue[];
@@ -385,6 +420,9 @@ export function resolveBGAStacks(input: BGAStacksInput): BGAStack[] {
           }
         : {}),
       alpha,
+      ...(timeline.videoFile !== undefined && timeline.videoFile.seconds <= seconds && !input.noBase
+        ? { videoFileCue: timeline.videoFile }
+        : {}),
       baseCue: input.noBase ? undefined : pickActiveBGACue(timeline.base, seconds),
       layerCue: input.noLayer ? undefined : pickActiveBGACue(timeline.layer, seconds),
       ...(timeline.layer2 !== undefined
@@ -414,4 +452,22 @@ export function resolveBGAStacks(input: BGAStacksInput): BGAStack[] {
       ? [pick(timeline, alpha, stage.poorBGAMode, stage.bgaOpacity, index, input.stageBGAMode?.(stage.windowStart))]
       : [];
   });
+}
+
+/**
+ * Puts the chart's own video in its place in `stack`. A `#VIDEOFILE` stays under every image (`videoFileCue`). A `#MOVIE`
+ * becomes the base image, unless the base shows a video of its own, which goes before it. A video that did not load is
+ * left out, and the images show as in a chart without one.
+ */
+export function placeChartVideo(
+  stack: BGAStack,
+  videos: { playbackOf(key: string): VideoFilePlayback | undefined; has(key: string): boolean },
+): BGAStack {
+  const { videoFileCue, ...images } = stack;
+  if (videoFileCue?.bmpKey === undefined) return stack;
+  const playback = videos.playbackOf(videoFileCue.bmpKey);
+  if (playback?.command === 'VIDEOFILE') return stack;
+  const baseKey = stack.baseCue?.bmpKey;
+  if (playback === undefined || (baseKey !== undefined && videos.has(baseKey))) return images;
+  return { ...images, baseCue: videoFileCue };
 }

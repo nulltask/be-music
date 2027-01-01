@@ -89,15 +89,15 @@ describe('resetPlayNotes', () => {
   });
 });
 
-test('seek rebuild retains exact BGA triggers even when a mine emits no judge-combo readout', () => {
+test('seek rebuild retains exact BGA triggers without a judge-combo readout', () => {
   const sink = createSeekRebuildSink(structuredClone(SUMMARY));
   sink.emit({ kind: 'combo', seconds: 1, value: 1, reason: 'judge', judge: 'PERFECT' });
-  sink.emit({ kind: 'poor-bga', seconds: 1.2, action: 'trigger' });
-  sink.emit({ kind: 'poor-bga', seconds: 1.3, action: 'clear' });
+  sink.emit({ kind: 'poor-bga', seconds: 1.2 });
   expect(sink.bmsonBGAInputs).toEqual([
     { seconds: 1, condition: 'play' },
     { seconds: 1.2, condition: 'miss' },
   ]);
+  expect(sink.chartTextInputs).toEqual([{ seconds: 1.2 }]);
   expect(sink.judgments).toEqual([]);
 });
 

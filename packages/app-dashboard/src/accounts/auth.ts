@@ -6,8 +6,10 @@ import { passkey } from '@better-auth/passkey';
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { accountsCookieOptions } from './cookies.ts';
 import { sessionReissue } from './session-reissue.ts';
+import { LINKED_GUESTS_CLAIM, type TokenClaims, type UserInfoClaims } from '@be-music/service-auth-client/claims';
+import { SIGN_IN_SCOPES } from '@be-music/service-auth-client/scopes';
 import { drizzle } from 'drizzle-orm/d1';
-import { eq, count, notInArray } from 'drizzle-orm';
+import { eq, notInArray } from 'drizzle-orm';
 import { createProfile, onAccountKept } from './profiles.ts';
 import * as schema from './schema.ts';
 
@@ -63,23 +65,30 @@ function buildAuth(env: Env) {
       clientSecret: env.GOOGLE_CLIENT_SECRET,
       // This provider omits prompt unless one is set, so the first grant can show consent.
     };
-  const claims = async (user: { id: string; name?: string; isAnonymous?: unknown } | null | undefined) => {
+  /** What both tokens say of the user: single values alone (`TokenClaims`), as every service keeps them in a cookie. */
+  const claims = async (
+    user: { id: string; name?: string; isAnonymous?: unknown } | null | undefined,
+  ): Promise<TokenClaims> => {
     if (user) await createProfile(db, user.id, user.isAnonymous === true);
     const publicProfile = user
       ? await db.query.profile.findFirst({ where: eq(schema.profile.userId, user.id) })
       : undefined;
     return {
-      'https://be-music.app/passkeys': user
-        ? (await db.select({ n: count() }).from(schema.passkey).where(eq(schema.passkey.userId, user.id)))[0].n
-        : 0,
+      'https://be-music.app/passkeys': user ? await db.$count(schema.passkey, eq(schema.passkey.userId, user.id)) : 0,
       'https://be-music.app/anonymous': user?.isAnonymous === true,
-      'https://be-music.app/linked-guests': user
-        ? (await db.select().from(schema.identityLink).where(eq(schema.identityLink.toUserId, user.id))).map(
-            (row) => row.fromUserId,
-          )
-        : [],
+      'https://be-music.app/linked-guest-count': user
+        ? await db.$count(schema.identityLink, eq(schema.identityLink.toUserId, user.id))
+        : 0,
       ...(user ? { name: publicProfile?.displayName ?? user.name } : {}),
     };
+  };
+  /** What only the UserInfo answer says: the guests merged into the user, however many there are. */
+  const userInfoClaims = async (user: { id: string }): Promise<UserInfoClaims> => {
+    const guests = await db
+      .select({ id: schema.identityLink.fromUserId })
+      .from(schema.identityLink)
+      .where(eq(schema.identityLink.toUserId, user.id));
+    return { [LINKED_GUESTS_CLAIM]: guests.map(({ id }) => id) };
   };
   return betterAuth({
     baseURL: env.AUTH_ORIGIN,
@@ -136,7 +145,7 @@ function buildAuth(env: Env) {
       oauthProvider({
         loginPage: '/sign-in',
         consentPage: '/consent',
-        scopes: ['openid', 'profile', 'be-music:api'],
+        scopes: [...SIGN_IN_SCOPES],
         grantTypes: ['authorization_code'],
         allowDynamicClientRegistration: false,
         clientPrivileges: () => false,
@@ -146,6 +155,10 @@ function buildAuth(env: Env) {
         cachedTrustedClients: new Set(Object.keys(clients)),
         customIdTokenClaims: ({ user }) => claims(user),
         customAccessTokenClaims: ({ user }) => claims(user),
+        customUserInfoClaims: ({ user }) => userInfoClaims(user),
+        // The services ask over a Service Binding, which names no client address: all of them would share one count.
+        // An answer takes a valid access token.
+        rateLimit: { userinfo: false },
       }),
     ],
   });
@@ -177,18 +190,16 @@ export async function provisionClients(env: Env): Promise<void> {
         ]
       : []),
   ];
-  // Follow an audience when it changes (the Leaderboard became the Scoreboard): the row keeps its ID.
-  for (const resource of resources)
+  // Write every column on each deployment, not only on an empty database: a value an earlier version left would refuse
+  // what the services now ask for. The IDs stay the same, so a changed audience (the Leaderboard became the
+  // Scoreboard) moves its row instead of adding one.
+  for (const { id, identifier, name } of resources) {
+    const value = { id, identifier, name, allowedScopes: [...SIGN_IN_SCOPES], accessTokenTtl: 900 };
     await db
       .insert(schema.oauthResource)
-      .values({
-        id: resource.id,
-        identifier: resource.identifier,
-        name: resource.name,
-        allowedScopes: ['openid', 'profile', 'be-music:api'],
-        accessTokenTtl: 900,
-      })
-      .onConflictDoUpdate({ target: schema.oauthResource.id, set: { identifier: resource.identifier } });
+      .values(value)
+      .onConflictDoUpdate({ target: schema.oauthResource.id, set: value });
+  }
   for (const [clientId, origin] of Object.entries(clients)) {
     if (new URL(origin).origin !== origin || !origin.startsWith('https://'))
       throw new Error('Invalid OIDC client origin');
@@ -202,7 +213,7 @@ export async function provisionClients(env: Env): Promise<void> {
       applicationType: 'web',
       grantTypes: ['authorization_code'],
       responseTypes: ['code'],
-      scopes: ['openid', 'profile', 'be-music:api'],
+      scopes: [...SIGN_IN_SCOPES],
       requirePKCE: true,
       skipConsent: true,
       subjectType: 'public',
@@ -211,11 +222,13 @@ export async function provisionClients(env: Env): Promise<void> {
       .insert(schema.oauthClient)
       .values(value)
       .onConflictDoUpdate({ target: schema.oauthClient.clientId, set: value });
-    for (const resource of resources)
+    for (const resource of resources) {
+      const link = { id: `${clientId}-${resource.key}`, clientId, resourceId: resource.identifier };
       await db
         .insert(schema.oauthClientResource)
-        .values({ id: `${clientId}-${resource.key}`, clientId, resourceId: resource.identifier })
-        .onConflictDoUpdate({ target: schema.oauthClientResource.id, set: { resourceId: resource.identifier } });
+        .values(link)
+        .onConflictDoUpdate({ target: schema.oauthClientResource.id, set: link });
+    }
   }
   provisioned.add(env);
 }

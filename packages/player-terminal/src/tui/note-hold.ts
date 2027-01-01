@@ -15,8 +15,6 @@ export interface TUIHeldNote {
   freeZone?: true;
   /** A FREE ZONE judged as one note, which draws as a zone too. */
   judgedZone?: true;
-  /** A note of a `#CONDITIONAL` branch the play is not taking. */
-  conditionalHidden?: true;
 }
 
 /** Whether a chart scrolls by LR2's rules: no `#SCROLL` / `#SPEED` point other than 1, which LR2 does not play. */
@@ -33,11 +31,6 @@ export function followsLR2NoteDrawing(
  */
 export function waitsForJudgment(note: TUIHeldNote): boolean {
   return (
-    !note.judged &&
-    note.mine !== true &&
-    note.invisible !== true &&
-    note.conditionalHidden !== true &&
-    note.freeZone !== true &&
-    note.judgedZone !== true
+    !note.judged && note.mine !== true && note.invisible !== true && note.freeZone !== true && note.judgedZone !== true
   );
 }

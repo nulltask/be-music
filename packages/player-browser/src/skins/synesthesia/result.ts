@@ -1,4 +1,4 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, type Graphics } from 'pixi.js';
 import { drawFrame, drawReticle } from './draw.ts';
 import {
   burstParticlePosition,
@@ -41,7 +41,7 @@ import {
   type ResultTrackRow,
 } from '@be-music/player-skin-sdk';
 import { resolveResultGrid, type ResultGrid } from './result-grid.ts';
-import type { PixiResultFrame, PixiResultSkin, SkinTextOptions } from '../pixi-kit/index.ts';
+import { type PixiResultFrame, type PixiResultSkin, type SkinTextOptions, SkinGraphics } from '../pixi-kit/index.ts';
 import { addSynesthesiaText } from './figures.ts';
 import { synesthesiaText, type SynesthesiaText } from './copy.ts';
 
@@ -97,7 +97,7 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
 function addResultGroup(layer: Container, label: string): { root: Container; g: Graphics } {
   const root = new Container();
   root.label = `synesthesia-result/${label}`;
-  const g = new Graphics();
+  const g = new SkinGraphics();
   root.addChild(g);
   layer.addChild(root);
   return { root, g };
@@ -149,7 +149,7 @@ function drawResultSpace(frame: PixiResultFrame, seconds: number): void {
     space.g.rect(0, top, designWidth, bottom - top).fill(color);
     top = bottom;
   }
-  const light = new Graphics();
+  const light = new SkinGraphics();
   light.blendMode = 'add';
   space.root.addChild(light);
   const horizon = designHeight * 0.74;
@@ -585,9 +585,9 @@ function drawCourseCard(
   list.label = 'synesthesia-result/course-stages';
   list.y = -scroll.offsetPx;
   list.alpha = scroll.alpha;
-  const lines = new Graphics();
+  const lines = new SkinGraphics();
   list.addChild(lines);
-  const mask = new Graphics().rect(x - 2, rowsTop, w + 4, viewH).fill(0xffffff);
+  const mask = new SkinGraphics().rect(x - 2, rowsTop, w + 4, viewH).fill(0xffffff);
   target.addChild(list, mask);
   list.mask = mask;
   const numberW = 24;

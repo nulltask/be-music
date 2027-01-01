@@ -28,7 +28,7 @@ import { BMZButtons } from './bmz-buttons.ts';
 import { BMZChartText } from './play/bmz-chart-text.ts';
 
 export interface BMZPlayOptions {
-  /** What holds for the whole play: the key modes, the long notes and the ruleset. */
+  /** What holds for the whole play: the key modes, the session mode, the long notes and the ruleset. */
   readonly facts?: BMZFacts;
   /** The chart in the time the play runs on. */
   readonly chart?: ResolvedChart;
@@ -63,6 +63,7 @@ export interface BMZPlayFrame {
   readonly judgeWindows?: BeMusicJudgeWindows;
   readonly longNotes?: BMZFacts['longNotes'];
   readonly firstPlay: boolean;
+  readonly tableLevels?: BMZFacts['tableLevels'];
 }
 
 interface BPMPreview {
@@ -133,12 +134,11 @@ export class BMZPlayState {
 
   public handle(event: PlayViewEvent): void {
     if (event.kind === 'poor-bga') this.missSeconds = event.shown ? event.seconds : undefined;
-    else if (event.kind === 'seek') this.seek(event);
+    else if (event.kind === 'seek') this.seek();
   }
 
-  private seek({ judgments }: Extract<PlayViewEvent, { kind: 'seek' }>): void {
-    const last = judgments.at(-1);
-    this.missSeconds = last?.judge === 'BAD' || last?.judge === 'POOR' ? last.seconds : undefined;
+  private seek(): void {
+    this.missSeconds = undefined;
     for (let slot = 0; slot < JUDGE_AREAS; slot += 1) this.timers.delete(BMZ_TIMER.SPLIT_JUDGE + slot);
     this.timers.delete(BMZ_TIMER.RESULT_SETTLED);
     this.splitOps.clear();
@@ -180,7 +180,7 @@ export class BMZPlayState {
 
   /** The facts that seldom change, whose ops are worked out again only when one does. */
   private updateFacts(frame: BMZPlayFrame): void {
-    const { hiSpeed, greenNumber, score, longNotes, firstPlay } = frame;
+    const { hiSpeed, greenNumber, score, longNotes, firstPlay, tableLevels } = frame;
     const key = [
       hiSpeed,
       greenNumber,
@@ -189,6 +189,7 @@ export class BMZPlayState {
       longNotes?.longNoteMode,
       longNotes?.longNoteOverride,
       firstPlay,
+      tableLevels,
     ];
     if (key.every((value, index) => value === this.factsKey[index]) && this.factsKey.length > 0) return;
     this.factsKey = key;
@@ -198,6 +199,7 @@ export class BMZPlayState {
       firstPlay,
       ...(score !== undefined ? { score: { exScore: score.exScore, total: score.total } } : {}),
       ...(longNotes !== undefined ? { longNotes } : {}),
+      ...(tableLevels !== undefined ? { tableLevels } : {}),
     };
     this.factOps = resolveBMZOps(this.facts);
   }

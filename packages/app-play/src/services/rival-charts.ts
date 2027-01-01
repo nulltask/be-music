@@ -3,10 +3,12 @@
 // the Scoreboard's part of Almost there, those on which they are near a clear or the place above. A list is read as its
 // folder is opened, a page at a time, and kept for a few minutes. Nothing of it is stored: signing out forgets it all.
 
+import { RIVAL_CHART_VIEWS, type RankedRulesetId, type RivalChartView } from '@be-music/registry-schema';
 import type { BestRecord } from '@be-music/player-engine/records';
 import { clearLampAtRank, compareClearLamps } from '@be-music/player-engine/ruleset';
 import type { LibraryChart, LibraryEntry, LibraryFolder } from '@be-music/player-scene-model';
 import { CLEAR_LAMP_SHORT_LABELS } from '@be-music/player-skin-sdk';
+import { Latest } from '../latest.ts';
 import { playerText, type PlayerCopy } from '../player-copy.ts';
 import type { FolderOpponent } from './chart-summaries.ts';
 import { findLibraryCharts, type WantedChart } from './library-chart-finder.ts';
@@ -14,6 +16,7 @@ import { OvertakenSeen } from './overtaken-seen.ts';
 import { PagedList, RetryLaterError, type ListPage } from './paged-list.ts';
 import { narrowedEntryRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import type { OfferedEntry } from './registry-offer.ts';
+import { ScoreboardCache, type ScoreboardCaches } from './scoreboard-caches.ts';
 import {
   fetchChartOffers,
   fetchNearCharts,
@@ -22,12 +25,9 @@ import {
   fetchRivals,
   NotARivalError,
   rankedRuleset,
-  RIVAL_VIEWS,
   type NearChart,
-  type RankedRulesetId,
   type Rival,
   type RivalChart,
-  type RivalView,
 } from './scoreboard-lists.ts';
 
 /** The prefix of the `moreId` of a rival's list, before its key. */
@@ -43,6 +43,7 @@ export const MAX_UNMOVED_PAGES = 3;
 const CLOSE_GAP_PERCENT = 1;
 
 export interface RivalChartsDeps {
+  readonly caches: ScoreboardCaches;
   readonly catalog: Pick<RegistryCatalogCharts, 'listScoreboardCharts' | 'rowOf'>;
   /** The library's charts, in its order. */
   readonly charts: () => readonly LibraryChart[];
@@ -66,7 +67,7 @@ export interface RivalChartsDeps {
 }
 
 /** What a list lists: a view of one rival's charts, where any rival passed the player, or where a goal is near. */
-type ListView = RivalView | 'overtaken' | 'near';
+type ListView = RivalChartView | 'overtaken' | 'near';
 
 type ListItem = RivalChart | NearChart;
 
@@ -195,11 +196,12 @@ const sameCharts = (left: readonly LibraryChart[], right: readonly LibraryChart[
 
 const listKey = (ruleset: string, view: ListView, handle = ''): string => `${ruleset}:${view}:${handle}`;
 
-export class RivalCharts {
+export class RivalCharts extends ScoreboardCache {
   private readonly deps: Required<RivalChartsDeps>;
   /** Who is signed in; everything below belongs to them. */
   private player: string | undefined;
   private rivals: readonly Rival[] = [];
+  private readonly rivalReads = new Latest();
   private rivalsReadAt = Number.NEGATIVE_INFINITY;
   private lists = new Map<string, RivalList>();
   /** The folder each list was last drawn as: what the select screen says it focused. */
@@ -214,6 +216,7 @@ export class RivalCharts {
   private lastFocused: string | undefined;
 
   public constructor(deps: RivalChartsDeps) {
+    super(deps.caches);
     this.deps = {
       now: () => Date.now(),
       readRivals: () => fetchRivals(),
@@ -266,7 +269,7 @@ export class RivalCharts {
       label: labels[index]!,
       kind: 'rivals',
       charts: [],
-      folders: RIVAL_VIEWS.map((view) => this.folderOf(listKey(ruleset, view, handle), view, byId)),
+      folders: RIVAL_CHART_VIEWS.map((view) => this.folderOf(listKey(ruleset, view, handle), view, byId)),
     }));
   }
 
@@ -372,7 +375,7 @@ export class RivalCharts {
     if (key === listKey(ruleset, 'near')) return { view: 'near' };
     const rival = this.rivals.find(({ handle }) => key.endsWith(`:${handle}`));
     if (rival === undefined) return undefined;
-    const view = RIVAL_VIEWS.find((candidate) => key === listKey(ruleset, candidate, rival.handle));
+    const view = RIVAL_CHART_VIEWS.find((candidate) => key === listKey(ruleset, candidate, rival.handle));
     return view === undefined ? undefined : { view, handle: rival.handle };
   }
 
@@ -438,15 +441,16 @@ export class RivalCharts {
 
   private async readRivals(): Promise<void> {
     const { player } = this;
+    const request = this.rivalReads.begin();
     this.rivalsReadAt = this.deps.now();
     try {
       const rivals = await this.deps.readRivals();
-      if (this.player !== player) return;
+      if (this.player !== player || !request.current) return;
       const changed = JSON.stringify(rivals) !== JSON.stringify(this.rivals);
       this.rivals = rivals;
       if (changed) this.deps.relist();
     } catch (error) {
-      if (this.player !== player) return;
+      if (this.player !== player || !request.current) return;
       this.noteFailure(error);
       // The folders stay as they were, and the rivals are asked for again the next time the account is read.
       this.rivalsReadAt = Number.NEGATIVE_INFINITY;

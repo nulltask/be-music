@@ -1,4 +1,5 @@
 import { parseChart } from '@be-music/chart-parser';
+import { createReplayRules, type ReplayPlay } from '@be-music/player-engine/replay';
 import * as sceneModelAPI from '@be-music/player-scene-model';
 import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
 
@@ -100,6 +101,7 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.buildLibraryCategories', {
+    revision: 2,
     run: () => {
       sceneModelAPI.buildLibraryCategories({
         charts: BENCH_CHARTS,
@@ -520,6 +522,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.resolvePlayOptions({ hiSpeed: 3.25, random1P: 'MIRROR', gauge1P: 'BOGUS' });
     },
   });
+  define('player-scene-model.readRecordedPlayOptions', {
+    run: () => {
+      sceneModelAPI.readRecordedPlayOptions(BENCH_REPLAY_PLAY);
+    },
+  });
   define('player-scene-model.resolveLiftedLane', {
     run: () => {
       sceneModelAPI.resolveLiftedLane({ top: 0, bottom: 480 }, 0.2);
@@ -693,8 +700,9 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.playEventFromUICommand', {
+    revision: 2,
     run: () => {
-      sceneModelAPI.playEventFromUICommand({ kind: 'trigger-poor-bga', seconds: 12 });
+      sceneModelAPI.playEventFromUICommand({ kind: 'note-passed', channel: '11', seconds: 12, deltaMs: -150 });
     },
   });
   define('player-scene-model.playProgress', {
@@ -827,9 +835,15 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.playResultFromCourseRun', {
-    revision: 2,
+    revision: 3,
     run: () => {
       sceneModelAPI.playResultFromCourseRun(BENCH_COURSE, BENCH_COURSE_RESULT, BENCH_COURSE_LOG, BENCH_STAGE_HISTORY);
+    },
+  });
+  const stitchedPlay = sceneModelAPI.playResultFromCourseRun(BENCH_COURSE, BENCH_COURSE_RESULT, BENCH_COURSE_LOG);
+  define('player-scene-model.playResultFromNonstopRun', {
+    run: () => {
+      sceneModelAPI.playResultFromNonstopRun(BENCH_COURSE, stitchedPlay, BENCH_COURSE_RESULT);
     },
   });
 
@@ -1023,8 +1037,19 @@ const BENCH_COURSE_RESULT: Parameters<typeof sceneModelAPI.playResultFromCourseR
   lamp: 'FULL_COMBO',
   stages: [],
 };
+const BENCH_REPLAY_PLAY: ReplayPlay = {
+  inputSources: [],
+  mode: 'manual',
+  rules: createReplayRules('lr2'),
+  autoScratch: { p1: false, p2: true },
+  gauge: { p1: 'GROOVE' },
+  randomLane: { p1: 'RANDOM', p2: 'MIRROR' },
+  mines: { modifier: 'ADD_RANDOM' },
+  options: { displayAreaInfo: 'ON' },
+  end: { reason: 'complete' },
+};
 const BENCH_COURSE_LOG = {
-  stages: [{ played: true, replay: { play: { judgeRuleset: 'lr2' } } }],
+  stages: [{ played: true, replay: { chart: { mode: '7KEY', notes: [] }, play: BENCH_REPLAY_PLAY } }],
 } as unknown as Parameters<typeof sceneModelAPI.playResultFromCourseRun>[2];
 const BENCH_SOUND_SET: sceneModelAPI.SystemSoundSet = {
   selectBGM: { bytes: BENCH_BYTES },

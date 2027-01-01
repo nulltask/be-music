@@ -6,10 +6,10 @@ import type { RulesetChartFacts } from './facts.ts';
 
 const facts: RulesetChartFacts = {
   sourceFormat: 'bmson',
-  laneMode: '7keys',
+  laneMode: '7 KEY SP',
   lnMode: 3,
-  total: 0,
-  judgeRank: { percent: 100 },
+  total: { value: 0, unit: 'percent' },
+  judgeRank: {},
   notes: { normal: 1000, long: { 1: 0, 2: 0, 3: 1, 4: 0 } },
 };
 
@@ -21,18 +21,16 @@ describe('bmson zero-total policy', () => {
   test('only explicit percentage zero opts into no recovery', () => {
     expect(isBmsonRecoveryDisabled(facts, 'spec')).toBe(true);
     for (const mode of [undefined, 'beatoraja'] as const) expect(isBmsonRecoveryDisabled(facts, mode)).toBe(false);
-    for (const total of [undefined, 100, NaN, Infinity]) {
+    for (const value of [undefined, 100, NaN, Infinity]) {
+      const total = value === undefined ? undefined : { value, unit: 'percent' as const };
       expect(isBmsonRecoveryDisabled({ ...facts, total }, 'spec')).toBe(false);
       expect(resolveRuleset({ ...facts, total }, 'beatoraja', { bmsonTotalMode: 'spec' }).gauge).toEqual(
         resolveRuleset({ ...facts, total }, 'beatoraja').gauge,
       );
     }
-    expect(() => resolveRuleset({ ...facts, total: -100 }, 'beatoraja', { bmsonTotalMode: 'spec' })).toThrow(
-      /normalized/,
-    );
-    expect(isBmsonRecoveryDisabled({ ...facts, totalUnit: 'absolute' }, 'spec')).toBe(false);
-    expect(isBmsonRecoveryDisabled({ ...facts, sourceFormat: 'bms' }, 'spec')).toBe(false);
-    expect(isBmsonRecoveryDisabled({ ...facts, sourceFormat: 'bms', totalUnit: 'percent' }, 'spec')).toBe(true);
+    const negative = { ...facts, total: { value: -100, unit: 'percent' as const } };
+    expect(() => resolveRuleset(negative, 'beatoraja', { bmsonTotalMode: 'spec' })).toThrow(/normalized/);
+    expect(isBmsonRecoveryDisabled({ total: { value: 0, unit: 'absolute' } }, 'spec')).toBe(false);
   });
 
   test.each([

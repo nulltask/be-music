@@ -35,7 +35,7 @@ import {
 import { resolveBeatorajaGaugeState } from '@be-music/skin-beatoraja/scene';
 import { LR2_OP, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import { isLR2AutoLane, resolveLR2JudgeCombo, type LR2PlayState } from '@be-music/skin-lr2/state';
-import type { CourseView } from '@be-music/player-scene-model';
+import type { CourseView, PlayOptions } from '@be-music/player-scene-model';
 import { PLAYFIELD } from '@be-music/player-skin-sdk';
 import { TextStyle, type Container, type Texture } from 'pixi.js';
 import { drawLabel } from '../../stage/draw-label.ts';
@@ -72,6 +72,8 @@ import type {
   PlayfieldLongNoteLook,
   PlayfieldNoteKind,
   PlayfieldStage,
+  PlayStanding,
+  SecondPlayerStanding,
 } from '../types.ts';
 import type { LR2DialectCharts } from './dialect-charts.ts';
 import { resolveBeatorajaLaneTop } from './dialect-geometry.ts';
@@ -85,7 +87,6 @@ import {
   resolveLR2GaugeFlicker,
 } from './play-hud.ts';
 import type { LR2JudgeRegionState } from './judge-regions.ts';
-import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { LR2PlayTimers } from './play-timers.ts';
 import type { LR2Turntable } from './play-turntable.ts';
 import { resolveLoadScreenImage } from '../../chart/load-screen-images.ts';
@@ -96,10 +97,12 @@ export interface LR2PlayElementsContext {
   /** The 9-keys play skin whose `notes.note[3]` draws invisible notes. */
   readonly invisibleNoteSkin: LR2Skin | undefined;
   readonly play: PlayfieldRuntime;
-  /** The play's automatic judge timing: LR2's SILENT draws no NOWJUDGE / NOWCOMBO. */
-  readonly options: { readonly judgeTimingAutoAdjust?: JudgeTimingAutoAdjust };
-  /** The frame's play options: `judgeDisplay` OFF draws no NOWJUDGE / NOWCOMBO either. */
-  readonly playOptions?: Pick<import('@be-music/player-scene-model').PlayOptions, 'judgeDisplay'> | undefined;
+  /** The frame being drawn: with LR2's SILENT judge timing or `judgeDisplay` OFF, no NOWJUDGE / NOWCOMBO draws. */
+  readonly playFrame: {
+    readonly playOptions: Pick<PlayOptions, 'judgeDisplay' | 'judgeTimingAutoAdjust'>;
+    readonly standing: Pick<PlayStanding, 'gauge' | 'lastJudge' | 'lastJudgeUntil'>;
+    readonly second?: Pick<SecondPlayerStanding, 'gauge'>;
+  };
   /** The skin's images by path, and the chart's `#STAGEFILE` / `#BACKBMP` / `#BANNER` under LR2's special paths. */
   readonly textures: ReadonlyMap<string, Texture>;
   readonly timers: LR2PlayTimers;
@@ -503,11 +506,11 @@ export function drawLR2PlaySkin(ctx: LR2PlayElementsContext, width: number, heig
 }
 
 /** LR2's SILENT automatic judge timing, a chart's HIDJUDGE (#931) and the player's own switch draw no judgment or combo. */
-export function hidesLR2Judge(ctx: Pick<LR2PlayElementsContext, 'options' | 'play' | 'playOptions'>): boolean {
+export function hidesLR2Judge(ctx: Pick<LR2PlayElementsContext, 'play' | 'playFrame'>): boolean {
   return (
-    ctx.options.judgeTimingAutoAdjust === 'LR2-SILENT' ||
+    ctx.playFrame.playOptions.judgeTimingAutoAdjust === 'LR2-SILENT' ||
     ctx.play.engineFrame?.chartOptions?.crazyJudge === 'HIDJUDGE' ||
-    ctx.playOptions?.judgeDisplay === 'OFF'
+    ctx.playFrame.playOptions.judgeDisplay === 'OFF'
   );
 }
 
@@ -516,9 +519,9 @@ export function hidesLR2Judge(ctx: Pick<LR2PlayElementsContext, 'options' | 'pla
  * `#DST_NOWJUDGE_1P,...,73,230,...` parks the judge graphic (91 px above the judgement line).
  */
 export function drawLR2FallbackJudge(ctx: LR2PlayElementsContext, seconds: number): void {
-  const play = ctx.play;
+  const { lastJudge, lastJudgeUntil } = ctx.playFrame.standing;
   if (hidesLR2Judge(ctx)) return;
-  if (!play.lastJudge || seconds > play.lastJudgeUntil || hasSkinnedJudge(ctx.skin, play.lastJudge)) return;
+  if (!lastJudge || seconds > lastJudgeUntil || hasSkinnedJudge(ctx.skin, lastJudge)) return;
   const style = (fallbackJudgeStyle ??= new TextStyle({
     fill: BLUE,
     stroke: { color: 0xffffff, width: 2 },
@@ -526,10 +529,10 @@ export function drawLR2FallbackJudge(ctx: LR2PlayElementsContext, seconds: numbe
     fontWeight: '800',
     fontFamily: LR2_JUDGE_FALLBACK_FONT,
   }));
-  const judge = ctx.textLayerPool.acquireText(play.lastJudge, style);
+  const judge = ctx.textLayerPool.acquireText(lastJudge, style);
   if (judge.style !== style) judge.style = style;
-  judge.text = play.lastJudge;
-  judge.label = `fallback-judge[${play.lastJudge}]`;
+  judge.text = lastJudge;
+  judge.label = `fallback-judge[${lastJudge}]`;
   judge.anchor.set(0.5);
   judge.position.set(PLAYFIELD.x + PLAYFIELD.w / 2, 230);
 }
@@ -652,8 +655,8 @@ function drawGrooveGauge(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, gauge
   // beatoraja's 2P gauge shows the 1P player's outside a two-player play; LR2's shows nothing.
   const gaugeState =
     gauge.index === 0
-      ? ctx.play.gaugeState
-      : (ctx.play.secondPlayer?.gauge ?? (gauge.beatoraja === undefined ? undefined : ctx.play.gaugeState));
+      ? ctx.playFrame.standing.gauge
+      : (ctx.playFrame.second?.gauge ?? (gauge.beatoraja === undefined ? undefined : ctx.playFrame.standing.gauge));
   if (gauge.index > 1 || gaugeState === undefined) return;
   const dst = evaluateLR2ElementDst(ctx, gauge);
   if (!dst) return;
@@ -666,7 +669,7 @@ function drawGrooveGauge(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, gauge
     });
     return;
   }
-  renderGrooveGaugeElement(slice, gauge, gaugeState.current, ctx.textures, dst, {
+  renderGrooveGaugeElement(slice, gauge, gaugeState, ctx.textures, dst, {
     // Survival gauges (HARD / DEATH) and a course's have no 80 % clear border in LR2: the whole bar is red.
     survivalGauge: gaugeState.survival === true || ctx.courseKind !== undefined,
     flicker: resolveLR2GaugeFlicker(ctx.play.playClock()),
@@ -764,7 +767,7 @@ function shownJudgeKind(
   const { judges, judges2P, judges3P } = ctx.skin;
   const plates = side === '1P' ? judges : side === '2P' ? judges2P : judges3P;
   if (plates?.maxPerfect === undefined) return kind;
-  const gauge = (side === '2P' ? ctx.play.secondPlayer?.gauge : undefined) ?? ctx.play.gaugeState;
+  const gauge = (side === '2P' ? ctx.playFrame.second?.gauge : undefined) ?? ctx.playFrame.standing.gauge;
   return gauge.current >= gauge.max ? 'maxPerfect' : kind;
 }
 

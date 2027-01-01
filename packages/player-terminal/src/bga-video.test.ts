@@ -84,3 +84,20 @@ test.each([false, true])(
     }
   },
 );
+
+test.each([
+  ['bga-mpeg1.mpg', 25],
+  ['bga-mpeg2.m2v', 25],
+  // The packets of these two are timed, and their decoders know no rate.
+  ['bga-crop-colors.webm', 10],
+  ['bga-vp9.webm', 1],
+])('knows the frame rate of %s after its first frame', async (file, framesPerSecond) => {
+  const decoded = await decodeVideoFramesStreamDirect(
+    resolve(import.meta.dirname, '../../../test/fixtures', file),
+    () => undefined,
+    undefined,
+    { stopAfterFirstFrame: true },
+  );
+  expect(decoded?.frameCount).toBe(1);
+  expect(decoded?.framesPerSecond).toBeCloseTo(framesPerSecond, 3);
+});

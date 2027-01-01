@@ -9,12 +9,12 @@ import {
   type BestRecord,
   type RecordEarlyLate,
   type RecordJudgments,
-  type RecordPlayKind,
   type RecordSlot,
 } from '@be-music/player-engine/records';
 import { compileChartPlayOptions, detectFootPedal, resolveOptionWordFlags } from '@be-music/chart-model';
 import { isClearLamp, RULESET_IDS, type RulesetId } from '@be-music/player-engine/ruleset';
 import { resolveLibraryChartPlayVariant, resolveListedChart, type LibraryChart } from '@be-music/player-scene-model';
+import { LOCAL_STORAGE } from './player-storage.ts';
 import { isPlaceholderChart } from './services/library-chart-fingerprint.ts';
 
 /** `localStorage` key of the best records. */
@@ -24,15 +24,27 @@ export const CHART_BEST_RECORDS_STORAGE_KEY = 'be-music.chart-best-records';
  * moving. The current shape keys every record by its judge ruleset ({@link rulesetRecordKey}). Any other stamp is
  * unreadable.
  */
-const STORAGE_VERSION = 0;
+const STORAGE_VERSION = LOCAL_STORAGE[CHART_BEST_RECORDS_STORAGE_KEY].document.version;
 
 const JUDGE_RULESETS: readonly RulesetId[] = RULESET_IDS;
 
-/** How a play was played and judged, as far as which record it keeps goes. */
-export type RecordedPlayKind = RecordPlayKind & {
+/**
+ * Which rule a play's record is kept by, by its kind (`PLAY_RULES`): a play's own, a course stage's, or none. A course keeps
+ * its own record as a run.
+ */
+export type RecordRule = 'play' | 'course-stage' | 'none';
+
+/** What the key of a play's record is made of beside its chart. */
+export interface RecordedPlay {
+  readonly record: RecordRule;
+  /** The tempo the play ran at: another than the chart's own is practice. */
+  readonly tempo: number;
   /** The judge ruleset the play ran under: it keeps that ruleset's record. */
-  judgeRuleset: RulesetId;
-};
+  readonly judgeRuleset: RulesetId;
+}
+
+/** A play the player played: what else keeps no record is the {@link RecordRule}'s to say. */
+const PLAYED = { autoPlay: false, replay: false } as const;
 
 /**
  * The key a record is stored under: the judge ruleset it was played under, then the chart's key ({@link chartBestRecordKey})
@@ -70,11 +82,11 @@ type RecordChart = Pick<LibraryChart, 'chartPath'> & Partial<Pick<LibraryChart, 
 const recordProfiles = new WeakMap<LibraryChart['chart'], { path: string; prefix: string }>();
 
 /** The {@link scoreProfile} of a chart not read yet, which {@link BestRecordKeyIndex} matches with any other. */
-export const UNREAD_SCORE_PROFILE = 'v1:?:';
+export const UNREAD_SCORE_PROFILE = 'v0:?:';
 
 /**
- * What a record key says of the way its chart is scored, before the chart's hash: empty for a chart scored as it always
- * was. Legacy records contain no layout or timing evidence, so they stay under the key without a profile.
+ * What a record key says of the way its chart is scored, before the chart's hash: empty for a chart with nothing special
+ * about its layout or scoring. `v0` is the version of the profile; a record kept under another version is not found again.
  */
 export function scoreProfile({ chart, chartPath }: RecordChart): string {
   if (chart === undefined) return '';
@@ -87,7 +99,7 @@ export function scoreProfile({ chart, chartPath }: RecordChart): string {
   // As the variant, the pedal is the one the song list shows: a `#DEFAULT` branch can bring it in.
   const pedal = detectFootPedal(resolveListedChart(chart), variant, chartPath);
   const conditional =
-    chart.bms.conditionalBlocks?.length ||
+    chart.prepared?.conditionalBlocks?.length ||
     chart.bmson?.conditional?.blocks.length ||
     chart.bms.controlFlow?.some((entry) => entry.kind === 'directive' && entry.command === 'CONDITIONAL');
   const changed =
@@ -96,38 +108,38 @@ export function scoreProfile({ chart, chartPath }: RecordChart): string {
     chart.bms.keyMode ||
     resolveOptionWordFlags(chart).strictMine ||
     chart.events.some(({ channel }) => ['SF', 'SG', 'SH', 'SI'].includes(channel));
-  const prefix = changed ? 'v1:' + (pedal ? 'fp' + pedal : variant) + ':' : '';
+  const prefix = changed ? 'v0:' + (pedal ? 'fp' + pedal : variant) + ':' : '';
   recordProfiles.set(chart, { path: chartPath, prefix });
   return prefix;
 }
 
 /**
  * The key a play's result is recorded under — its chart's, under the judge ruleset the play ran under — or `undefined`
- * when the play leaves the records alone (`playKeepsRecord`): an auto play, a replay, a course stage (NONSTOP included —
- * the course keeps the record) and a play at another tempo (practice).
+ * when the play leaves the records alone: one whose kind keeps none, or keeps a stage's ({@link courseStageRecordKey}), and
+ * a play at another tempo (`playKeepsRecord`).
  */
 export function playRecordKey(
   chartEntry: RecordChart,
   chartSHA256: string | undefined,
-  play: RecordedPlayKind & { course: boolean },
+  { record, tempo, judgeRuleset }: RecordedPlay,
 ): string | undefined {
-  return playKeepsRecord(play)
-    ? rulesetRecordKey(play.judgeRuleset, chartBestRecordKey(chartEntry, chartSHA256))
+  return record === 'play' && playKeepsRecord({ ...PLAYED, course: false, tempo })
+    ? rulesetRecordKey(judgeRuleset, chartBestRecordKey(chartEntry, chartSHA256))
     : undefined;
 }
 
 /**
  * The key an EXPERT / GRADE course stage also updates its chart's record under (under the judge ruleset the stage ran
- * under), or `undefined` when it leaves the chart's record alone (`courseStageKeepsRecord`): an auto play, a replay and a
- * play at another tempo.
+ * under), or `undefined` when it leaves the chart's record alone: a play whose kind keeps no stage record, a play at
+ * another tempo, and a stage that plays without the chart's own NOTES COPY (`courseStageKeepsRecord`).
  */
 export function courseStageRecordKey(
   chartEntry: RecordChart,
   chartSHA256: string | undefined,
-  play: RecordedPlayKind,
+  { record, tempo, judgeRuleset, chartCopyLeftOut }: RecordedPlay & { readonly chartCopyLeftOut: boolean },
 ): string | undefined {
-  return courseStageKeepsRecord(play)
-    ? rulesetRecordKey(play.judgeRuleset, chartBestRecordKey(chartEntry, chartSHA256))
+  return record === 'course-stage' && courseStageKeepsRecord({ ...PLAYED, tempo, chartCopyLeftOut })
+    ? rulesetRecordKey(judgeRuleset, chartBestRecordKey(chartEntry, chartSHA256))
     : undefined;
 }
 
@@ -138,7 +150,7 @@ export function courseStageRecordKey(
  */
 export function chartCopiesItself(chartEntry: LibraryChart): boolean {
   const { bms } = chartEntry.chart;
-  const program = compileChartPlayOptions({ initial: bms.options ?? (bms.option ? [bms.option] : []) });
+  const program = compileChartPlayOptions({ initial: bms.options ?? [] });
   return (
     program.options.notes !== undefined && chartProgramCopiesChart(program, resolveLibraryChartPlayVariant(chartEntry))
   );
@@ -164,9 +176,9 @@ function splitScoreProfiles(key: string): { name: string; profiles: string[] } {
   const name = key
     .split(',')
     .map((part) => {
-      const found = /(?:^|:)v1:([^:]+):/.exec(part);
+      const found = /(?:^|:)v0:([^:]+):/.exec(part);
       profiles.push(found?.[1] ?? '');
-      return part.replace(/(^|:)v1:[^:]+:/, '$1');
+      return part.replace(/(^|:)v0:[^:]+:/, '$1');
     })
     .join(',');
   return { name, profiles };
@@ -176,7 +188,7 @@ function splitScoreProfiles(key: string): { name: string; profiles: string[] } {
 function chartRecordName(key: string): string {
   const path = key.indexOf(':path:');
   // The text of a path may look like a profile, so only what stands before it is read.
-  if (path >= 0) return key.slice(0, path).replace(/:v1:[^:]+$/, '') + key.slice(path);
+  if (path >= 0) return key.slice(0, path).replace(/:v0:[^:]+$/, '') + key.slice(path);
   return splitScoreProfiles(key).name;
 }
 
@@ -233,7 +245,7 @@ export class BestRecordKeyIndex {
         continue;
       const unread = countUnread(stored.profiles);
       const known = stored.profiles.filter((profile) => profile !== '').length - unread;
-      // A stored profile shows that the chart is scored in a revised way, so its record goes before a legacy one.
+      // A stored profile shows that the chart is scored in a revised way, so its record goes before one without a profile.
       if (best === undefined || known > best.known || (known === best.known && unread < best.unread))
         best = { key: stored.key, known, unread };
     }

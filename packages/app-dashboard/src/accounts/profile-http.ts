@@ -1,3 +1,4 @@
+import type { PublicProfile } from '@be-music/service-auth-client';
 import { percentDecoded } from '@be-music/service-web-theme';
 import { eq } from 'drizzle-orm';
 import { createAuth, type Env } from './auth.ts';
@@ -14,7 +15,7 @@ import {
 import { AVATAR_MAX_BYTES, avatarURL, generatedAvatarSVG, putAvatar, removeAvatar } from './avatars.ts';
 
 /** The public projection of a profile. Authentication details never leave Accounts. */
-export async function publicProfile(env: Env, subject: string) {
+export async function publicProfile(env: Env, subject: string): Promise<PublicProfile | null> {
   const found = await openDatabase(env.DB).query.profile.findFirst({ where: eq(profile.userId, subject) });
   return found
     ? {
@@ -76,10 +77,11 @@ export async function profileHTTP(request: Request, env: Env): Promise<Response 
   const session = await createAuth(env).api.getSession({ headers: request.headers });
   if (!session) return reply({ error: 'sign-in-required' }, 401);
   const userId = session.user.id;
-  await createProfile(db, userId, session.user.isAnonymous === true);
+  const guest = session.user.isAnonymous === true;
+  await createProfile(db, userId, guest);
   // The welcome checks a handle as the player types it, and records when it is done or skipped.
   if (url.pathname === '/api/profile/handle' && request.method === 'GET')
-    return reply(await checkHandleAvailability(db, userId, url.searchParams.get('value') ?? ''));
+    return reply(await checkHandleAvailability(db, userId, url.searchParams.get('value') ?? '', { guest }));
   if (url.pathname === '/api/profile/onboarded' && request.method === 'POST') {
     await markOnboarded(db, userId);
     return reply({ onboarded: true });
@@ -100,10 +102,12 @@ export async function profileHTTP(request: Request, env: Env): Promise<Response 
       (value.displayName !== undefined && typeof value.displayName !== 'string')
     )
       return reply({ error: 'invalid-profile' }, 400);
-    const result = await updateProfile(db, userId, {
-      handle: value.handle as string | undefined,
-      displayName: value.displayName as string | undefined,
-    });
+    const result = await updateProfile(
+      db,
+      userId,
+      { handle: value.handle as string | undefined, displayName: value.displayName as string | undefined },
+      { guest },
+    );
     if (!result.ok) return reply(result, result.status);
     const current = await publicProfile(env, userId);
     await db.update(user).set({ name: current!.displayName }).where(eq(user.id, userId));

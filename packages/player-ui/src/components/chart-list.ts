@@ -13,6 +13,7 @@ import {
   browseEntryCount,
   browseEntryTitle,
   CLEAR_LAMP_COLORS,
+  COURSE_KIND_LABELS,
   type BeMusicClearLamp,
   type BeMusicDOMSelectFrame,
   type LibraryEntry,
@@ -260,7 +261,9 @@ export class BeMusicChartListElement extends BeMusicElement {
             const secondary =
               entry.kind === 'chart'
                 ? [availability, entry.note, entry.chart.artist].filter(Boolean).join(' · ')
-                : browseEntryCount(entry, lang);
+                : entry.kind === 'course'
+                  ? `${COURSE_KIND_LABELS[entry.course.definition.kind]} · ${browseEntryCount(entry, lang)}`
+                  : browseEntryCount(entry, lang);
             const extra =
               entry.kind === 'folder'
                 ? nothing

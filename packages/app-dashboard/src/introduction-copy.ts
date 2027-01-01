@@ -11,12 +11,20 @@ export interface ServiceCopy {
   open: string;
   items: readonly Item[];
   screenshotAlt: string;
+  /** What the three smaller screenshots under the main one show. */
+  moreAlts: readonly [string, string, string];
 }
 
 /** What the Registry offers to one group of its users. */
 export interface RegistryAudience {
   heading: string;
   items: readonly Item[];
+}
+
+/** One row of the account table. Everything in it is available with an account. */
+export interface AccountFeature {
+  label: string;
+  withoutAccount: boolean;
 }
 
 export interface IntroductionCopy {
@@ -28,6 +36,8 @@ export interface IntroductionCopy {
   signUp: string;
   dashboard: string;
   cost: string;
+  /** The smaller screenshots, which open enlarged. */
+  enlarged: { open: string; title: string; close: string };
   services: {
     play: ServiceCopy;
     scoreboard: ServiceCopy & { submissionNote: string };
@@ -36,8 +46,15 @@ export interface IntroductionCopy {
       audiences: readonly [players: RegistryAudience, authors: RegistryAudience];
     };
   };
-  account: Item & { benefits: readonly string[] };
+  account: Item & {
+    /** The table's headings: what it compares, then a column without an account and one with it. */
+    columns: readonly [feature: string, without: string, withAccount: string];
+    available: string;
+    unavailable: string;
+    features: readonly AccountFeature[];
+  };
   source: Item;
+  feedbackLink: string;
   sourceLink: string;
   faq: { heading: string; items: readonly Item[] };
   closing: { heading: string; text: string };
@@ -56,12 +73,18 @@ const ja: IntroductionCopy = {
   signUp: '新規登録・ログイン',
   dashboard: 'ダッシュボードを開く',
   cost: '無料・インストール不要。アカウントなしでも遊べます。',
+  enlarged: { open: '拡大表示', title: '拡大したスクリーンショット', close: '閉じる' },
   services: {
     play: {
       lead: 'いつもの譜面も、初めて出会う楽曲も。インストール不要の BMS プレイヤーです。',
       open: 'Play を開く',
       screenshotAlt:
         'Be-Music Play のプレイ画面。左にスクラッチと 7 鍵のレーン、中央にスコアグラフ、右に曲名と判定の内訳が並ぶ。',
+      moreAlts: [
+        '選曲画面。左に選んだ譜面のレベルと BPM、右に譜面の一覧、下にプレイオプションが並ぶ。',
+        '練習する小節を選ぶ画面。譜面の 9 小節目から 12 小節目までを選んでいて、テンポやゲージも変えられる。',
+        'リザルト画面。DJ LEVEL、スコア、判定の内訳と、ゲージと EX スコアの推移が並ぶ。',
+      ],
       items: [
         {
           title: '手元の譜面をそのままプレイ',
@@ -72,7 +95,7 @@ const ja: IntroductionCopy = {
           text: 'Registry で公開されている楽曲を、選曲画面から探してすぐに遊べます。',
         },
         {
-          title: 'PC でも、スマートフォンでも',
+          title: '5 鍵から 48 鍵まで遊べる',
           text: '5、7、9、10、14、24、48 鍵に対応。キーボード、コントローラー、タッチ操作で遊べます。',
         },
         {
@@ -90,11 +113,16 @@ const ja: IntroductionCopy = {
       ],
     },
     scoreboard: {
-      lead: 'ライバルと競う。自己ベストを更新する。毎日のプレイが記録に残る、オンラインランキングです。',
+      lead: 'ライバルと競う。自己ベストを更新する。毎日のプレイが記録に残る、IR（インターネットランキング）です。',
       submissionNote: '※ スコアの送信は、Play の設定で有効にした場合のみ行われます。',
       open: 'Scoreboard を開く',
       screenshotAlt:
         'Scoreboard の譜面ごとのランキング。順位、クリアランプ、プレイヤー名、BP、EX スコアとランクが 1 行ずつ並ぶ。',
+      moreAlts: [
+        'みんなのプレイの一覧。曲名、プレイヤー名、クリアランプ、EX スコアが新しい順に並ぶ。',
+        '1 つのプレイを LR2、beatoraja、DX Mode の判定ルールで採点したスコアの比較。',
+        'プレイヤーのページ。すべてのプレイの判定の内訳と、譜面ごとのクリアランプの数がある。',
+      ],
       items: [
         {
           title: 'ひとつのプレイで、3\u00a0つのランキングに',
@@ -111,10 +139,15 @@ const ja: IntroductionCopy = {
       ],
     },
     registry: {
-      lead: 'BMS の楽曲を見つけて遊べます。作者は、アップロードから公開までをブラウザだけで済ませられます。',
+      lead: 'BMS の楽曲を公開し、見つけて遊べるサービスです。作者は、アップロードから公開までをブラウザだけで済ませられます。',
       open: 'Registry を開く',
       screenshotAlt:
-        'Registry の楽曲のページ。曲名の下に、プレイ、ダウンロード、ライブラリへの追加のボタンと、譜面のプレビューがある。',
+        'Registry の楽曲のページ。曲名の下に、プレイ、ライブラリへの追加、ダウンロードのボタンと、譜面のプレビューがある。',
+      moreAlts: [
+        '楽曲の一覧。検索欄の下に、楽曲ごとのダウンロード、ライブラリへの追加、プレイのボタンが並ぶ。',
+        'パッケージのページ。収録曲をまとめてライブラリに追加するボタンと、収録曲のプレビューがある。',
+        '楽曲の登録内容を確認する画面。譜面から読み取った曲名、アーティスト、ジャンルを編集できる。',
+      ],
       audiences: [
         {
           heading: '楽曲に出会う',
@@ -129,7 +162,7 @@ const ja: IntroductionCopy = {
             },
             {
               title: 'パッケージでまとめて追加',
-              text: '気になるパッケージを選んで、収録曲をまとめて Play に追加できます。',
+              text: 'アルバムやイベントの作品集を、まとめて Play のライブラリに追加できます。',
             },
             {
               title: '手元のプレイヤーでも楽しめる',
@@ -145,8 +178,8 @@ const ja: IntroductionCopy = {
               text: '作品のアップロードからファイルのチェック、テストプレイ、公開までをブラウザで完結できます。',
             },
             {
-              title: '作品に合わせた配信設定',
-              text: 'ブラウザでのプレイ、ダウンロード、ファイルの変換など、許可する用途を楽曲ごとに選べます。',
+              title: '公開範囲とダウンロードの可否を選べる',
+              text: 'リンクを知っている人だけに公開したり、非公開にしたりできます。ダウンロードの可否も選べます。',
             },
             {
               title: '仲間と一緒に作品を管理',
@@ -154,7 +187,7 @@ const ja: IntroductionCopy = {
             },
             {
               title: '作品をまとめて配信',
-              text: '複数の楽曲をパッケージにまとめて公開できます。アルバムやイベントの作品集にも活用できます。',
+              text: '複数の楽曲をパッケージにまとめて公開できます。ほかのパッケージへの収録を許可するかどうかも選べます。',
             },
           ],
         },
@@ -163,19 +196,25 @@ const ja: IntroductionCopy = {
   },
   account: {
     title: 'アカウントを作ると、もっと楽しめます。',
-    benefits: [
-      'ランキングに参加してライバルと競う',
-      '複数の端末でライブラリを同期する',
-      '自分の作品を Registry で公開する',
-      'チームを作って仲間と作品を管理する',
+    columns: ['できること', 'アカウントなし', 'アカウントあり'],
+    available: 'できる',
+    unavailable: 'できない',
+    features: [
+      { label: '手元の譜面や Registry の楽曲を遊ぶ', withoutAccount: true },
+      { label: 'ランキングを見る', withoutAccount: true },
+      { label: 'ランキングに参加してライバルと競う', withoutAccount: false },
+      { label: 'Registry の楽曲をライブラリに追加し、複数の端末で同期する', withoutAccount: false },
+      { label: '自分の作品を Registry で公開する', withoutAccount: false },
+      { label: 'チームを作って仲間と作品を管理する', withoutAccount: false },
     ],
     text: 'パスキーならメールアドレスもパスワードも不要。Google や Discord でも登録できます。',
   },
   source: {
     title: '一緒に、Be-Music を育てよう。',
-    text: 'Be-Music はオープンソースのプロジェクトです。不具合の報告、機能の提案、コードの改善など、どなたでも開発に参加できます。',
+    text: '遊び心地や使い勝手の感想、不具合の報告、機能の提案を皆さんから募集しています。GitHub のアカウントがあれば、Issue から送れます。Be-Music はオープンソースなので、コードの改善にも参加できます。',
   },
-  sourceLink: 'GitHub で見る',
+  feedbackLink: '感想や不具合の報告を送る',
+  sourceLink: 'ソースコードを見る',
   faq: {
     heading: 'よくある質問',
     items: [
@@ -189,15 +228,15 @@ const ja: IntroductionCopy = {
       },
       {
         title: 'アカウント登録は必要ですか？',
-        text: '遊ぶだけなら登録は不要です。ランキングへの参加や作品の公開には、アカウント登録が必要です。',
+        text: '遊ぶだけなら登録は不要です。ランキングに参加したり、Registry の楽曲をライブラリに追加したり、作品を公開したりするには、アカウント登録が必要です。',
       },
       {
         title: 'スマートフォンでも遊べますか？',
-        text: 'はい。スマートフォンやタブレットでもタッチ操作で遊べます。ただし、端末やブラウザによっては、音声の遅延や描画性能に差があります。',
+        text: 'タッチ操作で遊べますが、スマートフォンには正式対応していません。画面が狭く、端末やブラウザによって音声の遅延や描画性能にも差があるため、PC での利用をおすすめします。',
       },
       {
         title: '楽曲はどこで手に入りますか？',
-        text: 'Registry で公開されている楽曲を、そのままブラウザで遊べます。作者のサイトや BMS イベントなどで配布されている作品も、フォルダや ZIP から読み込めます。',
+        text: 'Registry で公開された楽曲を、そのままブラウザで遊べます。作者のサイトや BMS イベントなどで配布されている作品も、フォルダや ZIP から読み込めます。',
       },
       {
         title: '手元のファイルはサーバーに送信されますか？',
@@ -211,7 +250,7 @@ const ja: IntroductionCopy = {
   },
   closing: {
     heading: 'はじめての BMS も、いつもの BMS も。',
-    text: '譜面を持っていなくても大丈夫。公開中の楽曲から選んで、すぐに遊べます。',
+    text: 'Registry で公開された楽曲も、手元の譜面も、ブラウザですぐに遊べます。',
   },
 };
 
@@ -228,12 +267,18 @@ const en: IntroductionCopy = {
   signUp: 'Sign up or sign in',
   dashboard: 'Open the Dashboard',
   cost: 'Free to play. No installation or account required.',
+  enlarged: { open: 'Enlarge', title: 'Enlarged screenshot', close: 'Close' },
   services: {
     play: {
       lead: 'Rediscover your favorite charts and find new tracks to play. This BMS player runs in your browser with nothing to install.',
       open: 'Open Play',
       screenshotAlt:
         'The Be-Music Play screen: the turntable and seven key lanes on the left, a score graph in the middle, the track title and judge counts on the right.',
+      moreAlts: [
+        "The select screen: the chosen chart's level and BPM on the left, the list of charts on the right and the play options below.",
+        'Choosing the bars to practice: bars 9 to 12 of a chart are selected, and the tempo and the gauge can be changed.',
+        'The result screen: the DJ level, score and judge counts, with graphs of the gauge and the EX score.',
+      ],
       items: [
         {
           title: 'Play your own charts',
@@ -244,7 +289,7 @@ const en: IntroductionCopy = {
           text: 'Browse tracks from the Registry on the music selection screen and play them right away.',
         },
         {
-          title: 'Play on your computer or phone',
+          title: 'Play with 5 to 48 keys',
           text: 'Play 5-, 7-, 9-, 10-, 14-, 24- and 48-key charts with a keyboard, a controller or a touchscreen.',
         },
         {
@@ -262,11 +307,16 @@ const en: IntroductionCopy = {
       ],
     },
     scoreboard: {
-      lead: 'Compete with rivals. Beat your personal best. Track your progress day by day in the online rankings.',
+      lead: 'Compete with rivals. Beat your personal best. Track your progress day by day on this Internet Ranking (IR).',
       submissionNote: 'Play only sends your scores if you enable score submission in its settings.',
       open: 'Open the Scoreboard',
       screenshotAlt:
         "A chart's ranking on the Scoreboard: each row has a position, clear lamp, player, bad and poor count, EX score and rank.",
+      moreAlts: [
+        'The latest plays from the community, each with its track, player, clear lamp and EX score.',
+        'One play scored under the LR2, beatoraja and DX Mode rulesets.',
+        "A player's page: the judge counts of every play and the number of charts at each clear lamp.",
+      ],
       items: [
         {
           title: 'One play, three rankings',
@@ -283,10 +333,15 @@ const en: IntroductionCopy = {
       ],
     },
     registry: {
-      lead: 'Find BMS tracks and play them. Authors do everything from upload to release in the browser.',
+      lead: 'Publish, discover and play BMS tracks. Authors do everything from upload to release in the browser.',
       open: 'Open the Registry',
       screenshotAlt:
-        "A track's page on the Registry: buttons to play it, download it and add it to a library, above a preview of the chart.",
+        "A track's page on the Registry: buttons to play it, add it to a library and download it, above a preview of the chart.",
+      moreAlts: [
+        'The list of tracks: a search box above the tracks, each with buttons to download it, add it to a library and play it.',
+        "A package's page: a button to add all of its tracks to a library, above a preview of the tracks.",
+        'Reviewing a track before it is registered: the title, artist and genre read from the charts can be edited.',
+      ],
       audiences: [
         {
           heading: 'Discover tracks',
@@ -301,7 +356,7 @@ const en: IntroductionCopy = {
             },
             {
               title: 'Add a whole package',
-              text: 'Choose a package and add all its tracks to Play at once.',
+              text: 'Add an album or a collection from a BMS event to your Play library all at once.',
             },
             {
               title: 'Play in your favorite BMS player',
@@ -317,8 +372,8 @@ const en: IntroductionCopy = {
               text: 'Upload your work, check the files, test your charts and publish, all in your browser.',
             },
             {
-              title: 'Choose how to share each track',
-              text: 'Decide whether to allow browser play, downloads and file conversion for each track.',
+              title: 'Choose who can play and download',
+              text: 'Share a track only with people who have the link, or keep it private. You also choose whether to allow downloads.',
             },
             {
               title: 'Manage your work as a team',
@@ -326,7 +381,7 @@ const en: IntroductionCopy = {
             },
             {
               title: 'Release tracks together',
-              text: 'Publish multiple tracks as a package to share an album or a collection of entries from a BMS event.',
+              text: 'Publish tracks as a package. You also choose whether to allow yours in other packages.',
             },
           ],
         },
@@ -335,19 +390,25 @@ const en: IntroductionCopy = {
   },
   account: {
     title: 'What you can do with an account',
-    benefits: [
-      'Compete with rivals in the rankings',
-      'Sync your library across devices',
-      'Publish your work on the Registry',
-      'Create a team and manage your work together',
+    columns: ['What you can do', 'Without an account', 'With an account'],
+    available: 'Yes',
+    unavailable: 'No',
+    features: [
+      { label: 'Play your own charts and tracks from the Registry', withoutAccount: true },
+      { label: 'View the rankings', withoutAccount: true },
+      { label: 'Join the rankings and compete with rivals', withoutAccount: false },
+      { label: 'Add Registry tracks to your library and sync it across devices', withoutAccount: false },
+      { label: 'Publish your work on the Registry', withoutAccount: false },
+      { label: 'Create a team and manage your work together', withoutAccount: false },
     ],
     text: 'Sign up with a passkey without an email address or password. You can also use Google or Discord.',
   },
   source: {
     title: 'Help shape Be-Music',
-    text: 'Be-Music is an open-source project. Anyone can contribute by reporting bugs, suggesting features or improving the code.',
+    text: 'Tell us how Be-Music feels to play and use, report bugs and suggest features. With a GitHub account, you can open an issue. Be-Music is open source, so you can also help improve the code.',
   },
-  sourceLink: 'View on GitHub',
+  feedbackLink: 'Send feedback or report a bug',
+  sourceLink: 'View the source code',
   faq: {
     heading: 'Questions',
     items: [
@@ -361,15 +422,15 @@ const en: IntroductionCopy = {
       },
       {
         title: 'Do I need an account?',
-        text: 'You can play without an account. You need one to join the rankings or publish your work.',
+        text: 'You can play without an account. You need one to join the rankings, add Registry tracks to your library or publish your work.',
       },
       {
         title: 'Can I play on a smartphone?',
-        text: 'Yes. You can play on a smartphone or tablet using touch controls. Audio latency and graphics performance may vary by device and browser.',
+        text: 'You can play with touch controls, but smartphones are not officially supported. We recommend a computer: phone screens are small, and audio latency and graphics performance vary by device and browser.',
       },
       {
         title: 'Where can I find tracks?',
-        text: 'You can play tracks from the Registry directly in your browser. You can also load tracks distributed through creators’ websites or BMS events from a folder or ZIP file.',
+        text: 'You can play tracks published on the Registry directly in your browser. You can also load tracks distributed through creators’ websites or BMS events from a folder or ZIP file.',
       },
       {
         title: 'Does Play upload my files?',
@@ -383,7 +444,7 @@ const en: IntroductionCopy = {
   },
   closing: {
     heading: 'Your first BMS chart or an old favorite.',
-    text: 'No charts of your own? Pick a track from the Registry and start playing right away.',
+    text: 'Play tracks published on the Registry or charts of your own, right in your browser.',
   },
 };
 

@@ -1,10 +1,10 @@
 import type { TimedPlayableNote } from '../playable-notes.ts';
-import type { ConditionalPlay } from './conditional-play.ts';
+import type { ConditionalChoices } from './conditional-play.ts';
 import type { JudgeCoreSummary } from './judge-core-types.ts';
 
 /** What the full-combo verdict of a play with `#CONDITIONAL` blocks is read from. */
 export interface ConditionalFullComboFacts {
-  readonly conditional: Pick<ConditionalPlay, 'selections'>;
+  readonly conditional: Pick<ConditionalChoices, 'run'>;
   /** The player's scorable notes, those of every branch included, in the order of their time. */
   readonly scorableNotes: readonly TimedPlayableNote[];
   /** The lanes whose notes the ruleset leaves out of `summary.total`: plugout's AUTO SCRATCH. */
@@ -33,8 +33,8 @@ export function isConditionalFullCombo(facts: ConditionalFullComboFacts): boolea
   for (let index = scorableNotes.length - 1; index >= 0; index -= 1) {
     const note = scorableNotes[index]!;
     if (note.conditionalHidden === true) {
-      const tag = note.event.conditional;
-      if (tag !== undefined && conditional.selections[tag.block] === undefined) return false;
+      const tag = note.event.prepared?.conditional;
+      if (tag !== undefined && conditional.run.selections[tag.block] === undefined) return false;
     } else if (!note.judged && uncountedChannels?.has(note.channel) !== true) {
       return false;
     }

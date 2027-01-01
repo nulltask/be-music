@@ -66,9 +66,6 @@ export function distributionPathOf(name: string, relativePath: string | undefine
   return path.replaceAll('\\', '/');
 }
 
-/** Archives the browser cannot open; ZIP is read in the page, these are refused with a message (section 3.2). */
-export const UNSUPPORTED_ARCHIVES = /\.(rar|7z|lzh|lha|tar|gz|tgz)$/i;
-
 /** Byte ranges of the parts to send of a file of `size` bytes in parts of `partSize`. */
 export function partRange(size: number, partSize: number, partNumber: number): { start: number; end: number } {
   const start = (partNumber - 1) * partSize;

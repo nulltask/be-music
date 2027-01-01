@@ -1,7 +1,14 @@
+import { createReplayRules } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import { createPlayState, reducePlayState, type PlayEvent, type PlayState } from '../play-state/state.ts';
 import { makeChart } from '../test-support/library.ts';
-import { isAutoPlayResult, playResultFromPlayState, playResultRun, resolveResultPresentation } from './result.ts';
+import {
+  isAutoPlayResult,
+  playResultFromPlayState,
+  playResultRun,
+  resolveResultPresentation,
+  type PlayResult,
+} from './result.ts';
 
 const chartEntry = makeChart('song', 'Pack/x');
 const counts = { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 0, emptyPoor: 0, exScore: 7, score: 7 };
@@ -27,7 +34,13 @@ describe('playResultFromPlayState', () => {
     const state = played(frame(7, 82, true));
     const replay = {
       chart: { notes: [] },
-      play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', randomLane: { p1: 'H-RANDOM' } },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        randomLane: { p1: 'H-RANDOM' },
+      },
     } as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
     const facts = {
       chart: chartEntry,
@@ -41,6 +54,100 @@ describe('playResultFromPlayState', () => {
     expect(playResultFromPlayState(state, { ...facts, judgeRuleset: 'dx' }).lamp).toBe('ASSIST_EASY');
     // A course stage keeps the course's rules; its lamp is the gauge's.
     expect(playResultFromPlayState(state, { ...facts, judgeRuleset: 'beatoraja', run: 'stage' }).lamp).toBe('NORMAL');
+    // Played back, which records no replay, the play gets the lamp it got live.
+    const { replay: playedReplay, ...playback } = facts;
+    for (const judgeRuleset of ['beatoraja', 'lr2', 'dx'])
+      expect(playResultFromPlayState(state, { ...playback, playedReplay, judgeRuleset }).lamp).toBe(
+        playResultFromPlayState(state, { ...facts, judgeRuleset }).lamp,
+      );
+  });
+
+  describe('states the facts of the play every screen shows', () => {
+    const facts = { chart: chartEntry, score, seconds: 90, tempo: {}, judgeRuleset: 'lr2' };
+    const recorded = (play: object = {}) =>
+      ({
+        chart: { notes: [] },
+        play: {
+          mode: 'manual',
+          rules: createReplayRules('lr2'),
+          autoScratch: { p1: false, p2: false },
+          gauge: { p1: 'GROOVE' },
+          ...play,
+        },
+      }) as unknown as NonNullable<PlayResult['replay']>;
+    const state = played(frame(7, 82, true));
+
+    test('whether it was assisted and saves its score, alike live and played back', () => {
+      const read = (play: object) => {
+        const live = playResultFromPlayState(state, { ...facts, replay: recorded(play) });
+        const playback = playResultFromPlayState(state, { ...facts, playedReplay: recorded(play) });
+        expect(playback).toMatchObject({ assisted: live.assisted, savesScore: live.savesScore, lamp: live.lamp });
+        return [live.assisted, live.savesScore, live.lamp];
+      };
+      expect(read({})).toEqual([false, true, 'FULL_COMBO']);
+      expect(read({ autoScratch: { p1: true, p2: false } })).toEqual([true, false, 'EASY']);
+      // A practice saves nothing whatever its options; a play without a replay used none that a replay records.
+      expect(playResultFromPlayState(state, { ...facts, practice: true })).toMatchObject({ savesScore: false });
+      expect(playResultFromPlayState(state, facts)).toMatchObject({ assisted: false, savesScore: true });
+    });
+
+    test('the BATTLE mode: the one its replay recorded, else the one the chart was prepared in', () => {
+      const battle = { battle: { mode: 'D-BATTLE' } };
+      const read = (more: object) => playResultFromPlayState(state, { ...facts, ...more }).battleMode;
+      expect(read({ replay: recorded(battle) })).toBe('D-BATTLE');
+      // The options of the player who plays it back do not matter.
+      expect(read({ playedReplay: recorded(battle), battleMode: 'OFF' })).toBe('D-BATTLE');
+      expect(read({ playedReplay: recorded(), battleMode: 'D-BATTLE' })).toBe('OFF');
+      expect(read({ battleMode: 'TWO-PLAYER' })).toBe('TWO-PLAYER');
+      expect(read({})).toBe('OFF');
+    });
+
+    test('the BP, over the notes of the `#CONDITIONAL` branches taken, each empty POOR once', () => {
+      const read = (counts: object, shownPoor = 0) =>
+        playResultFromPlayState(state, { ...facts, score: { ...score, ...counts, shownPoor } }).missCount;
+      // Three of four notes judged, one of them a POOR; LR2 shows the two empty POORs in it.
+      expect(read({ perfect: 2, great: 0, poor: 1, emptyPoor: 2 }, 3)).toBe(1 + 1 + 2);
+      expect(read({ total: 10, perfect: 8, great: 0, playedNoteCount: 8, fullCombo: true })).toBe(0);
+    });
+
+    test('the gauge on its own scale, with its border and TOTAL', () => {
+      const pms = played({
+        type: 'frame',
+        frame: {
+          totalSeconds: 100,
+          summary: {
+            exScore: 0,
+            gauge: { current: 114, max: 120, clearThreshold: 85, effectiveTotal: 300, cleared: true, type: 'NORMAL' },
+          },
+        },
+      });
+      const result = playResultFromPlayState(pms, facts);
+      expect(result.finalGauge).toEqual({ current: 114, max: 120, border: 85, total: 300 });
+      expect(result).toMatchObject({ gauge: 95, gaugeTotal: 300 });
+      expect(result.gaugeBorder).toBeCloseTo((85 / 120) * 100);
+      // A play without a frame has the percentage alone.
+      const none = playResultFromPlayState(played(), facts);
+      expect(none.finalGauge).toEqual({ current: 20, max: 100 });
+      expect(none).not.toHaveProperty('gaugeBorder');
+      expect(none).not.toHaveProperty('gaugeTotal');
+    });
+  });
+
+  test('marks the result of a replay played back, and does not pass the replay off as one the play recorded', () => {
+    const facts = { chart: chartEntry, score, seconds: 90, tempo: {} };
+    const playedReplay = {
+      chart: { notes: [] },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+      },
+    } as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
+    const result = playResultFromPlayState(played(), { ...facts, playedReplay });
+    expect(result.fromReplay).toBe(true);
+    expect(result).not.toHaveProperty('replay');
+    expect(playResultFromPlayState(played(), facts)).not.toHaveProperty('fromReplay');
   });
 
   test('lamps a gauge of another source by that source, under the judge ruleset’s top lamp', () => {
@@ -194,7 +301,9 @@ describe('playResultFromPlayState', () => {
 
 describe('isAutoPlayResult', () => {
   const replayOf = (mode: 'manual' | 'auto') =>
-    ({ play: { mode } }) as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
+    ({
+      play: { autoScratch: { p1: false, p2: false }, gauge: { p1: 'GROOVE' }, rules: createReplayRules('lr2'), mode },
+    }) as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
 
   test('reads the AUTO flag the play carried, or the mode of the replay it recorded', () => {
     expect(isAutoPlayResult({ autoPlay: true })).toBe(true);
@@ -251,7 +360,15 @@ test('a practice result keeps the practice flag and drops any replay', () => {
     seconds: 10,
     tempo: {},
     practice: true,
-    replay: {} as NonNullable<import('./result.ts').PlayResult['replay']>,
+    replay: {
+      chart: { notes: [] },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+      },
+    } as unknown as NonNullable<PlayResult['replay']>,
   });
   expect(result.practice).toBe(true);
   expect(result.replay).toBeUndefined();

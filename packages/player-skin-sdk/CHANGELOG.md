@@ -1,5 +1,21 @@
 # @be-music/player-skin-sdk
 
+## 0.18.0
+
+### Minor Changes
+
+- 0a138d5: Add `CHART_AVAILABILITY_LABELS`, the short mark of a chart that is not a file at hand (`ONLINE`, `PICK`, `NOT FOUND` …), and `describeChartAvailability`, which says the same in the player's language, so that every skin uses the same words. `COURSE_KIND_LABELS` names an expert course `EXPERT` instead of `COURSE`, which `describeCourseCard` and `resolveResultCourseCard` follow.
+- a3743cc: `CLEAR_LAMPS` and `DX_RANK_LABELS` are exported: every clear lamp, worst first, and every DJ LEVEL, best first, for a select screen that lists them.
+- c9ebae8: `updateMoments` and `trackMoments` stamp a full combo when the combo covers every note, by the rule the play itself uses. They went by the notes judged, the BADs and the POORs, which do not tell that an empty POOR cut the combo under beatoraja's 5 KEY and 9 KEY rules. `MomentInput` no longer takes `judged`, `bad` and `poor`.
+- c48b12e: Show the clear lamp the play was given. An assisted full combo read FULL COMBO on the built-in result while its record kept EASY, a 9 KEY course whose combo an empty POOR broke read PERFECT, and the result of an assisted replay played back left out ASSIST. `resolveResultLamp` and `resolveResultPlayTag` now read `lamp` and the new `assisted` of `BeMusicResultData`, which also gains `missCount`, `finalGauge`, `savesScore` and `battleMode`; a call without them works as before.
+- 29d14c3: Add `BeMusicBGAFrame.videoFile`, the video of a chart's `#VIDEOFILE`, for a skin that composites the BGA itself: draw it first, under every other image. A `#MOVIE` arrives as `base`.
+- 50c9a44: `defineSkin` accepts only API version `0` (`BE_MUSIC_SKIN_API_VERSION`). A skin that declares `1`, which earlier SDKs also accepted, is refused: build it against this SDK. The first stable API version will be `2`.
+
+### Patch Changes
+
+- 8e7960f: Read the judge rank for the chart statistics from the new layout of Be-Music JSON, by its unit.
+- Updated dependencies: `@be-music/chart-model@0.15.0`, `@be-music/chart-source@0.11.0`, `@be-music/player-engine@0.22.0`, `@be-music/player-scene-model@0.14.0`, `@be-music/shared-utils@0.10.0`
+
 ## 0.17.0
 
 ### Minor Changes

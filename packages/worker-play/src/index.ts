@@ -16,7 +16,7 @@
 //
 // The deploy workflow uploads the core of the pinned `@ffmpeg/core` version when the bucket lacks it (`cf:r2:sync`).
 
-import { handleAuth, readSession, type OIDCEnv } from '@be-music/service-auth-client';
+import { handleAuth, readLinkedGuests, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import { playAppShortName, playAppTitle, retitleManifest } from '@be-music/app-play/app-title';
 import { playEnvironment } from './app-environment.ts';
 import { PLAY_AVATAR_PATH } from '@be-music/app-play/service-origins';
@@ -31,9 +31,16 @@ import {
 import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
 import { isScoreboardPath, librarySessionError } from './scoreboard-paths.ts';
-import { handlePlayerSettings, PLAYER_SETTINGS_PATH, LIBRARY_PREFERENCES_PATH } from './player-settings.ts';
+import {
+  handleLinkedGuests,
+  handlePlayerSettings,
+  PLAYER_SETTINGS_PATH,
+  LIBRARY_PREFERENCES_PATH,
+  LINKED_GUESTS_PATH,
+} from './player-settings.ts';
 import { withPWAAssetHeaders } from './pwa-assets.ts';
 import { withSearchIndexing } from './search-indexing.ts';
+import { serveStaticFile } from './static-files.ts';
 import { serveURLLoadProxy } from './url-load-proxy.ts';
 
 interface Env extends OIDCEnv {
@@ -151,6 +158,16 @@ async function route(request: Request, env: Env): Promise<Response> {
       env.LIBRARY_PREFERENCES_SYNC !== 'off',
     );
   }
+  if (pathname === LINKED_GUESTS_PATH || pathname.startsWith(`${LINKED_GUESTS_PATH}/`)) {
+    const session = await readSession(request, env);
+    return handleLinkedGuests(
+      request,
+      env.FFMPEG_CORE,
+      session?.identity.sub,
+      async () => (session?.identity.linkedGuestCount ? readLinkedGuests(session.accessToken, env) : []),
+      env.LIBRARY_PREFERENCES_SYNC !== 'off',
+    );
+  }
   // The browser only calls this origin. Strip browser credentials and forward the server-held API token.
   if (isScoreboardPath(pathname)) {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.get('origin') !== env.PUBLIC_ORIGIN)
@@ -171,10 +188,10 @@ async function route(request: Request, env: Env): Promise<Response> {
     url.host = new URL(env.API_AUDIENCE).host;
     return env.SCOREBOARD.fetch(new Request(url, new Request(request, { headers })));
   }
-  // Everything else: static assets, with `not_found_handling: single-page-application` serving index.html on a miss.
-  // The service worker and the web app manifest get their own headers (`pwa-assets.ts`), and the page and the manifest
-  // the title of this deployment (`@be-music/app-play/app-title`).
-  const asset = await withEnvironmentTitle(pathname, await env.ASSETS.fetch(request), env);
+  // Everything else: static assets, with the player's page for every page they do not have (`static-files.ts`). The
+  // service worker and the web app manifest get their own headers (`pwa-assets.ts`), and the page and the manifest the
+  // title of this deployment (`@be-music/app-play/app-title`).
+  const asset = await withEnvironmentTitle(pathname, await serveStaticFile(request, env.ASSETS), env);
   return withPWAAssetHeaders(pathname, withServiceOrigins(asset, env));
 }
 

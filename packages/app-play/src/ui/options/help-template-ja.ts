@@ -12,7 +12,7 @@ export const OPTIONS_HELP_JA = html`
       </li>
       <li>
         設定はこのブラウザに保存され、次回も引き継がれます。<strong>詳細 → 設定をリセットして再読み込み</strong
-        >で、自己ベストを残したまま設定を初期化できます。
+        >で、すべて既定値に戻せます。ライブラリ、お気に入り、書き換えたレベル、記録は残ります。
       </li>
       <li>
         プレイの内容を決める設定 (レーンのオプション、ゲージ、譜面の変更、判定)
@@ -29,8 +29,7 @@ export const OPTIONS_HELP_JA = html`
       <dl class="help-menu-items">
         <dt>Judgment windows</dt>
         <dd>
-          LR2、beatoraja、DX Mode、plugout
-          から選びます。判定幅、ゲージの既定のルール、選曲画面に表示する自己ベストが変わります。
+          LR2、beatoraja、DX Mode から選びます。判定幅、ゲージの既定のルール、選曲画面に表示する自己ベストが変わります。
         </dd>
         <dt>Record kept</dt>
         <dd>
@@ -535,7 +534,7 @@ export const OPTIONS_HELP_JA = html`
         <dt data-for="Difficulty tables">難易度表</dt>
         <dd>
           コースを並べる難易度表の一覧。プレイヤーを開くたびに取り込み直します。表のページかヘッダー JSON の URL
-          で追加し、削除するとその表のコースが選曲画面から消えます。外した有名な表は「既定の表を追加」で戻せます。
+          で追加し、削除するとその表のコースが選曲画面から消えます。
         </dd>
       </dl>
     </section>
@@ -791,10 +790,13 @@ export const OPTIONS_HELP_JA = html`
       <h4 class="help-menu-folder-title">Scoreboard</h4>
       <dl class="help-menu-items">
         <dt>Submit to Scoreboard</dt>
-        <dd>プレイが終わるたびに Scoreboard へ送ります (既定はオフ)。</dd>
+        <dd>
+          プレイが終わるたびに Scoreboard へ送ります
+          (既定はオフ)。オフラインで遊んだプレイはこのブラウザーに保存し、オンラインに戻ると送ります。
+        </dd>
         <dt>Submit when</dt>
         <dd>
-          その譜面の自己ベスト EX-SCORE を超えたプレイだけ (初回は必ず、既定)
+          このブラウザーから Scoreboard に送ったその譜面の EX-SCORE の最高を超えたプレイだけ (初回は必ず、既定)
           か、毎回送るかを選びます。コースは常に送ります。
         </dd>
         <dt>Account</dt>
@@ -828,7 +830,9 @@ export const OPTIONS_HELP_JA = html`
         <dt>Resize</dt>
         <dd>(BGA video transcode) BGA の動画を縮小するサイズ。Off なら縮小しません。次の譜面から反映されます。</dd>
         <dt>Reset settings and reload</dt>
-        <dd>すべての設定を既定値に戻して再読み込みします。ベスト記録は残ります。</dd>
+        <dd>
+          このダイアログの設定をすべて既定値に戻して再読み込みします。アカウントに保存した設定も戻ります。ライブラリ、難易度表、お気に入り、書き換えたレベル、記録は残ります。
+        </dd>
       </dl>
     </section>
 

@@ -1,8 +1,10 @@
 import {
   CHART_JUDGE_MODIFIERS,
   CHART_NOTES_OPTIONS,
+  CHART_OPTION_PROGRAM_VERSION,
+  CHART_PLAY_OPTION_PROGRAM_VERSION,
   CHART_RANDOM_OPTIONS,
-  chartVisualOptionFieldsOf,
+  CHART_VISUAL_OPTION_FIELDS,
   isChartVisualOptionValue,
   resolveChartOptionsAt,
 } from '@be-music/chart-model';
@@ -11,58 +13,62 @@ import type {
   ChartOptionState,
   ChartPlayOptionProgram,
   ChartPlayOptions,
+  ChartVisualOptionField,
 } from '@be-music/chart-model';
 import { expectRecord, ReplayParseError } from './parse.ts';
 
 /**
- * Parse only supported effective profile fields, independently of current source-command compilation. Version 1 holds
- * HI-SPEED only; version 2 adds the HIDDEN, CHANGE-HS and CRAZY size / X-wave fields; version 3 adds M-SUDDEN, the
- * Y / XY / 3D waves and the other visual CRAZY fields. A recording that carries a field or value of a later version
- * than its own is rejected, so an old replay can never activate a family implemented after it.
+ * What a replay may hold in each field of a state that is not a visual option. `CHART_VISUAL_OPTION_FIELDS` lists those,
+ * so a field added to `ChartOptionState` does not compile until one of the two reads it.
+ */
+const CHART_DISPLAY_OPTION_VALUES: {
+  readonly [Field in Exclude<keyof ChartOptionState, ChartVisualOptionField>]: {
+    readonly expected: string;
+    readonly accepts: (value: unknown) => boolean;
+  };
+} = {
+  hiSpeed: { expected: '0.25..100', accepts: (value) => typeof value === 'number' && value >= 0.25 && value <= 100 },
+  bgaMode: { expected: '0, 1 or 2', accepts: (value) => value === 0 || value === 1 || value === 2 },
+};
+const CHART_OPTION_FIELDS: readonly string[] = [
+  ...Object.keys(CHART_DISPLAY_OPTION_VALUES),
+  ...CHART_VISUAL_OPTION_FIELDS,
+];
+
+/**
+ * Parse only supported effective fields, independently of current source-command compilation. A program of another
+ * version, or with a field or value this build does not know, is rejected.
  */
 export function parseChartOptionProgram(raw: unknown): ChartOptionProgram {
   const program = expectRecord(raw, 'chart.chartOptions');
   if (Object.keys(program).some((key) => !['version', 'initial', 'cues'].includes(key)))
     throw new ReplayParseError('chart.chartOptions: unknown program field');
-  if (program.version !== 1 && program.version !== 2 && program.version !== 3 && program.version !== 4)
-    throw new ReplayParseError('chart.chartOptions.version: expected 1, 2, 3 or 4');
-  const version = program.version;
-  const visualVersion = version === 4 ? 3 : version;
-  const visualFields = chartVisualOptionFieldsOf(visualVersion);
-  const fields: readonly string[] = ['hiSpeed', ...visualFields, ...(version === 4 ? ['bgaMode'] : [])];
+  if (program.version !== CHART_OPTION_PROGRAM_VERSION)
+    throw new ReplayParseError(`chart.chartOptions.version: unsupported version ${JSON.stringify(program.version)}`);
   const state = (rawState: unknown): ChartOptionState => {
     const value = expectRecord(rawState, 'chart.chartOptions state');
-    if (Object.keys(value).some((key) => !fields.includes(key)))
+    if (Object.keys(value).some((key) => !CHART_OPTION_FIELDS.includes(key)))
       throw new ReplayParseError('chart.chartOptions: unknown effective state field');
-    const parsed: ChartOptionState = {};
-    if (value.hiSpeed !== undefined) {
-      if (
-        typeof value.hiSpeed !== 'number' ||
-        !Number.isFinite(value.hiSpeed) ||
-        value.hiSpeed < 0.25 ||
-        value.hiSpeed > 100
-      )
-        throw new ReplayParseError('chart.chartOptions.hiSpeed: expected 0.25..100');
-      parsed.hiSpeed = value.hiSpeed;
-    }
-    if (value.bgaMode !== undefined) {
-      if (value.bgaMode !== 0 && value.bgaMode !== 1 && value.bgaMode !== 2)
-        throw new ReplayParseError('chart.chartOptions.bgaMode: expected 0, 1 or 2');
-      parsed.bgaMode = value.bgaMode;
-    }
-    for (const field of visualFields) {
+    const parsed: Record<string, unknown> = {};
+    for (const [field, { expected, accepts }] of Object.entries(CHART_DISPLAY_OPTION_VALUES)) {
       const fieldValue = value[field];
       if (fieldValue === undefined) continue;
-      if (visualVersion === 1 || !isChartVisualOptionValue(field, fieldValue, visualVersion))
-        throw new ReplayParseError(`chart.chartOptions.${field}: unknown value`);
-      (parsed as Record<string, unknown>)[field] = fieldValue;
+      if (!accepts(fieldValue)) throw new ReplayParseError(`chart.chartOptions.${field}: expected ${expected}`);
+      parsed[field] = fieldValue;
     }
-    return parsed;
+    for (const field of CHART_VISUAL_OPTION_FIELDS) {
+      const fieldValue = value[field];
+      if (fieldValue === undefined) continue;
+      if (!isChartVisualOptionValue(field, fieldValue))
+        throw new ReplayParseError(`chart.chartOptions.${field}: unknown value`);
+      parsed[field] = fieldValue;
+    }
+    return parsed as ChartOptionState;
   };
   if (!Array.isArray(program.cues)) throw new ReplayParseError('chart.chartOptions.cues: expected an array');
   let previous = 0;
   return {
-    version,
+    version: CHART_OPTION_PROGRAM_VERSION,
     initial: state(program.initial),
     cues: program.cues.map((rawCue) => {
       const cue = expectRecord(rawCue, 'chart.chartOptions cue');
@@ -94,33 +100,36 @@ export function shiftChartOptionProgram(
 }
 
 /**
- * Parse a recorded chart gameplay program strictly. Version 2 carries the authored base speed; version 3 may carry it, and
- * reads the CRAZY gameplay options as nanasigroove does.
+ * The values of each gameplay option a replay may hold. A replay holds the options of its play whole, so an option added
+ * to `ChartPlayOptions` does not compile until this table reads it.
  */
+const CHART_PLAY_OPTION_VALUES: {
+  readonly [Option in keyof Required<ChartPlayOptions>]: ReadonlyArray<NonNullable<ChartPlayOptions[Option]>>;
+} = {
+  random: CHART_RANDOM_OPTIONS,
+  judge: CHART_JUDGE_MODIFIERS,
+  hellJudge: [true],
+  addMine: [true],
+  notes: CHART_NOTES_OPTIONS,
+  baseSpeed: [1.2, 1.5, 2],
+  strictMine: [true],
+};
+
+/** Parse a recorded chart gameplay program strictly. A program of another version is rejected. */
 export function parseChartPlayOptionProgram(raw: unknown): ChartPlayOptionProgram {
   const program = expectRecord(raw, 'chart.chartPlayOptions');
   if (Object.keys(program).some((key) => key !== 'version' && key !== 'options'))
     throw new ReplayParseError('chart.chartPlayOptions: unknown program field');
-  const { version } = program;
-  if (version !== 1 && version !== 2 && version !== 3)
-    throw new ReplayParseError('chart.chartPlayOptions.version: expected 1, 2 or 3');
+  if (program.version !== CHART_PLAY_OPTION_PROGRAM_VERSION)
+    throw new ReplayParseError(
+      `chart.chartPlayOptions.version: unsupported version ${JSON.stringify(program.version)}`,
+    );
   const options = expectRecord(program.options, 'chart.chartPlayOptions.options');
-  const parsed: ChartPlayOptions = {};
   for (const [key, value] of Object.entries(options)) {
-    if (key === 'random' && (CHART_RANDOM_OPTIONS as readonly unknown[]).includes(value))
-      parsed.random = value as ChartPlayOptions['random'];
-    else if (key === 'judge' && (CHART_JUDGE_MODIFIERS as readonly unknown[]).includes(value))
-      parsed.judge = value as ChartPlayOptions['judge'];
-    else if (key === 'hellJudge' && value === true) parsed.hellJudge = true;
-    else if (key === 'addMine' && value === true) parsed.addMine = true;
-    else if (key === 'strictMine' && value === true) parsed.strictMine = true;
-    else if (key === 'baseSpeed' && version !== 1 && (value === 1.2 || value === 1.5 || value === 2))
-      parsed.baseSpeed = value;
-    else if (key === 'notes' && (CHART_NOTES_OPTIONS as readonly unknown[]).includes(value))
-      parsed.notes = value as ChartPlayOptions['notes'];
-    else throw new ReplayParseError(`chart.chartPlayOptions.options.${key}: unsupported value`);
+    const values: readonly unknown[] = Object.hasOwn(CHART_PLAY_OPTION_VALUES, key)
+      ? CHART_PLAY_OPTION_VALUES[key as keyof ChartPlayOptions]
+      : [];
+    if (!values.includes(value)) throw new ReplayParseError(`chart.chartPlayOptions.options.${key}: unsupported value`);
   }
-  if (version === 2 && parsed.baseSpeed === undefined)
-    throw new ReplayParseError('chart.chartPlayOptions.options.baseSpeed: required in version 2');
-  return { version, options: parsed };
+  return { version: CHART_PLAY_OPTION_PROGRAM_VERSION, options: { ...options } as ChartPlayOptions };
 }

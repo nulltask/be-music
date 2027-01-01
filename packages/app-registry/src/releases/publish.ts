@@ -11,8 +11,12 @@ import { eq } from 'drizzle-orm';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import * as v from 'valibot';
 import { catalogChartsOf } from '../catalogs/chart-summaries.ts';
+import { auditRecord } from '../audit.ts';
+import { outboxRecord, outboxStatement } from '../catalogs/events.ts';
 import { entryAllowed, MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
+import { ChangeRecord, changeStatements, NextChange, runChange, type Change } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import {
   DEFAULT_ADD_ON_POLICY,
   distributions,
@@ -21,7 +25,7 @@ import {
   type ReleaseVisibility,
 } from '../db/schema.ts';
 import { ADD_ON_MAY_PUBLISH, addOnBaseForRelease } from '../drafts/add-ons.ts';
-import { publisherAllows } from '../drafts/access.ts';
+import { mayPublishFor, publisherAllows } from '../drafts/access.ts';
 import { checkDraftPackage, type DraftConfig, generationMismatch, loadDraftFor } from '../drafts/drafts.ts';
 import { latestRightsDeclaration, missingRightsUses } from '../drafts/rights-model.ts';
 import type { Env } from '../env.ts';
@@ -33,9 +37,11 @@ import { archiveSizeOf, readArchiveIndex } from '../prepare/archive-run.ts';
 import { isArchiveRole } from './archive-rights.ts';
 import { latestPrepareJob } from '../prepare/start.ts';
 import { matchCarriedCharts, type ReleasedChart } from './carried-charts.ts';
+import { holdsOn, requireNoHold } from './holds.ts';
 import { releaseManifestKey, releaseManifestPath } from './manifest-path.ts';
 import { releaseBlobsOf, stampReleaseManifest, trackSearchText } from './stamp.ts';
 import { releaseBlobRows, releaseChartRows } from './release-rows.ts';
+import { trackNameStatements } from './track-names.ts';
 
 export const publishSchema = v.strictObject({ visibility: v.picklist(RELEASE_VISIBILITIES) });
 
@@ -101,7 +107,12 @@ async function releasedCharts(c: RegistryData, distributionId: string): Promise<
      where r.distribution_id = ? order by r.revision desc, rc.source_path`,
   )
     .bind(distributionId)
-    .all<{ sourcePath: string; sha256: string; chartId: string }>();
+    .all<
+      Row<'chart_revisions', 'sha256'> & {
+        sourcePath: Cell<'release_charts', 'source_path'>;
+        chartId: Cell<'chart_revisions', 'chart_id'>;
+      }
+    >();
   return rows.results;
 }
 
@@ -112,7 +123,7 @@ async function preparedRelease(c: RegistryData, draftId: string, generation: num
   if (job === undefined || object === null || object === undefined) {
     throw new Problem(409, 'invalid-state', 'Prepare the draft before publishing it.');
   }
-  return { job, prepared: await readStoredManifest(object, 'draft') };
+  return { job, prepared: await readStoredManifest(object) };
 }
 
 /**
@@ -239,6 +250,8 @@ export async function commitRelease(
   if (declaration === null || missing.length > 0) {
     throw new Problem(409, 'rights-undeclared', 'The rights declaration no longer covers this release.');
   }
+  const chartFiles = prepared.charts.map((chart) => chart.sha256);
+  await requireNoHold(c.env.DB, draft.distributionId, chartFiles);
 
   let distributionId = prepared.distributionId;
   let trackId = addOn?.track_id ?? prepared.trackId;
@@ -298,7 +311,11 @@ export async function commitRelease(
     }),
   );
   const row = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
-  if (row === undefined) throw generationMismatch();
+  if (row === undefined) {
+    // A report that arrived meanwhile refuses the write as well.
+    await requireNoHold(c.env.DB, draft.distributionId, chartFiles);
+    throw generationMismatch();
+  }
   return row;
 }
 
@@ -330,6 +347,7 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
   const { distributionId, trackId, releaseId, revision } = manifest;
   const DB = c.env.DB;
   const draftReady = draftReadyCondition(input.automatic);
+  const chartFiles = JSON.stringify(manifest.charts.map((chart) => chart.sha256));
   const released = `exists (select 1 from releases where id = ?1)`;
   const chartRows = JSON.stringify(releaseChartRows(manifest.charts, () => newId(c)));
   const catalogCharts = catalogChartsOf(manifest);
@@ -341,6 +359,7 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
     ...trackAndDistributionStatements(DB, draftReady, {
       draftId,
       generation,
+      chartFiles,
       newDistribution,
       addOn,
       addOnPolicy,
@@ -355,12 +374,13 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
     // The compare-and-set: the draft unchanged and the revision still free.
     DB.prepare(
       `insert into releases (id, distribution_id, draft_id, revision, manifest_key, manifest_digest, bemuse_prefix,
-         state, visibility, rights_json, published_at, catalog_charts_json, catalog_metadata_due_at)
-       select ?3, ?4, ?1, ?5, ?6, ?7, ?8, 'published', ?9, ?10, ?11, ?13, null where ${draftReady}
-         and (select next_revision from distributions where id = ?4 and publisher_id = ?12) = ?5`,
+         state, visibility, rights_json, published_at, catalog_charts_json)
+       select ?4, ?5, ?1, ?6, ?7, ?8, ?9, 'published', ?10, ?11, ?12, ?14 where ${draftReady}
+         and (select next_revision from distributions where id = ?5 and publisher_id = ?13) = ?6`,
     ).bind(
       draftId,
       generation,
+      chartFiles,
       releaseId,
       distributionId,
       revision,
@@ -401,9 +421,16 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
     DB.prepare(
       `update drafts set state = 'PUBLISHED', distribution_id = ?2, updated_at = ?3 where id = ?4 and ${released}`,
     ).bind(releaseId, distributionId, now, draftId),
+    // A new Distribution's track was created with these names.
+    ...(newDistribution ? [] : trackNameStatements(c, { releaseId, trackId }, manifest.track)),
     ...joinPackageStatements(c, actor, draftId, releaseId),
     ...packageGrantStatements(c, draft.configJSON, actor.sub, releaseId, visibility),
-    outboxStatement(c, releaseId, 'release.published', { releaseId, distributionId, revision, visibility }),
+    outboxStatement(
+      c,
+      'release.published',
+      { releaseId, distributionId, revision, visibility },
+      { sql: released, params: [releaseId] },
+    ),
     DB.prepare(
       `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
        select ?2, ?3, ?4, 'release.publish', ?1, ?5, ?6, ?7 where ${released}`,
@@ -420,16 +447,15 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
   return statements;
 }
 
-/** The SQL condition that the draft is still READY at the chosen generation, with the automatic guards if asked. */
+/**
+ * The SQL condition that the draft (?1) is still READY at the chosen generation (?2) and that no held Release stops
+ * its chart files (?3, a JSON array of SHA-256), with the automatic guards if asked.
+ */
 function draftReadyCondition(automatic: boolean): string {
   // Repeat the automatic publication guards at the write, since roles and the Package can change
   // while R2 artifacts are being checked.
   const autoGuard = automatic
-    ? `and exists (select 1 from publishers p where p.id = d.publisher_id and p.status = 'active'
-        and (exists (select 1 from artists a where a.publisher_id = p.id
-                     and a.account_sub = json_extract(d.config_json, '$.publication.accountSub'))
-          or exists (select 1 from team_members m where m.team_id = p.id and m.role in ('owner', 'admin')
-                     and m.account_sub = json_extract(d.config_json, '$.publication.accountSub'))))
+    ? `and ${mayPublishFor('d.publisher_id', `json_extract(d.config_json, '$.publication.accountSub')`)}
       and (d.package_id is null or exists (
         select 1 from packages c join package_drafts cd on cd.package_id = c.id
         where c.id = d.package_id and c.owner_publisher_id = d.publisher_id and c.state <> 'yanked'
@@ -439,7 +465,8 @@ function draftReadyCondition(automatic: boolean): string {
           and (select count(*) from package_draft_entries e where e.package_id = c.id) < ${MAX_PACKAGE_ENTRIES}))`
     : '';
   return `exists (select 1 from drafts d where d.id = ?1 and d.generation = ?2
-    and d.state = 'READY' and ${ADD_ON_MAY_PUBLISH} ${autoGuard})`;
+    and d.state = 'READY' and ${ADD_ON_MAY_PUBLISH}
+    and not exists (${holdsOn('d.distribution_id', 'select value from json_each(?3)')}) ${autoGuard})`;
 }
 
 /** The statements that create a new Distribution's track and Distribution and carry the add-on policy to the track. */
@@ -449,6 +476,7 @@ function trackAndDistributionStatements(
   input: {
     draftId: string;
     generation: number;
+    chartFiles: string;
     newDistribution: boolean;
     addOn: unknown;
     addOnPolicy: DraftConfig['addOnPolicy'];
@@ -459,8 +487,8 @@ function trackAndDistributionStatements(
     now: number;
   },
 ): D1PreparedStatement[] {
-  const { draftId, generation, newDistribution, addOn, addOnPolicy, trackId, distributionId, publisherId, track, now } =
-    input;
+  const { draftId, generation, chartFiles, newDistribution, addOn, addOnPolicy, trackId } = input;
+  const { distributionId, publisherId, track, now } = input;
   const statements: D1PreparedStatement[] = [];
   if (newDistribution) {
     statements.push(
@@ -469,11 +497,12 @@ function trackAndDistributionStatements(
         : [
             DB.prepare(
               `insert into tracks (id, publisher_id, title, artist, genre, search_text, created_at, add_on_policy)
-         select ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11 where ${draftReady}
-           and not exists (select 1 from distributions where id = ?10)`,
+         select ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?12 where ${draftReady}
+           and not exists (select 1 from distributions where id = ?11)`,
             ).bind(
               draftId,
               generation,
+              chartFiles,
               trackId,
               publisherId,
               track.title,
@@ -487,16 +516,17 @@ function trackAndDistributionStatements(
           ]),
       DB.prepare(
         `insert into distributions (id, track_id, publisher_id, next_revision, current_release_id, created_at)
-         select ?3, ?4, ?5, 1, null, ?6 where ${draftReady} and not exists (select 1 from distributions where id = ?3)`,
-      ).bind(draftId, generation, distributionId, trackId, publisherId, now),
+         select ?4, ?5, ?6, 1, null, ?7 where ${draftReady} and not exists (select 1 from distributions where id = ?4)`,
+      ).bind(draftId, generation, chartFiles, distributionId, trackId, publisherId, now),
     );
   }
   // The registration's add-on policy reaches the track with the release; an add-on's track is the main package's.
   if (addOn === null && addOnPolicy !== undefined) {
     statements.push(
-      DB.prepare(`update tracks set add_on_policy = ?3 where id = ?4 and add_on_policy <> ?3 and ${draftReady}`).bind(
+      DB.prepare(`update tracks set add_on_policy = ?4 where id = ?5 and add_on_policy <> ?4 and ${draftReady}`).bind(
         draftId,
         generation,
+        chartFiles,
         addOnPolicy,
         trackId,
       ),
@@ -550,8 +580,8 @@ function joinPackageStatements(c: RegistryData, actor: Actor, draftId: string, r
     visibility: `json_extract(cd.metadata_json, '$.visibility')`,
     ownerPublisherId: 'co.owner_publisher_id',
   });
-  return [
-    DB.prepare(
+  return changeStatements({
+    change: DB.prepare(
       `insert or ignore into package_draft_entries (package_id, position, release_id, selected_chart_ids_json)
        select cd.package_id, coalesce((select max(position) + 1 from package_draft_entries e
            where e.package_id = cd.package_id), 0), r.id, null
@@ -560,25 +590,27 @@ function joinPackageStatements(c: RegistryData, actor: Actor, draftId: string, r
        where d.id = ?1 and co.state <> 'yanked' and ${allowed}
          and (select count(*) from package_draft_entries e where e.package_id = cd.package_id) < ?3`,
     ).bind(draftId, releaseId, MAX_PACKAGE_ENTRIES),
-    DB.prepare(
-      `update package_drafts set generation = generation + 1, updated_by_account_sub = ?2, updated_at = ?3
-       where package_id = (select package_id from drafts where id = ?1) and changes() > 0`,
-    ).bind(draftId, actor.sub, now),
-    DB.prepare(
-      `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
+    records: [
+      ChangeRecord.select(
+        DB,
+        `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
        select ?2, ?3, co.owner_publisher_id, 'package.draft.update', co.id, ?4, ?5, ?6
-       from drafts d join packages co on co.id = d.package_id where d.id = ?1 and changes() > 0`,
-    ).bind(draftId, newId(c), actor.sub, c.get('requestId'), now, JSON.stringify({ addedReleaseId: releaseId })),
-  ];
-}
-
-/** An outbox event, written only if the Release exists (the guard of the batch it runs in). */
-function outboxStatement(c: RegistryData, releaseId: string, eventType: string, payload: Record<string, unknown>) {
-  const now = c.get('deps').now();
-  return c.env.DB.prepare(
-    `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
-     select ?2, ?3, ?4, 'pending', 0, ?5, ?5 where exists (select 1 from releases where id = ?1)`,
-  ).bind(releaseId, newId(c), eventType, JSON.stringify(payload), now);
+       from drafts d join packages co on co.id = d.package_id where d.id = ?1`,
+        draftId,
+        newId(c),
+        actor.sub,
+        c.get('requestId'),
+        now,
+        JSON.stringify({ addedReleaseId: releaseId }),
+      ),
+    ],
+    next: new NextChange(
+      DB,
+      `update package_drafts set generation = generation + 1, updated_by_account_sub = ?2, updated_at = ?3
+       where package_id = (select package_id from drafts where id = ?1)`,
+      [draftId, actor.sub, now],
+    ),
+  });
 }
 
 export const yankSchema = v.strictObject({
@@ -606,53 +638,48 @@ export async function yankRelease(
     distribution === undefined ? undefined : await publisherAllows(c, actor, distribution.publisherId, 'publish');
   if (row === undefined || publisher === undefined) throw notFound('The release');
   if (row.state === 'yanked') return releaseView(c, row);
-  await c.env.DB.batch(
-    takedownStatements(c, row, { actorSub: actor.sub, publisherId: publisher.id, action: 'release.yank', reason }),
-  );
+  await takeDown(c, row, { actorSub: actor.sub, publisherId: publisher.id, action: 'release.yank', reason });
   const after = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
   return releaseView(c, after!);
 }
 
 /**
- * The statements that take a published Release down, for one D1 batch: the Release, its Distribution's latest, its
- * draft, an outbox event and an audit event. Every statement after the first runs only if the first took this Release
- * down now, so a second takedown racing the first changes nothing. `extra` statements run under the same condition.
+ * Takes a published Release down in one D1 batch: the Release, its Distribution's latest, its draft, an outbox event
+ * and an audit event. A second takedown racing the first changes nothing. `decision`, when given, is the change that
+ * calls for it: the Release goes down only if that changed a row, and the answer is whether it did.
  */
-export function takedownStatements(
+export function takeDown(
   c: AppContext,
   row: Pick<ReleaseRow, 'id' | 'distributionId' | 'draftId' | 'revision'>,
   input: { actorSub: string; publisherId: string | null; action: string; reason: string | undefined },
-): D1PreparedStatement[] {
+  decision?: Pick<Change, 'change' | 'records'>,
+): Promise<boolean> {
   const now = c.get('deps').now();
-  const yanked = `exists (select 1 from releases where id = ?1 and state = 'yanked' and yanked_at = ?2)`;
   const DB = c.env.DB;
-  return [
-    DB.prepare(`update releases set state = 'yanked', yanked_at = ?2 where id = ?1 and state = 'published'`).bind(
-      row.id,
-      now,
-    ),
-    DB.prepare(
-      `update distributions set current_release_id = null where id = ?3 and current_release_id = ?1 and ${yanked}`,
-    ).bind(row.id, now, row.distributionId),
-    DB.prepare(
-      `update drafts set state = 'YANKED', updated_at = ?2 where id = ?3 and state = 'PUBLISHED' and ${yanked}`,
-    ).bind(row.id, now, row.draftId),
-    DB.prepare(
-      `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
-       select ?3, 'release.yanked', ?4, 'pending', 0, ?2, ?2 where ${yanked}`,
-    ).bind(row.id, now, newId(c), JSON.stringify({ releaseId: row.id, distributionId: row.distributionId })),
-    DB.prepare(
-      `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-       select ?3, ?4, ?5, ?6, ?1, ?7, ?2, ?8 where ${yanked}`,
-    ).bind(
-      row.id,
-      now,
-      newId(c),
-      input.actorSub,
-      input.publisherId,
-      input.action,
-      c.get('requestId'),
-      JSON.stringify({ distributionId: row.distributionId, revision: row.revision, reason: input.reason ?? null }),
-    ),
+  const sql = `update releases set state = 'yanked', yanked_at = ?2 where id = ?1 and state = 'published'`;
+  const params = [row.id, now];
+  const records = [
+    outboxRecord(c, 'release.yanked', { releaseId: row.id, distributionId: row.distributionId }),
+    auditRecord(c, {
+      actorSub: input.actorSub,
+      publisherId: input.publisherId,
+      action: input.action,
+      targetId: row.id,
+      detail: { distributionId: row.distributionId, revision: row.revision, reason: input.reason ?? null },
+    }),
   ];
+  const yanked = `exists (select 1 from releases where id = ?1 and state = 'yanked' and yanked_at = ?2)`;
+  return runChange(DB, {
+    ...(decision === undefined
+      ? { change: DB.prepare(sql).bind(...params), records }
+      : { ...decision, next: new NextChange(DB, sql, params, { records }) }),
+    after: [
+      DB.prepare(
+        `update distributions set current_release_id = null where id = ?3 and current_release_id = ?1 and ${yanked}`,
+      ).bind(row.id, now, row.distributionId),
+      DB.prepare(
+        `update drafts set state = 'YANKED', updated_at = ?2 where id = ?3 and state = 'PUBLISHED' and ${yanked}`,
+      ).bind(row.id, now, row.draftId),
+    ],
+  });
 }

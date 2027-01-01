@@ -8,8 +8,9 @@ Be-Music のアプリで使う、サーバー側の OIDC クライアントで�
 
 - `handleAuth`: `/api/auth/` 配下のログイン・コールバック・セッション参照・アカウント管理リンク・POST ログアウトと、ブラウザのページ表示時の自動 SSO。
 - `readSession`: ホスト専用セッションを復号し、サーバー専用の識別情報とアクセストークンを返す。
-- `verifyAccess`: 設定した issuer・API 向け audience・必要なスコープを持つ bearer トークンを検証する。
+- `readAccess`: 設定した issuer・API 向け audience・必要なスコープを持つ bearer トークンを検証する。無効なトークンには `null` を返し、issuer のメタデータや鍵を読めないときは `IssuerUnavailableError` を投げる。
 - `returnPath`: 戻り先をローカルパスに制限する。
+- `SIGN_IN_SCOPES` と `API_SCOPE`（`@be-music/service-auth-client/scopes`）: どのサービスもログインで要求し、Accounts が許可するスコープの一覧と、`readAccess` が必要とするスコープ。新しいスコープを要求するサービスは、Accounts がそのスコープを含む版で動くまで拒否されるため、Dashboard を先にデプロイする。
 
 `accessToken` はブラウザのレスポンスに含めません。Cookie 認証の書き込みは同一オリジンの Origin を確認し、サーバー間通信は Bearer を使います。秘密値はアプリごとに分け、本番とプレビューの issuer・秘密値も分けます。
 

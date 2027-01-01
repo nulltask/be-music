@@ -5,11 +5,19 @@
 
 import { getPlayModeLayouts } from '@be-music/chart-model';
 import { countJudgedNotes, resolveMissCount } from '@be-music/player-engine/ruleset';
-import { resolveLibraryChartPlayVariant, type CourseStageHistory, type PlayResult } from '@be-music/player-scene-model';
 import {
+  isAutoPlayResult,
+  playResultRun,
+  resolveLibraryChartPlayVariant,
+  type CourseStageHistory,
+  type PlayResult,
+} from '@be-music/player-scene-model';
+import {
+  beatorajaPlannedPlayStyle,
   bmzHiSpeedOfOptions,
   bmzKeyMode,
   planBMZKeyMode,
+  planBMZSessionMode,
   type BMZCourseStage,
   type BMZFacts,
 } from '@be-music/skin-beatoraja/scene';
@@ -44,17 +52,26 @@ function chartFactsOf(
   };
 }
 
-/** On the decide screen, of the play about to start. */
+/** On the decide screen, of the play about to start. A course names no difficulty table. */
 export function readBMZDecideFacts(
-  frame: Pick<DecideFrame, 'chart' | 'playChart' | 'playOptions' | 'chartFacts' | 'judgeRuleset'>,
+  frame: Pick<DecideFrame, 'chart' | 'playChart' | 'playOptions' | 'chartFacts' | 'judgeRuleset' | 'course' | 'replay'>,
 ): BMZFacts {
-  const { chart, playChart, playOptions, chartFacts, judgeRuleset } = frame;
+  const { chart, playChart, playOptions, chartFacts, judgeRuleset, replay } = frame;
+  const course = frame.course !== undefined;
   const keyMode = planBMZKeyMode(
     resolveLibraryChartPlayVariant(chart, playChart),
     playOptions.battleMode,
     playOptions.sevenToNinePattern,
   );
   return {
+    sessionMode: planBMZSessionMode({
+      replay: replay === true,
+      course,
+      practice: playOptions.practice,
+      autoPlay: playOptions.autoPlay,
+      battle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(chart), playOptions.battleMode) === 'BATTLE',
+    }),
+    ...(!course && chartFacts?.tableLevels !== undefined ? { tableLevels: chartFacts.tableLevels } : {}),
     ...chartFactsOf(playChart, chart),
     ...(keyMode !== undefined ? { keyMode } : {}),
     ...(judgeRuleset !== undefined ? { judgeRuleset } : {}),
@@ -65,7 +82,7 @@ export function readBMZDecideFacts(
 }
 
 /** The keys a result's play was judged on: as its replay recorded them, else as its options say. */
-function resultKeyMode({ chart, replay, playOptions, secondPlayer }: PlayResult): number | undefined {
+function resultKeyMode({ chart, replay, playOptions, battleMode }: PlayResult): number | undefined {
   if (replay !== undefined) {
     const { laneMode } = replay.chart;
     const recorded = PLAY_VARIANTS.find((variant) =>
@@ -73,11 +90,7 @@ function resultKeyMode({ chart, replay, playOptions, secondPlayer }: PlayResult)
     );
     if (recorded !== undefined) return bmzKeyMode(recorded);
   }
-  return planBMZKeyMode(
-    resolveLibraryChartPlayVariant(chart),
-    secondPlayer !== undefined ? 'TWO-PLAYER' : (replay?.play.battleMode ?? playOptions?.battleMode),
-    playOptions?.sevenToNinePattern,
-  );
+  return planBMZKeyMode(resolveLibraryChartPlayVariant(chart), battleMode, playOptions?.sevenToNinePattern);
 }
 
 /** A course stage's figures, from its outcome, else from the ends of its graphs; none for a stage never reached. */
@@ -98,16 +111,27 @@ function courseStageOf({ stageOutcome, gaugeHistory, scoreHistory }: CourseStage
   };
 }
 
-/** On the result screen, of the play it shows. */
+/**
+ * On the result screen, of the play it shows. A PRACTICE never reaches one: `practice` tells of a play that was sought.
+ * Only a single play's result names the chart's difficulty tables, not that of a course or of a stage.
+ */
 export function readBMZResultFacts(
   result: PlayResult,
   { playChart, chartFacts, previousBest }: Pick<ResultFrame, 'playChart' | 'chartFacts' | 'previousBest'>,
 ): BMZFacts {
-  const { playOptions, replay, judgeRuleset, courseRun } = result;
+  const { playOptions, replay, judgeRuleset, courseRun, fromReplay, secondPlayer } = result;
+  const course = playResultRun(result) !== 'single' || result.course !== undefined || courseRun !== undefined;
   const keyMode = resultKeyMode(result);
   const knowsRecord = chartFacts !== undefined || courseRun !== undefined;
   const stages = courseRun?.stageHistories;
   return {
+    sessionMode: planBMZSessionMode({
+      replay: fromReplay === true,
+      course,
+      autoPlay: isAutoPlayResult(result),
+      battle: secondPlayer !== undefined,
+    }),
+    ...(!course && chartFacts?.tableLevels !== undefined ? { tableLevels: chartFacts.tableLevels } : {}),
     ...chartFactsOf(playChart, result.chart),
     ...(keyMode !== undefined ? { keyMode } : {}),
     ...(judgeRuleset !== undefined ? { judgeRuleset } : {}),

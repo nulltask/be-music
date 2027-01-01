@@ -6,7 +6,7 @@ import {
   type BeMusicRect,
 } from '@be-music/player-skin-sdk';
 import type { Container } from 'pixi.js';
-import { addHUDNumber, type ChildPool, type RetainedShapes } from '../pixi-kit/index.ts';
+import { addHUDNumber, visibleThickness, type ChildPool, type RetainedShapes } from '../pixi-kit/index.ts';
 import { addSynesthesiaHUDText as addHUDText } from './figures.ts';
 import { drawHUDFrame } from './draw.ts';
 import { GROOVE } from './layout.ts';
@@ -115,11 +115,13 @@ export function drawGaugeCells(shapes: RetainedShapes, state: GaugeState, groove
   const flicker = state.nowMs !== undefined ? 0.65 + 0.35 * Math.abs(Math.sin(state.nowMs / 60)) : 1;
   const barY = groove.y + (groove.h - barH) / 2;
   shapes.rect(groove.x, barY - 3, lit * stride, barH + 6, cleared ? SYN_EMBER : SYN_CYAN, 0.14);
+  // The gap between cells is a line too, and closes here and there once it is under a device pixel.
+  const cellW = stride - visibleThickness(1);
   const colors = gaugeCellColors(clearCell, survival);
   for (let cell = 0; cell < GAUGE_CELLS; cell += 1) {
     const head = cell === lit - 1;
     const color = cell >= lit ? SYN_DIM : head ? SYN_WHITE : colors[cell]!;
-    shapes.rect(groove.x + cell * stride, barY, stride - 1, barH, color, cell >= lit ? 0.18 : head ? flicker : 0.95);
+    shapes.rect(groove.x + cell * stride, barY, cellW, barH, color, cell >= lit ? 0.18 : head ? flicker : 0.95);
   }
   if (!survival) shapes.rect(groove.x + clearCell * stride - 1, barY, 1.5, barH, SYN_WHITE, 1);
 }

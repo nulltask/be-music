@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Be-Music Scoreboard API",
-    "description": "Version 0 is a Public Beta: it may still change incompatibly (docs/scoreboard.md section 8). Data may be deleted without notice. Requests are authenticated with a host-only OIDC app session or a resource-bound Accounts access token; reads are public.",
+    "description": "Version 0 is a Public Beta: it may still change incompatibly (docs/scoreboard.md section 8). Data may be deleted without notice. Requests are authenticated with a host-only OIDC app session or a resource-bound Accounts access token; reads are public. While Accounts cannot confirm a session or token, public reads answer as they do signed out, and what needs a session answers 503 `accounts-unavailable` instead of 401.",
     "version": "0"
   },
   "servers": [
@@ -764,11 +764,10 @@
                           },
                           "outcome": {
                             "enum": [
-                              "truncated",
-                              "legacy-long-notes"
+                              "truncated"
                             ],
                             "type": "string",
-                            "description": "`truncated`: the play stopped where its played gauge emptied, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). `legacy-long-notes`: an old replay whose ruleset changed the chart’s long notes, so its score counts other judgments than a play today (ADR 0063). Absent for a play judged in full by today’s rules."
+                            "description": "`truncated`: the play stopped where its played gauge emptied, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). Absent for a play judged in full."
                           }
                         },
                         "required": [
@@ -911,11 +910,10 @@
                           },
                           "outcome": {
                             "enum": [
-                              "truncated",
-                              "legacy-long-notes"
+                              "truncated"
                             ],
                             "type": "string",
-                            "description": "`truncated`: the play stopped where its played gauge emptied, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). `legacy-long-notes`: an old replay whose ruleset changed the chart’s long notes, so its score counts other judgments than a play today (ADR 0063). Absent for a play judged in full by today’s rules."
+                            "description": "`truncated`: the play stopped where its played gauge emptied, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). Absent for a play judged in full."
                           }
                         },
                         "required": [
@@ -1326,8 +1324,7 @@
                             "anyOf": [
                               {
                                 "enum": [
-                                  "truncated",
-                                  "legacy-long-notes"
+                                  "truncated"
                                 ],
                                 "type": "string"
                               },
@@ -1335,7 +1332,7 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "`truncated` for figures judged only up to where the play stopped (ADR 0019), `legacy-long-notes` for an old replay whose ruleset changed the chart’s long notes (ADR 0063); null for a ranked result."
+                            "description": "`truncated` for figures judged only up to where the play stopped (ADR 0019); null for a ranked result."
                           }
                         },
                         "required": [
@@ -1859,7 +1856,7 @@
           "Rankings"
         ],
         "summary": "A chart’s ranking",
-        "description": "Players by best EX-Score under one ruleset; ties share a rank. With `rivals`, only my rivals, guests among them included.",
+        "description": "Players by best EX-Score under one ruleset; ties share a rank. With `rivals`, only my rivals, guests among them included. A chart not listed yet has nobody but me on it, or my rivals once I have a record on it.",
         "responses": {
           "200": {
             "description": "A page of the ranking.",
@@ -2127,7 +2124,7 @@
           "Rankings"
         ],
         "summary": "My rank on a chart",
-        "description": "My best on the chart and my rank among every player, anonymous ones included.",
+        "description": "My best on the chart and my rank among every player, anonymous ones included; alone on a chart not listed yet.",
         "responses": {
           "200": {
             "description": "My rank.",
@@ -2470,11 +2467,10 @@
                           },
                           "outcome": {
                             "enum": [
-                              "truncated",
-                              "legacy-long-notes"
+                              "truncated"
                             ],
                             "type": "string",
-                            "description": "`truncated`: the run stopped at a failed stage, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). `legacy-long-notes`: an old replay whose ruleset changed the chart’s long notes, so its score counts other judgments than a play today (ADR 0063). Absent for a run judged in full by today’s rules."
+                            "description": "`truncated`: the run stopped at a failed stage, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). Absent for a run judged in full."
                           }
                         },
                         "required": [
@@ -2644,11 +2640,10 @@
                           },
                           "outcome": {
                             "enum": [
-                              "truncated",
-                              "legacy-long-notes"
+                              "truncated"
                             ],
                             "type": "string",
-                            "description": "`truncated`: the run stopped at a failed stage, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). `legacy-long-notes`: an old replay whose ruleset changed the chart’s long notes, so its score counts other judgments than a play today (ADR 0063). Absent for a run judged in full by today’s rules."
+                            "description": "`truncated`: the run stopped at a failed stage, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). Absent for a run judged in full."
                           }
                         },
                         "required": [
@@ -2879,7 +2874,6 @@
                         "stage-chart-invalid",
                         "stage-chart-fingerprint-mismatch",
                         "course-stage-facts-mismatch",
-                        "nonstop-stitch-unsupported",
                         "nonstop-chart-mismatch",
                         "nonstop-stage-mismatch",
                         "course-constraint-mismatch",
@@ -3365,8 +3359,7 @@
                             "anyOf": [
                               {
                                 "enum": [
-                                  "truncated",
-                                  "legacy-long-notes"
+                                  "truncated"
                                 ],
                                 "type": "string"
                               },
@@ -3374,7 +3367,7 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "`truncated` for figures judged only up to where the run stopped (ADR 0019), `legacy-long-notes` for an old replay whose ruleset changed the chart’s long notes (ADR 0063); null for a ranked result."
+                            "description": "`truncated` for figures judged only up to where the run stopped (ADR 0019); null for a ranked result."
                           }
                         },
                         "required": [
@@ -4535,6 +4528,940 @@
             },
             "in": "path",
             "name": "courseFingerprint",
+            "required": true
+          }
+        ]
+      }
+    },
+    "/library/subscriptions": {
+      "get": {
+        "operationId": "getLibrarySubscriptions",
+        "tags": [
+          "Library"
+        ],
+        "summary": "My Registry subscriptions",
+        "responses": {
+          "200": {
+            "description": "Oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "enum": [
+                              "artist",
+                              "team",
+                              "package",
+                              "track",
+                              "chart"
+                            ],
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The target’s name now, or null once it can no longer be read."
+                          },
+                          "catalogURL": {
+                            "type": "string",
+                            "description": "The target’s BMS Library Catalog on the Registry."
+                          },
+                          "subscribedAt": {
+                            "type": "string",
+                            "description": "When it was added (ISO 8601)."
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "id",
+                          "name",
+                          "catalogURL",
+                          "subscribedAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A guest has no library on the Registry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "account-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The Registry cannot be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "registry-unavailable"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/contains": {
+      "get": {
+        "operationId": "getLibraryContains",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Why a target (`type` and `id`) is in my library",
+        "responses": {
+          "200": {
+            "description": "The reasons.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "artist",
+                              "team",
+                              "package",
+                              "track",
+                              "chart"
+                            ],
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "name"
+                        ]
+                      },
+                      "description": "The subscriptions that bring the target in, oldest first; empty when it is not in the library."
+                    }
+                  },
+                  "required": [
+                    "reasons"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A guest has no library on the Registry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "account-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The Registry has no such target, or not in public.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The Registry cannot be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "registry-unavailable"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/subscriptions/{type}/{id}": {
+      "get": {
+        "operationId": "getLibrarySubscriptionsByTypeById",
+        "tags": [
+          "Library"
+        ],
+        "summary": "The revision of a subscription, to send with its next change",
+        "responses": {
+          "200": {
+            "description": "The revision; 0 for a target that was never added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "description": "How many times the subscription changed."
+                    }
+                  },
+                  "required": [
+                    "revision"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A guest has no library on the Registry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "account-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The Registry has no such target, or not in public.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The Registry cannot be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "registry-unavailable"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "type",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ]
+      },
+      "put": {
+        "operationId": "putLibrarySubscriptionsByTypeById",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Subscribe to a target",
+        "responses": {
+          "200": {
+            "description": "I already subscribed to it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "artist",
+                        "team",
+                        "package",
+                        "track",
+                        "chart"
+                      ],
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The target’s name now, or null once it can no longer be read."
+                    },
+                    "catalogURL": {
+                      "type": "string",
+                      "description": "The target’s BMS Library Catalog on the Registry."
+                    },
+                    "subscribedAt": {
+                      "type": "string",
+                      "description": "When it was added (ISO 8601)."
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "id",
+                    "name",
+                    "catalogURL",
+                    "subscribedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Subscribed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "artist",
+                        "team",
+                        "package",
+                        "track",
+                        "chart"
+                      ],
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The target’s name now, or null once it can no longer be read."
+                    },
+                    "catalogURL": {
+                      "type": "string",
+                      "description": "The target’s BMS Library Catalog on the Registry."
+                    },
+                    "subscribedAt": {
+                      "type": "string",
+                      "description": "When it was added (ISO 8601)."
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "id",
+                    "name",
+                    "catalogURL",
+                    "subscribedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "invalid-request"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A guest has no library on the Registry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "account-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The Registry has no such target, or not in public.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The subscription changed after that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "conflict"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The Registry cannot be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "registry-unavailable"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "type",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteLibrarySubscriptionsByTypeById",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Unsubscribe from a target",
+        "responses": {
+          "204": {
+            "description": "I do not subscribe to it (any more)."
+          },
+          "400": {
+            "description": "Not a revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "invalid-request"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A guest has no library on the Registry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "account-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The Registry has no such target, or not in public.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "not-found"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The subscription changed after that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "conflict"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The Registry cannot be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "registry-unavailable"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "type",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
             "required": true
           }
         ]

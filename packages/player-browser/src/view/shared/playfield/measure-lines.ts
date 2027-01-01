@@ -82,10 +82,10 @@ export function renderMeasureLines(ctx: PlayfieldContext, drawWindow: NoteDrawWi
   const lineY = (beat: number): number =>
     resolveDrawY(drawWindow, bottom - beatDistance(beat) * pixelsPerBeat * (left.scrollScale ?? 1), bottom);
   const constant = resolveConstantVisibility({
-    enabled: ctx.options?.visualConstant === true || chartDeclaredOptions(ctx.play.resolvedChart).constant,
+    enabled: ctx.playFrame.playOptions.visualConstant === true || chartDeclaredOptions(ctx.play.resolvedChart).constant,
     durationMs: resolvePlayfieldConstantDurationMs(ctx, drawWindow.nowSeconds),
-    fadeMs: ctx.options?.constantFadeMs,
-    noSpeed: ctx.play.playState.view.hiSpeed.locked,
+    fadeMs: ctx.playFrame.playOptions.constantFadeMs,
+    noSpeed: ctx.playFrame.state.view.hiSpeed.locked,
   });
   const alphaAt = (beat: number) =>
     constant.enabled && ctx.play.timingResolver

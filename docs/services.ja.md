@@ -2,7 +2,7 @@
 
 # サービスと環境
 
-> ステータス: Dashboard・Accounts・Player・Scoreboard・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC の ID を発行します。アプリの Cookie はホスト専用です。Registry の Worker（`packages/app-registry`）は、プレビューにだけデプロイしています。Editor は未実装です。
+> ステータス: Dashboard・Accounts・Player・Scoreboard・Registry・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC の ID を発行します。アプリの Cookie はホスト専用です。Registry の本番は 2026-12-29 に、受け付けを停止した状態で公開しました（[Registry の運用](./registry-operations.ja.md) §4）。Editor は未実装です。
 
 ## 1. サービス
 
@@ -173,16 +173,16 @@ sequenceDiagram
   トークンを付けて、ほかのサービスの API を呼びます。呼ばれた側は Accounts の JWKS でトークンを検証するので、サービス
   同士でデータベースを共有せず、ログインが必要な呼び出しに CORS も要りません。誰でも読める読み取り専用の API は、CORS を
   許可して構いません。
-- **セッションとログアウト**: 各アプリの暗号化された `__Host-be-music.session` Cookie は最大 10 分で、トークンの期限を超えません。トークンは HttpOnly Cookie とサーバー間通信だけで扱い、ブラウザのセッション API には識別情報だけを返します。リフレッシュトークンは使いません。期限切れ後にそのアプリのページを開くと、Accounts のセッションがあるあいだは画面を出さずに自動で再ログインします。ログインを選んでも同じです。開いたままのページは、セッションが必要なリクエストの前に隠しフレームで更新します。Registry はリクエストが拒否されたとき、プレイヤーはプレイを送信する前と、ライブラリのリクエストが拒否されたときに更新します。プレイヤーのページは cross-origin isolated なので、認可レスポンスに `Cross-Origin-Resource-Policy: same-site` を付けます。付けないと、フレーム内のリダイレクトがブロックされます。サービスが同じサイトのドメインにある場合は、そのドメインの Cookie 1 つでログイン状態を共有します（[ADR 0050](./adr/0050-shared-sign-in-state.ja.md)）。どこかでログインすると他のサービスも次のページ表示でログインし、どこかでログアウトすると Accounts を含むすべてのサービスが次のリクエストでログアウトします。ホストごとに別のサイトになる `workers.dev` では、アプリのログアウトはそのアプリだけに適用し、Accounts のログアウト後も各アプリのセッションは最大 10 分残ります。
+- **セッションとログアウト**: 各アプリの暗号化された `__Host-be-music.session` Cookie は最大 10 分で、トークンの期限を超えません。トークンは HttpOnly Cookie とサーバー間通信だけで扱い、ブラウザのセッション API には識別情報だけを返します。ブラウザは 4096 バイトを超える Cookie を保存しないので、トークンには 1 つの値で済むもの（`TokenClaims`）だけを入れ、アカウントとともに増えるものは UserInfo の応答で返します。Cookie に入らないセッションはサインインの失敗として扱います。リフレッシュトークンは使いません。期限切れ後にそのアプリのページを開くと、Accounts のセッションがあるあいだは画面を出さずに自動で再ログインします。ログインを選んでも同じです。開いたままのページは、セッションが必要なリクエストの前に隠しフレームで更新します。Registry はリクエストが拒否されたとき、プレイヤーはプレイを送信する前と、それ以外のプレイヤー本人のためのリクエストが拒否されたか、ログアウト中のプレイヤー向けの答えが返ったときに更新します。更新後のセッションがページのアカウントのものであるときだけ、同じリクエストを送り直します。プレイヤーのページは cross-origin isolated なので、認可レスポンスに `Cross-Origin-Resource-Policy: same-site` を付けます。付けないと、フレーム内のリダイレクトがブロックされます。サービスが同じサイトのドメインにある場合は、そのドメインの Cookie 1 つでログイン状態を共有します（[ADR 0050](./adr/0050-shared-sign-in-state.ja.md)）。どこかでログインすると他のサービスも次のページ表示でログインし、どこかでログアウトすると Accounts を含むすべてのサービスが次のリクエストでログアウトします。ホストごとに別のサイトになる `workers.dev` では、アプリのログアウトはそのアプリだけに適用し、Accounts のログアウト後も各アプリのセッションは最大 10 分残ります。
 - **ゲストのセッション**: ゲストにはログインし直す手段がないため、セッションがどれだけ古くてもパスキーを登録できます。保存済みのアカウントでは、1 日以内のセッションが必要です。アカウントを保存すると Accounts のセッションを新しいものに替えます。ログイン状態を共有する各サービスは、自分のセッションが切れるまでゲストとして表示し続けることなく、次のページ表示でアカウントを読み直します。ゲストが別のアカウントにログインできるサービスは、ログイン URL に `choose_account=1` を付けます。Accounts は同じゲストのまま戻さずにログインページを出し、ゲストのプレイはログインしたアカウントに移ります。
 - **ログインにかけられる時間**: Accounts の署名付きリクエスト（`oauth_query`）は 10 分で切れます。切れていた場合は、ログインページとウェルカムが同じリクエストを作り直します。アプリ側は状態を 1 時間保持します。自動ログインが何らかの理由で失敗したときは、ログアウト状態でページを表示し、1 分間は試しません。
-- **リダイレクト URI** は、プレビューを含めて完全一致で登録します。認可コードと S256 PKCE、`state`、`nonce`、issuer／audience の照合と ID トークンの署名検証を行います。自前の公開クライアントにはクライアントシークレットを持たせず、ほかのクライアントの登録も許可しません。API は送信先を限定した `be-music:api` スコープのアクセストークンを検証します。ID トークンは API の認証に使いません。
+- **リダイレクト URI** は、プレビューを含めて完全一致で登録します。認可コードと S256 PKCE、`state`、`nonce`、issuer／audience の照合と ID トークンの署名検証を行います。自前の公開クライアントにはクライアントシークレットを持たせず、ほかのクライアントの登録も許可しません。API は送信先を限定した `be-music:api` スコープのアクセストークンを検証します。ID トークンは API の認証に使いません。Accounts はデプロイのたびに、クライアントと API リソースをコードの定義どおりに書き直します。以前の版が残した行も上書きするので、スコープや有効期間の変更は、マイグレーションなしで運用中のデータベースに反映されます。
 
 ### サインアップ後のウェルカム
 
 アカウントを作成すると、Accounts の `/welcome` に次の 2 つの画面が表示されます。
 
-1. **プロフィール**：表示名を入力します。仮の名前 `Anonymous` / `Player` は入力欄に入れません。詳細を開くと、ユーザー名（入力中に `GET /api/profile/handle` で確認）とアバターも変更できます。設定はあとに回せます。
+1. **プロフィール**：表示名を入力します。仮の名前 `Anonymous` / `Player` は入力欄に入れません。詳細を開くと、ユーザー名（入力中に `GET /api/profile/handle` で確認）とアバターも変更できます。ゲストの場合はアバターだけを表示します。設定はあとに回せます。
 2. **完了**：ログインを求めたアプリに戻ります。直接登録した場合は Play、Scoreboard、Registry、ダッシュボードから行き先を選べます。ゲストはここでパスキー、Google、Discord を追加できます。トップページからゲスト登録した場合は、そのまま Play に進めます。
 
 ```mermaid
@@ -201,11 +201,22 @@ flowchart LR
 - **入り口**：ログインページのスクリプトは、アプリのサインイン要求（`oauth_query`）を続ける前に新しいアカウントを `/welcome` へ送ります。認可コードはウェルカムのあとで作られます。`/account` と `/dashboard` もウェルカムへリダイレクトします。トップページはリダイレクトしません。`next` はこのホスト上のパスだけを受け付けます。
 - **パスキーで始める**（ログインページ）は、ゲストアカウントを作ってすぐにパスキーを登録します。プレイヤーにゲストの段階を見せずに、パスキーでアカウントを始められます。パスキーを作成できなかったときは、いまはゲストアカウントであることをウェルカムで知らせます。
 
+### ユーザー名
+
+新しいアカウントには、`happy_note_0427` のように形容詞・名詞・4 桁の数字を並べたユーザー名を自動で割り当てます（`@be-music/service-avatar` の `generateHandle`）。変更のルールは `packages/app-dashboard/src/accounts/profiles.ts` で適用します。理由は [ADR 0071](./adr/0071-handle-changes.ja.md) にあります。
+
+- **ゲスト**は自動生成のユーザー名を使います。パスキー、Google、Discord のどれかを追加すると、ユーザー名を選べます。
+- **変更**できるのは 30 日に 1 回です。最初に選ぶときと、直前のユーザー名に戻すときは、待たずに変更できます。
+- **直前のユーザー名**は、そのアカウントのために無期限で予約します。それより前のユーザー名は、使わなくなってから 180 日間予約します。
+- **以前のユーザー名の URL** は、別のアカウントがそのユーザー名を使い始めるまで、現在のユーザー名に転送します。
+
+変更できないとき、`PATCH /api/profile` は `403` を返します。エラーは `guest-handle` か `handle-change-too-soon` で、後者には `nextChangeAt` を付けます。
+
 ### 3.1 ユーザーの所有と移行
 
 Accounts は専用の D1（`dashboard`／`dashboard-preview`）にユーザー、外部サービス連携、パスキー、セッション、署名鍵、OAuth クライアントの状態を持ちます。ログイン中に Scoreboard を呼びません。
 
-Scoreboard はスコアを所有し、Accounts が所有する公開プロフィールの写しを持ちます（[データの管理先](#データの管理先)）。`oidc_identity` で `(issuer, subject)` とローカルのプレイヤー ID を対応させます。検証済みトークンから初回アクセス時に必要な行を作り、メールでは紐付けません。既存の対応付けは元のプレイヤー ID とスコアの所有者を維持します。アカウント連携時は、署名されたゲスト連携情報からプレイを冪等に移し、Accounts にスコア DB へのアクセスを与えません。
+Scoreboard はスコアを所有し、Accounts が所有する公開プロフィールの写しを持ちます（[データの管理先](#データの管理先)）。`oidc_identity` で `(issuer, subject)` とローカルのプレイヤー ID を対応させます。検証済みトークンから初回アクセス時に必要な行を作り、メールでは紐付けません。既存の対応付けは元のプレイヤー ID とスコアの所有者を維持します。トークンには統合したゲストの人数を入れ、一覧は Accounts の UserInfo の応答で返すので、アカウント連携時はそこからプレイを冪等に移し、Accounts にスコア DB へのアクセスを与えません。
 
 Accounts を Dashboard の Worker に移したとき、データベースは空で作り直し、一度きりのユーザー・プロフィール移行スクリプトは削除しました（[ADR 0039](./adr/0039-accounts-in-dashboard.ja.md)）。以前の issuer `https://accounts.be-music.app/api/auth` で作られた Scoreboard の対応付けは、どのアカウントにも一致しません。
 
@@ -257,7 +268,7 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
 | Accounts   | `dashboard` / `dashboard-preview` の一部。OIDC プロバイダーとその D1                   |
 | Player     | `play` / `play-preview`（`packages/worker-play`。`@be-music/app-play` のビルドを配信） |
 | Scoreboard | `scoreboard` / `scoreboard-preview`。ページはホストのルートに置く                      |
-| Registry   | `registry` / `registry-preview`（`packages/app-registry`）。プレビューのみ             |
+| Registry   | `registry` / `registry-preview`（`packages/app-registry`）                             |
 | Donate     | `donate` / `donate-preview`。OIDC ログインと公開の収支データ                           |
 
 モノレポの Worker は `cloudflare.config.ts` から `cf` でデプロイします。Donate は非公開のコンテンツリポジトリで Wrangler を使います。`.github/workflows/deploy.yml` が `main` を本番に、
@@ -268,7 +279,7 @@ Be-Music の分だけです。`workers.dev` のサブドメインは `be-music.w
 
 `workers.dev` のホストには共通の親ドメインがないので、各サービスは自分のホスト名から推測せず、バインディングで渡された URL で互いにリンクします。Dashboard と Accounts は `PLAY_ORIGIN`、`SCOREBOARD_ORIGIN`、`OIDC_CLIENTS` を、Scoreboard は `AUTH_ISSUER`、`PLAY_ORIGIN`、`REGISTRY_ORIGIN` を、Registry は Scoreboard へのリンクに `SCOREBOARD_ORIGIN` を使います（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。Player は 1 つのビルドをすべてのデプロイで配るので、`play` Worker が配信する各ページに `<meta name="be-music-service-origins">` 要素として URL を書き込みます（`packages/worker-play/src/service-origins.ts`）。プレビューのタイトルは、どのホストでも `PLAY_ENVIRONMENT` で付きます。ローカルの開発サーバーのページなど、この要素がないページは自分のホストから兄弟サービスを推測し、わからなければ `be-music.app` を使います。
 
-Player は Service Worker を持つインストール可能な Web アプリです（[player-browser.ja.md](./player-browser.ja.md#プレイヤーのインストール)）。`play` Worker は Static Assets の既定にかかわらず、Service Worker（`/sw.js`）を `Cache-Control: no-cache` で、Web アプリマニフェスト（`/manifest.webmanifest`）を `application/manifest+json` で配信します（`packages/worker-play/src/pwa-assets.ts`）。Service Worker は Worker 自身のルート（`/api/*`、`/__url-load-proxy`）を一切キャッシュしないので、サインイン、プレイヤー設定、Scoreboard API は常に Worker に届きます。R2 の ffmpeg core は、transcode が一度読み込んだあとは Service Worker が保持します。R2 の既定の SoundFont も、`.bmd` 譜面が一度読み込んだあとは同じく保持します。
+Player は Service Worker を持つインストール可能な Web アプリです（[player-browser.ja.md](./player-browser.ja.md#プレイヤーのインストール)）。`play` Worker は Static Assets の既定にかかわらず、Service Worker（`/sw.js`）を `Cache-Control: no-cache` で、Web アプリマニフェスト（`/manifest.webmanifest`）を `application/manifest+json` で配信します（`packages/worker-play/src/pwa-assets.ts`）。ビルドにないパスは、ページを指すものならプレイヤーのページを、ファイルを指すものなら 404 を返します（`packages/worker-play/src/static-files.ts`）。そのため、ブラウザーや Service Worker が、以前のデプロイのスクリプトとして HTML を保存することはありません。Service Worker は Worker 自身のルート（`/api/*`、`/__url-load-proxy`）を一切キャッシュしないので、サインイン、プレイヤー設定、Scoreboard API は常に Worker に届きます。R2 の ffmpeg core は、transcode が一度読み込んだあとは Service Worker が保持します。R2 の既定の SoundFont も、`.bmd` 譜面が一度読み込んだあとは同じく保持します。
 
 `play` Worker はすべてのレスポンスに `Cross-Origin-Opener-Policy: same-origin` と `Cross-Origin-Embedder-Policy: credentialless` を付けます（`packages/worker-play/src/cross-origin-isolation.ts`。開発サーバーも同じヘッダーを送ります）。これで player は cross-origin isolated になります。isolated なページでは、ブラウザーが `performance.now()` と入力イベントの時刻を粗くする度合いが小さくなり（Chromium では 100 µs ではなく 5 µs）、キー入力をより細かく判定してリプレイに記録できます。BGA の transcode も `SharedArrayBuffer` を使えます。`require-corp` ではなく `credentialless` にしているのは、`Cross-Origin-Resource-Policy` を送らないクロスオリジンのリソース（各プロバイダーの CDN にあるアバター）を、Cookie なしで読み込めるようにするためです。サインインはページ全体の遷移なので、`same-origin` の opener 分離の影響を受けません。`credentialless` に対応しないブラウザー（Safari）はこのヘッダーを無視し、これまでどおり isolated でないまま動きます。
 

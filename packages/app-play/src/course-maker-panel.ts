@@ -435,7 +435,7 @@ export class CourseMakerPanel {
   /** The settings by which RANDOM MIX draws a course. */
   private renderRandomMixSettings(): TemplateResult {
     const settings = this.maker.randomMixSettings;
-    return html`<section class="card course-maker-course gap-2 px-3">
+    return html`<section class="card course-maker-course gap-2 px-3 [&>div]:px-0">
       <h3>RANDOM MIX</h3>
       <div>
         ${RANDOM_MIX_FIELDS.map(
@@ -458,7 +458,7 @@ export class CourseMakerPanel {
     const copy = playerText().course;
     const readOnly = this.maker.isReadOnly(course);
     const connections = madeCourseConnections(course);
-    return html`<section class="card course-maker-course gap-2 px-3">
+    return html`<section class="card course-maker-course gap-2 px-3 [&>div]:px-0">
       <div class="course-maker-course-head">
         <input
           class="input course-maker-name"

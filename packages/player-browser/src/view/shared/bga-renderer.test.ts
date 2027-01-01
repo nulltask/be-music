@@ -3,6 +3,7 @@ import { Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import { DEFAULT_POOR_BGA_DISPLAY_SECONDS } from '@be-music/player-engine/display';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, test, vi } from 'vite-plus/test';
+import type { PlayStage } from '../types.ts';
 import { BGA_VIDEO_DRIFT_SECONDS, resolveBGAVideoResync, renderBGA, type BGARendererContext } from './bga-renderer.ts';
 
 describe('resolveBGAVideoResync', () => {
@@ -19,6 +20,12 @@ describe('resolveBGAVideoResync', () => {
     expect(resolveBGAVideoResync(59.9, 75, 60)).toBeUndefined();
     expect(resolveBGAVideoResync(3, 8, Number.NaN)).toBe(8);
     expect(resolveBGAVideoResync(3, -1, 60)).toBeUndefined();
+  });
+
+  test('takes the end of a looping video as next to its start', () => {
+    expect(resolveBGAVideoResync(59.95, 0.05, 60, true)).toBeUndefined();
+    expect(resolveBGAVideoResync(59.95, 0.05, 60)).toBe(0.05);
+    expect(resolveBGAVideoResync(30, 0.05, 60, true)).toBe(0.05);
   });
 });
 
@@ -39,6 +46,7 @@ describe('POOR BGA on the pause-aware millisecond clock', () => {
     };
     const ctx = {
       play,
+      playFrame: { stage: 'playing' },
       options: {},
       bgaLayerPool: { begin: () => {}, end: () => {} },
       bgaTargetsScratch: [],
@@ -85,7 +93,6 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
       playClock: () => 0,
       audioContextStartTime: 1,
       playbackTempo: 1,
-      paused: false,
       bgaActiveVideos: {},
       bgaVideos: new Map(),
       bgaSubRegionOrigins: new Map(),
@@ -110,8 +117,10 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
         ['second', textures[2]!],
       ]),
     };
+    const frame: { stage: PlayStage } = { stage: 'playing' };
     const ctx = {
       play,
+      playFrame: frame,
       options: {},
       bgaTargetsScratch: [],
       bgaLayerPool: {
@@ -132,6 +141,7 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
     return {
       ctx,
       play,
+      frame,
       textures,
       sprites,
       labels: () => sprites.map((sprite) => sprite.label),
@@ -435,7 +445,7 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
       expect(outgoing.play).toHaveBeenCalledTimes(2);
       outgoing.pause();
       incoming.pause();
-      state.play.paused = true;
+      state.frame.stage = 'paused';
       state.ctx.play.bgaActiveVideos = {};
       renderBGA(state.ctx, 9);
       expect([outgoing.currentTime, incoming.currentTime]).toEqual([9, 4]);
@@ -496,7 +506,7 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
     expect(first.currentTime).toBe(1); // another cue on 07 restarts the same BMP
     first.pause();
     second.pause();
-    state.play.paused = true;
+    state.frame.stage = 'paused';
     state.play.bgaActiveVideos = {};
     renderBGA(state.ctx, 3);
     expect(first.currentTime).toBe(2);
@@ -667,9 +677,144 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
     renderBGA(state.ctx, 3.3);
     expect(video.play).toHaveBeenCalledTimes(2);
     video.ended = false;
-    state.play.paused = true;
+    state.frame.stage = 'paused';
     renderBGA(state.ctx, 3.4);
     expect(video.play).toHaveBeenCalledTimes(2);
+    state.dispose();
+  });
+});
+
+describe("a chart's own video on the built-in/LR2 renderer", () => {
+  const KEY = 'videofile:0';
+  function setup(command: 'VIDEOFILE' | 'MOVIE') {
+    const texture = new Texture({
+      source: new TextureSource({ resource: new Uint8Array(4), width: 128, height: 128 }),
+    });
+    const video = {
+      paused: true,
+      seeking: false,
+      currentTime: 0,
+      duration: 10,
+      playbackRate: 1,
+      loop: command === 'VIDEOFILE',
+      play: vi.fn(async () => {
+        video.paused = false;
+      }),
+      pause: vi.fn(() => {
+        video.paused = true;
+      }),
+    };
+    const sprites: Sprite[] = [];
+    const play = {
+      poorBGAMode: 0,
+      hasBGA: true,
+      lastPoorAt: -Infinity,
+      playClock: () => 0,
+      audioContextStartTime: 1,
+      playbackTempo: 1,
+      bgaActiveVideos: {} as Record<string, unknown>,
+      bgaVideos: new Map([[KEY, { video, objectURL: 'blob:own', file: { command, rate: 2, startSeconds: 1 } }]]),
+      bgaSubRegionOrigins: new Map(),
+      bgaTimeline: {
+        videoFile: { seconds: 0, bmpKey: KEY },
+        base: [{ seconds: 3, bmpKey: 'still' }],
+        layer: [],
+        poor: [{ seconds: 0, bmpKey: 'still' }],
+      },
+      bgaTextures: new Map([
+        [KEY, texture],
+        ['still', texture],
+      ]),
+      bgaLayerTextures: new Map<string, Texture>(),
+    };
+    const frame: { stage: PlayStage } = { stage: 'playing' };
+    const ctx = {
+      play,
+      playFrame: frame,
+      options: {},
+      bgaTargetsScratch: [],
+      bgaLayerPool: {
+        begin: () => {
+          sprites.splice(0).forEach((sprite) => sprite.destroy());
+        },
+        end() {},
+        acquireSprite: () => {
+          const sprite = new Sprite();
+          sprites.push(sprite);
+          return sprite;
+        },
+      },
+      playfieldSkin: {
+        bgaTargets: (out: unknown[]) => out.push({ x: 0, y: 0, w: 256, h: 256, applyToSprite: () => undefined }),
+      },
+    } as unknown as BGARendererContext;
+    return {
+      ctx,
+      play,
+      frame,
+      video,
+      labels: () => sprites.map((sprite) => sprite.label),
+      dispose: () => {
+        sprites.forEach((sprite) => sprite.destroy());
+        texture.destroy(true);
+      },
+    };
+  }
+
+  test('keeps a #VIDEOFILE under the base images and a POOR, with no black canvas over it', () => {
+    const state = setup('VIDEOFILE');
+    renderBGA(state.ctx, 1);
+    const below = ['bga/background', `bga/videoFile[key=${KEY}]`];
+    expect(state.labels()).toEqual(below);
+    renderBGA(state.ctx, 4);
+    expect(state.labels()).toEqual([...below, 'bga/base[key=still]']);
+    state.play.lastPoorAt = 0;
+    renderBGA(state.ctx, 4);
+    expect(state.labels()).toEqual([...below, 'bga/poor[key=still]']);
+    state.dispose();
+  });
+
+  test('seeks a #VIDEOFILE by its start and rate, wraps it, and holds it while paused', () => {
+    const state = setup('VIDEOFILE');
+    renderBGA(state.ctx, 2);
+    expect([state.video.currentTime, state.video.playbackRate]).toEqual([5, 2]);
+    expect(state.video.play).toHaveBeenCalledOnce();
+    // The end of a video that loops is next to its start: 9.95 s and 0.05 s are 0.1 s apart.
+    state.video.currentTime = 9.95;
+    renderBGA(state.ctx, 4.525);
+    expect(state.video.currentTime).toBe(9.95);
+    renderBGA(state.ctx, 7);
+    expect(state.video.currentTime).toBe(5);
+    state.video.pause();
+    state.frame.stage = 'paused';
+    state.play.bgaActiveVideos = {};
+    renderBGA(state.ctx, 3);
+    expect(state.video.currentTime).toBe(7);
+    expect(state.video.paused).toBe(true);
+    state.dispose();
+  });
+
+  test('plays a #MOVIE once in the place of the still base images', () => {
+    const state = setup('MOVIE');
+    renderBGA(state.ctx, 4);
+    expect(state.labels()).toEqual(['bga/background', `bga/base[key=${KEY}]`]);
+    expect(state.video.currentTime).toBe(9);
+    state.video.currentTime = 10;
+    renderBGA(state.ctx, 30);
+    expect(state.video.currentTime).toBe(10);
+    state.dispose();
+  });
+
+  test('hands a #VIDEOFILE to a Canvas skin as an image of its own', () => {
+    const state = setup('VIDEOFILE');
+    const frames: Array<{ videoFile?: unknown; base?: unknown }> = [];
+    Object.assign(state.ctx, {
+      skinBinding: { drawsBGA: true, setBGA: (frame: (typeof frames)[number]) => frames.push(frame) },
+      skinBGACrops: new Map(),
+    });
+    renderBGA(state.ctx, 1);
+    expect(frames[0]!.videoFile).toBeDefined();
+    expect(frames[0]!.base).toBeUndefined();
     state.dispose();
   });
 });

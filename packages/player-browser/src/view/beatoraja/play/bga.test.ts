@@ -122,7 +122,7 @@ describe('BeatorajaBGALayer', () => {
         poor: [],
       },
     });
-    const sprite = layer.container.children[1] as Sprite;
+    const sprite = layer.container.children.find((child) => child.label === 'bga/base') as Sprite;
 
     layer.update(0, { activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 }, false);
     expect(sprite.visible).toBe(true);
@@ -142,7 +142,9 @@ describe('BeatorajaBGALayer', () => {
       textures: new Map([['01', fakeTexture()]]),
       cues: { base: [{ seconds: 0, bmpKey: '01' }], layer: [], poor: [] },
     });
-    const [canvas, sprite] = layer.container.children as Sprite[];
+    const [canvas, sprite] = ['bga/canvas', 'bga/base'].map(
+      (label) => layer.container.children.find((child) => child.label === label) as Sprite,
+    );
 
     layer.update(0, { activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 }, false);
     // The 320x240 destination scales the canvas by 1.25 x 0.9375; a 1x1 image sits at canvas x 127, y 0.
@@ -793,5 +795,64 @@ describe('resolveBGAStretchRect', () => {
   });
   it('fills the rect without a stretch', () => {
     expect(resolveBGAStretchRect(1024, 128, rect, 0, false)).toEqual(rect);
+  });
+});
+
+describe("a chart's own video", () => {
+  const KEY = 'videofile:0';
+  const context = { activeOps: new Set<number>(), getTimerStart: () => 0, nowMs: 0 };
+  const setup = (command: 'VIDEOFILE' | 'MOVIE', base: readonly { seconds: number; bmpKey: string }[] = []) => {
+    const video = Object.assign(fakeVideo(), { duration: 10, loop: command === 'VIDEOFILE' });
+    const layer = new BeatorajaBGALayer({
+      skin: skin(),
+      textures: new Map([
+        [KEY, fakeTexture(256, 256)],
+        ['01', fakeTexture()],
+        ['poor', fakeTexture()],
+      ]),
+      layerTextures: new Map([['02', fakeTexture(256, 256)]]),
+      videoElements: new Map([[KEY, video as unknown as HTMLVideoElement]]),
+      videoFiles: new Map([[KEY, { command, rate: 2, startSeconds: 1 }]]),
+      cues: {
+        videoFile: { seconds: 0, bmpKey: KEY },
+        base,
+        layer: [{ seconds: 0, bmpKey: '02' }],
+        poor: [{ seconds: 0, bmpKey: 'poor' }],
+      },
+    });
+    return {
+      video,
+      layer,
+      visible: () => layer.container.children.filter((child) => child.visible).map((child) => child.label),
+    };
+  };
+
+  it('draws a #VIDEOFILE under the base, the layer and a POOR, with no black canvas over it', () => {
+    const { layer, visible } = setup('VIDEOFILE', [{ seconds: 0, bmpKey: '01' }]);
+    layer.update(1, context, false);
+    expect(visible()).toEqual(['bga/background', 'bga/video-file', 'bga/base', 'bga/layer']);
+    layer.update(1, context, true);
+    expect(visible()).toEqual(['bga/background', 'bga/video-file', 'bga/base']);
+    layer.dispose();
+  });
+
+  it('runs a #VIDEOFILE at its rate from its start frame, and wraps it', () => {
+    const { layer, video } = setup('VIDEOFILE');
+    layer.update(2, context, false, { tempo: 1.5 });
+    expect([video.currentTime, video.playbackRate]).toEqual([5, 3]);
+    // 1 + 7 x 2 = 15 s into a 10 s video.
+    layer.update(7, context, false);
+    expect(video.currentTime).toBe(5);
+    layer.update(2, context, false);
+    expect(video.currentTime).toBe(5);
+    layer.dispose();
+  });
+
+  it('gives a #MOVIE the place of the still base images', () => {
+    const { layer, video, visible } = setup('MOVIE', [{ seconds: 1, bmpKey: '01' }]);
+    layer.update(2, context, false);
+    expect(visible()).toEqual(['bga/background', 'bga/base', 'bga/layer']);
+    expect(video.currentTime).toBe(5);
+    layer.dispose();
   });
 });

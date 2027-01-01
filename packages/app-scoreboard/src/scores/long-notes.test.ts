@@ -3,7 +3,7 @@ import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { nextHasLongNotes, replayHasLongNotes } from './long-notes.ts';
 
 const notes = (...types: Array<BeMusicReplay['chart']['notes'][number]['type']>) => ({
-  notes: types.map((type, id) => ({ id, channel: '11', type, timeUs: id * 1000 })),
+  notes: types.map((type, id) => ({ channel: '11', type, timeUs: id * 1000 })),
 });
 
 describe('replayHasLongNotes', () => {

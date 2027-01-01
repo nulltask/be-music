@@ -1,8 +1,8 @@
 import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
 /**
  * Media preparation for a play on the built-in and LR2 play screens (`PlaySession`): the play's AudioContext,
- * audio bus and analyser, the decoded (and, for keep pitch, stretched) samples, the NONSTOP stage mixer and the
- * `WebAudioSession` the engine plays through; the BGA textures and videos; and the audio graph's teardown, which a
+ * audio bus and analyser, the decoded (and, for keep pitch, stretched) samples, the GUIDE SE sounds and the
+ * NONSTOP stage mixer the engine's audio session plays with; the BGA textures and videos; and the audio graph's teardown, which a
  * play that ended naturally delays so its last samples ring out.
  *
  * The functions read and write the play's state through {@link PlayMediaContext}; the play session passes itself.
@@ -20,13 +20,19 @@ import {
 import { resolvePlayBGAOverflow } from '../../chart/bga-overflow.ts';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import { resolveJudgeTimingAutoAdjust } from '@be-music/player-engine/display';
-import type { TimedPlayableNote } from '@be-music/player-engine/display';
+import type { NoteInPlay } from '@be-music/player-engine/display';
 import type { Texture } from 'pixi.js';
 import { loadBMDSynthSamples } from '../../chart/bmd-synthesis.ts';
 import { loadMIDIFiles, planMIDIFiles } from '../../chart/midi-file.ts';
 import { loadPlaySamples, playSampleRemoteBytes, type PlaySampleWindow } from '../../chart/play-audio.ts';
 import type { PreparedPlaybackChartData } from '@be-music/player-engine';
-import { loadPlayBGA, playBGARemoteBytes, releaseVideo } from '../../chart/play-bga.ts';
+import {
+  collectPlayVideoFiles,
+  loadPlayBGA,
+  playBGARemoteBytes,
+  releaseVideo,
+  type PlayBGAVideo,
+} from '../../chart/play-bga.ts';
 import { LRX_POOR_SECONDS, LRXBGACompositor } from '../../media/lrx-bga-compositor.ts';
 import type { PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import type { LibraryChart } from '@be-music/player-scene-model';
@@ -46,15 +52,10 @@ import type { SystemSound } from '@be-music/player-scene-model';
 import { createNonstopStageMixer, type NonstopStageMixer } from '../../runtime/nonstop-audio.ts';
 import { closePlayAudioGraph, createPlayAudioGraph } from '../../runtime/play-audio-graph.ts';
 import { chartToElapsedSeconds, resolveSamplePlaybackRate, stretchSlicePlayback } from '../../runtime/play-tempo.ts';
-import {
-  createWebAudioSession,
-  decodedSampleKey,
-  type WebAudioMIDIFile,
-  type WebAudioSession,
-} from '../../runtime/web-audio-session.ts';
+import { decodedSampleKey, type WebAudioMIDIFile } from '../../runtime/web-audio-session.ts';
 import { buildBGATimeline, clipBGACuesToWindow, type BGACue } from '../../chart/bga-timeline.ts';
-import { selectNotesInPlay } from './notes-in-play.ts';
 import type { PlayDisposeOptions, PlaySessionOptions } from './play-options.ts';
+import { playChartSounds } from './play-sounds.ts';
 import { resolveGameplayAudioTailCleanupDelayMs } from './result-delay.ts';
 
 /** The play state the media preparation reads and fills: the play session's fields of these names. */
@@ -89,7 +90,15 @@ export interface PlayMediaContext {
   readonly conditionalChart?: BeMusicJSON;
   /** The chart the engine plays (`prepareChart`), prepared before the samples decode. */
   readonly preparedChart:
-    | Pick<PreparedPlaybackChartData, 'resolvedChart' | 'practicePlayStartSeconds' | 'totalSeconds'>
+    | Pick<
+        PreparedPlaybackChartData,
+        | 'resolvedChart'
+        | 'defaultChart'
+        | 'everyBranch'
+        | 'conditionalTimeline'
+        | 'practicePlayStartSeconds'
+        | 'totalSeconds'
+      >
     | undefined;
   readonly disposed: boolean;
   readonly paused: boolean;
@@ -105,14 +114,14 @@ export interface PlayMediaContext {
   readonly audioCompressorEngine: CompressorEngine;
   readonly audioCompressorParams: Partial<Record<TunableCompressor, Partial<CompressorParams>>>;
   readonly audioVolumes: Record<AudioBusChannel, number>;
-  webAudioSession: WebAudioSession | undefined;
   nonstopMixer: NonstopStageMixer | undefined;
   readonly decodedSamples: Map<string, AudioBuffer>;
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
-  synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
   midiFiles: readonly WebAudioMIDIFile[];
+  /** beatoraja's GUIDE SE: the decoded sound of each judgment; empty when the play has none. */
+  guideSounds: ReadonlyMap<GuideSound, AudioBuffer>;
   readonly hasBGA: boolean;
   /** Set by {@link prepareBGA}: the chart names a BGA, but none of its images or videos loaded. */
   bgaMissing: boolean;
@@ -120,7 +129,7 @@ export interface PlayMediaContext {
   readonly poorBGAFallbackKey: string | undefined;
   readonly bgaTextures: Map<string, Texture>;
   readonly bgaLayerTextures: Map<string, Texture>;
-  readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string; dispose?: () => void }>;
+  readonly bgaVideos: Map<string, PlayBGAVideo>;
   readonly bgaSubRegionOrigins: Map<string, { x: number; y: number }>;
   /** Set by {@link prepareBGA}: KaleidBeat's BGA overflow, when the chart's BGA spills out of its frame. */
   bgaOverflow: BGAOverflow | undefined;
@@ -202,35 +211,36 @@ export function openPlayAudio(ctx: PlayMediaContext): boolean {
   return true;
 }
 
-/** Decodes the chart's samples into the graph {@link openPlayAudio} opened, then builds the play's audio session. */
+/** Decodes the chart's samples into the graph {@link openPlayAudio} opened, and what else the play sounds. */
 export async function decodePlayAudio(
   ctx: PlayMediaContext,
   onDecodeProgress?: (fraction: number) => void,
   onStretchProgress?: (fraction: number) => void,
 ): Promise<void> {
-  if (!ctx.source || !ctx.chart || !ctx.audioContext) return;
+  if (!ctx.source || !ctx.chart || !ctx.audioContext || !ctx.preparedChart) return;
   const chart = ctx.resolvedChart ?? ctx.chart.chart;
+  const resolvedChart = chartSoundsToLoad(ctx.preparedChart);
   const pitchMode = ctx.options.tempoPitchMode ?? 'pitch';
   // Keep pitch: the samples are stretched to the play tempo (times a NONSTOP FIT stage's rate) once, here, and then
-  // play at their own pitch. LR2's SILENT loads none: the play runs without its keysounds and BGM.
+  // play at their own pitch. LR2's SILENT loads none: the play runs without its keysounds and BGM. A `#CONDITIONAL` play
+  // picks its branches as it runs, so it loads the samples of every one of them, as its images (`practiceBGATimeline`).
   const silent = isSilentJudgeTimingPlay(ctx.options);
   // A SILENT play decodes nothing, so it keeps no other chart's samples either.
   if (silent) ctx.options.audio?.chartSamples.release();
   // A KaleidBeat `.bmd` chart's synthesizer sounds, rendered from a SoundFont. Keep pitch renders them at the play
   // tempo's BPM instead of stretching them, so a gate still ends on its tick. The renders start now, while the
   // browser decodes the samples off the main thread.
-  const synthesizing =
-    silent || ctx.preparedChart === undefined
-      ? undefined
-      : loadBMDSynthSamples({
-          audioContext: ctx.audioContext,
-          resolved: ctx.preparedChart.resolvedChart,
-          keepPitch: pitchMode === 'keep-pitch',
-          source: ctx.source,
-          chartPath: ctx.chart.chartPath,
-          bpmScale: pitchMode === 'keep-pitch' ? ctx.playbackTempo : 1,
-          isCancelled: () => ctx.disposed,
-        });
+  const synthesizing = silent
+    ? undefined
+    : loadBMDSynthSamples({
+        audioContext: ctx.audioContext,
+        resolved: resolvedChart,
+        keepPitch: pitchMode === 'keep-pitch',
+        source: ctx.source,
+        chartPath: ctx.chart.chartPath,
+        bpmScale: pitchMode === 'keep-pitch' ? ctx.playbackTempo : 1,
+        isCancelled: () => ctx.disposed,
+      });
   // Awaited below; a failure of the samples first must not leave its rejection unhandled.
   synthesizing?.catch(() => undefined);
   // The chart's `#MIDIFILE`, rendered whole in a worker meanwhile. Keep pitch renders it at the play tempo too. A play
@@ -251,7 +261,7 @@ export async function decodePlayAudio(
     !silent &&
     (await loadPlaySamples({
       audioContext: ctx.audioContext,
-      chart,
+      chart: ctx.conditionalChart ?? chart,
       source: ctx.source,
       chartPath: ctx.chart.chartPath,
       samples: ctx.decodedSamples,
@@ -267,12 +277,10 @@ export async function decodePlayAudio(
       ...(ctx.options.audio !== undefined ? { sampleCache: ctx.options.audio.chartSamples } : {}),
     }));
   ctx.synthesizedSamples = undefined;
-  ctx.synthesizedVoices = undefined;
   if (synthesizing !== undefined) {
     const synthesized = await synthesizing;
     if (synthesized !== undefined && !ctx.disposed) {
       ctx.synthesizedSamples = synthesized.byEvent;
-      ctx.synthesizedVoices = synthesized.voiceByEvent;
       // The slot's first sound stands in where a sample is looked up by slot (lengths, the loudness cache's key).
       for (const [definition, buffer] of synthesized.byDefinition) {
         ctx.decodedSamples.set(decodedSampleKey(definition), buffer);
@@ -285,46 +293,37 @@ export async function decodePlayAudio(
   // worklet module loads while the samples decode; this only waits when it is slower.
   await ctx.audioBus?.ready;
   // GUIDE SE: the sound set's judgment sounds. A SILENT play has no sound of its own, so none of these either.
-  const guideSounds = silent
-    ? new Map<GuideSound, AudioBuffer>()
-    : await decodeGuideSounds(ctx.options.audio, ctx.options.guideSounds);
+  ctx.guideSounds = silent ? new Map() : await decodeGuideSounds(ctx.options.audio, ctx.options.guideSounds);
   // bmson slices index into the stretched samples (a bmson chart has no NONSTOP stages: one rate).
   if (stretched && ctx.bmsonSlicePlayback !== undefined) {
     ctx.bmsonSlicePlayback = stretchSlicePlayback(ctx.bmsonSlicePlayback, ctx.playbackTempo);
   }
-  // Build the WebAudioSession now that the sample cache is populated. The session captures the maps by reference
-  // (the underlying entries can still grow if asset loading races onto a later tick), and owns every sample
-  // playback path from this point on — `playSample` / `playSampleByKey` / `scheduleAutoSamples` all delegate to
-  // it. See the field doc for why this beats keeping the audio plumbing inline on the view.
-  if (!ctx.disposed && ctx.audioContext && ctx.audioBus) {
-    ctx.nonstopMixer?.dispose();
-    ctx.nonstopMixer =
-      ctx.options.nonstop !== undefined
-        ? createNonstopStageMixer(ctx.audioContext, ctx.audioBus.bgmMixer, ctx.options.nonstop, {
-            keepPitch: pitchMode === 'keep-pitch',
-          })
-        : undefined;
-    ctx.webAudioSession = createWebAudioSession({
-      audioContext: ctx.audioContext,
-      audioBus: ctx.audioBus,
-      chart: ctx.resolvedChart ?? ctx.chart!.chart,
-      decodedSamples: ctx.decodedSamples,
-      wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
-      bmsonSlicePlayback: ctx.bmsonSlicePlayback,
-      ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
-      ...(ctx.synthesizedVoices !== undefined ? { synthesizedVoices: ctx.synthesizedVoices } : {}),
-      midiFiles: ctx.midiFiles,
-      ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
-      ...(guideSounds.size > 0 ? { guideSounds } : {}),
-      playbackRate: samplePlaybackRate(ctx),
-    });
-  }
+  if (ctx.disposed || !ctx.audioContext || !ctx.audioBus) return;
+  ctx.nonstopMixer?.dispose();
+  ctx.nonstopMixer =
+    ctx.options.nonstop !== undefined
+      ? createNonstopStageMixer(ctx.audioContext, ctx.audioBus.bgmMixer, ctx.options.nonstop, {
+          keepPitch: pitchMode === 'keep-pitch',
+        })
+      : undefined;
+}
+
+/** The chart by the sounds of every `#CONDITIONAL` branch: the play loads them before it has picked any. */
+function chartSoundsToLoad({
+  resolvedChart: { source, timing },
+  everyBranch: { sampleTriggers },
+}: Pick<PreparedPlaybackChartData, 'resolvedChart' | 'everyBranch'>): Pick<
+  ResolvedChart,
+  'source' | 'timing' | 'sampleTriggers'
+> {
+  return { source, timing, sampleTriggers };
 }
 
 /**
  * The part of the chart a PRACTICE play of picked bars sounds ({@link LoadPlaySamplesOptions.window}): from where its
  * first round starts to its end, rest bars and long notes kept from before included; `undefined` for any other play,
- * which decodes every sample.
+ * which decodes every sample. The sounds are those of every `#CONDITIONAL` branch, and all of them count as in the range
+ * where a branch can change the clock: how long before the play one starts then depends on the branches it takes.
  */
 export function practiceSampleWindow(
   ctx: Pick<PlayMediaContext, 'options' | 'preparedChart'>,
@@ -332,12 +331,17 @@ export function practiceSampleWindow(
   const prepared = ctx.preparedChart;
   const range = ctx.options.practiceRange;
   if (ctx.options.replay !== undefined || range?.endMs === undefined || prepared === undefined) return undefined;
-  if (prepared.practicePlayStartSeconds === undefined) return undefined;
+  const startSeconds = prepared.practicePlayStartSeconds;
+  if (startSeconds === undefined) return undefined;
+  const { sampleTriggers } = prepared.everyBranch;
   return {
     window: {
-      startSeconds: prepared.practicePlayStartSeconds,
+      startSeconds,
       endSeconds: prepared.totalSeconds,
-      triggers: prepared.resolvedChart.sampleTriggers,
+      triggers:
+        prepared.conditionalTimeline === undefined
+          ? sampleTriggers
+          : sampleTriggers.map(({ sampleKey }) => ({ sampleKey, seconds: startSeconds })),
     },
   };
 }
@@ -386,7 +390,9 @@ export function playRemoteBytes(ctx: PlayMediaContext): { samples: number; bga: 
   const chart = ctx.resolvedChart ?? chartEntry.chart;
   const chartPath = chartEntry.chartPath;
   return {
-    samples: isSilentJudgeTimingPlay(ctx.options) ? 0 : playSampleRemoteBytes({ chart, source, chartPath }),
+    samples: isSilentJudgeTimingPlay(ctx.options)
+      ? 0
+      : playSampleRemoteBytes({ chart: ctx.conditionalChart ?? chart, source, chartPath }),
     bga: ctx.hasBGA
       ? playBGARemoteBytes({
           chart,
@@ -395,6 +401,7 @@ export function playRemoteBytes(ctx: PlayMediaContext): { samples: number; bga: 
           timeline: practiceBGATimeline(ctx),
           poorFallbackKey: ctx.poorBGAFallbackKey,
           bmsonBGACues: ctx.options.nonstop?.bmsonBGA,
+          videoFiles: collectPlayVideoFiles(chart, ctx.options.nonstop?.stages),
         })
       : 0,
   };
@@ -420,6 +427,7 @@ export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: 
     chart,
     keyBoundBGACues: keyBoundBGAToLoad(ctx),
     bmsonBGACues: ctx.options.nonstop?.bmsonBGA,
+    videoFiles: collectPlayVideoFiles(chart, ctx.options.nonstop?.stages),
     source,
     chartPath: chartEntry.chartPath,
     timeline: practiceBGATimeline(ctx),
@@ -447,7 +455,11 @@ export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: 
     chart,
     chartPath: chartEntry.chartPath,
     files: source.files,
-    textures: [...ctx.bgaTextures.values(), ...ctx.bgaLayerTextures.values()],
+    // KaleidBeat judges by the images of the chart's `#BMPxx`, which its own video is not.
+    textures: [
+      ...[...ctx.bgaTextures].filter(([key]) => ctx.bgaVideos.get(key)?.file === undefined).map(([, image]) => image),
+      ...ctx.bgaLayerTextures.values(),
+    ],
   });
   // An LRX chart that moves, crops or chains its BGA, or uses layer 203 / 204, is drawn as plugout draws it.
   const program =
@@ -474,7 +486,6 @@ export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: 
 
 export function disposeGameplayAudioGraphAfterDelay(
   graph: {
-    session: WebAudioSession | undefined;
     nonstopMixer?: NonstopStageMixer | undefined;
     bus: AudioBusHandle | undefined;
     context: AudioContext | undefined;
@@ -482,7 +493,6 @@ export function disposeGameplayAudioGraphAfterDelay(
   delayMs: number,
 ): void {
   const cleanup = (): void => {
-    void graph.session?.dispose();
     graph.nonstopMixer?.dispose();
     closePlayAudioGraph({ audioBus: graph.bus, audioContext: graph.context });
   };
@@ -496,9 +506,8 @@ export function disposeGameplayAudioGraphAfterDelay(
 /** What {@link disposePlayAudio} tears down: the media state, and what the audio tail is measured against. */
 export interface PlayMediaTeardownContext extends PlayMediaContext {
   readonly chartEnded: boolean;
-  readonly notes: readonly TimedPlayableNote[];
+  readonly notes: readonly NoteInPlay[];
   readonly autoSampleTriggers: readonly TimedSampleTrigger[];
-  readonly activePlayChart?: ResolvedChart | undefined;
   currentSeconds(): number;
 }
 
@@ -507,10 +516,6 @@ export interface PlayMediaTeardownContext extends PlayMediaContext {
  * `preserveAudioTail`, the graph is kept until the last samples have rung out.
  */
 export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDisposeOptions): void {
-  // WebAudioSession owns the in-flight BufferSource tracking that the bus's connected sources hang off of, so
-  // dispose it BEFORE we tear the bus down — that gives the session a chance to call `node.stop()` on every
-  // still-playing source so they don't survive into the next chart's bus and bleed audio through. Fire-and-
-  // forget the returned promise; the session's dispose path is best-effort.
   const preserveAudioTail = options.preserveAudioTail === true && ctx.chartEnded;
   const audioTailChart = ctx.resolvedChart ?? ctx.chart?.chart;
   const playTempo = ctx.playbackTempo;
@@ -520,13 +525,9 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
           resolveGameplayAudioTailCleanupDelayMs(
             {
               chart: audioTailChart,
-              notes: selectNotesInPlay(ctx, ctx.notes),
+              notes: ctx.notes,
               autoSampleTriggers: ctx.autoSampleTriggers,
-              decodedSamples: ctx.decodedSamples,
-              bmsonSlicePlayback: ctx.bmsonSlicePlayback,
-              ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
-              midiFiles: ctx.midiFiles,
-              ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
+              ...playChartSounds(ctx),
               currentSeconds: ctx.currentSeconds(),
             },
             playTempo / samplePlaybackRate(ctx),
@@ -534,8 +535,6 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
           playTempo,
         )
       : 0;
-  const webAudioSession = ctx.webAudioSession;
-  ctx.webAudioSession = undefined;
   // A NONSTOP play's background sound runs through its stage gains, so they go with the graph, after the tail.
   const nonstopMixer = ctx.nonstopMixer;
   ctx.nonstopMixer = undefined;
@@ -548,10 +547,7 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
     ctx.audioContext = undefined;
     playAudio.close({
       delayMs: preserveAudioTail ? audioTailCleanupDelayMs : 0,
-      beforeClose: async () => {
-        await webAudioSession?.dispose();
-        nonstopMixer?.dispose();
-      },
+      beforeClose: () => nonstopMixer?.dispose(),
     });
     return;
   }
@@ -565,7 +561,6 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
   ctx.audioContext = undefined;
   disposeGameplayAudioGraphAfterDelay(
     {
-      session: webAudioSession,
       nonstopMixer,
       bus: audioBus,
       context: audioContext,
@@ -576,7 +571,7 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
 
 /** Stops the BGA videos and lets go of them as the play is disposed. */
 export function disposeBGAVideos(ctx: {
-  readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string; dispose?: () => void }>;
+  readonly bgaVideos: Map<string, PlayBGAVideo>;
   bgaActiveVideos: Record<string, { key: string; cueSeconds: number } | undefined>;
 }): void {
   // Pause every BGA video BEFORE we touch textures. The Pixi `VideoSource` wrapping each video registers a

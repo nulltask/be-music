@@ -150,7 +150,7 @@ describe('course pages', () => {
     // Stage 1 cleared, stage 2 failed on its first POOR, stage 3 never reached.
     expect(runPage.html).toContain('not reached');
     expect(runPage.html).toContain('2 / 3');
-    expect(runPage.html).toContain('The Scoreboard calculated this score from the key presses in the replay.');
+    expect(runPage.html).toContain('We scored this replay under each ruleset that supports its options.');
     expect(runPage.html).toContain(`/api/v0/course-scores/${failed.courseScoreId}/replay`);
     // The stage list links the stage charts.
     expect(runPage.html).toContain(`href="/charts/${encodeURIComponent(charts[2]!.chartFingerprint)}"`);
@@ -206,6 +206,7 @@ describe('course pages', () => {
     const after = await page(`/course-scores/${id}`, fay);
     expect(after.html).toContain(`${ORIGIN}${cardURL}`);
     expect(after.html).toContain('data-has-card="true"');
+    expect(after.html).toMatch(/data-share-save\s+href="[^"]+card\?v=[^"]+"\s+download="Be-Music-Scoreboard"/);
   });
 
   test('a hidden run is its player’s alone, on its page and in the lists', async () => {
@@ -229,6 +230,12 @@ describe('course pages', () => {
     expect(own.html).toContain('data-account-action="show-score"');
     expect(own.html).toMatch(/<meta name="robots" content="noindex"\s*\/?>/);
 
+    for (const url of ['/', `/players/${handle}`]) {
+      const initial = await page(url, erin);
+      expect(initial.html).not.toContain('latest-runs');
+      expect(initial.html).not.toContain('/course-scores/');
+    }
+    env.SHOW_COURSE_RUNS = 'true';
     // The player page and the top page list the shown run to everyone, the hidden one only to its player.
     const player = await page(`/players/${handle}`);
     expect(player.html).toContain('Latest course runs');
@@ -240,6 +247,7 @@ describe('course pages', () => {
     const top = await page('/');
     expect(top.html).toContain(`/course-scores/${shown.courseScoreId}`);
     expect(top.html).not.toContain(`/course-scores/${hidden.courseScoreId}`);
+    delete env.SHOW_COURSE_RUNS;
     // The course ranking leaves it out too.
     const course = await page(`/courses/${encodeURIComponent(shown.courseFingerprint)}`);
     expect(course.html).not.toContain(`/course-scores/${hidden.courseScoreId}`);

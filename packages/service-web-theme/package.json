@@ -1,6 +1,6 @@
 {
   "name": "@be-music/service-web-theme",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Shared Basecoat styles and build metadata presentation for Be-Music services",
   "type": "module",
@@ -28,7 +28,7 @@
   "devDependencies": {
     "@lit-labs/ssr": "^4.1.0",
     "@tailwindcss/cli": "^4.3.5",
-    "basecoat-css": "^1.0.2",
+    "basecoat-css": "^1.5.2",
     "esbuild": "0.28.2",
     "miniflare": "5.20261217.1",
     "tailwindcss": "^4.3.3"

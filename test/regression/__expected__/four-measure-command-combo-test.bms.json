@@ -10,11 +10,19 @@
       "artist": "Be-Music Dev Team",
       "genre": "TEST",
       "playLevel": 5,
-      "rank": 2,
-      "total": 320,
+      "rank": {
+        "value": 2,
+        "unit": "index"
+      },
+      "total": {
+        "value": 320,
+        "unit": "absolute"
+      },
       "difficulty": 3,
       "comment": "Each 4-measure block targets a different command combination set.",
-      "stageFile": "command-matrix-stage.png"
+      "stageFile": "command-matrix-stage.png",
+      "preview": "sample.wav",
+      "lnMode": 1
     },
     "resources": {
       "wav": {
@@ -41,6 +49,15 @@
         "01": 48,
         "02": 96,
         "03": 24
+      },
+      "scroll": {
+        "01": 0.5,
+        "02": 1,
+        "03": 1.5
+      },
+      "speed": {},
+      "exRank": {
+        "01": "120,90,60,30"
       },
       "text": {
         "01": "basic-block",
@@ -79,9 +96,6 @@
         "AA",
         "AB"
       ],
-      "exRank": {
-        "01": "120,90,60,30"
-      },
       "argb": {
         "01": "FF000000"
       },
@@ -105,26 +119,16 @@
       "bga": {
         "01": "01"
       },
-      "scroll": {
-        "01": 0.5,
-        "02": 1,
-        "03": 1.5
-      },
-      "speed": {},
       "swBGA": {
         "01": "02"
       },
-      "preview": "sample.wav",
       "player": 3,
       "pathWAV": "./",
       "baseBPM": 128,
       "options": [
         "RANDOM"
       ],
-      "option": "RANDOM",
-      "wavCmd": "legacy",
       "lnType": 1,
-      "lnMode": 1,
       "volWAV": 90,
       "defExRank": 120,
       "poorBGA": "03",
@@ -759,11 +763,12 @@
         "laneMode": "14 KEY DP",
         "lnMode": 1,
         "judgeRank": {
-          "percent": 90,
-          "sourceRank": 2,
-          "sourceExRank": 120
+          "rank": {
+            "value": 2,
+            "unit": "index"
+          },
+          "defExRank": 120
         },
-        "noteCount": 85,
         "headerBPM": 128,
         "bpmRange": {
           "min": 96,
@@ -776,7 +781,10 @@
         "genre": "TEST",
         "playLevel": "5",
         "difficulty": 3,
-        "total": 320
+        "total": {
+          "value": 320,
+          "unit": "absolute"
+        }
       },
       "notes": [
         "0 11 normal",
@@ -1627,11 +1635,12 @@
         "laneMode": "14 KEY DP",
         "lnMode": 1,
         "judgeRank": {
-          "percent": 90,
-          "sourceRank": 2,
-          "sourceExRank": 120
+          "rank": {
+            "value": 2,
+            "unit": "index"
+          },
+          "defExRank": 120
         },
-        "noteCount": 85,
         "headerBPM": 128,
         "bpmRange": {
           "min": 96,
@@ -1644,7 +1653,10 @@
         "genre": "TEST",
         "playLevel": "5",
         "difficulty": 3,
-        "total": 320
+        "total": {
+          "value": 320,
+          "unit": "absolute"
+        }
       },
       "notes": [
         "0 11 normal",

@@ -35,7 +35,25 @@ A diff in an expected file is not automatically a bug. When the change is intend
 
 The engine first runs once per variant with no input, to capture the note list it prepares; the input streams are built from it. Each stream is then replayed through `manualPlay` at 64x speed under every judge ruleset. A replay steps the deterministic judge core from one judgment instant to the next (`advanceJudgeCoreReplay`): each recorded input's microsecond and the microsecond after each timed judgment. Its outcome does not depend on tick timing or speed and can be pinned like any other stage. `engine-determinism.test.ts` replays every stream again at 1024x and requires the same summaries and the same re-recorded input streams; repeat runs at 64x are covered by the corpus itself, since every run is compared against the same files. Charts run concurrently because replays mostly wait on their tick loop.
 
-The engine results are pinned next to the simulator results for the same stream, and the suite fails when the engine's own result in the replay (`results.native`) differs from the simulator's result in any field: judgment counts, fast / slow, EX-SCORE, judgment count, max combo, DJ LEVEL, score, and the exact final gauge. `packages/player-engine/src/replay/equivalence.test.ts` reduces each rule to a minimal case; this suite catches the combinations real charts reach.
+The engine results are pinned next to the simulator results for the same stream, and the suite fails when the engine's own result in the replay (`results.native`) differs from the simulator's result in any field: judgment counts, fast / slow, EX-SCORE, judgment count, max combo, DJ LEVEL, score, and the exact final gauge. It also fails when the play ends on another combo than the judgment timeline of its replay. `packages/player-engine/src/replay/equivalence.test.ts` reduces each rule to a minimal case; this suite catches the combinations real charts reach.
+
+## Golden replays
+
+`golden-replays/` holds judging to the versions it is stored under ([Versioning and migration](../../docs/versioning.md)). `replays/` has five plays and one NONSTOP course in both placements, with inputs on each side of the edges of the key and long-note end windows at `#RANK 2`. `__expected__/<ruleset>-<revision>.json` has what a ruleset makes of them, the versions it did so under, and its windows and gauges. The corpus fails on many such changes too, but it names no version and misses a window that moves by a millisecond.
+
+When the test fails and the change is intended, its message says what to do. While the version is `0`, record the expected files again and review the difference:
+
+```bash
+pnpm test:regression golden-replays -u
+```
+
+Once it is stable, raise the version. That writes a new expected file next to the old one, which `-u` never overwrites.
+
+The replays are recorded from `golden-replays/plays.ts`. Record them again only while every version in them is `0`, after changing a play, the replay format or the stitching:
+
+```bash
+BE_MUSIC_RECORD_GOLDEN_REPLAYS=1 pnpm test:regression golden-replays -u
+```
 
 ## Differential fuzzing
 

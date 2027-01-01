@@ -2,6 +2,8 @@
 
 # 0036: 譜面指定の M-SUDDEN・スキン水準の CRAZY・旧別名をプレイフィールドの水準で実行する
 
+ステータス: [ADR 0072](./0072-versions-start-at-zero.ja.md) が一部を置き換えました。表示プログラムの版は 0 で、以下に書かれたプロファイルバージョン 1〜3 のプログラムは読みません。
+
 ## 背景
 
 [ADR 0032](./0032-chart-authored-visual-families.ja.md) は HIDDEN・CHANGE-HS・CRAZY のサイズ / X 方向の揺れをプログラムのプロファイル version 2 で実行し、nanasigroove の残りの表示オプションを診断のままにしました。残りは、`HIDDEN_M-SUDDEN`（プレイヤーが F3〜F5 で動かすレーンカバー）、CRAZY の `STAR`・`SPIN`・`CLONE*`・`S-CLONE`・`LINEMOVE*`・`YWAVE*`・`XYWAVE*`・`3DWAVE*`・`HIDJUDGE`・`DARK*`・`REVERSE`、旧 `774:HID-*`・`774:CRA-*` の ID です。Issue #931 はこれらの実行を求めています。資料は各オプションを一文で説明するだけで（[hitkey のカタログ](https://hitkey.nekokan.dyndns.info/option.htm)：「ノートが虹色に光る」「各ノートの後ろに半透明の残像が出る」「判定ラインが上下に動き続ける」「一部の画面要素が表示されない」「譜面が上下逆に表示される」）、周期・振幅・色・配置・要素の一覧を示しません。オーナーは、同じ項目について譜面が指定したオプションがプレイヤーの設定より優先すると決めました。

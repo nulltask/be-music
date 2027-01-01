@@ -47,7 +47,7 @@ test('native screens browse, search, play, show results and switch back to Canva
   await page.screenshot({ path: info.outputPath('native-play.png') });
   await player.waitForResult(0);
   const replay = await player.lastReplay();
-  expect(replay?.play.judgeRuleset).toBe('dx');
+  expect(replay?.play.rules.ruleset).toBe('dx');
   expect(replay?.results?.native?.ruleset).toBe('be-music/native');
   const result = page.locator('[data-be-music-screen="result"]');
   await expect(result.getByRole('heading', { name: 'Fixture A' })).toBeVisible();

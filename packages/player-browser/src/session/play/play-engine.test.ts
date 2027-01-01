@@ -1,5 +1,10 @@
 import { parseBMS } from '@be-music/chart-parser';
-import { resolveRulesetResultMissCount, type BeMusicReplay, type PlayedTempo } from '@be-music/player-engine/replay';
+import {
+  resolveRulesetResultMissCount,
+  type BeMusicReplay,
+  type PlayedTempo,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import { createEmptyDisplayedScore } from './play-state.ts';
 import { PlaySession } from './play-session.ts';
 import {
@@ -53,6 +58,8 @@ function createPlay(options: {
   const stateSignals = createPlayerStateSignals(2);
   const clock = { seconds: 0, ms: 0 };
   const events: string[] = [];
+  /** The same moments whole. */
+  const moments: { kind: string }[] = [];
   /** The channels the play asked the view's key-beam fade of. */
   const fadeAsked: string[] = [];
   const ctx = {
@@ -101,7 +108,10 @@ function createPlay(options: {
     bombStartedAt: new Map<string, number>(),
     bombJudge: new Map<string, string>(),
     theme: {
-      moment: (event: { kind: string }) => events.push(event.kind),
+      moment: (event: { kind: string }) => {
+        events.push(event.kind);
+        moments.push(event);
+      },
       keyOnFadeMs: (channel: string) => {
         fadeAsked.push(channel);
         return 120;
@@ -118,7 +128,14 @@ function createPlay(options: {
   const step = (
     seconds: number,
     frame: { exScore?: number; gauge?: number; counts?: Partial<PlayerSummary> },
-    judgments: readonly { judge: string; combo: number; channel?: string; deltaMs?: number; keepsNote?: true }[] = [],
+    judgments: readonly {
+      judge: string;
+      combo: number;
+      channel?: string;
+      deltaMs?: number;
+      poor?: 'empty';
+      keepsNote?: true;
+    }[] = [],
     commands: readonly PlayerUICommand[] = [],
   ): void => {
     clock.seconds = seconds;
@@ -132,12 +149,12 @@ function createPlay(options: {
     );
     for (const command of commands) uiSignals.pushCommand(command);
     for (const judgment of judgments) {
-      const { judge, combo, channel, deltaMs, keepsNote } = judgment;
-      stateSignals.publishJudgeCombo(judge, combo, channel, clock.ms, deltaMs, undefined, undefined, keepsNote);
+      const { judge, combo, channel, deltaMs, poor, keepsNote } = judgment;
+      stateSignals.publishJudgeCombo(judge, combo, channel, clock.ms, deltaMs, poor, undefined, keepsNote);
     }
     drainSharedEngineSignals(ctx);
   };
-  return { ctx, step, events, fadeAsked, clock, state: (): PlayState => ctx.playState };
+  return { ctx, step, events, moments, fadeAsked, clock, state: (): PlayState => ctx.playState };
 }
 
 function frameAt(
@@ -200,6 +217,12 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     const play = createPlay({ total: 4 });
     // At tempo 2, chart second 10 is not play-clock millisecond 10. A queued command has no judgment overwrite.
     play.step(10, {}, [], [{ kind: 'trigger-poor-bga', seconds: 20 }]);
+    expect(play.ctx.lastPoorAt).toBe(10000);
+    // No judgment moves or ends the window: which of them show the image is the engine's to say.
+    play.step(10.1, {}, [
+      { judge: 'PERFECT', combo: 1, channel: '11', deltaMs: 0 },
+      { judge: 'BAD', combo: 0, channel: '12', deltaMs: 90 },
+    ]);
     expect(play.ctx.lastPoorAt).toBe(10000);
     play.step(10.2, {}, [], [{ kind: 'clear-poor-bga' }]);
     expect(play.ctx.lastPoorAt).toBe(-Number.POSITIVE_INFINITY);
@@ -308,7 +331,12 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
   test('frames, judgments and empty POORs reach one PlayState', () => {
     const play = createPlay({ total: 4 });
     play.step(1, { exScore: 2, gauge: 22 }, [{ judge: 'PERFECT', combo: 1, channel: '11', deltaMs: -3 }]);
-    play.step(2, { exScore: 2, gauge: 20 }, [], [{ kind: 'trigger-poor-bga', seconds: 2 }]);
+    play.step(
+      2,
+      { exScore: 2, gauge: 20 },
+      [{ judge: 'POOR', combo: 1, channel: '11', poor: 'empty' }],
+      [{ kind: 'trigger-poor-bga', seconds: 2 }],
+    );
     play.step(3, { exScore: 3, gauge: 21 }, [{ judge: 'GREAT', combo: 2, channel: '12', deltaMs: 12 }]);
     play.step(4, { exScore: 3, gauge: 15 }, [{ judge: 'BAD', combo: 0, channel: '13', deltaMs: 40 }]);
     play.step(5, { exScore: 5, gauge: 17 }, [{ judge: 'PERFECT', combo: 1, channel: '14' }]);
@@ -535,8 +563,42 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
 
   test('the result of a replay played back says so, so its skins can mark it', () => {
     expect(getResultData(createPlay({ total: 4 }).ctx)!.fromReplay).toBeUndefined();
-    const replay = { play: { mode: 'manual' } } as unknown as BeMusicReplay;
+    const replay = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
+    } as unknown as BeMusicReplay;
     expect(getResultData(createPlay({ total: 4, replay }).ctx)!.fromReplay).toBe(true);
+  });
+
+  test('an assisted play gets the same lamp played back as it got live', () => {
+    const recorded = {
+      chart: { notes: [] },
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        randomLane: { p1: 'H-RANDOM' },
+        end: { reason: 'complete' },
+      },
+    } as unknown as BeMusicReplay;
+    const finish = (play: ReturnType<typeof createPlay>) => {
+      const full = summary({ perfect: 4, exScore: 8 }, 100);
+      applyFinalSummary(play.ctx, { ...full, gauge: { ...full.gauge!, cleared: true } });
+      return getResultData(play.ctx)!;
+    };
+    const live = createPlay({ total: 4 });
+    Object.assign(live.ctx, { replay: recorded });
+    expect(finish(live)).toMatchObject({ lamp: 'EASY', replay: recorded });
+    const playback = finish(createPlay({ total: 4, replay: recorded }));
+    expect(playback).toMatchObject({ lamp: 'EASY', fromReplay: true });
+    // The playback records nothing, so its result has no replay to save or send.
+    expect(playback.replay).toBeUndefined();
   });
 
   test('under LR2 an empty POOR is in the POOR count, the POOR judgments alone beside it, and in the BP once', () => {
@@ -771,7 +833,27 @@ test('keeps a raw PMS maximum for the skin and normalizes the result gauge and b
   applyFinalSummary(play.ctx, final);
   expect(play.ctx.gaugeState).toMatchObject({ current: 30, max: 120, clearThreshold: 85 });
   expect(play.state().gauge).toBe(25);
-  expect(getResultData(play.ctx)).toMatchObject({ gauge: 25, gaugeBorder: (85 / 120) * 100 });
+  expect(getResultData(play.ctx)).toMatchObject({ gauge: 25, gaugeBorder: (85 * 100) / 120 });
+});
+
+test('tells the view of the gauge in percent, so a 9 KEY gauge at 100 of its 120 is not full', () => {
+  const play = createPlay({ total: 2, judgeRuleset: 'beatoraja', chartPlayVariant: '9' });
+  const at = (current: number) => {
+    const next = summary({}, current);
+    next.gauge = { ...next.gauge!, current, max: 120, initial: 30, clearThreshold: 85, type: 'NORMAL' };
+    applyFinalSummary(play.ctx, next);
+  };
+  at(30);
+  at(90);
+  at(102);
+  expect(play.moments.filter(({ kind }) => kind === 'gauge').slice(-2)).toMatchObject([
+    { previous: 25, next: 75 },
+    { previous: 75, next: 85 },
+  ]);
+  expect(play.ctx.playMoments.gaugeMaxAtMs).toBeUndefined();
+  at(120);
+  expect(play.moments.at(-1)).toMatchObject({ kind: 'gauge', previous: 85, next: 100 });
+  expect(play.ctx.playMoments.gaugeMaxAtMs).toBeDefined();
 });
 
 test('engine calibration updates the display setting without moving the input or play clock', () => {
@@ -808,6 +890,7 @@ describe('ESC on a play whose notes are all judged', () => {
       exiting: false,
       chartEnded: false,
       notes: [{ beat: 8, seconds: 4 }],
+      autoSampleTriggers: [],
       timingResolver: { beatToSeconds: (beat: number) => beat / 2 },
       tempo: 1,
       theme: { ...h.ctx.theme, timing: () => ({ fadeOutMs: 500, closeMs: 0 }) },

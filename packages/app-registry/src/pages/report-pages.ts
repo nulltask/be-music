@@ -1,169 +1,306 @@
-import { actionIcon } from './action-icon.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { Hono } from 'hono';
-import type { AppContext, AppEnv } from '../context.ts';
-import { REPORT_CATEGORIES } from '../db/schema.ts';
-import { Problem } from '../http/problem.ts';
-import { problemText } from '../http/problem-text.ts';
 import { deliverOutbox } from '../api/v0-releases.ts';
+import type { Actor, AppContext, AppEnv } from '../context.ts';
+import { REPORT_CATEGORIES } from '../db/schema.ts';
+import { problemText } from '../http/problem-text.ts';
+import { Problem } from '../http/problem.ts';
 import {
   fileReport,
+  loadReportTarget,
+  refusedReportFields,
+  REPORT_DETAILS_LENGTH,
   reportSchema,
-  RIGHTS_REPORT_FIELDS,
   RIGHTS_REPORT_LENGTHS,
-  type RightsReportField,
+  type ReportField,
+  type ReportTarget,
+  type ReportCategory,
 } from '../releases/reports.ts';
-import { authorOrSignIn, frameFor, idParam, page, parse, text } from './page-kit.ts';
+import { actionIcon } from './action-icon.ts';
+import { entityIcon } from './entity-icon.ts';
+import { authorOrSignIn, frameFor, idParam, localeOf, orNotFound, page, parse, seeOther, text } from './page-kit.ts';
+import { publisherLabel } from './publisher-label.ts';
+import { submitButton } from './team-pages.ts';
+import { pageText } from './text.ts';
 
-type Category = (typeof REPORT_CATEGORIES)[number];
+const TRACKS_PATH = '/tracks';
 
 /** The report form's text (docs/registry-spec.md section 10). */
 const TEXT = {
   en: {
-    heading: 'Report this release',
-    lead: 'Tell the moderators what is wrong. Only they read your report.',
+    heading: 'Report this track',
+    lead: 'Choose what is wrong and say why. Only the operators read your report.',
     category: 'What is wrong',
     categories: {
-      rights: 'It infringes my rights, or those of someone I represent',
-      abuse: 'Abusive or illegal content',
+      rights: 'It infringes someone’s rights',
+      abuse: 'Inappropriate or illegal content',
       impersonation: 'It pretends to come from someone else',
-      malware: 'Malware or a harmful file',
+      malware: 'It contains malware or a harmful file',
       broken: 'It does not load or play',
       other: 'Something else',
-    } satisfies Record<Category, string>,
-    details: 'Details',
-    contact: 'Contact (an email address or a URL; required for a rights report)',
-    rights: 'About the right (all required)',
-    rightsLead: 'A rights report suspends distribution until a moderator reviews the case and makes a decision.',
+    } satisfies Record<ReportCategory, string>,
+    details: 'Reason',
+    detailsHint: (max: number) => `Up to ${max} characters`,
+    contact: 'Contact (optional)',
+    contactHint: 'An email address or a URL',
+    rights: 'About the rights holder (optional)',
+    rightsLead: 'Your report stops this track’s distribution until the operators finish their review.',
     name: 'Name of the rights holder or their agent',
-    work: 'The work (the song, sound, image or chart, and where it was published)',
-    basis: 'Basis of the right (for example, you made the work, or its rights holder asked you to act for them)',
-    submit: 'Send the report',
-    sent: 'Thank you. The moderators will look at your report.',
-    missing: 'A rights report also needs: ',
-    fields: {
-      name: 'the name',
-      contact: 'the contact',
-      work: 'the work',
-      basis: 'the basis of the right',
-    } satisfies Record<RightsReportField, string>,
-    separator: ', ',
+    work: 'The work whose rights are infringed',
+    workHint: 'The song, image or other work, and the URL where it was published',
+    basis: 'Basis of the right',
+    basisHint: 'For example, you made it, or its rights holder asked you to act for them',
+    submit: 'Send report',
+    sending: 'Sending…',
+    cancel: 'Cancel',
+    errors: {
+      category: 'Choose what is wrong.',
+      details: 'Enter the reason.',
+      contact: 'Enter an email address or a URL.',
+    } satisfies Partial<Record<ReportField, string>>,
+    tooLong: (max: number) => `Use at most ${max} characters.`,
+    sent: 'We received your report. The operators will review it.',
+    sentRights: 'This track’s distribution stays stopped until they finish.',
+    back: 'Back to the track',
+    allTracks: 'All tracks',
+    notFound: 'Track not found',
+    notFoundLead: 'The link may be wrong, or the track may no longer be available.',
+    signIn: 'Sign in to send a report.',
+    guest: 'Guest accounts cannot send reports. First add a passkey or link Google or Discord to your account.',
   },
   ja: {
-    heading: 'このリリースを通報する',
-    lead: '問題の内容をモデレーターに知らせてください。通報はモデレーターだけが読みます。',
+    heading: 'この楽曲を通報',
+    lead: '問題の種類と理由を入力してください。内容は運営だけが確認します。',
     category: '問題の種類',
     categories: {
-      rights: '自分（または代理する人）の権利を侵害している',
-      abuse: '攻撃的な内容、違法な内容',
-      impersonation: '他人になりすまして公開している',
-      malware: 'マルウェアや有害なファイル',
-      broken: '読み込めない、プレイできない',
+      rights: '権利を侵害している',
+      abuse: '不適切または違法な内容',
+      impersonation: '他人になりすましている',
+      malware: 'マルウェアや有害なファイルを含む',
+      broken: '読み込めない・プレイできない',
       other: 'その他',
-    } satisfies Record<Category, string>,
-    details: '詳しい内容',
-    contact: '連絡先（メールアドレスか URL。権利侵害の通報では必須）',
-    rights: '権利について（すべて必須）',
-    rightsLead: '権利侵害の通報があると、モデレーターが判断するまで該当するリリースの配信を停止します。',
+    } satisfies Record<ReportCategory, string>,
+    details: '通報理由',
+    detailsHint: (max: number) => `${max} 文字まで`,
+    contact: '連絡先（任意）',
+    contactHint: 'メールアドレスか URL',
+    rights: '権利者の情報（任意）',
+    rightsLead: '通報すると、運営が確認を終えるまで、この楽曲の配信を停止します。',
     name: '権利者または代理人の氏名',
-    work: '対象の作品（曲、音声、画像、譜面など。公開されている場所も）',
-    basis: '権利の根拠（自分で制作した、権利者から依頼を受けているなど）',
+    work: '権利を侵害されている作品',
+    workHint: '曲名・画像などと、公開場所の URL',
+    basis: '権利の根拠',
+    basisHint: '例：自分で制作した、権利者から依頼を受けた',
     submit: '通報する',
-    sent: '通報を受け付けました。モデレーターが確認します。',
-    missing: '権利侵害の通報には、次の項目も必要です：',
-    fields: {
-      name: '氏名',
-      contact: '連絡先',
-      work: '対象の作品',
-      basis: '権利の根拠',
-    } satisfies Record<RightsReportField, string>,
-    separator: '、',
+    sending: '送信しています…',
+    cancel: 'キャンセル',
+    errors: {
+      category: '問題の種類を選んでください。',
+      details: '通報理由を入力してください。',
+      contact: '連絡先をメールアドレスか URL で入力してください。',
+    } satisfies Partial<Record<ReportField, string>>,
+    tooLong: (max: number) => `${max} 文字以内で入力してください。`,
+    sent: '通報を受け付けました。運営が内容を確認します。',
+    sentRights: '確認が終わるまで、この楽曲の配信を停止します。',
+    back: '楽曲ページに戻る',
+    allTracks: '楽曲一覧へ',
+    notFound: '楽曲が見つかりません',
+    notFoundLead: 'リンクが正しくないか、楽曲が公開されていない可能性があります。',
+    signIn: '通報するには、ログインしてください。',
+    guest: 'ゲストアカウントでは通報できません。先にパスキーを追加するか、Google または Discord と連携してください。',
   },
 } as const;
 
-interface ReportFormState extends Partial<Record<RightsReportField, string>> {
-  category?: string;
-  details?: string;
-  /** Why the form was refused, in the page's language. */
+type Text = (typeof TEXT)[Locale];
+
+const LENGTHS = { details: REPORT_DETAILS_LENGTH, ...RIGHTS_REPORT_LENGTHS } as const;
+/** The fields in the order the form shows them. */
+const FIELD_ORDER = ['category', 'details', 'contact', 'name', 'work', 'basis'] as const satisfies ReportField[];
+
+interface ReportFormState {
+  typed: Partial<Record<ReportField, string>>;
+  refused: ReadonlySet<ReportField>;
+  /** Why the report was refused, where no field is to blame. */
   error?: string;
 }
 
-/** The report form for one release; a refused form comes back with what was sent. */
-export function reportBody(locale: Locale, releaseId: string, state: ReportFormState = {}): TemplateResult {
+/** What the report is about, so that nobody reports another track by mistake. */
+const targetCard = (locale: Locale, target: ReportTarget, issuer: string | undefined) =>
+  html`<div class="card gap-1 px-3 py-2.5 text-sm" data-report-target>
+    <p class="flex items-start gap-1.5 font-medium">
+      <span class="mt-0.5">${entityIcon('track')}</span><span class="min-w-0 wrap-anywhere">${target.title}</span>
+    </p>
+    <p class="text-muted-foreground flex flex-wrap items-center gap-x-2">
+      <span class="wrap-anywhere">${target.artist}</span
+      ><span aria-hidden="true">·</span> ${publisherLabel(target.publisher, issuer)}<span aria-hidden="true">·</span>
+      <span>${pageText(locale).publish.revision(target.revision)}</span>
+    </p>
+  </div>`;
+
+function formFields(t: Text, { typed, refused }: ReportFormState) {
+  const first = FIELD_ORDER.find((field) => refused.has(field));
+  const errorId = (field: ReportField) => `report-${field}-error`;
+  const errorOf = (field: ReportField) => {
+    if (!refused.has(field)) return nothing;
+    const message = field in t.errors ? t.errors[field as keyof typeof t.errors] : undefined;
+    const max = field === 'category' ? undefined : LENGTHS[field];
+    return html`<p class="text-destructive" id=${errorId(field)} data-field-error=${field}>
+      ${max !== undefined && (message === undefined || (typed[field]?.length ?? 0) > max) ? t.tooLong(max) : message}
+    </p>`;
+  };
+  const textField = (
+    field: Exclude<ReportField, 'category'>,
+    input: { label: string; hint: string; rows?: number },
+  ) => {
+    const { label, hint, rows } = input;
+    const wrong = refused.has(field);
+    const described = [hint === '' ? '' : `report-${field}-hint`, wrong ? errorId(field) : '']
+      .filter(Boolean)
+      .join(' ');
+    return html`<div class="grid gap-1">
+      <label class="font-medium" for=${`report-${field}`}>${label}</label>
+      ${
+        rows === undefined
+          ? html`<input
+              class="input"
+              id=${`report-${field}`}
+              name=${field}
+              maxlength=${LENGTHS[field]}
+              value=${typed[field] ?? ''}
+              aria-invalid=${wrong ? 'true' : nothing}
+              aria-describedby=${described || nothing}
+              ?autofocus=${field === first}
+            />`
+          : html`<textarea
+              class="textarea"
+              id=${`report-${field}`}
+              name=${field}
+              rows=${rows}
+              maxlength=${LENGTHS[field]}
+              aria-invalid=${wrong ? 'true' : nothing}
+              aria-describedby=${described || nothing}
+              ?autofocus=${field === first}
+            >
+${typed[field] ?? ''}</textarea>`
+      }
+      ${hint === '' ? nothing : html`<p class="text-muted-foreground text-xs" id=${`report-${field}-hint`}>${hint}</p>`}
+      ${wrong ? errorOf(field) : nothing}
+    </div>`;
+  };
+  // Folded until asked for; what was typed there, and what is wrong with it, stays in view.
+  const open = (['name', 'work', 'basis'] as const).some((field) => typed[field] !== undefined);
+  return html`<fieldset class="grid gap-1" aria-describedby=${refused.has('category') ? errorId('category') : nothing}>
+      <legend class="mb-1 font-medium">${t.category}</legend>
+      ${REPORT_CATEGORIES.map(
+        (category, index) =>
+          html`<label class="flex items-center gap-2 py-2 sm:py-0.5"
+            ><input
+              class="input"
+              type="radio"
+              name="category"
+              value=${category}
+              ?checked=${typed.category === category}
+              ?autofocus=${first === 'category' && index === 0}
+            />
+            ${t.categories[category]}</label
+          >`,
+      )}
+      ${errorOf('category')}
+    </fieldset>
+    <p class="hidden items-start gap-2 group-has-[input[value=rights]:checked]/report:flex" data-rights-notice>
+      <span class="mt-0.5">${actionIcon('TriangleAlert')}</span><span>${t.rightsLead}</span>
+    </p>
+    ${textField('details', { label: t.details, hint: t.detailsHint(LENGTHS.details), rows: 6 })}
+    ${textField('contact', { label: t.contact, hint: t.contactHint })}
+    <details class="hidden group-has-[input[value=rights]:checked]/report:block" data-rights ?open=${open}>
+      <summary class="cursor-pointer font-medium">${t.rights}</summary>
+      <div class="mt-3 grid gap-4">
+        ${textField('name', { label: t.name, hint: '' })}
+        ${textField('work', { label: t.work, hint: t.workHint, rows: 3 })}
+        ${textField('basis', { label: t.basis, hint: t.basisHint, rows: 3 })}
+      </div>
+    </details>`;
+}
+
+const NOTHING_TYPED: ReportFormState = { typed: {}, refused: new Set() };
+
+/** The report form for one release; a refused form comes back with what was sent and what each field lacks. */
+export function reportBody(
+  locale: Locale,
+  input: { releaseId: string; target: ReportTarget; issuer?: string | undefined },
+  state: ReportFormState = NOTHING_TYPED,
+): TemplateResult {
   const t = TEXT[locale];
   return html`<div class="grid max-w-prose gap-4">
-    <h1 class="text-2xl font-semibold tracking-tight">${t.heading}</h1>
-    <p class="text-muted-foreground text-sm">${t.lead}</p>
+    <div class="grid gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight">${t.heading}</h1>
+      <p class="text-muted-foreground text-sm">${t.lead}</p>
+    </div>
+    ${targetCard(locale, input.target, input.issuer)}
     ${
       state.error === undefined
         ? nothing
         : html`<div class="alert" data-variant="destructive" role="alert"><section>${state.error}</section></div>`
     }
-    <form class="group/report grid gap-3" method="post" action=${`/report/${releaseId}`}>
-      <fieldset class="grid gap-1 text-sm">
-        <legend class="font-medium">${t.category}</legend>
-        ${REPORT_CATEGORIES.map(
-          (category) =>
-            html`<label class="flex items-center gap-2"
-              ><input
-                class="input"
-                type="radio"
-                name="category"
-                value=${category}
-                required
-                ?checked=${state.category === category}
-              />
-              ${t.categories[category]}</label
-            >`,
-        )}
-      </fieldset>
-      <label class="grid gap-1 text-sm"
-        >${t.details}
-        <textarea
-          class="textarea"
-          name="details"
-          placeholder=${locale === 'ja' ? '問題のある箇所とその理由' : 'Describe the issue and where it occurs'}
-          rows="6"
-          required
-          maxlength="4000"
-        >
-${state.details ?? ''}</textarea
-        ><span class="text-muted-foreground text-xs"
-          >${locale === 'ja' ? '4000文字まで' : 'Up to 4000 characters'}</span
-        ></label
-      >
-      <label class="grid gap-1 text-sm"
-        >${t.contact}
-        <input class="input" name="contact" maxlength=${RIGHTS_REPORT_LENGTHS.contact} value=${state.contact ?? ''}
-      /></label>
-      <fieldset class="hidden gap-3 text-sm group-has-[input[value=rights]:checked]/report:grid" data-rights>
-        <legend class="font-medium">${t.rights}</legend>
-        <p class="text-muted-foreground">${t.rightsLead}</p>
-        <label class="grid gap-1"
-          >${t.name} <input class="input" name="name" maxlength=${RIGHTS_REPORT_LENGTHS.name} value=${state.name ?? ''}
-        /></label>
-        ${(['work', 'basis'] as const).map(
-          (field) =>
-            html`<label class="grid gap-1"
-              >${t[field]}
-              <textarea class="textarea" name=${field} rows="3" maxlength=${RIGHTS_REPORT_LENGTHS[field]}>
-${state[field] ?? ''}</textarea>
-            </label>`,
-        )}
-      </fieldset>
-      <div><button class="btn" type="submit">${actionIcon('Send')} ${t.submit}</button></div>
+    <form
+      class="group/report grid gap-4 text-sm"
+      method="post"
+      action=${`/report/${input.releaseId}`}
+      id="report-form"
+      novalidate
+      data-update
+    >
+      ${formFields(t, state)}
+      <div class="flex flex-wrap items-center gap-2">
+        ${submitButton('report-form', html`${actionIcon('Flag')} ${t.submit}`, t.sending)}
+        <a class="btn" data-variant="outline" href=${input.target.href ?? TRACKS_PATH}>${t.cancel}</a>
+      </div>
     </form>
   </div>`;
 }
 
-/** The page after a report was filed. */
-function sentBody(locale: Locale): TemplateResult {
+/** The page after a report was filed. A rights report stopped the track, whose page is gone until it is decided. */
+function sentBody(locale: Locale, target: ReportTarget, rights: boolean): TemplateResult {
   const t = TEXT[locale];
-  return html`<div class="grid gap-4">
+  const href = rights ? null : target.href;
+  return html`<div class="grid max-w-prose gap-4">
     <h1 class="text-2xl font-semibold tracking-tight">${t.heading}</h1>
-    <p role="status">${t.sent}</p>
+    <div class="grid gap-1 text-sm" role="status">
+      <p class="flex items-start gap-2">
+        <span class="mt-0.5">${actionIcon('Check')}</span
+        ><span>${t.sent}${rights ? html`<br />${t.sentRights}` : nothing}</span>
+      </p>
+    </div>
+    <div>
+      <a class="btn" data-variant="outline" href=${href ?? TRACKS_PATH}>${href === null ? t.allTracks : t.back}</a>
+    </div>
   </div>`;
+}
+
+const notFoundBody = (t: Text) =>
+  html`<div class="grid max-w-prose gap-4">
+    <h1 class="text-2xl font-semibold tracking-tight">${t.notFound}</h1>
+    <p class="text-sm">${t.notFoundLead}</p>
+    <div><a class="btn" data-variant="outline" href=${TRACKS_PATH}>${t.allTracks}</a></div>
+  </div>`;
+
+/** What was typed, as the chosen kind asks for it: the items of a rights report count only for one. */
+function typedReport(form: FormData): ReportFormState['typed'] {
+  const category = text(form, 'category');
+  const rights = category === 'rights';
+  const typed: ReportFormState['typed'] = {};
+  const values = {
+    category,
+    details: text(form, 'details'),
+    contact: text(form, 'contact'),
+    ...(rights ? { name: text(form, 'name'), work: text(form, 'work'), basis: text(form, 'basis') } : {}),
+  };
+  for (const field of FIELD_ORDER) {
+    const value = values[field];
+    if (value !== undefined) typed[field] = value;
+  }
+  return typed;
 }
 
 /**
@@ -171,52 +308,61 @@ function sentBody(locale: Locale): TemplateResult {
  * report needs a signed-in Account, as the API does, so the operator can tell reporters apart.
  */
 export function mountReportPages(pages: Hono<AppEnv>): void {
+  const reporter = (c: AppContext) =>
+    authorOrSignIn(c, (locale) => {
+      const { heading, signIn, guest } = TEXT[locale];
+      return { heading, lead: signIn, guestLead: guest };
+    });
+  const targetOf = (c: AppContext, actor: Actor) => orNotFound(loadReportTarget(c, actor, idParam(c)));
+  const notFoundPage = async (c: AppContext, actor: Actor) => {
+    const frame = await frameFor(c, actor);
+    const t = TEXT[frame.locale];
+    return page(c, frame, t.notFound, notFoundBody(t), 404);
+  };
+
   pages.get('/report/:id', async (c) => {
-    const author = await authorOrSignIn(c);
+    const author = await reporter(c);
     if ('response' in author) return author.response;
+    const target = await targetOf(c, author.actor);
+    if (target === undefined) return notFoundPage(c, author.actor);
     const frame = await frameFor(c, author.actor);
-    return page(c, frame, TEXT[frame.locale].heading, reportBody(frame.locale, idParam(c)));
+    const sent = c.req.query('sent');
+    return page(
+      c,
+      frame,
+      TEXT[frame.locale].heading,
+      sent === undefined
+        ? reportBody(frame.locale, { releaseId: idParam(c), target, issuer: c.env.AUTH_ISSUER })
+        : sentBody(frame.locale, target, sent === 'rights'),
+    );
   });
 
   pages.post('/report/:id', async (c: AppContext) => {
-    const author = await authorOrSignIn(c);
+    const author = await reporter(c);
     if ('response' in author) return author.response;
     const releaseId = idParam(c);
-    const form = await c.req.formData();
-    const sent: ReportFormState = { category: text(form, 'category'), details: text(form, 'details') };
-    for (const field of RIGHTS_REPORT_FIELDS) {
-      const value = text(form, field);
-      if (value !== undefined) sent[field] = value;
-    }
-    const frame = await frameFor(c, author.actor);
+    const target = await targetOf(c, author.actor);
+    if (target === undefined) return notFoundPage(c, author.actor);
+    const typed = typedReport(await c.req.formData());
+    const refusedPage = async (state: Omit<ReportFormState, 'typed'>, status: number) => {
+      const frame = await frameFor(c, author.actor);
+      const input = { releaseId, target, issuer: c.env.AUTH_ISSUER };
+      return page(c, frame, TEXT[frame.locale].heading, reportBody(frame.locale, input, { typed, ...state }), status);
+    };
+    const refused = refusedReportFields(typed);
+    if (refused.size > 0) return refusedPage({ refused }, 400);
     try {
-      const input = parse(reportSchema, {
-        ...sent,
-        releaseId,
-        category: sent.category ?? '',
-        details: sent.details ?? '',
-      });
-      await fileReport(c, author.actor, input);
-      deliverOutbox(c);
+      await fileReport(c, author.actor, parse(reportSchema, { ...typed, releaseId }));
     } catch (error) {
       if (!(error instanceof Problem) || error.status >= 500 || error.status === 404) throw error;
-      const t = TEXT[frame.locale];
-      const missing =
-        sent.category === 'rights'
-          ? RIGHTS_REPORT_FIELDS.filter((field) => error.issues?.some((issue) => issue.path === field))
-          : [];
-      const explained =
-        missing.length > 0
-          ? t.missing + missing.map((field) => t.fields[field]).join(t.separator)
-          : (problemText(frame.locale, error.code) ?? error.message);
-      return page(
-        c,
-        frame,
-        t.heading,
-        reportBody(frame.locale, releaseId, { ...sent, error: explained }),
-        error.status,
-      );
+      const locale = localeOf(c);
+      return refusedPage({ refused, error: problemText(locale, error.code) ?? error.message }, error.status);
     }
-    return page(c, frame, TEXT[frame.locale].heading, sentBody(frame.locale));
+    deliverOutbox(c);
+    return seeOther(c, `/report/${releaseId}?sent=${typed.category}`);
   });
 }
+
+/** What a report says is wrong, in the words its reporter chose. */
+export const reportCategoryLabel = (locale: Locale, category: ReportCategory): string =>
+  TEXT[locale].categories[category];

@@ -60,6 +60,19 @@ export function cloneJSONFields(input: unknown): JSONFields | undefined {
   return copy === INVALID ? undefined : (copy as JSONFields);
 }
 
+/** A copy of what editing tools keep in a chart; an error for what a JSON file cannot hold, which would be lost there. */
+export function cloneEditorFields(input: unknown): Record<string, JSONFields> {
+  if (!isRecord(input)) throw new TypeError('Invalid Be-Music JSON: editor must be an object.');
+  return Object.fromEntries(
+    Object.entries(input).map(([tool, fields]) => {
+      const copy = isRecord(fields) ? cloneValue(fields, new Set<object>()) : INVALID;
+      if (copy === INVALID)
+        throw new TypeError(`Invalid Be-Music JSON: editor[${JSON.stringify(tool)}] must be an object of JSON values.`);
+      return [tool, copy as JSONFields];
+    }),
+  );
+}
+
 /** Retain only fields without supported semantics at this external bmson node; known fields can never be overridden. */
 export function collectBmsonExtraFields(input: unknown, scope: BmsonFieldScope): JSONFields | undefined {
   if (!isRecord(input)) return undefined;

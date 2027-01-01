@@ -2,6 +2,7 @@ import { playerLang, playerText } from './player-copy.ts';
 import { localized } from './ui/localized.ts';
 import { PLAYER_HELP_TEMPLATE } from './ui/help-template.ts';
 import { OPTIONS_HELP_TEMPLATE } from './ui/options/help-template.ts';
+import { settingsSizeNotice } from './ui/options/source-sync-status.ts';
 import { PLAYER_BUILD_INFO } from './ui/shell-build-info.ts';
 import { html } from 'lit';
 import { dialogShortcutAria, dialogShortcutHint } from './ui/dialog-shortcuts.ts';
@@ -48,9 +49,6 @@ export const PLAYER_APP_TEMPLATE = html`
     <div class="player-service-header">
       <div id="player-service-header"></div>
       <div class="select-start">
-        <span class="registry-label">Registry</span>
-        <button class="btn" data-discover="exploreNewest">${localized('newestTracks')}</button>
-        <button class="btn" data-discover="explorePackages">${localized('publicPackages')}</button>
         <div class="local-actions">
           <span class="drag-hint">${localized('dragHint')}</span>
           ${loadButtons}
@@ -239,7 +237,6 @@ export const PLAYER_APP_TEMPLATE = html`
                   </span>
                   <span class="compat-panel-eyebrow">${localized('systemCheck')}</span>
                   <span class="compat-panel-status" id="compat-panel-status"></span>
-                  <span class="compat-panel-chevron" aria-hidden="true"></span>
                 </summary>
                 <div class="compat-panel-sections">
                   <section class="compat-panel-section">
@@ -499,7 +496,7 @@ export const PLAYER_APP_TEMPLATE = html`
       scene is currently mounted (select / gameplay / result).
     -->
       <div class="loading-overlay" id="loading-overlay" aria-hidden="true">
-        <div class="card loading-card gap-3 px-6" role="status" aria-live="polite">
+        <div class="card loading-card gap-3 px-6 [&>div]:px-0" role="status" aria-live="polite">
           <div class="loading-label" id="loading-label"></div>
           <div class="progress loading-bar"><span class="loading-bar-fill" id="loading-bar-fill"></span></div>
           <div class="loading-counter" id="loading-counter"></div>
@@ -548,7 +545,7 @@ export const PLAYER_APP_TEMPLATE = html`
       landscape, so ask for a turn instead of shrinking it to a strip.
     -->
       <div class="rotate-hint" aria-live="polite">
-        <div class="card rotate-hint-card gap-2 px-6 text-center">
+        <div class="card rotate-hint-card gap-2 px-6 text-center [&>div]:px-0">
           <svg class="rotate-hint-icon" viewBox="0 0 48 48" aria-hidden="true">
             <rect x="15" y="6" width="18" height="32" rx="3" fill="none" stroke="currentColor" stroke-width="2.4" />
             <path
@@ -645,6 +642,7 @@ export const PLAYER_APP_TEMPLATE = html`
               spellcheck="false"
             />
           </header>
+          ${settingsSizeNotice()}
           <div id="options-search-results" class="options-search-results" hidden></div>
           <div data-remembered-folder-actions></div>
           <section id="options-modal-body" class="options-body"></section>

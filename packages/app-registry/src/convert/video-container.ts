@@ -1,6 +1,7 @@
 import { readBlob } from '../storage/blob-read.ts';
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../env.ts';
+import { commandFailure, unknownRecipe } from './failures.ts';
 import type { VideoConversion, VideoConversionRequest, VideoProbeRequest, VideoSize } from './converter.ts';
 import {
   CONVERSION_RECIPES,
@@ -31,7 +32,7 @@ import {
  * How long a container may sit idle before it stops. Every call about a running conversion counts as activity, and a
  * job that stopped is claimed again within its lease (10 minutes), so a conversion outlives the gap.
  */
-const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000;
+export const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000;
 
 /** How long FFmpeg may run on one video before it is stopped. */
 export const VIDEO_CONVERSION_TIMEOUT_SECONDS = 45 * 60;
@@ -98,19 +99,28 @@ export class VideoConverterContainer extends DurableObject<Env> {
     }
   }
 
-  /** Starts the container when it is not running. */
+  /** Checks that there is a container, and has it running. */
   private async started(): Promise<void> {
     const container = this.ctx.container;
     if (container === undefined) throw new Error('No container is attached to the video converter.');
-    if (!container.running) {
-      container.start({ enableInternet: false });
-      await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
-    }
+    await this.ensureRunning(container);
+  }
+
+  /** Starts the container when it is not running. */
+  protected async ensureRunning(container: Container): Promise<void> {
+    if (container.running) return;
+    container.start({ enableInternet: false });
+    await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
+  }
+
+  /** The error to end on when a command failed because the container did not start; undefined to try it again. */
+  protected startFailure(_error: unknown): Error | undefined {
+    return undefined;
   }
 
   private async advanceOnce(request: VideoConversionRequest): Promise<VideoConversion> {
     const recipe = CONVERSION_RECIPES[request.recipeId];
-    if (recipe === undefined) throw new Error(`No such recipe: ${request.recipeId}`);
+    if (recipe === undefined) throw unknownRecipe(request.recipeId);
     const artifacts = this.env.ARTIFACTS;
     if (artifacts === undefined) throw new Error('Storage is not configured.');
     const paths = videoWorkPaths(recipe, request.conversionKey ?? request.sourceSha256, request.inputExtension);
@@ -144,7 +154,7 @@ export class VideoConverterContainer extends DurableObject<Env> {
       if (status.state === 'failed') {
         const log = new TextDecoder().decode(await this.run(videoLogCommand(paths)).catch(() => new ArrayBuffer(0)));
         const command = recipe === PREVIEW_OGG_RECIPE ? 'the preview' : 'ffmpeg';
-        return { state: 'failed', reason: `${command} exited with ${status.exitCode}: ${log}`.slice(0, 600) };
+        return { state: 'failed', reason: commandFailure(command, status.exitCode, log).slice(0, 600) };
       }
       const key = `${request.outputKeyPrefix}${status.sha256}`;
       if ((await artifacts.head(key)) === null) {
@@ -205,11 +215,14 @@ export class VideoConverterContainer extends DurableObject<Env> {
         const result = await process.output();
         if (result.exitCode !== 0) {
           const stderr = new TextDecoder().decode(result.stderr).slice(0, 500);
-          throw new Error(`${command[0]} exited with ${result.exitCode}: ${stderr}`);
+          throw new Error(commandFailure(command[0]!, result.exitCode, stderr));
         }
         return result.stdout;
       } catch (error) {
-        if (!options.retryWhileStarting || attempt >= STARTUP_ATTEMPTS) throw error;
+        if (!options.retryWhileStarting) throw error;
+        const failure = this.startFailure(error);
+        if (failure !== undefined) throw failure;
+        if (attempt >= STARTUP_ATTEMPTS) throw error;
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
     }

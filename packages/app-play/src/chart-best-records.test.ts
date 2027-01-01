@@ -140,7 +140,7 @@ describe('parseChartBestRecords / serializeChartBestRecords', () => {
 
 describe('playRecordKey', () => {
   const chartEntry = { chartPath: 'Songs/a/main.bms' };
-  const played = { autoPlay: false, replay: false, course: false, tempo: 1, judgeRuleset: 'lr2' as const };
+  const played = { record: 'play' as const, tempo: 1, judgeRuleset: 'lr2' as const };
 
   it('records a played chart under its hash and the judge ruleset it ran under', () => {
     expect(playRecordKey(chartEntry, 'abc', played)).toBe('lr2:sha256:abc');
@@ -148,10 +148,9 @@ describe('playRecordKey', () => {
     expect(playRecordKey(chartEntry, 'abc', { ...played, judgeRuleset: 'dx' })).toBe('dx:sha256:abc');
   });
 
-  it('leaves the records alone for auto play, a replay, a course stage and another tempo', () => {
-    expect(playRecordKey(chartEntry, 'abc', { ...played, autoPlay: true })).toBeUndefined();
-    expect(playRecordKey(chartEntry, 'abc', { ...played, replay: true })).toBeUndefined();
-    expect(playRecordKey(chartEntry, 'abc', { ...played, course: true })).toBeUndefined();
+  it('leaves the records alone for a kind of play that keeps none, a course stage and another tempo', () => {
+    expect(playRecordKey(chartEntry, 'abc', { ...played, record: 'none' })).toBeUndefined();
+    expect(playRecordKey(chartEntry, 'abc', { ...played, record: 'course-stage' })).toBeUndefined();
     expect(playRecordKey(chartEntry, 'abc', { ...played, tempo: 1.1 })).toBeUndefined();
   });
 });
@@ -159,11 +158,17 @@ describe('playRecordKey', () => {
 describe('course stage records', () => {
   const chartEntry = { chartPath: 'Songs/a/main.bms' };
 
-  it('keys an EXPERT / GRADE stage under its chart, not when auto-played, replayed or at another tempo', () => {
-    const played = { autoPlay: false, replay: false, tempo: 1, judgeRuleset: 'beatoraja' as const };
+  it('keys an EXPERT / GRADE stage under its chart, not when its kind keeps none or at another tempo', () => {
+    const played = {
+      record: 'course-stage' as const,
+      tempo: 1,
+      judgeRuleset: 'beatoraja' as const,
+      chartCopyLeftOut: false,
+    };
     expect(courseStageRecordKey(chartEntry, 'abc', played)).toBe('beatoraja:sha256:abc');
-    expect(courseStageRecordKey(chartEntry, 'abc', { ...played, autoPlay: true })).toBeUndefined();
-    expect(courseStageRecordKey(chartEntry, 'abc', { ...played, replay: true })).toBeUndefined();
+    expect(courseStageRecordKey(chartEntry, 'abc', { ...played, record: 'none' })).toBeUndefined();
+    expect(courseStageRecordKey(chartEntry, 'abc', { ...played, record: 'play' })).toBeUndefined();
+    expect(courseStageRecordKey(chartEntry, 'abc', { ...played, chartCopyLeftOut: true })).toBeUndefined();
     expect(courseStageRecordKey(chartEntry, 'abc', { ...played, tempo: 0.9 })).toBeUndefined();
   });
 });
@@ -188,15 +193,15 @@ describe('chartCopiesItself', () => {
 it('reads the pedal of a #DEFAULT branch, as the song list shows the chart', () => {
   const body = (pedal: string) =>
     parseBMS(`#BPM 120\n#CONDITIONAL 1\n#WHEN COMBO>=9\n#DEFAULT\n${pedal}\n#ENDCONDITIONAL\n#00111:01\n#00118:01`);
-  expect(chartBestRecordKey({ chart: body('#00119:01'), chartPath: 'song.bms' }, 'abc')).toBe('v1:7:sha256:abc');
-  expect(chartBestRecordKey({ chart: body('#00126:01'), chartPath: 'song.bms' }, 'abc')).toBe('v1:fp26:sha256:abc');
-  expect(chartBestRecordKey({ chart: body('#00117:01'), chartPath: 'FP/song.bms' }, 'abc')).toBe('v1:fp17:sha256:abc');
+  expect(chartBestRecordKey({ chart: body('#00119:01'), chartPath: 'song.bms' }, 'abc')).toBe('v0:7:sha256:abc');
+  expect(chartBestRecordKey({ chart: body('#00126:01'), chartPath: 'song.bms' }, 'abc')).toBe('v0:fp26:sha256:abc');
+  expect(chartBestRecordKey({ chart: body('#00117:01'), chartPath: 'FP/song.bms' }, 'abc')).toBe('v0:fp17:sha256:abc');
 });
 
-it('isolates pedal records by interpretation and keeps legacy scores readable', () => {
+it('isolates pedal records by interpretation and keeps the records without a profile apart', () => {
   const chart = parseBMS('#BPM 120\n#00111:01\n#00217:01');
   const pedal = chartBestRecordKey({ chart, chartPath: 'FP/song.bms' }, 'abc');
-  expect(pedal).toBe('v1:fp17:sha256:abc');
+  expect(pedal).toBe('v0:fp17:sha256:abc');
   expect(chartBestRecordKey({ chart, chartPath: 'song.bms' }, 'abc')).toBe('sha256:abc');
   const records = new Map([
     ['lr2:sha256:abc', { lamp: 'HARD' as const }],
@@ -208,7 +213,7 @@ it.each(['#4K', '#OPTION STRICTMINE', '#CONDITIONAL 1\n#DEFAULT\n#00111:01\n#END
   'separates affected records for %s',
   (declaration) => {
     const entry = { chartPath: 'song.bms', chart: parseBMS('#BPM 120\n' + declaration) };
-    expect(chartBestRecordKey(entry, undefined)).toMatch(/^v1:.*:path:song.bms$/);
+    expect(chartBestRecordKey(entry, undefined)).toMatch(/^v0:.*:path:song.bms$/);
   },
 );
 
@@ -219,65 +224,71 @@ describe('BestRecordKeyIndex', () => {
     const chart = parseBMS('#BPM 120');
     seedPlaceholderChartFingerprint(chart, 'bmfp0:x');
     const key = chartBestRecordKey({ chart, chartPath: 'a.bms' }, 'abc');
-    expect(key).toBe('v1:?:sha256:abc');
+    expect(key).toBe('v0:?:sha256:abc');
     expect(unreadScoreProfiles(`lr2:${key}`)).toBe(1);
-    expect(unreadScoreProfiles('lr2:v1:7:sha256:abc')).toBe(0);
-    expect(unreadScoreProfiles('lr2:course:grade::v1:7:a,v1:?:b,v1:?:c')).toBe(2);
+    expect(unreadScoreProfiles('lr2:v0:7:sha256:abc')).toBe(0);
+    expect(unreadScoreProfiles('lr2:course:grade::v0:7:a,v0:?:b,v0:?:c')).toBe(2);
   });
 
   it('tells whether a chart has a record without its profile', () => {
     const records = index(
-      'lr2:v1:7:sha256:abc',
+      'lr2:v0:7:sha256:abc',
       'lr2:d-battle:sha256:def',
-      'lr2:v1:fp17:path:FP/a.bms',
-      'lr2:path:v1:7:b.bms',
+      'lr2:v0:fp17:path:FP/a.bms',
+      'lr2:path:v0:7:b.bms',
     );
     expect(records.hasChart('lr2:sha256:abc')).toBe(true);
     expect(records.hasChart('beatoraja:sha256:abc')).toBe(false);
     expect(records.hasChart('lr2:sha256:def')).toBe(false);
     expect(records.hasChart('lr2:path:FP/a.bms')).toBe(true);
     // A path that reads like a profile is still a path.
-    expect(records.hasChart('lr2:path:v1:7:b.bms')).toBe(true);
+    expect(records.hasChart('lr2:path:v0:7:b.bms')).toBe(true);
     expect(records.hasChart('lr2:path:b.bms')).toBe(false);
   });
 
-  it('finds the record of an unread chart by its hash, a revised one before a legacy one', () => {
-    const unread = 'lr2:v1:?:sha256:abc';
+  it('finds the record of an unread chart by its hash, a revised one before one without a profile', () => {
+    const unread = 'lr2:v0:?:sha256:abc';
     expect(index('lr2:sha256:abc').resolve(unread)).toBe('lr2:sha256:abc');
-    expect(index('lr2:sha256:abc', 'lr2:v1:fp17:sha256:abc').resolve(unread)).toBe('lr2:v1:fp17:sha256:abc');
+    expect(index('lr2:sha256:abc', 'lr2:v0:fp17:sha256:abc').resolve(unread)).toBe('lr2:v0:fp17:sha256:abc');
     // Another chart's, another ruleset's and a separate lamp's records are not the chart's.
-    const others = index('lr2:v1:7:sha256:def', 'beatoraja:v1:7:sha256:abc', 'lr2:d-battle:v1:7:sha256:abc');
+    const others = index('lr2:v0:7:sha256:def', 'beatoraja:v0:7:sha256:abc', 'lr2:d-battle:v0:7:sha256:abc');
     expect(others.resolve(unread)).toBe(unread);
   });
 
+  it('does not find a record kept under another profile version', () => {
+    const records = index('lr2:v1:7:sha256:abc');
+    for (const key of ['lr2:v0:7:sha256:abc', 'lr2:v0:?:sha256:abc', 'lr2:sha256:abc'])
+      expect(records.resolve(key)).toBe(key);
+  });
+
   it('keeps the records of a chart that is read apart', () => {
-    const records = index('lr2:sha256:abc', 'lr2:v1:7:sha256:abc');
+    const records = index('lr2:sha256:abc', 'lr2:v0:7:sha256:abc');
     expect(records.resolve('lr2:sha256:abc')).toBe('lr2:sha256:abc');
-    expect(records.resolve('lr2:v1:fp17:sha256:abc')).toBe('lr2:v1:fp17:sha256:abc');
-    expect(index('lr2:v1:7:sha256:abc').resolve('lr2:sha256:abc')).toBe('lr2:sha256:abc');
-    expect(index('lr2:v1:7:path:a.bms').resolve('lr2:path:a.bms')).toBe('lr2:path:a.bms');
+    expect(records.resolve('lr2:v0:fp17:sha256:abc')).toBe('lr2:v0:fp17:sha256:abc');
+    expect(index('lr2:v0:7:sha256:abc').resolve('lr2:sha256:abc')).toBe('lr2:sha256:abc');
+    expect(index('lr2:v0:7:path:a.bms').resolve('lr2:path:a.bms')).toBe('lr2:path:a.bms');
   });
 
   it('matches a course stage by stage', () => {
-    const stored = 'lr2:course:grade:hcn:a,v1:7:b,v1:?:c';
+    const stored = 'lr2:course:grade:hcn:a,v0:7:b,v0:?:c';
     const records = index(stored);
-    expect(records.resolve('lr2:course:grade:hcn:v1:?:a,v1:?:b,v1:?:c')).toBe(stored);
-    expect(records.resolve('lr2:course:grade:hcn:a,v1:7:b,v1:fp26:c')).toBe(stored);
-    for (const other of ['hcn:a,b,c', 'hcn:v1:7:a,v1:7:b,c', 'hcn:a,v1:7:b', 'ln:a,v1:7:b,c'])
+    expect(records.resolve('lr2:course:grade:hcn:v0:?:a,v0:?:b,v0:?:c')).toBe(stored);
+    expect(records.resolve('lr2:course:grade:hcn:a,v0:7:b,v0:fp26:c')).toBe(stored);
+    for (const other of ['hcn:a,b,c', 'hcn:v0:7:a,v0:7:b,c', 'hcn:a,v0:7:b', 'ln:a,v0:7:b,c'])
       expect(records.resolve(`lr2:course:grade:${other}`)).toBe(`lr2:course:grade:${other}`);
     // A NONSTOP key goes on after its last stage.
-    const nonstop = 'lr2:course:nonstop::v1:7:a,b:fade:intended';
-    expect(index(nonstop).resolve('lr2:course:nonstop::v1:?:a,v1:?:b:fade:intended')).toBe(nonstop);
-    expect(index(nonstop).resolve('lr2:course:nonstop::v1:?:a,v1:?:b:fade:lr2')).not.toBe(nonstop);
+    const nonstop = 'lr2:course:nonstop::v0:7:a,b:fade:intended';
+    expect(index(nonstop).resolve('lr2:course:nonstop::v0:?:a,v0:?:b:fade:intended')).toBe(nonstop);
+    expect(index(nonstop).resolve('lr2:course:nonstop::v0:?:a,v0:?:b:fade:lr2')).not.toBe(nonstop);
   });
 
   it('sees records added and cleared after the first look', () => {
     const records = new Map<string, object>([['lr2:sha256:def', {}]]);
     const keys = new BestRecordKeyIndex(records);
-    expect(keys.resolve('lr2:v1:?:sha256:abc')).toBe('lr2:v1:?:sha256:abc');
-    records.set('lr2:v1:7:sha256:abc', {});
-    expect(keys.resolve('lr2:v1:?:sha256:abc')).toBe('lr2:v1:7:sha256:abc');
+    expect(keys.resolve('lr2:v0:?:sha256:abc')).toBe('lr2:v0:?:sha256:abc');
+    records.set('lr2:v0:7:sha256:abc', {});
+    expect(keys.resolve('lr2:v0:?:sha256:abc')).toBe('lr2:v0:7:sha256:abc');
     records.clear();
-    expect(keys.resolve('lr2:v1:?:sha256:abc')).toBe('lr2:v1:?:sha256:abc');
+    expect(keys.resolve('lr2:v0:?:sha256:abc')).toBe('lr2:v0:?:sha256:abc');
   });
 });

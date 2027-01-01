@@ -1,3 +1,4 @@
+import { listCoursePlays } from './course-plays.ts';
 import { parseBMS } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { observePlay, tap } from '../core/characterization/harness.ts';
@@ -59,10 +60,10 @@ describe('a course on gauge auto-shift judged again', () => {
     const { log, simulated } = await playCourse(ruleset, { gauge: 'HARD', gaugeAutoShift }, [4, 5, 0]);
     expect(readGauges(simulated)).toEqual(readGauges(log.results!.native!));
     // Each stage starts from the gauges the stage before it left, as the replay recorded them.
-    log.stages.slice(1).forEach((stage, index) => {
-      const carryIn = stage.played ? stage.replay.play.course!.carryIn! : undefined;
-      expect(simulated.stages[index]!.gauge).toMatchObject({ final: carryIn!.gauge, values: carryIn!.gauges });
-    });
+    for (const [index, stage] of listCoursePlays(log).slice(1).entries()) {
+      const carryIn = stage.play.course!.carryIn!;
+      expect(simulated.stages[index]!.gauge).toMatchObject({ final: carryIn.gauge, values: carryIn.gauges });
+    }
   });
 
   test('ends on the harder class gauge that survived', async () => {

@@ -99,31 +99,38 @@ export function mountEditor(root: HTMLElement): void {
     sync();
     draw();
   };
+  const isLinks = kind === 'links';
+  const max = Number(root.dataset.max ?? Infinity);
+  const modeButton = () =>
+    html`<button
+      type="button"
+      class="btn"
+      data-size="sm"
+      data-variant="ghost"
+      @click=${() => {
+        if (bulk) read();
+        bulk = !bulk;
+        draw();
+      }}
+    >
+      ${editorIcon(bulk ? List : ClipboardPaste)}${bulk ? (ja ? '項目別に編集' : 'Edit fields') : ja ? '一括入力' : 'Bulk edit'}
+    </button>`;
   const draw = () => {
     fallback.hidden = !bulk;
     renderOwned(
       html`<fieldset class="grid min-w-0 gap-2 text-sm">
         <legend class="sr-only">${title}</legend>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-medium">${title}${bulk ? nothing : html` · ${rows.length}`}</span>
-          <button
-            type="button"
-            class="btn"
-            data-size="sm"
-            data-variant="ghost"
-            @click=${() => {
-              if (bulk) read();
-              bulk = !bulk;
-              draw();
-            }}
+          <span class="font-medium"
+            >${title}${bulk || (isLinks && rows.length === 0) ? nothing : html` · ${rows.length}`}</span
           >
-            ${editorIcon(bulk ? List : ClipboardPaste)}${bulk ? (ja ? '項目別に編集' : 'Edit fields') : ja ? '一括入力' : 'Bulk edit'}
-          </button>
+          ${isLinks && !bulk ? nothing : modeButton()}
         </div>
         ${
           bulk
             ? nothing
-            : html` ${kind === 'stages' ? html`<p class="text-muted-foreground">${ja ? 'MD5 と SHA-256 のどちらかを入力してください。' : 'Enter MD5, SHA-256 or both.'}</p>` : nothing}
+            : html` ${root.dataset.lead ? html`<p class="text-muted-foreground">${root.dataset.lead}</p>` : nothing}
+                ${kind === 'stages' ? html`<p class="text-muted-foreground">${ja ? 'MD5 と SHA-256 のどちらかを入力してください。' : 'Enter MD5, SHA-256 or both.'}</p>` : nothing}
                 ${repeat(
                   rows,
                   (row) => row,
@@ -193,20 +200,25 @@ export function mountEditor(root: HTMLElement): void {
                       </div>
                     </div>`,
                 )}
-                <button
-                  class="btn w-fit"
-                  data-variant="outline"
-                  data-size="sm"
-                  type="button"
-                  @click=${() => {
-                    rows.push(labels.map(() => ''));
-                    draw();
-                    const fields = root.querySelectorAll('input');
-                    fields[fields.length - labels.length]?.focus();
-                  }}
-                >
-                  ${editorIcon(Plus)}${ja ? '追加' : 'Add'}
-                </button>`
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    class="btn w-fit"
+                    data-variant="outline"
+                    data-size="sm"
+                    type="button"
+                    ?disabled=${rows.length >= max}
+                    aria-describedby=${rows.length >= max ? kind + '-full' : nothing}
+                    @click=${() => {
+                      rows.push(labels.map(() => ''));
+                      draw();
+                      const fields = root.querySelectorAll('input');
+                      fields[fields.length - labels.length]?.focus();
+                    }}
+                  >
+                    ${editorIcon(Plus)}${root.dataset.add ?? (ja ? '追加' : 'Add')}</button
+                  >${isLinks ? modeButton() : nothing}
+                </div>
+                ${rows.length >= max ? html`<p class="text-muted-foreground" id=${kind + '-full'}>${root.dataset.full}</p>` : nothing}`
         }
       </fieldset>`,
       root,

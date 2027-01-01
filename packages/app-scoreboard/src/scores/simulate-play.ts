@@ -1,10 +1,10 @@
 import {
-  hasLegacyLongNoteStructure,
   rejudgeReplay,
   resolveReplayNotesEndUs,
   type BeMusicReplay,
   type ReplayNotSimulatedReason,
   type ReplayRulesetResult,
+  isReplayGivenUp,
 } from '@be-music/player-engine/replay';
 import { RULESET_IDS, type ResultOutcome, type RulesetId } from '../rulesets.ts';
 
@@ -17,17 +17,11 @@ export interface NotSimulatedOutcome {
 /** A play under one ruleset. */
 export interface SimulatedPlay {
   ruleset: RulesetId;
-  /** Why the figures take no place in a ranking; undefined for a play judged in full by today's rules. */
+  /** Why the figures take no place in a ranking; undefined for a play judged in full. */
   outcome: ResultOutcome | undefined;
   result: ReplayRulesetResult;
   /** The tenth of the chart (0 to 9) the gauge failed in; undefined when it did not, or the player gave up. */
   failureSegment: number | undefined;
-}
-
-/** Why a result is kept unranked: `truncated` before `legacy-long-notes`; undefined for a play judged in full. */
-export function resultOutcome(truncated: boolean, legacyLongNotes: boolean): ResultOutcome | undefined {
-  if (truncated) return 'truncated';
-  return legacyLongNotes ? 'legacy-long-notes' : undefined;
 }
 
 /**
@@ -40,7 +34,7 @@ export function simulatePlay(replay: BeMusicReplay): {
   simulated: SimulatedPlay[];
   notSimulated: NotSimulatedOutcome[];
 } {
-  const givenUp = replay.play.aborted === true;
+  const givenUp = isReplayGivenUp(replay.play);
   const chartEndUs = resolveReplayNotesEndUs(replay.chart) ?? 0;
   const simulated: SimulatedPlay[] = [];
   const notSimulated: NotSimulatedOutcome[] = [];
@@ -61,7 +55,7 @@ export function simulatePlay(replay: BeMusicReplay): {
     const { result } = outcome;
     simulated.push({
       ruleset,
-      outcome: resultOutcome(outcome.status === 'truncated', hasLegacyLongNoteStructure(replay, ruleset)),
+      outcome: outcome.status === 'truncated' ? 'truncated' : undefined,
       result: givenUp ? { ...result, gauge: { ...result.gauge, cleared: false } } : result,
       failureSegment,
     });

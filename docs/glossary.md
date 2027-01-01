@@ -64,7 +64,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **intrinsic sample gain**: A linear gain attached to a keysound slot, independent of the playback bus and user volume. Composition uses it to preserve a source stage's level.
 - **audio preview**: Short audio played on Music Select. Qualify this as audio preview when deployment environments are also discussed. The runtime prefers `#PREVIEW` or bmson `info.preview_music`.
 - **BGA**: Background image or video displayed during gameplay. BGA timelines can have base, layer, layer2, and POOR cues.
-- **POOR BGA**: Dedicated visual shown during `POOR` judgment when the chart defines one.
+- **POOR BGA** (POOR image): Dedicated visual shown for half a second after a `BAD`, a `POOR` or an empty POOR when the chart defines one.
 - **STAGEFILE**: Loading-screen image shown after chart selection. It is separate from gameplay BGA.
 - **BACKBMP**: Skin special graphic slot backed by BMS `#BACKBMP` or bmson back-image metadata. Browser LR2 and beatoraja scenes can resolve it as chart imagery.
 - **BANNER**: Horizontal image shown in Music Select. BMS uses `#BANNER`; bmson uses `info.banner_image`.
@@ -84,7 +84,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **long note (LN)**: Note with a start and end point. Hold, release, and end judgment depend on `LNMODE`.
 - **LNOBJ**: BMS long-note terminator object declared by `#LNOBJ`.
 - **LNMODE**: BMS header for the kind of a chart's long notes: `1` LN, `2` CN, `3` HCN, `4` HLN. Every ruleset plays the kind the chart names.
-- **judgment unit**: One judgment a chart owes. A tap, an LN and an HLN are one unit; a CN and an HCN are two. `noteCount` of a ruleset or a result counts units, while `noteCount` of a replay's chart counts note objects. Code: `longNoteJudgmentUnits`, `countJudgmentUnits`.
+- **judgment unit**: One judgment a chart owes. A tap, an LN and an HLN are one unit; a CN and an HCN are two. `noteCount` of a ruleset or a result counts units, while `countReplayNotes` counts the note objects of a replay's chart. Code: `longNoteJudgmentUnits`, `countJudgmentUnits`.
 - **Long Note Override**: Play option that plays every judged long note as one kind (FORCE LN / CN / HCN), or keeps the chart's (AUTO). Code: `LongNoteOverride`.
 - **canonical chart / effective chart**: The chart as its source defines it, and the one a play uses after its play options. Rulesets judge the effective chart and change neither.
 - **charge note (CN) / hell charge note (HCN)**: Long notes whose tail is judged too (`#LNMODE 2` / `3`). An HCN also drains the gauge while it is not held: while it passes the judgement line it is **gaining** (a key on its lane is down, or its tail was released at GOOD or better) or **draining** (the lane is up; pressing it gains again). Code: the `hell-charge` UI command, the `'draining'` long-note state. An **LN** in the narrow sense (`#LNMODE 1`) gives one judgment: its head's, made worse when it is let go too early.
@@ -124,11 +124,11 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 
 - **IR (`@be-music/chart-source`)**: Internal intermediate representation for BMS/bmson/JSON charts. It is not an external exchange format.
 - **pure IR**: Design policy that `@be-music/chart-source` stores normalized structure and preservation data without owning score semantics.
-- **sourceFormat**: IR attribute that records whether the chart came from `bms`, `bmson`, `lrx`, or `json`.
+- **sourceFormat**: IR attribute that names the format whose rules the chart plays by: `bms`, `bmson` or `lrx`. It is the format of the file the chart was read from; a chart written as Be-Music JSON is `bms`.
 - **round-trip**: Recreate source structure as much as possible through `parse -> IR -> stringify`.
-- **preservation**: Auxiliary source-level data retained for round-trip output, separate from normalized `events` and `measures`.
+- **preservation**: The text-level data of the source, kept only for writing a chart back to its format. Play, judgment and fingerprints never read it.
+- **editor section**: What editing tools keep with a chart in Be-Music JSON (`editor`), by the name of the tool. It says nothing of the chart, and no other format has it.
 - **sourceLines**: BMS preservation data that keeps header, object, and control-flow lines in declaration order.
-- **objectLines**: BMS preservation data that keeps object lines outside control-flow blocks.
 - **event**: Normalized score event with `measure`, `channel`, `position`, and `value`.
 - **position**: IR event position. `[numerator, denominator]` represents a relative position inside the measure.
 - **chart semantics (`@be-music/chart-model`)**: Score semantics above IR, including beat resolution, event order, long-note resolution, sample triggers, BGA timelines, and reference BPM.
@@ -183,7 +183,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **stitched play**: The single chart a NONSTOP course is played as, built by stitching its stages with their connections and placement.
 - **IR flag**: Whether a course's runs are ranked, LR2's `ir` column (IR: LR2's internet ranking, not the chart IR above) and beatoraja's `release`; code names it `release`. A course the player made starts unflagged; flagging it is one-way and makes the course read-only.
 - **judge ruleset**: The game whose judge windows, gauges and lamps a play is judged and ranked by: `lr2`, `beatoraja`, `dx` (DX Mode) or `plugout`.
-- **gauge type**: The gauge the player picks (`GaugeType`), such as `GROOVE`, `HARD`, `DEATH`, `EASY` or `EX-HARD`; each judge ruleset offers its own menu (`resolveGaugeTypes`) and plays the pick on a gauge of its own line-up, named by its gauge id (`NORMAL`, `HAZARD`, `CLASS`, ...).
+- **gauge type**: The gauge the player picks (`GaugeType`), such as `GROOVE`, `HARD`, `DEATH`, `EASY` or `EX-HARD`; each judge ruleset offers its own menu (`resolveGaugeTypes`) and plays the pick on a gauge of its own line-up, named by its gauge id (`NORMAL`, `HAZARD`, `CLASS`, ...). `describeGauge` tells what kind of gauge an id or a pick is, and the gauge of LR2 and of beatoraja it is nearest to.
 - **clear lamp**: The class of clear a play earned (FAILED to MAX, `ClearLamp`), stored by an append-only rank that is not its order (LIGHT ASSIST EASY, between ASSIST EASY and EASY, is rank 10). Each judge ruleset awards its own subset; one rule lamps every play (`resolveClearLamp`, `resolveCourseClearLamp` in `@be-music/player-engine/ruleset`).
 - **assist class**: How assisted a play is, by the rules of each option's source: `none`, `light`, `assist` or `no-save` (`AssistClass`, `classifyReplayAssists` in `@be-music/player-engine/records`). The judge ruleset decides what follows from it (`resolveRecordPolicy`).
 - **BP**: The miss count: BADs, POORs and empty POORs, plus the notes the play never judged because it failed or was given up mid-way (for a course, the notes the run never reached too) (`resolveMissCount`).

@@ -56,7 +56,7 @@ export type RecordConsequenceState = Pick<
 >;
 
 /**
- * The play the settings would start, in the fields a replay records it in: each option as the play takes it
+ * The play the settings would start: each option as the play takes it
  * (`resolvePlaySceneOptions`, `createPlayScene`, `resolveReplayRecording`). A course's lane limits are not applied: the
  * line describes a single play of the chart.
  */
@@ -66,10 +66,9 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
   const ownHiSpeed = state.floatingHiSpeed || state.classicHiSpeed || state.normalHiSpeedLevel > 0;
   return {
     judgeRuleset: ruleset,
-    autoScratch1P: state.autoScratch1P,
-    autoScratch2P: state.autoScratch2P,
+    autoScratch: { p1: state.autoScratch1P, p2: state.autoScratch2P },
     // ANY KEY is offered with the `dx` judge rules only, and CUSTOM JUDGE with beatoraja's.
-    anyKey: state.anyKey && ruleset === 'dx',
+    ...(state.anyKey && ruleset === 'dx' ? { anyKey: true } : {}),
     ...(state.customJudge && ruleset === 'beatoraja'
       ? {
           customJudge: {
@@ -83,7 +82,8 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
           },
         }
       : {}),
-    options: { bpmGuide: state.bpmGuide, hsFix: ownHiSpeed ? 'OFF' : state.hsFix, practice: state.practice },
+    view: { bpmGuide: state.bpmGuide, hsFix: ownHiSpeed ? 'OFF' : state.hsFix },
+    practice: state.practice,
     randomLane: { p1: state.random1P, p2: state.random2P },
     battleMode: plannedBattleMode(state.battleMode),
     lr2Mania: {
@@ -91,7 +91,7 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
       loudness: state.lr2Loudness,
       addLongNotes: state.lr2AddLongNotes,
       addMines: state.lr2AddMines,
-    } as NonNullable<PlannedPlay['lr2Mania']>,
+    },
     lr2ExtraMode: state.lr2ExtraMode,
     // Only NOTES bears on the record: a COPY play keeps none on a chart it copies (#1243).
     ...(state.crazyNotes !== 'OFF' ? { playerChartPlayOptions: { notes: state.crazyNotes } } : {}),
@@ -147,13 +147,6 @@ function names(findings: readonly AssistFinding[]): string {
   return findings.map((finding) => FINDING_NAMES[finding.option] ?? finding.option).join(', ');
 }
 
-/** The lamps a lamp rule names, as the lamp lists show them. */
-const LAMP_NAMES: Readonly<Record<string, string>> = {
-  EASY: 'EASY',
-  LIGHT_ASSIST_EASY: 'LIGHT ASSIST EASY',
-  ASSIST_EASY: 'ASSIST EASY',
-};
-
 /** What `policy` keeps of a play, caused by `findings`: one line. */
 export function describeRecordPolicy(
   policy: RecordPolicy,
@@ -162,7 +155,7 @@ export function describeRecordPolicy(
 ): string {
   if (policy.assistClass === 'none') return copy.full;
   if (policy.assistClass === 'no-save') return copy.notSaved(names(findings));
-  const lampName = policy.lamp === undefined ? undefined : (LAMP_NAMES[policy.lamp.lamp] ?? policy.lamp.lamp);
+  const lampName = policy.lamp?.lamp.replaceAll('_', ' ');
   const lamp =
     policy.lamp === undefined || lampName === undefined
       ? copy.lampKept

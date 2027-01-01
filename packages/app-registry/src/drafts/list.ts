@@ -10,20 +10,23 @@ export interface DraftSummary {
   state: DraftState;
   generation: number;
   publishing?: boolean;
+  /** Sent to be published, which waits for a moderator's decision. */
+  held?: boolean;
   title: string | null;
   updatedAt: string;
 }
 
-/** A scanned or prepared draft whose current generation was sent to be published, which nothing blocks. */
-function isPublishing(state: DraftState, generation: number, publication: StoredDraftConfig['publication']) {
+/** A scanned or prepared draft whose current generation was sent to be published, which nothing blocks or holds. */
+export function isPublishing(state: DraftState, generation: number, publication: StoredDraftConfig['publication']) {
   return (
     (state === 'SCANNED' || state === 'READY') &&
     publication?.generation === generation &&
-    publication.blocked === undefined
+    publication.blocked === undefined &&
+    publication.heldBy === undefined
   );
 }
 
-/** Drafts the list page shows at most; the newest first. */
+/** Drafts a list shows at most; the newest first. */
 export const MAX_LISTED_DRAFTS = 200;
 
 /**
@@ -34,7 +37,7 @@ export const MAX_LISTED_DRAFTS = 200;
 export async function listMyDrafts(
   c: AppContext,
   actor: Actor,
-  options: { publisherId?: string | undefined; archived?: boolean; includePublication?: boolean } = {},
+  options: { publisherId?: string | undefined; archived?: boolean } = {},
 ): Promise<DraftSummary[]> {
   const db = c.get('db');
   const ownArtist = db.select({ id: artists.publisherId }).from(artists).where(eq(artists.accountSub, actor.sub));
@@ -47,7 +50,6 @@ export async function listMyDrafts(
       id: drafts.id,
       state: drafts.state,
       generation: drafts.generation,
-      addOnReleaseId: drafts.addOnReleaseId,
       configJSON: drafts.configJSON,
       updatedAt: drafts.updatedAt,
       publisherId: publishers.id,
@@ -68,18 +70,13 @@ export async function listMyDrafts(
     .orderBy(desc(drafts.createdAt), desc(drafts.id))
     .limit(MAX_LISTED_DRAFTS);
   return rows.map((row) => {
-    const { track, publication } = JSON.parse(row.configJSON) as StoredDraftConfig;
+    const { track } = JSON.parse(row.configJSON) as StoredDraftConfig;
     return {
       id: row.id,
       publisher: { id: row.publisherId, kind: row.kind, slug: row.slug, displayName: row.displayName },
       state: row.state,
       generation: row.generation,
       title: track?.title ?? null,
-      ...(options.includePublication &&
-      row.addOnReleaseId === null &&
-      isPublishing(row.state, row.generation, publication)
-        ? { publishing: true }
-        : {}),
       updatedAt: new Date(row.updatedAt).toISOString(),
     };
   });

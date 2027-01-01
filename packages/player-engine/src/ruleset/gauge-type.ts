@@ -1,3 +1,5 @@
+import { RULESET_IDS, type RulesetId } from './ruleset-id.ts';
+
 /**
  * The gauge the player picks, spelled in LR2's names because that is what the skins' `#SRC_BUTTON,type=40 / 41`
  * cycling exposes. Each judge ruleset plays it on a gauge of its own line-up, its gauge id (`resolveRuleset`; a course
@@ -61,7 +63,7 @@ const PLUGOUT_GAUGE_TYPES: readonly GaugeType[] = [
 ];
 
 /** Source menu choices: LR2 has no EX-HARD; the AC menu has no DEATH pick; plugout has no ASSIST EASY. */
-export function resolveGaugeTypes(ruleset: GaugeSource): readonly GaugeType[] {
+export function resolveGaugeTypes(ruleset: RulesetId): readonly GaugeType[] {
   switch (ruleset) {
     case 'lr2':
       return LR2_MENU_GAUGE_TYPES;
@@ -69,7 +71,7 @@ export function resolveGaugeTypes(ruleset: GaugeSource): readonly GaugeType[] {
       return BEATORAJA_GAUGE_TYPES;
     case 'plugout':
       return PLUGOUT_GAUGE_TYPES;
-    default:
+    case 'dx':
       return DX_GAUGE_TYPES;
   }
 }
@@ -81,13 +83,8 @@ export function isGaugeType(value: unknown): value is GaugeType {
 
 const GAUGE_TYPE_SET: ReadonlySet<string> = new Set(GAUGE_TYPES);
 
-/** The sources a gauge pick can name: the judge rulesets, whose gauge line-ups differ. */
-type GaugeSource = 'lr2' | 'beatoraja' | 'dx' | 'plugout';
-
-const GAUGE_SOURCES: readonly GaugeSource[] = ['lr2', 'beatoraja', 'dx', 'plugout'];
-
 /** A gauge of one source, whatever ruleset judges the play: `lr2:HARD`, `beatoraja:EX-HARD`, `dx:EASY` (ADR 0019). */
-export type QualifiedGaugeType = `${GaugeSource}:${GaugeType}`;
+export type QualifiedGaugeType = `${RulesetId}:${GaugeType}`;
 
 /**
  * The gauge a play runs on. A bare {@link GaugeType} is the judge ruleset's own gauge of that name. A
@@ -98,7 +95,7 @@ export type GaugePick = GaugeType | QualifiedGaugeType;
 
 /** A gauge pick's source (`undefined` for a bare pick) and its gauge type. */
 export interface GaugePickParts {
-  source: GaugeSource | undefined;
+  source: RulesetId | undefined;
   type: GaugeType;
 }
 
@@ -109,7 +106,7 @@ export interface GaugePickParts {
  */
 const GAUGE_PICK_PARTS: ReadonlyMap<string, Readonly<GaugePickParts>> = new Map<string, Readonly<GaugePickParts>>([
   ...GAUGE_TYPES.map((type) => [type, Object.freeze({ source: undefined, type })] as const),
-  ...GAUGE_SOURCES.flatMap((source) =>
+  ...RULESET_IDS.flatMap((source) =>
     resolveGaugeTypes(source).map((type) => [qualifyGaugePick(source, type), Object.freeze({ source, type })] as const),
   ),
 ]);
@@ -135,13 +132,13 @@ export function gaugePickType(pick: GaugePick): GaugeType {
 }
 
 /** The source whose gauge `pick` runs under the judge ruleset `ruleset`: its own source, or the ruleset for a bare pick. */
-export function resolveGaugePickSource(pick: GaugePick, ruleset: GaugeSource): GaugeSource {
+export function resolveGaugePickSource(pick: GaugePick, ruleset: RulesetId): RulesetId {
   if (typeof pick === 'string' && !pick.includes(':')) return ruleset;
   return splitGaugePick(pick)?.source ?? ruleset;
 }
 
 /** `type` as `source`'s gauge. */
-export function qualifyGaugePick(source: GaugeSource, type: GaugeType): QualifiedGaugeType {
+export function qualifyGaugePick(source: RulesetId, type: GaugeType): QualifiedGaugeType {
   return `${source}:${type}`;
 }
 

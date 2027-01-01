@@ -1,5 +1,18 @@
 # @be-music/skin-beatoraja
 
+## 0.10.0
+
+### Minor Changes
+
+- 0eaf5b9: Know bmz-player's session mode (1970) and difficulty table ids (texts 20400-20410 and op 20411), by number and by name, so a skin written for it shows how the play was started and the chart's levels in the tables. `BMZ_NUM`, `BMZ_TEXT` and `BMZ_OP` name them, `BMZFacts` takes `sessionMode` and `tableLevels`, and `/scene` exports `planBMZSessionMode`, which tells the mode from the way a play starts.
+- c48b12e: Read the BP, the gauge and the lamp of a result from the play instead of working them out again. After a 9 KEY play on a gauge that runs to 120, the gauge number (107) read the percentage on the result, such as 95 after 114 during the play. `BeatorajaResultInput` takes `finalGauge`, `missCount` and `lamp` in place of `gauge`.
+
+### Patch Changes
+
+- e883379: Draw the gauges of every ruleset as the beatoraja gauge they are nearest to. LR2's P.ATTACK and G.ATTACK, plugout's EX EASY and EXHAZARD, and plugout's EASY, HAZARD and EX course gauges were drawn as the NORMAL gauge and lit its ops.
+- d6e5472: The full-combo timer and the result's gauge read the full combo and the gauge percentage from `@be-music/player-engine/ruleset`, so they cannot differ from the other screens.
+- Updated dependencies: `@be-music/player-engine@0.22.0`, `@be-music/player-scene-model@0.14.0`, `@be-music/shared-utils@0.10.0`, `@be-music/skin-lr2@0.9.0`
+
 ## 0.9.0
 
 ### Minor Changes

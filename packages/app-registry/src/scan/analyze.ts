@@ -16,6 +16,7 @@ import {
   resolveChartBGAKey,
   resolveChartMIDIFile,
   resolveChartPlayVariant,
+  resolveChartVideoFile,
   type ChartAssetLookup,
 } from '@be-music/chart-model';
 import {
@@ -35,7 +36,11 @@ import { md5HexOfBytes, sha256HexOfBytes } from '@be-music/shared-utils/hash';
  * runs wherever the files are read (the Worker today, the Container later).
  */
 
-export const SCAN_REPORT_VERSION = 1;
+/**
+ * The shape of a scan report (docs/versioning.md). A stored report of another version is not read: its draft is scanned
+ * again when its files are next committed.
+ */
+export const SCAN_REPORT_VERSION = 0;
 
 /** A chart file larger than this is not parsed. */
 export const MAX_CHART_BYTES = 8 * 1024 * 1024;
@@ -60,6 +65,7 @@ export interface ScanIssue {
   severity: 'error' | 'warning';
   code:
     | 'no-charts'
+    | 'no-playable-charts'
     | 'too-many-charts'
     | 'chart-too-large'
     | 'chart-unreadable'
@@ -125,18 +131,15 @@ export interface ChartStats {
   bpmMax: number;
   notes: number;
   durationSeconds: number;
-  /**
-   * The algorithm that counted `notes`, as a manifest names it. Absent in a report made before the scan recorded it:
-   * {@link UNRECORDED_NOTE_COUNT_ALGORITHM}.
-   */
-  noteCountAlgorithm?: string;
+  /** The algorithm that counted `notes`, as a manifest names it. */
+  noteCountAlgorithm: string;
 }
 
-/** What {@link chartStatsOf} counts (docs/registry-spec.md section 3.6). Rename it when a chart's count changes. */
-const NOTE_COUNT_ALGORITHM = 'be-music-unconditional-v1';
-
-/** The algorithm of a report that names none, which left every `#CONDITIONAL` block out. */
-export const UNRECORDED_NOTE_COUNT_ALGORITHM = 'be-music-unconditional-v0';
+/**
+ * What {@link chartStatsOf} counts (docs/registry-spec.md section 3.6). Version 0 is unstable: once it is stable, rename
+ * it whenever a chart's count changes.
+ */
+const NOTE_COUNT_ALGORITHM = 'be-music-unconditional-v0';
 
 /**
  * A chart's tempo range, scored notes and length, as a song list sees it before any `#RANDOM` draw: from its
@@ -237,6 +240,8 @@ function chartFeatures(chart: BeMusicJSON, mode: string): { features: string[]; 
   if (Object.keys(chart.resources.bmp).length > 0) {
     features.push('bga');
     capabilities.push('event-bga');
+  } else if (resolveChartVideoFile(chart) !== undefined) {
+    features.push('bga');
   }
   if (mode === '10' || mode === '14' || mode === '48') {
     features.push('double-play');
@@ -287,10 +292,11 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
     if (key === undefined) missingAudio.add(sample);
     else assetRefs.add(key);
   }
-  const preview = chart.bms.preview || chart.bmson?.info?.previewMusic;
+  const { preview } = chart.metadata;
   const previewPath = preview ? resolveChartAudioKey(path, preview, lookup, audioOptions) : undefined;
   if (previewPath !== undefined) assetRefs.add(previewPath);
-  for (const image of Object.values(chart.resources.bmp)) {
+  const videoFile = resolveChartVideoFile(chart)?.path;
+  for (const image of [...Object.values(chart.resources.bmp), ...(videoFile === undefined ? [] : [videoFile])]) {
     const resolved = resolveChartBGAKey(path, image, lookup);
     if (resolved === undefined) missingImages.add(image);
     else assetRefs.add(resolved.key);
@@ -494,6 +500,15 @@ export function analyzeDraftFiles(input: {
   }
   if (chartFiles.length === 0) {
     issues.push({ severity: 'error', code: 'no-charts', path: '', message: 'The files hold no chart.' });
+  }
+  // A release leaves out a chart that misses a sound, so one without any other chart could only fail to prepare.
+  if (charts.length > 0 && charts.every((chart) => !chart.resolutionComplete)) {
+    issues.push({
+      severity: 'error',
+      code: 'no-playable-charts',
+      path: '',
+      message: 'No chart has all of its sounds.',
+    });
   }
   const borrowed = input.baseAssets?.selected(new Set(charts.flatMap(({ assetRefs }) => assetRefs)));
   if (borrowed !== undefined) files.push(...borrowed.files.map((file) => ({ ...file, role: fileRoleOf(file.path) })));

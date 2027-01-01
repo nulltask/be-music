@@ -25,6 +25,8 @@ export const user = sqliteTable('user', {
   image: text('image'),
   isAnonymous: integer('is_anonymous', { mode: 'boolean' }).default(false),
   passkeyCount: integer('passkey_count'),
+  /** How many of the guests Accounts merged into this account have been merged here too (`mergeLinkedGuests`). */
+  linkedGuestCount: integer('linked_guest_count').notNull().default(0),
   ...timestamps,
 });
 
@@ -113,6 +115,9 @@ export const profile = sqliteTable('profile', {
   displayName: text('display_name').notNull(),
   /** Accounts avatar URL in OIDC deployments; a legacy R2 key only for standalone local development. */
   avatarKey: text('avatar_key'),
+  /** The player's public Scoreboard bio. Accounts updates leave it alone. */
+  bio: text('bio').notNull().default(''),
+  links: text('links', { mode: 'json' }).$type<string[]>().notNull().default([]),
   /** Whether other players may add this one as a rival (docs/scoreboard.md section 9). On by default. */
   allowRivals: integer('allow_rivals', { mode: 'boolean' }).notNull().default(true),
   ...timestamps,
@@ -158,7 +163,8 @@ export const rivalBlock = sqliteTable(
 );
 
 /**
- * Handles an account used before. They stay reserved for that account, and their URLs redirect to its current handle.
+ * Handles an account used before. Their URLs redirect to its current handle, and they stay with the account until
+ * Accounts gives one to another account (`followProfile`).
  */
 export const handleHistory = sqliteTable(
   'handle_history',
@@ -223,8 +229,10 @@ export const chart = sqliteTable(
     chartsetId: text('chartset_id').references(() => chartset.id),
     /** Whether the chart came in the work's package or as an add-on (差分), per BMS Search. */
     packType: text('pack_type', { enum: ['included', 'additional'] }),
-    /** When BMS Search was last asked about the chart; null until it has been. */
+    /** When BMS Search last answered about the chart; null until it has. What is due to be asked again goes by it. */
     chartsetCheckedAt: integer('chartset_checked_at', { mode: 'timestamp_ms' }),
+    /** When BMS Search was last asked about the chart, answered or not. The charts due are asked in this order. */
+    chartsetAskedAt: integer('chartset_asked_at', { mode: 'timestamp_ms' }),
     playFingerprints: text('play_fingerprints', { mode: 'json' }).$type<string[]>().notNull(),
     documentKey: text('document_key').notNull(),
     status: text('status', { enum: ['provisional', 'listed'] })
@@ -234,7 +242,7 @@ export const chart = sqliteTable(
   },
   (table) => [
     index('chart_chartset_idx').on(table.chartsetId),
-    index('chart_chartset_checked_idx').on(table.chartsetCheckedAt),
+    index('chart_chartset_asked_idx').on(table.chartsetAskedAt),
   ],
 );
 
@@ -259,26 +267,6 @@ export const confirmedChartFile = sqliteTable(
     primaryKey({ columns: [table.kind, table.hash] }),
     // Every chart page reads the confirmed files of its chart, for the links to it elsewhere.
     index('confirmed_chart_file_chart_idx').on(table.chartFingerprint),
-  ],
-);
-
-/**
- * The first chart each file was reported as, which the Scoreboard went by before {@link confirmedChartFile}. Nothing
- * reads or writes it now. The previous Worker still does while a migration runs (docs/scoreboard.md section 2.1), so a
- * later migration drops it.
- */
-export const chartAlias = sqliteTable(
-  'chart_alias',
-  {
-    kind: text('kind', { enum: ['sha256', 'md5'] }).notNull(),
-    hash: text('hash').notNull(),
-    chartFingerprint: text('chart_fingerprint')
-      .notNull()
-      .references(() => chart.chartFingerprint, { onDelete: 'cascade' }),
-  },
-  (table) => [
-    primaryKey({ columns: [table.kind, table.hash] }),
-    index('chart_alias_chart_idx').on(table.chartFingerprint),
   ],
 );
 
@@ -324,7 +312,7 @@ export const score = sqliteTable(
     /**
      * The chart file the play came from, as its client reported it (`chart.sha256` / `chart.md5` of the replay).
      * One chart fingerprint can cover several files (re-saves, re-encodes); rankings can be narrowed to one of them.
-     * Null when the log carried no hash; filled for older plays from their logs (src/scores/backfill.ts).
+     * Null when the replay carried no hash.
      */
     fileSha256: text('file_sha256'),
     fileMd5: text('file_md5'),
@@ -332,7 +320,7 @@ export const score = sqliteTable(
     durationMs: integer('duration_ms'),
     /**
      * The lane arrangement the play used (`RANDOM`, `MIRROR / RANDOM` for the two sides of a double play, ` FLIP`
-     * appended for a swapped double play), `OFF` for none. Null until filled in from the replay.
+     * appended for a swapped double play), `OFF` for none.
      */
     laneOption: text('lane_option'),
     /**
@@ -385,7 +373,7 @@ export const score = sqliteTable(
     // top page walks this index newest-first and stops at its page instead of sorting every play.
     index('score_created_idx').on(table.createdAt, table.id),
     index('score_user_created_idx').on(table.userId, table.createdAt),
-    // Plays the hourly backfill has yet to fill in (src/scores/backfill.ts); empty once it has caught up.
+    // Both are empty: a submission records the length and the lane option. No query uses them; a later migration drops them.
     index('score_pending_backfill_idx')
       .on(table.durationMs)
       .where(sql`${table.durationMs} is null`),
@@ -434,9 +422,8 @@ export const scoreResult = sqliteTable(
     judges: text('judges', { mode: 'json' }).$type<Record<string, number>>().notNull(),
     /**
      * `truncated` when the play stopped where its played gauge emptied and this ruleset's gauge would have carried on: its
-     * figures go only up to that point, and it moves no personal best (ADR 0019). `legacy-long-notes` when an
-     * old replay's long notes are judged by the conversion its ruleset made then (ADR 0063). Null for a play judged in
-     * full by today's rules. A ruleset the play cannot be judged under ("not simulated") has no row.
+     * figures go only up to that point, and it moves no personal best (ADR 0019). Null for a play judged in
+     * full. A ruleset the play cannot be judged under ("not simulated") has no row.
      */
     outcome: text('outcome', { enum: RESULT_OUTCOMES }),
   },

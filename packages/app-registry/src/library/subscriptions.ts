@@ -1,4 +1,5 @@
 import { catalogTargetName, catalogTargetNames, chartRelease, type CatalogContext } from '../catalogs/build.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { SUBSCRIPTION_KINDS, type SubscriptionKind } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 
@@ -12,12 +13,8 @@ export interface LibraryContext extends CatalogContext {
   origin: string;
 }
 
-/**
- * A subscription's target from the path, or `undefined` when the kind or ID is not one. `compilation`, a Package's
- * kind before it was renamed, still names one, as players that predate the rename send it.
- */
-export function parseSubscriptionTarget(type: string, id: string): { kind: SubscriptionKind; id: string } | undefined {
-  const kind = type === 'compilation' ? 'package' : type;
+/** A subscription's target from the path, or `undefined` when the kind or ID is not one. */
+export function parseSubscriptionTarget(kind: string, id: string): { kind: SubscriptionKind; id: string } | undefined {
   if (!(SUBSCRIPTION_KINDS as readonly string[]).includes(kind) || !UUID.test(id)) return undefined;
   return { kind: kind as SubscriptionKind, id };
 }
@@ -50,11 +47,7 @@ async function subscribableName(ctx: LibraryContext, kind: SubscriptionKind, id:
   return row === null ? undefined : name;
 }
 
-interface SubscriptionRow {
-  target_kind: SubscriptionKind;
-  target_id: string;
-  created_at: number;
-}
+type SubscriptionRow = Row<'subscriptions', 'target_kind' | 'target_id' | 'created_at'>;
 
 function view(ctx: LibraryContext, row: SubscriptionRow, name: string | null): SubscriptionView {
   return {
@@ -90,7 +83,11 @@ export async function subscriptionRevision(
   kind: SubscriptionKind,
   id: string,
 ): Promise<number> {
-  return (await ctx.env.DB.prepare(revisionSQL).bind(accountSub, kind, id).first<number>('revision')) ?? 0;
+  return (
+    (await ctx.env.DB.prepare(revisionSQL)
+      .bind(accountSub, kind, id)
+      .first<Cell<'subscription_revisions', 'revision'>>('revision')) ?? 0
+  );
 }
 
 // D1 runs a batch in one transaction. Even an unconditional legacy write advances the revision.

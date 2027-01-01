@@ -1,3 +1,4 @@
+import { parseCLINumber } from '@be-music/shared-utils/cli';
 import { resolveCLIPath } from '@be-music/shared-utils/cli-path';
 import {
   addNote,
@@ -76,10 +77,10 @@ async function main(): Promise<void> {
       const inputJSONPath = resolveCLIPath(inputJSON);
       const json = await loadJSONFile(inputJSONPath);
       const next = addNote(json, {
-        measure: Number.parseInt(measureText, 10),
+        measure: readMeasure(measureText),
         channel,
-        positionNumerator: Number.parseInt(numeratorText, 10),
-        positionDenominator: Number.parseInt(denominatorText, 10),
+        positionNumerator: parseCLINumber(numeratorText, 'positionNumerator', { integer: true, min: 0 }),
+        positionDenominator: parseCLINumber(denominatorText, 'positionDenominator', { integer: true, above: 0 }),
         value,
       });
       await saveJSONFile(inputJSONPath, next);
@@ -97,10 +98,10 @@ async function main(): Promise<void> {
       const inputJSONPath = resolveCLIPath(inputJSON);
       const json = await loadJSONFile(inputJSONPath);
       const next = deleteNote(json, {
-        measure: Number.parseInt(measureText, 10),
+        measure: readMeasure(measureText),
         channel,
-        positionNumerator: Number.parseInt(numeratorText, 10),
-        positionDenominator: Number.parseInt(denominatorText, 10),
+        positionNumerator: parseCLINumber(numeratorText, 'positionNumerator', { integer: true, min: 0 }),
+        positionDenominator: parseCLINumber(denominatorText, 'positionDenominator', { integer: true, above: 0 }),
         value,
       });
       await saveJSONFile(inputJSONPath, next);
@@ -115,15 +116,25 @@ async function main(): Promise<void> {
       }
       const inputJSONPath = resolveCLIPath(inputJSON);
       const json = await loadJSONFile(inputJSONPath);
-      const measure = measureText ? Number.parseInt(measureText, 10) : undefined;
+      const measure = measureText ? readMeasure(measureText) : undefined;
       const notes = listNotes(json, measure);
       process.stdout.write(`${JSON.stringify(notes, null, 2)}\n`);
       return;
     }
 
+    case undefined:
+    case '--help':
+    case '-h':
+      return printUsage(0);
+
     default:
-      printUsage(0);
+      process.stderr.write(`Unknown command "${command}"\n`);
+      printUsage(1);
   }
+}
+
+function readMeasure(text: string): number {
+  return parseCLINumber(text, 'measure', { integer: true, min: 0 });
 }
 
 function printUsage(exitCode: number): void {
@@ -146,4 +157,7 @@ function printUsage(exitCode: number): void {
   process.exitCode = exitCode;
 }
 
-void main();
+void main().catch((error: unknown) => {
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.exitCode = 1;
+});

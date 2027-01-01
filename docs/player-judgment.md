@@ -47,7 +47,7 @@
 
 Every play uses the compat ruleset selected through `PlayerOptions.judgeRuleset`. The available values are `lr2` (the default), `beatoraja`, `dx`, or `plugout`. The ruleset determines judgment windows, which note a press judges, long-note behavior, empty POOR, gauge types and curves, and scoring. [`packages/player-engine/src/ruleset/definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts) · [`docs/replay.md`](./replay.md)
 
-The live engine and replay simulator read the same tables. An equivalence test suite checks that each judgment matches for the same recorded input stream.
+A live play and the re-judging of its replay run the same judge core on the same tables ([ADR 0078](./adr/0078-one-judge-for-plays-and-replays.md)). An equivalence test suite checks that each judgment matches for the same recorded input stream.
 
 `plugout` follows plugout4 -ARCADE EDITION-, the player of LRX charts: fixed windows by rank, charge long notes whose
 end is a release, NORMAL / EASY / HARD / HAZARD gauges with EX variants, a score out of 100,000 and lamps up to
@@ -65,7 +65,8 @@ per judge and gives long-note ends their own table.
 
 LR2 compares times in whole milliseconds. Be-Music compares them in microseconds under every ruleset, LR2's included: a
 replay records microseconds, lr2oraja judges LR2's windows in microseconds too, and the two never differ by more than
-1 ms.
+1 ms. The note's time and the input's are each rounded to a microsecond before they are compared, so an input on the very
+edge of a window gets the same judgment in the play and from its replay.
 
 ### Baseline widths
 
@@ -102,7 +103,7 @@ iidx.org's "±120, ±160, ±200, {+220, -280}" release windows describe beatoraj
 BMS determines the judgment range at the start of playback using the following priority order.
 
 1. `#DEFEXRANK`
-2. `metadata.rank` (`#RANK`)
+2. `metadata.rank`: `#RANK` (`index`), or a value in `percent` on the `#DEFEXRANK` axis
 3. Default value `#RANK 2`
 
 `#DEFEXRANK` is treated as a percentage value.
@@ -110,7 +111,7 @@ BMS determines the judgment range at the start of playback using the following p
 The player interprets `#DEFEXRANK` with `Number.parseFloat()` and only accepts values ​​​​that are finite and greater than `0`.
 
 `#RANK` maps onto the internal judgerank percent axis `[25, 50, 75, 100, 75]` (`VERY HARD` = 25 / `HARD` = 50 / `NORMAL` = 75 / `EASY` = 100 / `VERY EASY` treated as `NORMAL`).
-`metadata.rank` is interpreted by rounding down to an integer, and values ​​​​outside the range are invalidated and fallback to the default value.
+A `#RANK` is interpreted by rounding down to an integer, and values ​​​​outside the range are invalidated and fallback to the default value.
 
 ### BMS conversion formula
 
@@ -147,12 +148,11 @@ the width at the mine. The engine and the replay simulator read the same instant
 
 bmson determines the judgment width using the following priority order.
 
-1. `bmson.info.judgeRank`
-2. `metadata.rank`
-3. Default value `100`
+1. `metadata.rank` in `percent` (`info.judge_rank`)
+2. Default value `100`
 
-bmson's `judgeRank` shares the `100 = NORMAL` percentage unit with `#DEFEXRANK`, but converts through the LR2 anchor interpolation instead of scaling the `#RANK 2` widths. The two agree at `100` and differ away from it: a `judgeRank` of `120` is `±19.8/±52/±112ms`, where `#DEFEXRANK 120` is `±21.6/±48/±120ms`.
-Therefore `judgeRank=100` is exactly `NORMAL` (`±18/±40/±100/±200ms`).
+bmson's `judge_rank` shares the `100 = NORMAL` percentage unit with `#DEFEXRANK`, but converts through the LR2 anchor interpolation instead of scaling the `#RANK 2` widths. The two agree at `100` and differ away from it: a `judge_rank` of `120` is `±19.8/±52/±112ms`, where `#DEFEXRANK 120` is `±21.6/±48/±120ms`.
+Therefore `judge_rank: 100` is exactly `NORMAL` (`±18/±40/±100/±200ms`).
 The `beatoraja` ruleset uses `judge_rank` as the judgerank directly, and a bmson chart without it judges like
 `judge_rank: 100` (the bmson default; PGREAT `±20ms` in 7 KEY), never like BMS `#RANK 2`.
 
@@ -205,6 +205,7 @@ When the judgment is confirmed, do the following:
 - Set combo back to 0.
 - Update score.
 - For ordinary note `BAD`, apply the gauge's `BAD` change (`-4` on `GROOVE`).
+- Show the [POOR image](#poor-image).
 
 ### `POOR`
 
@@ -216,8 +217,17 @@ When `POOR` occurs, do the following:
 - Add `summary.poor`.
 - Set combo back to 0.
 - Apply the gauge's `POOR` change (`-6` on `GROOVE`).
-- Fire POOR BGA. The miss layer stays visible for 500 ms — the shipped default of LR2 (`<poorbga>500</poorbga>` in its `config.xml`) and of beatoraja (`misslayerDuration`). On a beatoraja skin the window runs from the miss whatever is judged meanwhile, and outside it the layer draws over the base, as `BGAProcessor` does.
+- Show the [POOR image](#poor-image).
 - Update judge/combo display to `POOR`.
+
+### POOR image
+
+A BAD, a POOR and an empty POOR show the POOR image (the chart's channel `06`). The judge core alone decides it (`showPoorBGA`) and tells every host with `trigger-poor-bga`, which also starts bmson `miss` events and `#TEXT00`; a host only times the image.
+
+- It shows for 500 ms from the judgment, the shipped default of LR2 (`<poorbga>500</poorbga>` in its `config.xml`) and of beatoraja (`misslayerDuration`). Another one starts the time again. A hit does not end it, as in both references; a seek does (`clear-poor-bga`).
+- LR2 shows it on every one of the three (OpenLR2 `ApplyJudgeNote`, `LR2f.cpp:1937-1943`), and `dx` and `plugout` follow it. beatoraja shows it after a judgment that leaves the combo at 0 (`BMSPlayer.update`), so under `beatoraja` an empty POOR that keeps a running combo shows none (`poorBGAOnlyWithoutCombo`). Its five-key and PMS rules cut the combo, so there every empty POOR shows it.
+- A mine shows none, in either.
+- On a beatoraja skin the layer draws over the base outside that time, as `BGAProcessor` does.
 
 ### Blank keystroke (no candidate) — LR2-compatible empty POOR
 
@@ -256,6 +266,7 @@ On 9 KEY, `beatoraja` charges a note **one miss at most** (`oneMissPerNote`, fro
 - A BAD costs gauge and breaks the combo as elsewhere, but leaves its note on the lane, and starts no hold on a long note. An empty POOR is charged to the nearest unjudged note that has drawn no miss.
 - From then on only a press within GOOD takes the note. A press farther from it passes on to the next note in reach.
 - If no press takes it, the note goes by without a POOR. The tail of a CN or HCN is still missed, once.
+- A BAD judges its note all the same, so a `#DEFAULT` note that drew one before its `#CONDITIONAL` block stays on the lane when the block takes another branch. A note that drew an empty POOR leaves with its branch.
 - `summary.judgedNotes` counts the notes judged, since the judgments no longer tell: a note hit after its BAD has two, and one that goes by after an empty POOR has none.
 - A play is a FULL COMBO when the running combo covers every note, so an early BAD on the first note does not prevent it.
 
@@ -265,7 +276,7 @@ Empty POOR mirrors LR2's phantom-press behaviour:
 - Do NOT change EX-SCORE or the score.
 - Cut the combo only where the ruleset says to (`comboBreaksOnEmptyPoor`): beatoraja's five-key and PMS rules do; LR2, DX Mode and plugout do not.
 - Apply `EMPTY_POOR` to the gauge — the delta lives in the ruleset's gauge table ([`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts)). Under `lr2`: GROOVE `-2`, HARD `-2` (subject to the TOTAL multiplier), EASY `-1.6`, DEATH `0`. Nearly harmless on GROOVE / EASY; a drain on HARD.
-- Trigger POOR BGA (`trigger-poor-bga`).
+- Show the [POOR image](#poor-image), under `beatoraja` only when no combo is running.
 - Show `POOR` on the judge display of the lane pressed, for as long as the skin shows any judgment (1 s in the terminal) (`publishJudgeCombo`, with the lane as `channel`, `poor: 'empty'` and, as `emptyPoorDeltaMs`, how late the press is for the nearest note in reach, negative when early; it counts as neither FAST nor SLOW), so a press on a 2P lane shows on the 2P side, in a two-player play and in a one-player double play alike. LR2 and beatoraja agree: LR2 applies the empty POOR with its lane and takes the side from it (OpenLR2 `LR2f.cpp:7525`, `7585`, `ApplyJudgeNote`), and beatoraja passes it to `updateMicro` with the lane, which picks the judge region (`JudgeManager.java:440`, `452`, `458`, `677-692`). When a press reaches several lanes, it is the first with a note in reach. On a beatoraja skin the cue shows the [MISS image](./beatoraja-skin.md#judgment-image-on-the-judge-plate), ends no long note held on the lane and gives the lane the [judgment value](./beatoraja-skin.md#lane-judgment-values) 10 or 11, which puts a key beam of two images back to its first one. The LR2 spec separates op 246 (1P empty POOR) / 266 (2P empty POOR) from op 245 / 265 (missed POOR), but both NOWJUDGE indices currently resolve to the same `'poor'` skin slot in this implementation, so the rendered sprite is identical.
 
 A press that judges no note still sounds, as in LR2 and beatoraja:
@@ -326,7 +337,7 @@ EX-SCORE is That-Which-Must-Not-Be-Named compatible.
 
 Hosts import score types and helpers from `@be-music/player-engine/ruleset`: `ScoreSummary`, `JudgmentKind`,
 `createEmptyScore`, `computeScoreRate`, the DJ Ranks (`resolveDXRankIndexFromScore`, `resolveDXRankLabel`,
-`DX_RANK_LABELS`), `resolveLR2MoneyScore` and `resolveDisplayedPoor`.
+`DX_RANK_LABELS`), `resolveLR2MoneyScore`, `resolveDisplayedPoor` and `poorCountsEmptyPoors`.
 
 ### Empty POOR
 
@@ -336,10 +347,10 @@ and fires the POOR cue without consuming a note, so it never reaches EX-SCORE an
 second before a note charges one, a press after never does; beatoraja's reaches 500 ms early and 150 ms late (175 ms on 9 KEY).
 Whether it breaks the combo is the ruleset's call: beatoraja's five-key and PMS rules say yes; LR2, DX Mode and plugout say no.
 
-Whether a player's POOR counter displays `poor` and `emptyPoor` summed is a presentation choice, carried by the
-ruleset as `emptyPoorCountsInPoorDisplay`. LR2's counter does sum them (OpenLR2 `ApplyJudgeNote` increments
-`playerstat.poor` for the empty-POOR branch, and LR2 exposes no separate stat), so the web play session folds
-them into its display copy under `lr2` — the POOR row, BP, and the per-judge rates all follow. beatoraja shows an empty-POOR
+Whether a player's POOR counter displays `poor` and `emptyPoor` summed is a presentation choice that
+`poorCountsEmptyPoors` makes by the ruleset. LR2's counter does sum them (OpenLR2 `ApplyJudgeNote` increments
+`playerstat.poor` for the empty-POOR branch, and LR2 exposes no separate stat), so under `lr2` every readout shows
+the sum: a play's POOR row and per-judge rates, the results of a play and of a course run, and the terminal player. A result keeps the engine's count beside it as `judgedPoor`. beatoraja shows an empty-POOR
 figure of its own, That-Which-Must-Not-Be-Named's counter is unmeasured, and `plugout` does not sum them either, so these three keep them apart. `PlayerSummary` always reports the
 split.
 
@@ -469,8 +480,8 @@ However, the final decision timing depends on the note's mode, after the play op
   long note or at its tail, so it has no rule for them. Be-Music keeps them: when an LN has one, a release judged `GOOD`
   or better settles it at once, and the next press can hit that note. A `BAD` waits out the release margin (200 ms on
   PMS keys, none elsewhere) or the tail, whichever comes first. beatoraja 0.8.9 settled a `GOOD` or better at once and
-  gave the head judgment to an LN whose tail came within the margin; a replay of a play by those rules keeps them
-  (`play.beatorajaRules`, [Versioning](./replay.md#versioning)). Under `lr2` the head has no late `BAD`: it is missed
+  gave the head judgment to an LN whose tail came within the margin; a replay names the release its
+  play followed (`play.rules.versions`, [Versioning](./replay.md#versioning)). Under `lr2` the head has no late `BAD`: it is missed
   once time moves past its late `GOOD` leg, and a press after that judges whatever else is in reach (OpenLR2
   `ProcLongnote`, LR2f.cpp:7542).
 - Mode `2` (CN): the head scores immediately on the press. The tail is judged on the RELEASE — against the exact
@@ -515,7 +526,8 @@ A release is settled at its own instant. The one exception is the ruleset's long
 (`longNoteReleaseMarginUs`, beatoraja's `longnoteMargin` / `longscratchMargin`): under beatoraja's PMS rule a release
 that would score an early `BAD` or worse before the tail waits 200 ms (for an LN the timing is the head's when the head
 was further off than the release, so a late `BAD` head settles at once), and pressing the lane again inside it resumes the hold as
-if it had never been let go. LR2, DX Mode, plugout and beatoraja's other modes have no margin. For input without release events (a terminal without the kitty
+if it had never been let go. When the late window of a mode `2` / `3` tail closes inside the margin, the tail is a missed `POOR`,
+as one still held (`JudgeManager` L642-L676): it does under HELLJUDGE, which narrows the windows and not the margin. LR2, DX Mode, plugout and beatoraja's other modes have no margin. For input without release events (a terminal without the kitty
 keyboard protocol) the engine infers the release: 120 ms after the key's last repeat, or 380 ms after the press that
 hit the long note's head when no repeat followed.
 

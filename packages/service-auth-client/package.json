@@ -1,19 +1,22 @@
 {
   "name": "@be-music/service-auth-client",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Shared OIDC client, service sessions, and API token verification for Be-Music services",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./claims": "./src/claims.ts",
+    "./scopes": "./src/scopes.ts",
     "./social-sign-in": "./src/social-sign-in.ts",
-    "./shared-sign-in": "./src/shared-sign-in.ts"
+    "./shared-sign-in": "./src/shared-sign-in.ts",
+    "./test-support": "./src/test-support/accounts.ts"
   },
   "scripts": {
     "bench": "node scripts/bench.ts"
   },
   "dependencies": {
-    "jose": "^6.2.19",
+    "jose": "^6.3.1",
     "oauth4webapi": "^3.8.9"
   },
   "devDependencies": {

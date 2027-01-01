@@ -11,7 +11,9 @@ import {
   type FolderDirectoryLike,
   type FolderListing,
 } from './folder-listing.ts';
+import { DATABASES } from '../player-storage.ts';
 import { isSameFolder } from './folder-handle.ts';
+import { openPlayerDatabase } from './library-owner.ts';
 import type { ChartDateBook } from './chart-additions.ts';
 
 /** A chart file of a snapshot: how the walk found it, and its parsed-chart cache key when the load worked one out. */
@@ -19,14 +21,17 @@ export interface FolderSnapshotChart extends FolderChartStat {
   readonly key?: string;
   /**
    * When the library first held the file as it is, in ms since the epoch: when the folder was added or a later walk found
-   * the file new or changed. Unknown for the files of a snapshot from before this was kept.
+   * the file new or changed.
    */
   readonly addedAt?: number;
 }
 
+/** The snapshot's version. A folder whose snapshot names another is walked as if it had none. */
+const FOLDER_SNAPSHOT_VERSION = DATABASES['be-music-folder-snapshots'].records;
+
 /** A folder's listing ({@link FolderListing}) and its charts' cache keys, as of the last load. */
 export interface FolderSnapshot {
-  readonly version: 1;
+  readonly version: typeof FOLDER_SNAPSHOT_VERSION;
   readonly text: string;
   readonly fileCount: number;
   readonly charts: readonly FolderSnapshotChart[];
@@ -69,7 +74,9 @@ function complete(transaction: IDBTransaction): Promise<void> {
 function isFolderSnapshot(value: unknown): value is FolderSnapshot {
   if (typeof value !== 'object' || value === null) return false;
   const snapshot = value as Partial<FolderSnapshot>;
-  return snapshot.version === 1 && typeof snapshot.text === 'string' && Array.isArray(snapshot.charts);
+  return (
+    snapshot.version === FOLDER_SNAPSHOT_VERSION && typeof snapshot.text === 'string' && Array.isArray(snapshot.charts)
+  );
 }
 
 /**
@@ -83,7 +90,7 @@ export function createIndexedDBFolderSnapshotStore(
   let opened: Promise<IDBDatabase> | undefined;
   const database = (): Promise<IDBDatabase> =>
     (opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const open = factory.open(FOLDER_SNAPSHOT_DB_NAME, 1);
+      const open = openPlayerDatabase(FOLDER_SNAPSHOT_DB_NAME, factory);
       open.onupgradeneeded = () => {
         open.result.createObjectStore(FOLDERS_STORE, { autoIncrement: true });
         open.result.createObjectStore(SNAPSHOTS_STORE);
@@ -321,7 +328,7 @@ export class RememberedFolderSession implements ChartCacheKeyBook, ChartDateBook
     this.unsaved = false;
     const { text, fileCount, charts } = this.listing;
     await this.deps.snapshots.write(this.folder, {
-      version: 1,
+      version: FOLDER_SNAPSHOT_VERSION,
       text,
       fileCount,
       charts: charts.map((chart) => {

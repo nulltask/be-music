@@ -1,6 +1,7 @@
 import type { BeMusicConditionalTag, BeMusicEvent } from '@be-music/chart-source';
 import type { TimedPlayableNote } from '../playable-notes.ts';
-import type { ConditionalPlay } from './conditional-play.ts';
+import type { ConditionalChoices, ConditionalPlay } from './conditional-play.ts';
+import { createNoteStateReader } from './note-state.ts';
 import { isSideChannel } from './two-player.ts';
 
 /*
@@ -19,6 +20,8 @@ interface TimedObject {
 /** The objects that make a play's length. */
 export interface ConditionalPlayContent {
   readonly notes: readonly TimedPlayableNote[];
+  /** The notes the judge judges, which tell whether a judged FREE ZONE among `notes` is in play. */
+  readonly scorableNotes: readonly TimedPlayableNote[];
   /** The other objects on the lanes the play waits for, by kind: mines and invisible objects. */
   readonly objects: ReadonlyArray<ReadonlyArray<TimedObject & { readonly channel: string }>>;
   /** The background sounds the play waits for. */
@@ -36,7 +39,7 @@ export interface ConditionalPlayContent {
  * the second of the block that can still bring it in, or 0 once another branch was taken.
  */
 export function resolveConditionalObjectEnd(
-  conditional: Pick<ConditionalPlay, 'blocks' | 'selections'>,
+  conditional: ConditionalChoices,
   tag: BeMusicConditionalTag | undefined,
   startSeconds: number,
   endSeconds = startSeconds,
@@ -45,7 +48,7 @@ export function resolveConditionalObjectEnd(
   for (let owner = tag; owner !== undefined; owner = conditional.blocks[owner.block]?.parent) {
     const block = conditional.blocks[owner.block];
     if (block === undefined) return 0;
-    const selected = conditional.selections[owner.block];
+    const selected = conditional.run.selections[owner.block];
     // A choice leaves what comes before it to the default branch.
     const branch = startSeconds < block.seconds ? block.defaultBranch : (selected ?? block.defaultBranch);
     if (branch === owner.branch) continue;
@@ -57,12 +60,17 @@ export function resolveConditionalObjectEnd(
 
 /**
  * {@link resolveConditionalObjectEnd} for a note or an object of a lane. Where the play settled what is in play, that
- * goes before its tag, which can only say that a block may still bring it in.
+ * goes before its tag, which can only say that a block may still bring it in. `state` is the note that has its state.
  */
-function resolveLaneObjectEnd(player: ConditionalPlay, object: TimedObject, endSeconds: number): number {
-  const tagged = resolveConditionalObjectEnd(player, object.event.conditional, object.seconds, endSeconds);
+function resolveLaneObjectEnd(
+  player: ConditionalPlay,
+  object: Omit<TimedObject, 'conditionalHidden'>,
+  state: Pick<TimedObject, 'conditionalHidden'>,
+  endSeconds: number,
+): number {
+  const tagged = resolveConditionalObjectEnd(player, object.event.prepared?.conditional, object.seconds, endSeconds);
   if (player.settleNotes === undefined) return tagged;
-  if (object.conditionalHidden !== true) return endSeconds;
+  if (state.conditionalHidden !== true) return endSeconds;
   return tagged === endSeconds ? 0 : tagged;
 }
 
@@ -78,27 +86,28 @@ export function createConditionalPlayEnd(
   const players = conditional2P === undefined ? [conditional] : [conditional, conditional2P];
   const playerOf = (channel: string): ConditionalPlay =>
     conditional2P !== undefined && isSideChannel(channel, 2) ? conditional2P : conditional;
+  const withState = createNoteStateReader(content.scorableNotes);
   let end = 0;
   let soundChoiceEnd = 0;
   let choices: string | undefined;
   const resolve = (): number => {
     let last = 0;
-    for (const note of content.notes) {
+    for (const { note, state } of content.notes.map(withState)) {
       const player = playerOf(note.channel);
-      const noteEnd = note.endSeconds ?? note.seconds;
+      const noteEnd = ('endSeconds' in note ? note.endSeconds : undefined) ?? note.seconds;
       // A default note judged before its block switched stays in play, its tail too.
-      const kept = player.earlyHeads?.get(note) === 'keep';
-      last = Math.max(last, kept ? noteEnd : resolveLaneObjectEnd(player, note, noteEnd));
+      const kept = player.run.earlyHeads.get(state) === 'keep';
+      last = Math.max(last, kept ? noteEnd : resolveLaneObjectEnd(player, note, state, noteEnd));
     }
     for (const objects of content.objects)
       for (const object of objects)
-        last = Math.max(last, resolveLaneObjectEnd(playerOf(object.channel), object, object.seconds));
+        last = Math.max(last, resolveLaneObjectEnd(playerOf(object.channel), object, object, object.seconds));
     for (const { event, seconds } of content.sounds ?? []) {
-      const settled = conditional.soundsInPlay?.get(event);
+      const settled = conditional.run.soundsInPlay.get(event);
       if (settled !== false)
         last = Math.max(
           last,
-          settled === true ? seconds : resolveConditionalObjectEnd(conditional, event.conditional, seconds),
+          settled === true ? seconds : resolveConditionalObjectEnd(conditional, event.prepared?.conditional, seconds),
         );
     }
     // `changesEnd` times the changes in play: here, only what a block can still bring in.
@@ -110,12 +119,12 @@ export function createConditionalPlayEnd(
   const resolveSoundChoice = (): number =>
     (content.hostSounds ?? []).reduce(
       (last, { event, seconds }) =>
-        Math.max(last, resolveConditionalObjectEnd(conditional, event.conditional, seconds, 0)),
+        Math.max(last, resolveConditionalObjectEnd(conditional, event.prepared?.conditional, seconds, 0)),
       0,
     );
   return (hostWaitsForSounds) => {
     const now = players
-      .map(({ revision, selections }) => `${revision}:${selections.filter((branch) => branch !== undefined).length}`)
+      .map(({ revision, run }) => `${revision}:${run.selections.filter((branch) => branch !== undefined).length}`)
       .join();
     if (now !== choices) {
       choices = now;

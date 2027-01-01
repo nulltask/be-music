@@ -1,38 +1,25 @@
+import { CHART_PLAY_OPTION_PROGRAM_VERSION, resolveChart } from '@be-music/chart-model';
+import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, it } from 'vite-plus/test';
-import type { PreparedPlaybackChartData } from './bootstrap.ts';
+import { preparePlaybackChart, type PreparedPlaybackChartData } from './bootstrap.ts';
+import { resolveChartModifiers, type PickedChartModifiers } from './chart-modifiers.ts';
 import type { PlayerOptions } from './engine-types.ts';
 import {
   assertPreparedChartModifiers,
+  playbackChartPreparationOptions,
   removeSessionMines,
   resolveSessionStart,
   resolveTextPlaybackEndSeconds,
-  withPreparedChartCalibration,
 } from './play-session-chart.ts';
 
 function chart(parts: Partial<PreparedPlaybackChartData> = {}): PreparedPlaybackChartData {
-  return { resolvedChart: {}, landmineNotes: [], ...parts } as unknown as PreparedPlaybackChartData;
+  return {
+    modifiers: resolveChartModifiers(),
+    resolvedChart: {},
+    landmineNotes: [],
+    ...parts,
+  } as unknown as PreparedPlaybackChartData;
 }
-
-describe('withPreparedChartCalibration', () => {
-  it('copies the options and fills unset calibration from the prepared chart', () => {
-    const preparedChart = chart({
-      scrollModifierApplied: 'SOFTLANDING-1',
-      scrollRate: 2,
-      sevenToNinePattern: 3,
-      sevenToNineThresholdBPM: 150,
-    });
-    const options = { preparedChart, scrollRate: 1 } as PlayerOptions;
-    const run = withPreparedChartCalibration(options);
-    expect(run).not.toBe(options);
-    expect(run).toMatchObject({
-      scrollModifier: 'SOFTLANDING-1',
-      scrollRate: 1,
-      sevenToNinePattern: 3,
-      hRandomThresholdBPM: 150,
-    });
-    expect(options.scrollModifier).toBeUndefined();
-  });
-});
 
 describe('resolveSessionStart', () => {
   it('starts at the asked second, or at 0 for an unusable one', () => {
@@ -83,50 +70,86 @@ describe('resolveSessionStart', () => {
 });
 
 describe('assertPreparedChartModifiers', () => {
-  it('accepts a chart that carries the picked modifiers', () => {
-    const prepared = chart({
-      scrollModifierApplied: 'ADD',
-      longNoteModifierApplied: 'ADD_CN',
-      mineModifierApplied: 'ADD_RANDOM',
+  const prepare = (options: Parameters<typeof preparePlaybackChart>[1]) =>
+    preparePlaybackChart(
+      resolveChart(parseChart('#BPM 120\n#00111:01\n#001D2:01', 'bms'), { playVariant: '7' }),
+      options,
+      0,
+      () => 0.5,
+    );
+
+  it('accepts a chart prepared with the picked options, or beside none', () => {
+    const picked: PickedChartModifiers = {
+      scrollModifier: 'ADD',
+      longNoteModifier: 'ADD_CN',
+      mineModifier: 'ADD_RANDOM',
       extraNoteDepth: 2,
-    });
-    expect(() =>
-      assertPreparedChartModifiers(prepared, {
-        scrollModifier: 'ADD',
-        longNoteModifier: 'ADD_CN',
-        mineModifier: 'ADD_RANDOM',
-        extraNoteDepth: 2,
-      } as PlayerOptions),
-    ).not.toThrow();
+    };
+    const prepared = prepare(picked);
+    expect(() => assertPreparedChartModifiers(prepared, picked)).not.toThrow();
+    expect(() => assertPreparedChartModifiers(prepared, {})).not.toThrow();
   });
 
-  it('names the modifier a chart is missing', () => {
-    expect(() => assertPreparedChartModifiers(chart(), { extraNoteDepth: 1 })).toThrow('EXTRA note');
-    expect(() => assertPreparedChartModifiers(chart(), { scrollModifier: 'ADD' } as PlayerOptions)).toThrow(
-      'scroll modifier',
+  it('names the option a chart was not prepared with', () => {
+    for (const picked of [
+      { extraNoteDepth: 1 },
+      { scrollModifier: 'ADD' },
+      { longNoteModifier: 'ADD_CN' },
+      { longNoteModifier: 'REMOVE' },
+      { longNoteOverride: 'FORCE_CN' },
+      { mineModifier: 'ADD_RANDOM' },
+      { mineModifier: 'NANASI_ADD' },
+      { lr2Mania: { addNotes: 50 } },
+      { sevenToNinePattern: 3 },
+      { battleMode: 'BATTLE' },
+      { lr2ExtraMode: true },
+    ] satisfies PickedChartModifiers[])
+      expect(() => assertPreparedChartModifiers(prepare({}), picked)).toThrow(Object.keys(picked)[0]);
+  });
+
+  it('rejects a chart prepared outside the course that turns its battle and EXTRA modes off', () => {
+    const course = {} as NonNullable<PlayerOptions['course']>;
+    expect(() => assertPreparedChartModifiers(prepare({ battleMode: 'TWO-PLAYER' }), { course })).toThrow(
+      'battle mode',
     );
-    expect(() => assertPreparedChartModifiers(chart(), { longNoteModifier: 'ADD_CN' } as PlayerOptions)).toThrow(
-      'long-note modifier',
-    );
-    expect(() => assertPreparedChartModifiers(chart(), { mineModifier: 'ADD_RANDOM' } as PlayerOptions)).toThrow(
-      'mine modifier',
-    );
+    expect(() => assertPreparedChartModifiers(prepare({ lr2ExtraMode: true }), { course })).toThrow('LR2 EXTRA mode');
+    const staged = prepare({ battleMode: 'TWO-PLAYER', lr2ExtraMode: true, course });
+    expect(staged).toMatchObject({ battleMode: 'OFF', lr2ExtraMode: false });
+    expect(() => assertPreparedChartModifiers(staged, { course })).not.toThrow();
+  });
+});
+
+describe('playbackChartPreparationOptions', () => {
+  const mines = (options: PlayerOptions) =>
+    preparePlaybackChart(
+      resolveChart(parseChart('#BPM 120\n#00111:01\n#001D2:01', 'bms'), { playVariant: '7' }),
+      playbackChartPreparationOptions(options, { version: CHART_PLAY_OPTION_PROGRAM_VERSION, options: {} }),
+    ).landmineNotes.map(({ channel }) => channel);
+
+  it('gives the 2P player the mines of the 1P, and a replay those it recorded', () => {
+    expect(mines({ battleMode: 'TWO-PLAYER' })).toEqual(['12', '22']);
+    const recordedObjects = { notes: [], longNotes: [], mines: [{ channel: '12', timeUs: 2_000_000, damage: 1 }] };
+    expect(mines({ battleMode: 'TWO-PLAYER', recordedObjects })).toEqual(['12']);
   });
 });
 
 describe('removeSessionMines', () => {
-  it('empties the shared mine arrays and counts the mines as changes under REMOVE only', () => {
+  it('empties the shared mine arrays and lists the mines among those removed under REMOVE only', () => {
     const landmineNotes = [{}, {}] as PreparedPlaybackChartData['landmineNotes'];
     const renderLandmineNotes = [...landmineNotes];
-    const prepared = chart({ landmineNotes, renderLandmineNotes, mineModifierChangeCount: 1 });
-    removeSessionMines(prepared, {});
+    const [first, second] = landmineNotes;
+    const before = {} as (typeof landmineNotes)[number];
+    const prepared = chart({ landmineNotes, renderLandmineNotes, removedMines: [before] });
+    removeSessionMines(prepared);
     expect(landmineNotes).toHaveLength(2);
-    removeSessionMines(prepared, { mineModifier: 'REMOVE' });
+    prepared.modifiers = resolveChartModifiers({ mineModifier: 'REMOVE' });
+    removeSessionMines(prepared);
     expect(prepared.landmineNotes).toBe(landmineNotes);
     expect(landmineNotes).toHaveLength(0);
     expect(prepared.renderLandmineNotes).toBe(renderLandmineNotes);
     expect(renderLandmineNotes).toHaveLength(0);
-    expect(prepared.mineModifierChangeCount).toBe(3);
+    expect(prepared.removedMines).toEqual([before, first, second]);
+    expect(prepared.removedMines).toHaveLength(3);
   });
 });
 

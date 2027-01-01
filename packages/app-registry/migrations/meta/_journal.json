@@ -169,6 +169,27 @@
       "when": 1798423828493,
       "tag": "0023_draft_starts",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798558741024,
+      "tag": "0024_chart_identity_outdated",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798676669972,
+      "tag": "0025_draft_waited_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798770531597,
+      "tag": "0026_job_permissions",
+      "breakpoints": true
     }
   ]
 }

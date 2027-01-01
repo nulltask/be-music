@@ -1,11 +1,18 @@
 import { resolveConstantVisibility } from '@be-music/player-scene-model';
-import { diffReplayOptions, resolveReplayOptionsAt, type ReplayOptionState } from '@be-music/player-engine/replay';
+import {
+  diffReplayOptions,
+  resolveReplayOptionsAt,
+  selectReplayOptions,
+  type ReplayOptionState,
+} from '@be-music/player-engine/replay';
 import {
   parseRankingScoreTarget,
   pickLiveDisplayPlayOptions,
+  readRecordedPlayOptions,
   resolvePlayOptions,
   resolveScoreTarget,
   type RankingScoreTarget,
+  type RecordedPlayOptions,
 } from '@be-music/player-scene-model';
 /**
  * The play session as a scene session (`SceneSession`, `session/session-scene.ts`): what `createPlayScene` hands its
@@ -19,7 +26,7 @@ import { SILENT_AUDIO } from '@be-music/player-skin-sdk';
 import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { PlayDisposeOptions } from './play-options.ts';
-import type { PlayFrame, PlayIntent, PlayStage, PlayViewEvent } from '../../view/types.ts';
+import type { PlayFrame, PlayIntent, PlayStage, SecondPlayerStanding } from '../../view/types.ts';
 import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { drainSharedEngineSignals } from './play-engine.ts';
@@ -28,7 +35,7 @@ import type { PlaySession } from './play-session.ts';
 import type { GhostPaceScore, GhostPresentation, GhostSource } from './ghost/ghost.ts';
 import { canSeekPlay } from './play-seek.ts';
 import type { PlayMoment } from './play-session-theme.ts';
-import { playViewEventFromMoment } from './play-view-events.ts';
+import { PlayViewHistory, playViewEventFromMoment } from './play-view-events.ts';
 import { changePlayView, updateReplayView } from './play-view-settings.ts';
 import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
 import { playChartLayeredSound } from '../chart-sounds.ts';
@@ -77,7 +84,12 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
   public disposeOptions: PlayDisposeOptions = {};
   private readonly facts: PlaySceneFacts;
   private recordedOptions: ReplayOptionState | undefined;
-  private pending: PlayViewEvent[] = [];
+  /** What the replay played back ran with, which no option change of it moves. */
+  private replayedOptions: RecordedPlayOptions | undefined;
+  /** What happened in the play, for the views that draw it; the frames give each one what it has not had. */
+  private readonly history = new PlayViewHistory();
+  /** The view the frames are for; the session itself until a scene names one. */
+  private view: object = this;
   /** The play options the frames carry: the ones the play started with, and its display options as changed since. */
   private playOptions: PlayOptions;
   /** The options and the score targets of the last frame drawn, for the play's result. */
@@ -101,7 +113,7 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
     }
   }
 
-  /** A moment the play raised for its view (the session's theme `moment`), queued for the next frame. */
+  /** A moment the play raised for its views (the session's theme `moment`), for the next frame. */
   public queueEvent(event: PlayMoment): void {
     if (event.kind === 'exit-close' && !this.failureSoundPlayed) {
       this.failureSoundPlayed = true;
@@ -114,7 +126,11 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       );
     }
     const mapped = playViewEventFromMoment(event);
-    if (mapped !== undefined) this.pending.push(mapped);
+    if (mapped !== undefined) this.history.add(mapped);
+  }
+
+  public drawnBy(view: object): void {
+    this.view = view;
   }
 
   /** The play is on the stage: its own input listens (the scene gave the play its host before the view attached). */
@@ -274,15 +290,19 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
     const seconds = play.currentSeconds();
     const replay = play.options.replay;
     let playOptions = this.playOptions;
-    if (replay?.play.options !== undefined || replay?.play.optionChanges !== undefined) {
+    const userHiSpeed = play.playState.view.hiSpeed.chartBase ?? play.playState.view.hiSpeed;
+    if (replay !== undefined) {
       const recorded = resolveReplayOptionsAt(
         replay.play.options,
         replay.play.optionChanges,
         Math.round(seconds * 1_000_000),
       );
+      this.replayedOptions ??= readRecordedPlayOptions(replay.play);
       playOptions = resolvePlayOptions({
         ...playOptions,
+        ...this.replayedOptions,
         ...recorded,
+        hiSpeed: userHiSpeed.player,
       });
       if (
         playOptions.judgeTimingAutoAdjust !== 'OFF' &&
@@ -291,8 +311,7 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       ) {
         playOptions = { ...playOptions, judgeTimingMs: recorded.judgeTimingMs };
       }
-    } else if (replay === undefined && play.sharedEngineInputSignals !== undefined) {
-      const userHiSpeed = play.playState.view.hiSpeed.chartBase ?? play.playState.view.hiSpeed;
+    } else if (play.sharedEngineInputSignals !== undefined) {
       const liveOptions: PlayOptions = {
         ...playOptions,
         hiSpeed: userHiSpeed.player,
@@ -313,14 +332,14 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       const change = diffReplayOptions(this.recordedOptions ?? { ...playOptions }, current);
       // Calibration is recorded synchronously by the engine; do not echo a stale rendered value back to it.
       if (change && (play.options.judgeTimingAutoAdjust ?? 'OFF') !== 'OFF') delete change.judgeTimingMs;
-      if (change && Object.keys(change).length > 0)
-        play.sharedEngineInputSignals.pushCommand({ kind: 'options', values: change });
+      const values = change && selectReplayOptions(change);
+      if (values && Object.keys(values).length > 0)
+        play.sharedEngineInputSignals.pushCommand({ kind: 'options', values });
       this.recordedOptions = current;
     }
     if (!play.paused && !play.disposed) updateReplayView(play, seconds);
     play.updateDisplayedScore();
-    const events = this.pending;
-    this.pending = [];
+    const events = this.history.take(this.view);
     const stage = resolvePlayStage(play);
     const bpm = play.displayBPM(seconds);
     // The ghost draws through the playfield the view reads, and only on a view that shows one; a ghost with no field of
@@ -330,6 +349,7 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
     const running = ghost !== undefined && (shows || !ghost.drawsOnPlayfield) ? ghost : undefined;
     running?.update(seconds, play.playClock());
     const playfield = running !== undefined && shows ? running.present(play) : play;
+    const second = (shows ? running?.second : undefined) ?? secondPlayerOf(play);
     const paced = resolveFrameScoreTargets(
       this.resolveHostScoreTargets(playOptions, play.score.total),
       running,
@@ -343,21 +363,34 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       chart: play.chart ?? this.facts.chart,
       ...(this.facts.course !== undefined ? { course: this.facts.course } : {}),
       playOptions,
+      viewPreferences: {
+        showInvisibleNotes: play.options.showInvisibleNotes === true,
+        bpmGuideKinds: play.options.bpmGuideKinds,
+      },
       ...(scoreTargets !== undefined ? { scoreTargets } : {}),
       ...(this.facts.chartFacts !== undefined ? { chartFacts: this.facts.chartFacts } : {}),
       ...(this.facts.playerName !== undefined ? { playerName: this.facts.playerName } : {}),
       state: play.playState,
-      ...(playfield.secondPlayer !== undefined ? { state2P: playfield.secondPlayer.playState } : {}),
+      standing: {
+        score: play.score,
+        displayedScore: play.displayedScore,
+        gauge: play.gaugeState,
+        fastCount: play.fastCount,
+        slowCount: play.slowCount,
+        lastJudge: play.lastJudge,
+        lastJudgeUntil: play.lastJudgeUntil,
+        lastJudgeAt: play.lastJudgeAt,
+        judgeSides: play.judgeSideState,
+      },
+      ...(second !== undefined ? { second } : {}),
       stage,
       ...(stage === 'loading' ? { progress: this.play.loadProgress } : {}),
       seconds,
       chartText: play.engineFrame?.chartText,
       seekable: canSeekPlay(play),
-      beat: play.currentBeat(seconds),
       ...(bpm !== undefined ? { bpm } : {}),
       autoPlay: play.options.autoPlay === true,
       replay: play.options.replay !== undefined,
-      notes: { notes: play.notes, mines: play.mineNotes, invisible: play.invisibleNotes },
       heldLanes: play.pressedChannels,
       heldButtons: heldStartSelect(play),
       coverKeysHeld: heldCoverKeys(play),
@@ -407,6 +440,13 @@ export function resolveFrameScoreTargets(
 ): PlayFrame['scoreTargets'] {
   const pacemaker = ghost?.scoreTarget?.(score);
   return pacemaker === undefined ? host : { ...host, ...pacemaker };
+}
+
+/** The 2P player of a two-player play as the frame has it. */
+function secondPlayerOf({ secondPlayer }: Pick<PlaySession, 'secondPlayer'>): SecondPlayerStanding | undefined {
+  if (secondPlayer === undefined) return undefined;
+  const { playState: state, score, gauge } = secondPlayer;
+  return { state, score, ...(gauge !== undefined ? { gauge } : {}) };
 }
 
 /** Where a play is: paused, ending (the lead-out and fade), loading its assets, in its intro, or playing. */

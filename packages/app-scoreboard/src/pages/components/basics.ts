@@ -145,7 +145,7 @@ export function Filters(props: { children: PageContent }) {
 
 /** A bordered frame around a table, scrolling sideways on narrow screens. */
 export function TableCard(props: { children: PageContent }) {
-  return html`<div class="card gap-0 py-0">
+  return html`<div class="card gap-0 py-0 [&>div]:px-0">
     <div class="table-container">
       <table class="table">
         ${props.children}

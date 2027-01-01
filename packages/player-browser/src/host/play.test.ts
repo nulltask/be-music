@@ -6,13 +6,20 @@ import {
   TIMER_SCENE_START,
   type BeatorajaSkin,
 } from '@be-music/skin-beatoraja';
+import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
+import { LR2_TIMER } from '@be-music/skin-lr2/ids';
 import { parseChart } from '@be-music/chart-parser';
 import { autoPlay } from '@be-music/player-engine';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
-import { createPlayerUISignalBus, type PlayerUIFramePayload } from '@be-music/player-engine/signals';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
+import {
+  createPlayerStateSignals,
+  createPlayerUISignalBus,
+  type PlayerUIFramePayload,
+} from '@be-music/player-engine/signals';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
+import type { LR2PlayState } from '@be-music/skin-lr2/state';
 import type { Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { AudioService } from '../runtime/audio-service.ts';
@@ -30,6 +37,7 @@ import { resolveBeatorajaPlayTiming } from '../view/beatoraja/play-view.ts';
 import { createDecideScene } from './decide.ts';
 import type { BeatorajaKit } from './family-kit.ts';
 import { resolveLR2LaneRect } from '../view/lr2/play-elements.ts';
+import type { LR2PlayTimers } from '../view/lr2/play-timers.ts';
 import { resolveLR2PlayTiming } from '../view/lr2/play-view.ts';
 import { createPlayScene, resolveGuideSounds, type PlaySceneOptions } from './play.ts';
 
@@ -188,6 +196,70 @@ describe('createPlayScene', () => {
     await scene.replaceFamily({ family: 'lr2', skin: lr2 });
     expect(scene.identity.family).toBe('lr2');
     expect(scene.progress()?.chart.title).toBe(title);
+    scene.dispose();
+  });
+
+  it('shows a family that takes a running play over what the play went through', async () => {
+    const fake = createFakeHost();
+    const { scene } = create({ host: fake.host });
+    await scene.prepare();
+    await scene.enter(fake.host);
+    scene.start();
+    const { playSession, familySlot } = scene as unknown as {
+      playSession: PlaySceneSession;
+      familySlot: { current: { view: { timers: LR2PlayTimers } } };
+    };
+    const at = playSession.play.playClock();
+    playSession.queueEvent({ kind: 'load-end', at: at + 1 });
+    playSession.queueEvent({ kind: 'play-start', at: at + 2 });
+    const hold = { kind: 'hold-lane-until-beat', channel: '12', beat: 64 } as const;
+    playSession.queueEvent({ kind: 'lane-command', command: hold, at: at + 3 });
+    playSession.queueEvent({ kind: 'judge', judge: 'GREAT', side: '1P', channel: '11', combo: 7, at: at + 4 });
+    playSession.queueEvent({ kind: 'full-combo', at: at + 5 });
+    const { SCENE_START, READY, PLAY, LN_HOLD_1P, JUDGE_1P, FULL_COMBO_1P } = LR2_TIMER;
+    const started = () =>
+      [SCENE_START, READY, PLAY, LN_HOLD_1P + 2, JUDGE_1P, FULL_COMBO_1P].map((timer) =>
+        familySlot.current.view.timers.startedAt(timer),
+      );
+    fake.tick();
+    // There and back: each view hears of the whole play once.
+    for (let turn = 0; turn < 2; turn += 1) {
+      await scene.replaceFamily({ family: 'lr2', skin: lr2PlaySkin() });
+      fake.tick();
+      expect(started()).toEqual([expect.any(Number), at + 1, at + 2, at + 3, at + 4, at + 5]);
+      await scene.replaceFamily({ family: 'built-in', skin: plainSkin });
+      fake.tick();
+    }
+    scene.dispose();
+  });
+
+  it('keeps the invisible notes and the BPM guide set during a play when another family draws it', async () => {
+    const fake = createFakeHost();
+    const { scene } = create({ host: fake.host }, plainSkin);
+    await scene.prepare();
+    await scene.enter(fake.host);
+    const { playSession } = scene as unknown as { playSession: PlaySceneSession };
+    const kinds = { bpm: true, stop: false, scroll: true, speed: false };
+    expect(playSession.frame(0).viewPreferences).toEqual({ showInvisibleNotes: false, bpmGuideKinds: undefined });
+    scene.setShowInvisibleNotes(true);
+    scene.setBPMGuideKinds(kinds);
+    const set = { showInvisibleNotes: true, bpmGuideKinds: kinds };
+    expect(playSession.frame(1).viewPreferences).toEqual(set);
+    for (const kit of [
+      { family: 'lr2' as const, skin: lr2PlaySkin() },
+      { family: 'built-in' as const, skin: synesthesiaSkin },
+    ]) {
+      await scene.replaceFamily(kit);
+      expect(playSession.frame(2).viewPreferences).toEqual(set);
+    }
+    scene.dispose();
+  });
+
+  it('plays by the play options, a setting of the host first', () => {
+    const playOptions = { ...DEFAULT_PLAY_OPTIONS, hsFix: 'CONSTANT', noteDurationMs: 700, mRan1P: true } as const;
+    const { scene } = create({ playOptions, settings: { noteDurationMs: 900 } });
+    const { options } = (scene as unknown as { playSession: PlaySceneSession }).playSession.play;
+    expect(options).toMatchObject({ hsFix: 'CONSTANT', noteDurationMs: 900, mRan1P: true });
     scene.dispose();
   });
 
@@ -383,6 +455,48 @@ describe('createPlayScene with an LR2 kit', () => {
     return { scene, on };
   }
 
+  it('shows the TOTAL the engine settles and the chart of the #CONDITIONAL branches taken', async () => {
+    const fake = createFakeHost();
+    const branch = ['#CONDITIONAL 1', '#WHEN AUTO==1', '#00203:F0', '#00251:01', '#00351:01', '#DEFAULT'];
+    const chart = parseChart(['#BPM 120', '#00111:01', ...branch, '#ENDCONDITIONAL'].join('\n'), 'bms');
+    const { scene } = createLR2({}, { chart: { ...CHART, chart } as LibraryChart, host: fake.host });
+    await scene.prepare();
+    await scene.enter(fake.host);
+    scene.start();
+    const { playSession, familySlot } = scene as unknown as {
+      playSession: PlaySceneSession;
+      familySlot: { current: { view: { lr2State: LR2PlayState } } };
+    };
+    const { play } = playSession;
+    const shown = () => {
+      fake.tick();
+      const { lr2State } = familySlot.current.view;
+      // The TOTAL, and the ops of a chart with long notes and of one with BPM changes.
+      return [lr2State.number(301), lr2State.ops.has(173), lr2State.ops.has(177)];
+    };
+    // A chart without `#TOTAL`: nothing to show before the engine's first frame.
+    expect(shown()).toEqual([0, false, false]);
+    play.gaugeState = { ...play.gaugeState, effectiveTotal: 260 };
+    expect(shown()).toEqual([260, false, false]);
+    const takeBranch = (taken: boolean): void => {
+      const prepared = play.preparedChart!;
+      for (const note of prepared.scorableNotes) {
+        if (note.endBeat === undefined) continue;
+        if (taken) delete note.conditionalHidden;
+        else note.conditionalHidden = true;
+      }
+      const { events } = play.conditionalChart!;
+      const inPlay = events.filter(({ prepared: source }) => taken || source?.conditional === undefined);
+      prepared.onConditionalTimeline!(resolveChart({ ...play.conditionalChart!, events: inPlay }), [taken ? 0 : 1]);
+    };
+    takeBranch(true);
+    expect(shown()).toEqual([260, true, true]);
+    // A seek to before the block takes the branch back.
+    takeBranch(false);
+    expect(shown()).toEqual([260, false, false]);
+    scene.dispose();
+  });
+
   it('is the LR2 play screen', async () => {
     const { scene } = createLR2();
     expect(scene.identity).toEqual({ kind: 'play', family: 'lr2' });
@@ -553,10 +667,14 @@ describe('createPlayScene with a beatoraja kit', () => {
       summary: { ...play.score, fast: 0, slow: 0, emptyPoor: 1, gauge: { ...play.gaugeState, current: gauge } },
     });
     const uiSignals = createPlayerUISignalBus(frame(0.5, 18));
-    play.sharedEngineSignals = { uiSignals };
-    // An empty POOR at 0.5 s takes the gauge to 18 % with no judgment.
+    const stateSignals = createPlayerStateSignals(1);
+    play.sharedEngineSignals = { uiSignals, stateSignals };
+    // An empty POOR at 0.5 s takes the gauge to 18 %. Its judgment makes the sample; the POOR image it shows makes none.
+    stateSignals.publishJudgeCombo('POOR', 0, '11', undefined, undefined, 'empty');
     uiSignals.pushCommand({ kind: 'trigger-poor-bga', seconds: 0.5 });
+    const clock = vi.spyOn(play, 'currentSeconds').mockReturnValue(0.5);
     drainSharedEngineSignals(play);
+    clock.mockRestore();
     const result = scene.progress()!;
     expect(result.gaugeHistory[0]).toEqual({ progress: 0, value: 20 });
     expect(result.gaugeHistory).toContainEqual({ progress: 0.25, value: 18 });
@@ -751,7 +869,11 @@ describe('createPlayScene with a beatoraja kit', () => {
       ...recorded!,
       chart: {
         ...recorded!.chart,
-        notes: recorded!.chart.notes.map((note) => ({ ...note, channel: note.channel === '11' ? '12' : '11' })),
+        notes: recorded!.chart.notes.map((note) => ({
+          ...note,
+          channel: note.channel === '11' ? '12' : '11',
+          sourceChannel: note.channel,
+        })),
       },
     };
     const { scene, play } = createBeatoraja({
@@ -767,18 +889,43 @@ describe('createPlayScene with a beatoraja kit', () => {
   });
 
   it.each([
-    ['its own', { gauge: 'GROOVE', gauge2P: 'HARD' }, 'HARD'],
-    ["the 1P player's, when it recorded no other", { gauge: 'GROOVE' }, 'GROOVE'],
+    ['its own', { gauge: { p1: 'GROOVE', p2: 'HARD' } }, 'HARD'],
+    ["the 1P player's, when it recorded no other", { gauge: { p1: 'GROOVE' } }, 'GROOVE'],
   ] as const)('shows the 2P gauge a replay recorded, not the viewer’s choice: %s', (_name, recorded, shown) => {
     const { scene, play } = createBeatoraja({
       playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' },
-      replay: { chart: { notes: [] }, play: { mode: 'manual', ...recorded }, inputs: [] } as unknown as BeMusicReplay,
+      replay: {
+        chart: { notes: [] },
+        play: {
+          autoScratch: { p1: false, p2: false },
+          mode: 'manual',
+          rules: createReplayRules('lr2'),
+          end: { reason: 'complete' },
+          ...recorded,
+        },
+        inputs: [],
+      } as unknown as BeMusicReplay,
     });
     expect(play.options.gauge2P).toBe(shown);
     scene.dispose();
     const live = createBeatoraja({ playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' } });
     expect(live.play.options.gauge2P).toBe('EASY');
     live.scene.dispose();
+  });
+
+  it.each([
+    [
+      'the play option, which the beatoraja view draws by',
+      { playOptions: { ...DEFAULT_PLAY_OPTIONS, bpmGuide: true } },
+    ],
+    ['the setting', { settings: { initialHiSpeed: 2, bpmGuide: true } }],
+  ])('records BPM GUIDE as on when %s turns it on', (_name, options) => {
+    const { scene, play } = createBeatoraja(options);
+    expect(startReplayView(play).bpmGuide).toBe(true);
+    scene.dispose();
+    const without = createBeatoraja();
+    expect(startReplayView(without.play).bpmGuide).toBe(false);
+    without.scene.dispose();
   });
 
   it('takes a kit of its own family (the skin options changed mid-play), and ignores another family', async () => {

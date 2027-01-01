@@ -711,10 +711,18 @@ const BMZ_NAMES: { readonly [Kind in keyof typeof NAMES]?: Readonly<Record<strin
   option: {
     bmz_chart_text_visible: BMZ_OP.CHART_TEXT_VISIBLE,
     bmz_chart_miss_text_active: BMZ_OP.CHART_MISS_TEXT_ACTIVE,
+    bmz_difficulty_tables_visible: BMZ_OP.DIFFICULTY_TABLES_VISIBLE,
   },
   text: {
     bmz_chart_text: BMZ_TEXT.CHART_TEXT,
     bmz_chart_miss_text: BMZ_TEXT.CHART_MISS_TEXT,
+    bmz_difficulty_tables_text: BMZ_TEXT.DIFFICULTY_TABLES,
+    ...Object.fromEntries(
+      Array.from({ length: 10 }, (_, index) => [
+        `bmz_difficulty_table_${index + 1}`,
+        BMZ_TEXT.DIFFICULTY_TABLE + index,
+      ]),
+    ),
   },
 };
 

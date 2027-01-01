@@ -9,10 +9,9 @@ export const BE_MUSIC_SKIN_API_VERSION = 0;
 
 /**
  * Skin API revisions this host can run. `0` while the skin API is still being defined: it may change incompatibly
- * without the number moving, and the first stable revision will be `1`. Skins built before the API was marked unstable
- * declare `1` for the same API, so they still run.
+ * without the number moving. Skins built before that declare `1`, so the first stable revision will be `2`.
  */
-const SUPPORTED_API_VERSIONS: ReadonlySet<number> = new Set([BE_MUSIC_SKIN_API_VERSION, 1]);
+const SUPPORTED_API_VERSIONS: ReadonlySet<number> = new Set([BE_MUSIC_SKIN_API_VERSION]);
 
 /** Whether this host can run a skin written against `apiVersion`. */
 export function isSupportedBeMusicSkinAPIVersion(apiVersion: number): boolean {

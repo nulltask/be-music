@@ -42,8 +42,11 @@ flowchart TD
   `libraryRootFolders` はそのフォルダ、続いてコースフォルダを並べ、譜面の一覧ごとに結果を保持します。
   `rootFolders` を持つライブラリでは、代わりにそれをソートにかかわらずその順で並べます。
 - **分類**。Built-in の選曲画面はライブラリを分類で並べます（`buildLibraryCategories`）。LR2 と beatoraja の画面は
-  それぞれ本来のフォルダを保ちます。ライブラリは、試遊しただけの譜面（リンクで開いた Registry のリリース）を除く
-  すべての譜面です。お気に入りは印を付けた譜面と、印を付けた楽曲のすべての譜面です（`chartMusicKey`。カタログの
+  それぞれ本来のフォルダを保ちます。ライブラリには、リンクで開いた Registry のリリースなど、試遊しただけの譜面は含めません。
+  「全曲」「タイトル別」「アーティスト別」「ジャンル別」「BPM別」の順に並べます。タイトルは先頭の文字で
+  数字（0〜9）、英字（A〜Z）、かな（あ行〜わ行）、その他に分けます。アーティストとジャンルは譜面の表記から前後の空白を除いてまとめます。
+  BPM は初期値で、100 未満と 100 以上の 20 刻みに分けます。情報がない場合は「不明」にまとめます。
+  お気に入りは印を付けた譜面と、印を付けた楽曲のすべての譜面です（`chartMusicKey`。カタログの
   track、なければ譜面のディレクトリで、タイトルでは決めません）。最近は、最近プレイした譜面と開いた譜面、最近追加した譜面、最近プレイしたコース、レベルは
   ライブラリを `#PLAYLEVEL` の表記どおりに（`levelFolders`）、記録はベストのクリアランプ（`recordFolders`）と
   パッケージで分けます。試遊した譜面も、最近の履歴に残っていてランプが付いていれば記録に表示します。NO PLAY の対象はライブラリ内の譜面だけです。挑戦には、ライバルに抜かれた譜面を並べるホストの「更新された記録」（`LibraryCategorySources.overtaken`）と「あと少し」を
@@ -241,7 +244,7 @@ export します。
 プレイ状態（`PlayState`）は、どのプレイ画面も読むプレイの状態です。進行中のゲージと EX スコアとそのグラフ、コンボと
 最大コンボ（コースのステージではコース全体のコンボも）、判定タイミングつきのすべての判定と判定ごとの早い / 遅いの数、
 そして表示設定（ハイスピードとレーンカバー）です。状態はイミュータブルで、`reducePlayState` にイベントを渡して進めます。
-エンジンのフレームと判定、`trigger-poor-bga` コマンド（空 POOR。`playEventFromUICommand` で変換）、シーク（`seek`。
+エンジンのフレームと判定（空 POOR も含む）、`note-passed` コマンド（`playEventFromUICommand` で変換）、シーク（`seek`。
 エンジンの `PlaySeekSnapshot` を渡します）、最後の集計、
 プレイヤーとホストによるハイスピードとカバーの変更です。クロックは読みません。譜面上の時刻とプレイのクロックの時刻はイベントと
 一緒に渡します。
@@ -338,12 +341,23 @@ NONSTOP のプレイ（`run`：`single`・`stage`・`course`・`nonstop`）の�
 全体の modifier は、最後に遊んだステージのものです。
 `@be-music/player-skin-sdk` はこれを `BeMusicResultData` として export します。
 
+スキンによらずプレイだけで決まる値は、下の `playResultFrom…` の関数だけが計算し、どの結果にも必ず入れます。ランプ（`lamp`）、BP
+（`missCount`）、元の目盛りでのゲージ（`finalGauge`）、アシスト系のオプションを使ったか（`assisted`）、スコアが記録の
+更新の対象になるか（`savesScore`）、BATTLE のモード（`battleMode`）です。再生したリプレイの結果では、いま選んでいる
+オプションではなく、記録したプレイの値になります。画面はこれらを表示するだけで、計算し直しません。
+`packages/player-browser/src/view/result-conformance.test.ts` は、表にしたプレイの結果をすべての skin family で読み、
+例外の一覧で説明していない違いがあると失敗します。
+
 - `playResultFromPlayState` はプレイの結果を最後のプレイ状態から読みます。
 - `playResultFromCourseRun` はコースの実行（`ReplayCourseResult`）を 1 回のプレイとして読みます。合計したスコア、
   LR2 ではコースのノーツに対する LR2 の点数（plugout では plugout の点数）、最初のステージの譜面の下のコース名、到達したステージ数・トロフィー・
   コース全体の BP（`courseRun`）です。グラフは渡された記録で、LR2 のコースの結果と同じく最後のステージのもの、または beatoraja と
   同じく全ステージをつないだもの（`joinCourseStageHistories`）です。`courseRun.stageHistories` に全ステージのグラフを
   残します。
+- `playResultFromNonstopRun` は NONSTOP の結果を作ります。NONSTOP はつないだ譜面の 1 回のプレイなので、そのプレイの
+  結果を使い、コースで決まる値（ランプとクリアの判定、BP、コース名、到達したステージ数、トロフィー）だけを置き換えます。
+  プラクティスにはコースの記録がないため、プレイの結果がそのまま残ります。プレイの結果がないときは、
+  `playResultFromCourseRun` がコースの記録だけから作ります。
 - `resolveResultPresentation` は結果の見せ方を LR2 と同じく決めます。コース全体はコース結果のスキンでコース用の
   ジングル、クイックリトライなし。NONSTOP は単独のプレイとして見せます。
 
@@ -396,7 +410,6 @@ NONSTOP のプレイ（`run`：`single`・`stage`・`course`・`nonstop`）の�
 | `CourseComboState`・`createCourseCombo`・`advanceCourseCombo`                     | `player-browser` の `scene/core/course-combo.ts` | 同じ名前。ただし `advanceCourseCombo` は純粋な `reduceCourseCombo` に置き換え          |
 | `ReplayViewCursor`・`resolveBeatorajaReplayView`                                  | `player-browser` の `scene/replay-view.ts`       | `ReplayViewCursor`。どのプレイのビューも `captureReplayView` で表示設定を求める        |
 | `buildCourseResultData`・`joinCourseStageHistories`・`resolveResultPresentation`  | `app-play` の `course-result.ts`                 | `playResultFromCourseRun` など（旧名で再 export）                                      |
-| `resolveResultViewJingles`                                                        | `app-play` の `result-jingles.ts`                | そのまま。`resolveResultJingles` の上に実装                                            |
 
 どの種類の選曲画面もこれらのモデル（`reduceBrowse`・`browseEntries`・`captureBrowse` / `restoreBrowse`・
 `browseSystemSound`）で一覧をたどります。どのプレイ画面も `PlayState` を一つ持ち、リザルトをそこから読みます

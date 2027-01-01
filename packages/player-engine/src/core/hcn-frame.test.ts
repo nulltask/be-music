@@ -63,7 +63,7 @@ describe('HCN UI frame facts from the existing judge', () => {
       script: [],
       options: {
         judgeRuleset: 'beatoraja',
-        replayInputs: [...replayInputs].map((input, seq) => ({ ...input, seq, channels: [...input.channels] })),
+        replayInputs: [...replayInputs].map((input) => ({ ...input, channels: [...input.channels] })),
       },
     });
     for (const [at, expected] of [

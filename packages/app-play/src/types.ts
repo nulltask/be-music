@@ -98,6 +98,11 @@ export interface PlayerGUIState extends PlayTempoSettings {
    */
   autoPauseOnBlur: boolean;
   showFPS: boolean;
+  /**
+   * Show every option and choice in the Options dialog, not only the common ones and those changed from their default.
+   * It has no row: typing `magic` in the dialog's search turns it on and off.
+   */
+  showAllOptions: boolean;
   /** Master volume in percent (0..100) over every sound the player makes, applied live and remembered across reloads. */
   masterVolume: number;
   /** Silence every sound while retaining the master volume setting. Persisted in localStorage. */
@@ -408,15 +413,12 @@ export interface PlayerGUIState extends PlayTempoSettings {
    * back to the default family per-scene when the corresponding LR2 skin isn't loaded). Any other value forces
    * that family on every scene; unavailable scenes for the chosen family fall through to the default family
    * (= built-in chrome) rather than silently using the unselected family.
-   *
-   * The dropdown rebuilds its option list whenever a theme load completes so `'lr2'` / `'beatoraja'` only show
-   * up when the corresponding theme is present. When the user's pick becomes unavailable mid-session (e.g.
-   * they had LR2 selected then dropped a beatoraja-only theme that wiped the LR2 state), `PlayApp.rebuildSkinFamilyPicker`
-   * silently resets to `'auto'` so the GUI never displays an unhonorable value.
    */
   confirmDroppedSkin: boolean;
   skipDroppedSkin: boolean;
   skinFamilyOverride: SkinFamilyOverride;
+  lr2ThemeName: string;
+  beatorajaSkinPaths: Record<string, string>;
   /**
    * Read-only status text (loading summaries, "Playing: …", recording state, etc.). Bound to a disabled string
    * controller so users can copy it out of the GUI but can't edit it. The runtime updates this via `setStatus`

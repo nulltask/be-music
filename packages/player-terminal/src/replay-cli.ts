@@ -10,6 +10,8 @@ import {
   type BeatorajaJudgeAlgorithm,
   type RulesetId,
   type ReplayRulesetResult,
+  isReplayGivenUp,
+  countReplayNotes,
 } from '@be-music/player-engine/replay';
 import { isRulesetId, RULESET_IDS } from '@be-music/player-engine/ruleset';
 
@@ -109,14 +111,15 @@ interface ReportRow {
 
 /** Builds the human-readable comparison table for one replay. */
 export function buildReplayReport(fileLabel: string, replay: BeMusicReplay, rows: readonly ReportRow[]): string {
-  const chart = replay.chart;
+  const { chart } = replay;
+  const { autoScratch, gauge } = replay.play;
   const lines: string[] = [];
   const title = [chart.title, chart.subtitle].filter((part) => part && part.length > 0).join(' ');
   lines.push(`=== ${fileLabel}`);
   lines.push(
-    `${title || '(untitled)'} / ${chart.artist ?? '-'} [${chart.laneMode}] notes=${chart.noteCount}` +
-      ` mode=${replay.play.mode}${replay.play.autoScratch ? '+autoscratch' : ''} gauge=${replay.play.gauge}` +
-      `${replay.play.aborted === true ? ' (aborted)' : ''}${replay.createdAt ? ` @ ${replay.createdAt}` : ''}`,
+    `${title || '(untitled)'} / ${chart.artist ?? '-'} [${chart.laneMode}] notes=${countReplayNotes(chart)}` +
+      ` mode=${replay.play.mode}${autoScratch.p1 || autoScratch.p2 ? '+autoscratch' : ''} gauge=${gauge.p1}` +
+      `${isReplayGivenUp(replay.play) ? ' (aborted)' : ''}${replay.createdAt ? ` @ ${replay.createdAt}` : ''}`,
   );
   const header = [
     pad('RULESET', 14),

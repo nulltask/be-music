@@ -23,14 +23,59 @@ describe('readBMZDecideFacts', () => {
   });
 });
 
+describe('the session mode and the difficulty tables of a decide screen', () => {
+  const frame = { chart, playChart: json, playOptions: DEFAULT_PLAY_OPTIONS };
+  const course = {} as never;
+  const chartFacts = { tableLevels: ['★11'] } as never;
+
+  it('is told by how the play starts, a replay and a course apart', () => {
+    const modeOf = (options: object, more: object = {}) =>
+      readBMZDecideFacts({ ...frame, playOptions: { ...DEFAULT_PLAY_OPTIONS, ...options }, ...more }).sessionMode;
+    expect(modeOf({})).toBe(0);
+    expect(modeOf({ practice: true })).toBe(1);
+    expect(modeOf({ autoPlay: true })).toBe(2);
+    expect(modeOf({ autoPlay: true, battleMode: 'BATTLE' })).toBe(2);
+    expect(modeOf({ autoPlay: true, battleMode: 'TWO-PLAYER' })).toBe(3);
+    expect(modeOf({ autoPlay: true, practice: true }, { replay: true })).toBe(0);
+    expect(modeOf({ autoPlay: true, battleMode: 'TWO-PLAYER' }, { course })).toBe(2);
+  });
+
+  it('names the tables of a chart, and none for a course', () => {
+    expect(readBMZDecideFacts({ ...frame, chartFacts }).tableLevels).toEqual(['★11']);
+    expect(readBMZDecideFacts({ ...frame, chartFacts, course }).tableLevels).toBeUndefined();
+  });
+});
+
 describe('readBMZResultFacts', () => {
   const result = { chart, score, playOptions: DEFAULT_PLAY_OPTIONS, judgeRuleset: 'beatoraja' } as PlayResult;
 
   it('reads the key mode and the long notes the replay recorded', () => {
-    const replay = { chart: { laneMode: '9 KEY' }, play: { longNoteOverride: 'FORCE_CN' } };
+    const replay = { chart: { laneMode: '9 KEY (PMS-STD)' }, play: { longNoteOverride: 'FORCE_CN' } };
     const facts = readBMZResultFacts({ ...result, replay } as unknown as PlayResult, { playChart: json });
     expect(facts).toMatchObject({ sourceKeyMode: 7, longNotes: { longNoteOverride: 'FORCE_CN' }, firstPlay: false });
     expect(facts.score).toBe(score);
+  });
+
+  it('keeps the session mode the play was started in', () => {
+    const modeOf = (more: object) =>
+      readBMZResultFacts({ ...result, ...more } as PlayResult, { playChart: json }).sessionMode;
+    expect(modeOf({})).toBe(0);
+    // A play that was sought, not a PRACTICE: that one never reaches a result.
+    expect(modeOf({ practice: true })).toBe(0);
+    expect(modeOf({ autoPlay: true })).toBe(2);
+    expect(modeOf({ autoPlay: true, secondPlayer: {} })).toBe(3);
+    expect(modeOf({ autoPlay: true, fromReplay: true })).toBe(0);
+    expect(modeOf({ autoPlay: true, run: 'course' })).toBe(2);
+  });
+
+  it("names the tables on a single play's result alone", () => {
+    const chartFacts = { tableLevels: ['★11', 'sl7'] } as never;
+    const levelsOf = (more: object) =>
+      readBMZResultFacts({ ...result, ...more } as PlayResult, { playChart: json, chartFacts }).tableLevels;
+    expect(levelsOf({})).toEqual(['★11', 'sl7']);
+    for (const more of [{ course: {} }, { run: 'stage' }, { run: 'course' }, { run: 'nonstop' }]) {
+      expect(levelsOf(more)).toBeUndefined();
+    }
   });
 
   it("gives a course's stages from their outcomes, the notes a stage never reached counted as misses", () => {

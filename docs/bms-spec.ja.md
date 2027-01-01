@@ -172,13 +172,13 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 - [x] 拡張ヘッダ `#SPEEDxx` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#POORBGA` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#SWBGAxx` を `bms` 拡張領域へ保持
-- [x] 拡張ヘッダ `#VIDEOFILE` を `bms` 拡張領域へ保持
+- [x] 拡張ヘッダ `#VIDEOFILE`・`#VIDEOf/s`・`#VIDEODLY`・`#VIDEOCOLORS`・`#MOVIE` を `bms` 拡張領域へ保持し、指定された動画を再生
 - [x] 拡張ヘッダ `#CHARFILE` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#MIDIFILE` を `bms` 拡張領域へ保持し、BGM として再生
 - [x] 拡張ヘッダ `#MATERIALS` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#DIVIDEPROP` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#CHARSET` を `bms` 拡張領域へ保持
-- [x] 拡張ヘッダ `#BASE 62` (beatoraja 互換 base-62 拡張) を `bms.base` に保持し、 `#WAVxx` などの索引付きヘッダおよびチャンネルストリームトークンの大文字小文字を区別する
+- [x] 拡張ヘッダ `#BASE 62` (beatoraja 互換 base-62 拡張) を `idBase: 62` として保持し、 `#WAVxx` などの索引付きヘッダおよびチャンネルストリームトークンの大文字小文字を区別する
 - [x] 単一値ヘッダ・索引付きヘッダ・`#mmm02` の重複定義は EOF 側を採用
 - [x] `#STP` / `#LNOBJ` / 制御構文は重複行を宣言順で保持
 - [x] `#PREVIEW` を選曲画面プレビュー再生で優先的に使用
@@ -250,11 +250,11 @@ scan は beatoraja と同じくファイル全体を対象にするため、`#BA
 
 runtime と round-trip の扱い:
 
-- `chart-parser` は有効な base を `bms.base` に保持します。`#BASE 36` は既定値と同じなので、出力時に明示する必要はありません。
-- `chart-writer` は `bms.base` が `62` の場合に `#BASE 62` を出力します。
+- `chart-parser` は base 62 を `idBase: 62` として保持します。`#BASE 36` は既定値と同じなので、出力時に明示する必要はありません。
+- `chart-writer` は `idBase` が `62` の場合に `#BASE 62` を出力します。
 - `#WAVxx`, `#BMPxx`, `#BPMxx`, `#STOPxx`, `#TEXTxx`, `#LNOBJ`, BGA 系 indexed map、object stream value は有効な base で正規化します。
 - 制御構文 (`#RANDOM` / `#IF` / `#SWITCH` block) の内側も通常行と同じ base を使うため、branch 内の小文字 ID も parse と branch resolution を通して保持します。
-- `player-engine`, `chart-audio-renderer`, `chart-model`, `player-browser` は sample、BGA、BPM/STOP、LN、地雷、timing 参照を `resolveBMSBase()` 経由で解決し、base-62 の小文字 ID を runtime でも区別します。
+- `player-engine`, `chart-audio-renderer`, `chart-model`, `player-browser` は sample、BGA、BPM/STOP、LN、地雷、timing 参照を `resolveIdBase()` 経由で解決し、base-62 の小文字 ID を runtime でも区別します。
 
 例:
 
@@ -309,7 +309,7 @@ runtime と round-trip の扱い:
 
 ## 譜面からのオプション宣言
 
-複数の `#OPTION` 行は、ベンダー固有の宣言全体を組み合わせます。パーサは `bms.options` に順序を保持し、`bms.option` は最後の値を表す legacy 互換フィールドとして残します。charatbeatHDX の命令には数値引数があるため、空白では分割しません。制御構文のある譜面では、無条件の OPTION 行も含む完全なプログラムを分岐命令とともに保持します。選んだ分岐を解決するときに有効な宣言を再構築し、無条件の行を重複追加しません。canonical BMS と Be-Music JSON は、未知の ID を含めて順序と値を維持します。
+複数の `#OPTION` 行は、ベンダー固有の宣言全体を組み合わせます。パーサは `bms.options` に順序どおり保持します。charatbeatHDX の命令には数値引数があるため、空白では分割しません。制御構文のある譜面では、無条件の OPTION 行も含む完全なプログラムを分岐命令とともに保持します。選んだ分岐を解決するときに有効な宣言を再構築し、無条件の行を重複追加しません。canonical BMS と Be-Music JSON は、未知の ID を含めて順序と値を維持します。
 
 `buildChartOptionTimeline` は RANDOM・SWITCH 解決後の初期宣言と、チャンネル `A6` の時刻付き参照を収集します。BPM・STOP、有効な base-62 ID、同時刻での正規化済み IR 順を維持し、未定義参照は後の診断用に残します。オブジェクト `00` は休符です。タイムラインは宣言全体を収集します。`compileChartOptions` が対応する実効操作と診断に変換し、`resolveChartOptionsAt` が譜面マイクロ秒で状態を持たずに検索します。HI-SPEED は engine・browser・terminal で譜面指定の 0.25–100 を実行し、小数第2位と初期指定の数値 HSP 別名を保持します。[ADR 0026](./adr/0026-chart-authored-display-options.ja.md)に、強制指定の優先順位、同時刻の IR 順、replay プロファイル、解除・seek・反転、記録可否が変わらない方針を定義します。NONSTOP は FIT 時刻・切り詰めた先頭・空ステージでの解除を含むステージ固有の実効プログラムを `NonstopStitchMap.chartOptions` に保持し、browser が自動で接続します。プログラムのプロファイル version 2 は、文書化した Be-Music の式で HIDDEN・CHANGE-HS・CRAZY のサイズ / 揺れも実行します（[ADR 0032](./adr/0032-chart-authored-visual-families.ja.md)）。version 3 は HIDDEN_M-SUDDEN・残りの表示系 CRAZY・初期宣言のみの旧 `HID-*`・`CRA-*` 別名を加えます（[ADR 0036](./adr/0036-chart-authored-skin-level-options.ja.md)）。`compileChartPlayOptions` は初期の RANDOM と判定系 CRAZY をプレイのゲームプレイオプションに変換し、プレイヤーのレーン・地雷オプションを置き換え、判定幅を狭めます（[ADR 0033](./adr/0033-chart-authored-gameplay-options.ja.md)）。時刻付きの使用は `initial-only-option` と診断します。同じプログラムが初期の NOTES DOUBLE・COPY・DBLCOPY も持ち、エンジンの譜面準備がノーツ変換として実行します。COPY はコースの外で 5 / 7 KEY の譜面を 10 / 14 KEY にします（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。`compileChartGaugeOptions` は初期の GAMELEVEL と EXTRA を読み、各 ruleset でプレイのゲージを選びます（[ADR 0034](./adr/0034-chart-authored-gauge-options.ja.md)）。時刻付きの使用は同じく診断します。他の系列は効果なしで診断します。[対応範囲](./research/chart-authored-options.ja.md#対応範囲決定)を参照してください。
 
@@ -337,7 +337,7 @@ KaleidBeat は BMS に独自の命令を加え（`.bmc` ファイル）、音を
 
 ## 実行時の対応範囲
 
-構文を保持することと、プレイヤーで実行することは別です。`#MIDIFILE`（`bms.midiFile`）は合成して譜面の先頭から鳴らします。鳴らし方は [ADR 0069](./adr/0069-midi-file-background-sound.ja.md) に定義します。`#WAVCMD` はピッチ・百分率音量・発音時間の上限を反映します。`#EXWAVxx` は音量・左右バランス・元レートに対する周波数・`r` の再生速度を反映します。合成規則は [ADR 0024](./adr/0024-extended-bms-audio.ja.md) に定義します。[MacBeat の原仕様](http://harinezumi.s14.xrea.com/download/mbm.txt)では、ピッチの基準は 60、音量の基準は 100、コマンド `02` は 0.5 ms 単位の発音時間です。0 は原音の終端まで再生し、ループ指定ではありません。Be-Music は WAVCMD の百分率音量、EXWAV の減衰、VOLWAV、動的バス音量を掛け合わせます。WAVCMD の重複はスロット・パラメーターごとの後勝ちです。MacBeat が重複を定義していないため、これは Be-Music の規則です。EXWAV の再生音量は -10000..0 に制限し、-10000 は無音です。`BMSExWAV.volumeMillibels` と `exWAVVolumeMillibelsToLinearGain` の単位はミリベル（1/100 dB）です。`#TEXTxx` は上記の譜面テキスト表示に反映します。pomu の旧名 `#SONGxx`（`bms.songText`）は、行の順序によらず `#TEXTxx` に定義がない番号だけを補い、書き出しでは `#SONGxx` のまま出力します。`#CHANGEOPTIONxx` は対応する HI-SPEED・HIDDEN・CHANGE-HS の操作と表示系 CRAZY を実行します。他の系列は現時点で診断だけを出します。
+構文を保持することと、プレイヤーで実行することは別です。`#MIDIFILE`（`bms.midiFile`）は合成して譜面の先頭から鳴らします。鳴らし方は [ADR 0069](./adr/0069-midi-file-background-sound.ja.md) に定義します。`#VIDEOFILE`（`bms.videoFile`）は、譜面の先頭からすべての BGA 画像の下で繰り返し再生し、`#VIDEOf/s`・`#VIDEODLY`・`#VIDEOCOLORS` の指定を反映します。`#MOVIE`（`bms.movie`）は、静止画のベース画像の代わりに 1 回だけ再生します。どちらも [ADR 0073](./adr/0073-chart-video-headers.ja.md) に定義します。`#WAVCMD` はピッチ・百分率音量・発音時間の上限を反映します。`#EXWAVxx` は音量・左右バランス・元レートに対する周波数・`r` の再生速度を反映します。合成規則は [ADR 0024](./adr/0024-extended-bms-audio.ja.md) に定義します。[MacBeat の原仕様](http://harinezumi.s14.xrea.com/download/mbm.txt)では、ピッチの基準は 60、音量の基準は 100、コマンド `02` は 0.5 ms 単位の発音時間です。0 は原音の終端まで再生し、ループ指定ではありません。Be-Music は WAVCMD の百分率音量、EXWAV の減衰、VOLWAV、動的バス音量を掛け合わせます。WAVCMD の重複はスロット・パラメーターごとの後勝ちです。MacBeat が重複を定義していないため、これは Be-Music の規則です。EXWAV の再生音量は -10000..0 に制限し、-10000 は無音です。`BMSExWAV.volumeMillibels` と `exWAVVolumeMillibelsToLinearGain` の単位はミリベル（1/100 dB）です。`#TEXTxx` は上記の譜面テキスト表示に反映します。pomu の旧名 `#SONGxx`（`bms.songText`）は、行の順序によらず `#TEXTxx` に定義がない番号だけを補い、書き出しでは `#SONGxx` のまま出力します。`#CHANGEOPTIONxx` は対応する HI-SPEED・HIDDEN・CHANGE-HS の操作と表示系 CRAZY を実行します。他の系列は現時点で診断だけを出します。
 
 ヘッダーとオブジェクトの解釈は上の対応表と本書の制御構文の節に従います。アセットの探索は[互換仕様](./format-compat.ja.md)、ブラウザー固有の描画は[ブラウザープレイヤー仕様](./player-browser.ja.md)、ターミナル固有の描画と音声は[ターミナルプレイヤー仕様](./player-tui.ja.md)を参照してください。
 

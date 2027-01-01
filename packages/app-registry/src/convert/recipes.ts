@@ -2,10 +2,13 @@
  * The conversions the Registry runs in its Containers (docs/registry-spec.md sections 5.3 and 5.4). A recipe is a pure
  * FFmpeg argument array over two local paths: no shell, no network protocol, one audio, image or video stream in and
  * one out.
- * Its ID changes whenever its output would, so a stored result is reused only for the same recipe and source.
+ * A stored result is reused for the same recipe ID and source, whatever made it, so a recipe takes a new ID whenever its
+ * output would change, also before its first stable version (docs/versioning.md section 6). `recipes.test.ts` notices a
+ * change that keeps the ID.
  */
 
 import { PREVIEW_SECONDS } from './preview-section.ts';
+import { unknownRecipe } from './failures.ts';
 
 /**
  * The toolchain every recipe runs on: the prebuilt FFmpeg the Container image pins (`container/Dockerfile`), the LGPL
@@ -30,7 +33,7 @@ export interface ConversionRecipe {
  * its packer; not measured against it).
  */
 export const BEMUSE_OGG_RECIPE: ConversionRecipe = {
-  recipeId: 'bemuse-ogg-1',
+  recipeId: 'bemuse-ogg-0',
   toolchain: FFMPEG_TOOLCHAIN,
   outputExtension: 'ogg',
   mediaType: 'audio/ogg',
@@ -46,10 +49,11 @@ export const BEMUSE_OGG_RECIPE: ConversionRecipe = {
  * A stereo sound takes 96 kbit/s, the lower end of what Xiph recommends for stored music ("96 - 128" kbit/s,
  * wiki.xiph.org/Opus_Recommended_Settings), where Opus 1.1 scored 4.65 of 5 in the public multiformat listening
  * test of July 2014 (listening-test.coresv.net), ahead of AAC, Vorbis and MP3. A mono sound takes half, as its one
- * channel carries half of what two do (`monoBitrate`). `web-opus-1` gave every sound 128 kbit/s.
+ * channel carries half of what two do (`monoBitrate`). An earlier recipe gave every sound
+ * 128 kbit/s.
  */
 export const WEB_OPUS_RECIPE: ConversionRecipe = {
-  recipeId: 'web-opus-2',
+  recipeId: 'web-opus-0',
   toolchain: FFMPEG_TOOLCHAIN,
   outputExtension: 'opus',
   mediaType: 'audio/ogg',
@@ -61,7 +65,7 @@ export const WEB_OPUS_RECIPE: ConversionRecipe = {
  * that colour, in a lossless format LR2, beatoraja and every browser read.
  */
 export const WEB_PNG_RECIPE: ConversionRecipe = {
-  recipeId: 'web-png-1',
+  recipeId: 'web-png-0',
   toolchain: FFMPEG_TOOLCHAIN,
   outputExtension: 'png',
   mediaType: 'image/png',
@@ -74,12 +78,12 @@ export const WEB_PNG_RECIPE: ConversionRecipe = {
  * profile takes PNG. Only BMPs without alpha are converted: libwebp may change the colour under a
  * transparent pixel, and an opaque image is written without alpha, as its BMP had none. `quality` is the effort of
  * the lossless encoder, not a loss: at 100 it tries every way to encode and takes 6 to 18 times as long as at 90,
- * for files at most 1.5% smaller (`web-webp-1` did so, and a draft of 192 BMPs took minutes on quarter-vCPU instances).
+ * for files at most 1.5% smaller (an earlier recipe did so, and a draft of 192 BMPs took minutes on quarter-vCPU instances).
  * `compressionLevel` is libwebp's method: at 4 with `quality` 75 it takes about two thirds of the time it takes at 6
- * with 90 (`web-webp-2`), for files 1% to 2% larger.
+ * with 90, for files 1% to 2% larger.
  */
 export const WEB_WEBP_RECIPE: ConversionRecipe = {
-  recipeId: 'web-webp-3',
+  recipeId: 'web-webp-0',
   toolchain: FFMPEG_TOOLCHAIN,
   outputExtension: 'webp',
   mediaType: 'image/webp',
@@ -93,7 +97,7 @@ export const WEB_WEBP_RECIPE: ConversionRecipe = {
  * would play in more browsers, but the pinned LGPL build has no encoder for it but libopenh264.
  */
 export const WEB_VP9_RECIPE: ConversionRecipe = {
-  recipeId: 'web-vp9-1',
+  recipeId: 'web-vp9-0',
   toolchain: FFMPEG_TOOLCHAIN,
   outputExtension: 'webm',
   mediaType: 'video/webm',
@@ -114,10 +118,10 @@ export const SOUND_FONT_TOOLCHAIN = `${FFMPEG_TOOLCHAIN}; node v26.13.1; spessas
  * none of them plays are removed first (`keep: 'chart-notes'`), and the conversion is recorded under the font and those
  * notes (`soundFontConversionKey`). The download profile keeps the font as it was uploaded: whether KaleidBeat reads
  * an SFe bank is not known. It runs in the video Container, as a font may be far larger than a keysound and holds the
- * Container for minutes. `soundfont-sfe-vorbis-1` kept every font whole.
+ * Container for minutes. An earlier recipe kept every font whole.
  */
 export const SOUND_FONT_SFE_RECIPE: ConversionRecipe = {
-  recipeId: 'soundfont-sfe-vorbis-2',
+  recipeId: 'soundfont-sfe-vorbis-0',
   toolchain: SOUND_FONT_TOOLCHAIN,
   outputExtension: 'sfe',
   mediaType: 'application/octet-stream',
@@ -135,7 +139,7 @@ export const PREVIEW_TOOLCHAIN = `${FFMPEG_TOOLCHAIN}; node v26.13.1; @be-music/
  * (`previewConversionKey`). It runs in the video Container, which holds a whole song in memory.
  */
 export const PREVIEW_OGG_RECIPE: ConversionRecipe = {
-  recipeId: 'preview-ogg-1',
+  recipeId: 'preview-ogg-0',
   toolchain: PREVIEW_TOOLCHAIN,
   outputExtension: 'ogg',
   mediaType: 'audio/ogg',
@@ -318,6 +322,6 @@ function outputArgs(recipe: ConversionRecipe, index: number, channels: number | 
         '-y',
       ];
     default:
-      throw new Error(`No such recipe: ${recipe.recipeId}`);
+      throw unknownRecipe(recipe.recipeId);
   }
 }

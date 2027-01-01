@@ -3,8 +3,9 @@ import { checkDistributionPath, distributionPathCollisionKey } from '@be-music/r
 import { assertIntakeOpen } from '../operations/intake.ts';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import * as v from 'valibot';
-import { auditIfChangedStatement } from '../audit.ts';
+import { auditRecord } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
+import { NextChange, runChange } from '../db/change.ts';
 import { uploadParts, uploadSessions, type UploadSessionState } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { FINAL_DRAFT_STATES, loadDraftFor, type DraftRow } from './drafts.ts';
@@ -114,18 +115,20 @@ export function requireEditable(draft: DraftRow): void {
 }
 
 /**
- * The statement that moves a draft back to collecting files after its files changed: UPLOADING while any file remains,
- * DRAFT when none does. Leaving a state the old files led to (UPLOADED and later) advances the generation, so what was
- * derived from them goes stale. Runs only if the statement before it changed a row.
+ * Moves a draft back to collecting files after its files changed: UPLOADING while any file remains, DRAFT when none
+ * does. Leaving a state the old files led to (UPLOADED and later) advances the generation, so what was derived from
+ * them goes stale.
  */
-function filesChangedStatement(c: AppContext, draftId: string): D1PreparedStatement {
-  return c.env.DB.prepare(
+function filesChanged(c: AppContext, draftId: string): NextChange {
+  return new NextChange(
+    c.env.DB,
     `update drafts set
        state = case when exists (select 1 from upload_sessions where draft_id = ?1 and state <> 'aborted') then 'UPLOADING' else 'DRAFT' end,
        generation = generation + case when state in ('DRAFT', 'UPLOADING') then 0 else 1 end,
        updated_at = ?2
-     where id = ?1 and state not in ('PUBLISHED', 'YANKED') and changes() > 0`,
-  ).bind(draftId, c.get('deps').now());
+     where id = ?1 and state not in ('PUBLISHED', 'YANKED')`,
+    [draftId, c.get('deps').now()],
+  );
 }
 
 /**
@@ -173,8 +176,8 @@ export async function createUploadSession(
   const now = c.get('deps').now();
   const r2Key = `drafts/${draftId}/uploads/${id}`;
   const multipart = await bucket.createMultipartUpload(r2Key);
-  const results = await c.env.DB.batch([
-    c.env.DB.prepare(
+  const stored = await runChange(c.env.DB, {
+    change: c.env.DB.prepare(
       `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, modified_at, state, created_by_account_sub, created_at, expires_at)
        select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?13, 'open', ?8, ?9, ?10
        where (select coalesce(sum(expected_size), 0) from upload_sessions where draft_id = ?2 and state <> 'aborted' and path <> ?3) + ?7 <= ?11
@@ -195,26 +198,30 @@ export async function createUploadSession(
       UPLOAD_LIMITS.files,
       input.modifiedAt ?? null,
     ),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: 'upload.create',
-      targetId: id,
-      detail: { draftId, path: input.path, size: input.size },
-    }),
-    c.env.DB.prepare(
-      `update upload_sessions set state = 'aborted'
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'upload.create',
+        targetId: id,
+        detail: { draftId, path: input.path, size: input.size },
+      }),
+    ],
+    after: [
+      c.env.DB.prepare(
+        `update upload_sessions set state = 'aborted'
        where draft_id = ? and path = ? and state <> 'aborted' and id <> ? and exists (select 1 from upload_sessions where id = ?)`,
-    ).bind(draftId, input.path, id, id),
-    c.env.DB.prepare(
-      `update drafts set
+      ).bind(draftId, input.path, id, id),
+      c.env.DB.prepare(
+        `update drafts set
          state = 'UPLOADING',
          generation = generation + case when state in ('DRAFT', 'UPLOADING') then 0 else 1 end,
          updated_at = ?
        where id = ? and exists (select 1 from upload_sessions where id = ?)`,
-    ).bind(now, draftId, id),
-  ]);
-  if (results[0]!.meta.changes === 0) {
+      ).bind(now, draftId, id),
+    ],
+  });
+  if (!stored) {
     await multipart.abort();
     throw new Problem(
       413,
@@ -434,16 +441,20 @@ export async function completeUploadSession(
     await bucket.delete(session.r2Key);
     throw new Problem(409, 'upload-incomplete', `The file is ${size} bytes, not ${session.expectedSize}.`);
   }
-  await c.env.DB.batch([
-    c.env.DB.prepare(`update upload_sessions set state = 'completed' where id = ? and state = 'open'`).bind(sessionId),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: 'upload.complete',
-      targetId: sessionId,
-      detail: { draftId: draft.id, size },
-    }),
-  ]);
+  await runChange(c.env.DB, {
+    change: c.env.DB.prepare(`update upload_sessions set state = 'completed' where id = ? and state = 'open'`).bind(
+      sessionId,
+    ),
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'upload.complete',
+        targetId: sessionId,
+        detail: { draftId: draft.id, size },
+      }),
+    ],
+  });
   return sessionView(c, { ...session, state: 'completed' });
 }
 
@@ -452,20 +463,70 @@ export async function abortUploadSession(c: AppContext, actor: Actor, sessionId:
   const { session, draft } = await loadSessionFor(c, actor, sessionId);
   requireEditable(draft);
   if (session.state === 'aborted') return;
-  // Each statement after the first runs only if the one before it changed a row (`changes()`), so a concurrent abort
-  // records and moves nothing twice.
-  await c.env.DB.batch([
-    c.env.DB.prepare(`update upload_sessions set state = 'aborted' where id = ? and state <> 'aborted'`).bind(
+  // A concurrent abort records and moves nothing twice.
+  await runChange(c.env.DB, {
+    change: c.env.DB.prepare(`update upload_sessions set state = 'aborted' where id = ? and state <> 'aborted'`).bind(
       sessionId,
     ),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: 'upload.abort',
-      targetId: sessionId,
-      detail: { draftId: draft.id },
-    }),
-    filesChangedStatement(c, draft.id),
-  ]);
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'upload.abort',
+        targetId: sessionId,
+        detail: { draftId: draft.id },
+      }),
+    ],
+    next: filesChanged(c, draft.id),
+  });
   await discardStoredFiles(staging(c), [session]);
+}
+
+/** One request removes at most this many files, which fits the JSON body the API reads. */
+export const UPLOAD_REMOVAL_FILES = 1000;
+
+export const uploadRemovalSchema = v.strictObject({
+  uploads: v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.minLength(1), v.maxLength(UPLOAD_REMOVAL_FILES)),
+});
+
+/**
+ * Removes files of a draft in one change, which returns it to collecting files. An ID that is no upload of this draft
+ * refuses them all; one removed already is passed over.
+ */
+export async function removeUploads(
+  c: AppContext,
+  actor: Actor,
+  draftId: string,
+  ids: readonly string[],
+): Promise<void> {
+  const { draft } = await loadDraftFor(c, actor, draftId);
+  requireEditable(draft);
+  const wanted = new Set(ids);
+  const sessions = (await c.get('db').select().from(uploadSessions).where(eq(uploadSessions.draftId, draftId))).filter(
+    (session) => wanted.has(session.id),
+  );
+  if (sessions.length < wanted.size) throw notFound('The upload');
+  const removed = sessions.filter((session) => session.state !== 'aborted');
+  if (removed.length === 0) return;
+  await runChange(c.env.DB, {
+    change: c.env.DB.prepare(
+      `update upload_sessions set state = 'aborted'
+       where draft_id = ?1 and state <> 'aborted' and id in (select value from json_each(?2))
+         and exists (select 1 from drafts where id = ?1 and state not in ('PUBLISHED', 'YANKED'))`,
+    ).bind(draftId, JSON.stringify(removed.map((session) => session.id))),
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'upload.remove',
+        targetId: draftId,
+        detail: { draftId, files: removed.length },
+      }),
+    ],
+    next: filesChanged(c, draftId),
+  });
+  await discardStoredFiles(
+    staging(c),
+    removed.filter((session) => session.source === 'staging'),
+  );
 }

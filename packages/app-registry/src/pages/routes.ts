@@ -1,12 +1,14 @@
 import { browseText } from './browse-text.ts';
 import { html } from '@be-music/service-web-theme/server';
-import { readIntake, setIntake } from '../operations/intake.ts';
 import { Hono } from 'hono';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import {
+  activeUpdateId,
   createDraft,
   draftConfigSchema,
   draftView,
+  FINAL_DRAFT_STATES,
+  JOB_HELD_DRAFT_STATES,
   loadDraftFor,
   updateDraftConfig,
   type DraftConfig,
@@ -21,30 +23,35 @@ import {
   trackOfDistribution,
 } from '../drafts/add-ons.ts';
 import { ADD_ON_POLICIES, RELEASE_VISIBILITIES } from '../db/schema.ts';
+import { changeReleasePermissions, releasePermissions } from '../releases/permissions.ts';
 import { changeReleaseVisibility } from '../releases/visibility.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
+import { earlierRevisions, listMyTracks, publishedTitleOf } from '../drafts/tracks.ts';
+import { previousRoleOf } from '../drafts/rights-model.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES, termsVersionOf } from '../drafts/rights.ts';
 import { setDraftArchived } from '../drafts/archive.ts';
 import { deleteDraft } from '../drafts/delete.ts';
-import { abortUploadSession, listDraftUploads, loadUploadSession } from '../drafts/uploads.ts';
+import { listDraftUploads, removeUploads } from '../drafts/uploads.ts';
+import { carryFiles, updateChanges } from '../drafts/update-files.ts';
 import { Problem } from '../http/problem.ts';
+import { readIntake } from '../operations/intake.ts';
 import { scoreboardOrigin } from '../http/scoreboard-origin.ts';
 import { sameWork } from '../scoreboard/chartsets.ts';
-import { problemText, problemTitle } from '../http/problem-text.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
 import { issuerOf } from '../prepare/run.ts';
 import { loadPrepared, loadPrepareSummary, startPrepare } from '../prepare/start.ts';
 import { deliverOutbox } from '../api/v0-releases.ts';
-import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
+import { awaitDecision } from '../releases/automatic.ts';
+import { ReleaseHeld } from '../releases/holds.ts';
 import { publishDraft, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listPackageGrants } from '../packages/grants.ts';
 import { embedReleaseURL, releaseShareLinks } from '../browse/browse.ts';
 import { ARCHIVED_REGISTRATIONS_PATH, restoredPath } from './archive-controls.ts';
-import { adminBody } from './admin-pages.ts';
+import { mountAdminPages } from './admin-routes.ts';
 import { mountBrowsePages } from './browse-routes.ts';
 import { mountPackagePages } from './package-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
@@ -53,19 +60,32 @@ import { mountStudioPages } from './studio-routes.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
-import { CLIENT_JS, CLIENT_JS_HASH, UPLOAD_HASH_JS, UPLOAD_ZIP_JS } from './client.generated.ts';
+import {
+  EMBED_JS,
+  EMBED_JS_HASH,
+  CLIENT_JS,
+  CLIENT_JS_HASH,
+  LINK_PREVIEW_BASE64,
+  LINK_PREVIEW_PATH,
+  UPLOAD_HASH_JS,
+  UPLOAD_ZIP_JS,
+} from './client.generated.ts';
 import {
   archivedDraftsBody,
   draftBody,
+  draftPageName,
   draftFormError,
   draftPageRefreshes,
   DRAFT_RELOAD_SECONDS,
   draftsBody,
+  type AutoPublication,
   type DraftFormState,
   type DraftPageInput,
 } from './draft-pages.ts';
+import { problemBody, problemHeading, type ProblemPageInput } from './problem-page.ts';
 import { pageText } from './text.ts';
-import { pageHeaders, STUDIO_TRACKS_PATH, renderPage, TERMS_PATH } from './layout.ts';
+import { guideBody, guideLead, guideTitle } from './guide-pages.ts';
+import { GUIDE_PATH, pageHeaders, STUDIO_TRACKS_PATH, renderPage, TERMS_PATH } from './layout.ts';
 import { termsBody, termsTitle } from './terms-pages.ts';
 import {
   authorOrSignIn,
@@ -75,7 +95,9 @@ import {
   idParam,
   page,
   parse,
+  publicFrame,
   seeOther,
+  signInReturnPath,
   text,
   visibilityOf,
 } from './page-kit.ts';
@@ -117,13 +139,17 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
     const draftId = idParam(c);
     const form = await c.req.formData();
     const ids = form.getAll('upload').filter((id): id is string => typeof id === 'string' && UUID.test(id));
-    for (const id of ids) {
-      // Only this draft's files: an id from another draft is no such file here.
-      const upload = await loadUploadSession(c, author.actor, id);
-      if (upload.draftId !== draftId) throw new Problem(404, 'not-found', 'No such page.');
-      await abortUploadSession(c, author.actor, id);
-    }
+    if (ids.length > 0) await removeUploads(c, author.actor, draftId, ids);
     return seeOther(c, `/drafts/${draftId}?notice=saved`);
+  });
+
+  // An update started before files were carried over, or whose files were cleaned up, takes them on request.
+  pages.post('/drafts/:id/files/carry', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const { draft } = await loadDraftFor(c, author.actor, idParam(c));
+    await carryFiles(c, author.actor, draft);
+    return seeOther(c, `/drafts/${draft.id}`);
   });
 
   pages.post('/drafts/:id/delete', async (c) => {
@@ -159,7 +185,7 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
     if (draft.state !== 'PUBLISHED' || draft.distributionId === null) {
       throw new Problem(409, 'invalid-state', 'Only a published registration can be updated.');
     }
-    // The information and the rights settings carry over; the rights are declared again under the current terms.
+    // The information, the rights settings and the files carry over; the rights are declared again under the current terms.
     const { track, rights } = JSON.parse(draft.configJSON) as DraftConfig;
     const next = await createDraft(
       c,
@@ -170,7 +196,9 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
         config: { ...(track === undefined ? {} : { track }), ...(rights === undefined ? {} : { rights }) },
       },
       draft.addOnReleaseId,
+      { resumeUpdate: true },
     );
+    await carryFiles(c, author.actor, (await loadDraftFor(c, author.actor, next.id)).draft);
     return seeOther(c, `/drafts/${next.id}`);
   });
 }
@@ -201,10 +229,18 @@ const PAGE_GROUPS = [
   mountBrowsePages,
   mountPublisherPages,
   mountReportPages,
+  mountAuthorInformation,
+  mountAdminPages,
   mountSessionRenewed,
   mountDraftChangePages,
   mountDraftSettingsPages,
 ];
+
+/** Where a registration sent to be published stands, as its page says it. */
+function autoPublicationOf({ blocked, heldBy }: NonNullable<StoredDraftConfig['publication']>): AutoPublication {
+  if (blocked !== undefined) return blocked === 'release-taken-down' ? 'taken-down' : 'blocked';
+  return heldBy === undefined ? 'pending' : 'held';
+}
 
 /** Everything one draft's page shows, loaded for the actor. */
 async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Promise<DraftPageInput> {
@@ -243,18 +279,33 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   const trackId = draft.addOnReleaseId === null ? await trackOfDistribution(c, draft.distributionId) : null;
   // Tracks of the same work, as the Scoreboard files the charts: only a main registration names its track. Asked
   // alongside the add-on policy, so a slow Scoreboard adds no wait of its own.
-  const [trackAddOnPolicy, work] = await Promise.all([
-    trackId === null ? null : addOnPolicyOf(c.env.DB, trackId),
-    report === null || draft.addOnReleaseId !== null
-      ? undefined
-      : sameWork(
-          c.env,
-          report.charts.map((chart) => chart.chartFingerprint),
-          trackId,
-        ),
-  ]);
+  const [earlier, updateId, trackAddOnPolicy, permissions, work, changes, previousRole, publishedTitle] =
+    await Promise.all([
+      release && draft.distributionId ? earlierRevisions(c, draft.distributionId, release.revision) : [],
+      release?.state === 'published' && draft.distributionId
+        ? activeUpdateId(c, publisher.id, draft.distributionId)
+        : null,
+      trackId === null ? null : addOnPolicyOf(c.env.DB, trackId),
+      release?.state === 'published' ? releasePermissions(c, draft.id, release.id) : undefined,
+      report === null || draft.addOnReleaseId !== null
+        ? undefined
+        : sameWork(
+            c.env,
+            report.charts.map((chart) => chart.chartFingerprint),
+            trackId,
+          ),
+      draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) || JOB_HELD_DRAFT_STATES.has(draft.state)
+        ? undefined
+        : updateChanges(c, draft, report),
+      draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) ? undefined : previousRoleOf(c, draft),
+      draft.distributionId === null || view.config.track?.title
+        ? null
+        : publishedTitleOf(c.env.DB, draft.distributionId),
+    ]);
   return {
     draft: view,
+    showArchive: c.env.SHOW_REGISTRATION_ARCHIVE === 'true',
+    ...(updateId ? { updateId } : {}),
     uploads,
     ...(draft.addOnReleaseId === null
       ? {}
@@ -266,13 +317,16 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
           },
         }),
     mayPublish: mayPublish !== undefined,
-    ...(publication?.generation === view.generation
-      ? { autoPublication: publication.blocked === undefined ? ('pending' as const) : ('blocked' as const) }
-      : {}),
+    ...(publication?.generation === view.generation ? { autoPublication: autoPublicationOf(publication) } : {}),
     job,
     report,
     prepared,
     release,
+    ...(permissions === undefined ? {} : { permissions }),
+    ...(changes === undefined ? {} : { changes }),
+    ...(previousRole === undefined ? {} : { previousRole }),
+    ...(publishedTitle === null ? {} : { publishedTitle }),
+    earlier,
     ...(share === undefined ? {} : { share }),
     ...(trackAddOnPolicy === null ? {} : { trackAddOnPolicy }),
     // Be-Music Play opens only a Release it can link to: a private one is previewed before it is published.
@@ -280,7 +334,11 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
       ? { embedURL: embedReleaseURL(c, release.manifestURL) }
       : {}),
     ...(grants === undefined ? {} : { publicGranted: grants.some((grant) => grant.scope === 'public_packages') }),
-    ...(notice === 'saved' || notice === 'stale' || notice === 'restored' ? { notice } : {}),
+    ...(notice === 'saved' ||
+    notice === 'stale' ||
+    (notice === 'restored' && c.env.SHOW_REGISTRATION_ARCHIVE === 'true')
+      ? { notice }
+      : {}),
     scoreboardOrigin: scoreboardOrigin(c.env, c.req.url),
     ...(work === undefined ? {} : { sameWork: work }),
   };
@@ -320,7 +378,7 @@ async function draftSettingsForm(
     return page(
       c,
       frame,
-      input.draft.config.track?.title ?? t.untitled,
+      draftPageName(t, input),
       draftBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }),
       error.status,
     );
@@ -444,7 +502,13 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
       // A prepared draft whose preparation still holds is published now, with the visibility just sent; otherwise it
       // is prepared again and published once that finishes.
       if (publishAfterPrepare && saved.state === 'READY' && settings.config.releaseVisibility !== undefined) {
-        await publishDraft(c, author.actor, draftId, saved.generation, settings.config.releaseVisibility);
+        try {
+          await publishDraft(c, author.actor, draftId, saved.generation, settings.config.releaseVisibility);
+        } catch (error) {
+          // It is saved, and waits as one whose preparation just ended does; its page says for what.
+          if (!(error instanceof ReleaseHeld)) throw error;
+          await awaitDecision(c.env.DB, draftId, saved.generation, error, c.get('deps').now());
+        }
         deliverOutbox(c);
       }
     });
@@ -507,12 +571,25 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
   });
 }
 
-/**
- * The author pages (docs/registry-spec.md section 3.1), rendered on the server; the only script is the upload. Forms
- * post to the same paths the pages live under and call the same operations as the API, with its checks.
- */
-export function createPages() {
-  const pages = new Hono<AppEnv>();
+/** The picture of every link preview, named after its content. */
+function mountLinkPreviewPicture(pages: Hono<AppEnv>) {
+  pages.get(LINK_PREVIEW_PATH, (c) =>
+    c.body(
+      Uint8Array.from(atob(LINK_PREVIEW_BASE64), (character) => character.charCodeAt(0)),
+      200,
+      {
+        'content-type': 'image/png',
+        'cache-control': 'public, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      },
+    ),
+  );
+}
+
+function mountPageAvailability(pages: Hono<AppEnv>) {
+  for (const path of [ARCHIVED_REGISTRATIONS_PATH, '/drafts/:id/archive', '/drafts/:id/restore']) {
+    pages.use(path, async (c, next) => (c.env.SHOW_REGISTRATION_ARCHIVE === 'true' ? next() : c.notFound()));
+  }
 
   // Keep the published table files available to existing clients while hiding the HTML pages and forms.
   for (const path of ['/courses/*', '/difficulty-tables/*', '/tables/*', '/studio/courses', '/studio/tables']) {
@@ -522,7 +599,42 @@ export function createPages() {
       return c.notFound();
     });
   }
+}
 
+/** The pages that explain publishing here: the guide for authors and the terms an upload is made under. */
+function mountAuthorInformation(pages: Hono<AppEnv>) {
+  // Public: an author reads it before deciding whether to publish here.
+  pages.get(GUIDE_PATH, async (c) => {
+    const [actor, intake] = await Promise.all([currentActor(c).catch(() => null), readIntake(c.env.DB)]);
+    const frame = await frameFor(c, actor);
+    return page(
+      c,
+      publicFrame(c, frame, { path: GUIDE_PATH, description: guideLead(frame.locale), listed: true }),
+      guideTitle(frame.locale),
+      guideBody(frame.locale, { intakePaused: intake.paused }),
+    );
+  });
+
+  // What an upload agrees to; public, so it can be read before signing in.
+  pages.get(TERMS_PATH, async (c) => {
+    const frame = await frameFor(c, await currentActor(c));
+    return page(
+      c,
+      publicFrame(c, frame, { path: TERMS_PATH, description: '', listed: true }),
+      termsTitle(frame.locale),
+      termsBody(frame.locale, termsVersionOf(c)),
+    );
+  });
+}
+
+/**
+ * The author pages (docs/registry-spec.md section 3.1), rendered on the server; the only script is the upload. Forms
+ * post to the same paths the pages live under and call the same operations as the API, with its checks.
+ */
+export function createPages() {
+  const pages = new Hono<AppEnv>();
+
+  mountPageAvailability(pages);
   pages.get('/assets/upload-zip.js', (c) =>
     c.body(UPLOAD_ZIP_JS, 200, {
       'content-type': 'text/javascript; charset=utf-8',
@@ -538,6 +650,16 @@ export function createPages() {
     }),
   );
 
+  pages.get('/assets/embed.js', (c) =>
+    c.body(EMBED_JS, 200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      // The page asks for it by content hash (`?v=`), so a deployed change is fetched at once.
+      'cache-control': c.req.query('v') === EMBED_JS_HASH ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'x-content-type-options': 'nosniff',
+    }),
+  );
+
+  mountLinkPreviewPicture(pages);
   pages.get('/assets/client.js', (c) =>
     c.body(CLIENT_JS, 200, {
       'content-type': 'text/javascript; charset=utf-8',
@@ -553,15 +675,19 @@ export function createPages() {
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
     const context = frame.context;
-    const drafts = await listMyDrafts(c, author.actor, { publisherId: context?.current.id, includePublication: true });
+    const cursor = c.req.query('cursor') || undefined;
+    const list = await listMyTracks(c, author.actor, { publisherId: context?.current.id, cursor });
     const notice = c.req.query('notice');
-    const archivedId = c.req.query('archived');
+    const showArchive = c.env.SHOW_REGISTRATION_ARCHIVE === 'true';
+    const archivedId = showArchive ? c.req.query('archived') : undefined;
     const input = {
       issuer: c.env.AUTH_ISSUER,
       context,
-      drafts,
+      showArchive,
+      list,
+      cursor: list.paged ? cursor : undefined,
       termsVersion: termsVersionOf(c),
-      ...(notice === 'deleted' || notice === 'restored' ? { notice } : {}),
+      ...(notice === 'deleted' || (showArchive && notice === 'restored') ? { notice } : {}),
       ...(archivedId !== undefined && UUID.test(archivedId) ? { archivedId } : {}),
     } as const;
     return page(c, frame, browseText(frame.locale).mine.tracks, draftsBody(frame.locale, input));
@@ -581,12 +707,6 @@ export function createPages() {
     return page(c, frame, pageText(frame.locale).archive.list, body);
   });
 
-  // What an upload agrees to; public, so it can be read before signing in.
-  pages.get(TERMS_PATH, async (c) => {
-    const frame = await frameFor(c, await currentActor(c));
-    return page(c, frame, termsTitle(frame.locale), termsBody(frame.locale, termsVersionOf(c)));
-  });
-
   pages.get('/drafts/:id', async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
@@ -594,12 +714,7 @@ export function createPages() {
     const input = await draftPageInput(c, actor, idParam(c));
     const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: DRAFT_RELOAD_SECONDS } : {});
     const t = pageText(frame.locale);
-    return page(
-      c,
-      frame,
-      input.draft.config.track?.title ?? t.untitled,
-      draftBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }),
-    );
+    return page(c, frame, draftPageName(t, input), draftBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }));
   });
 
   pages.post('/drafts/:id/prepare', async (c) => {
@@ -639,7 +754,53 @@ export function createPages() {
     const release = await releaseOfDraft(c, draftId);
     if (release === null || release.id !== text(form, 'releaseId'))
       throw new Problem(404, 'not-found', 'No such page.');
-    await changeReleaseVisibility(c, author.actor, release.id, visibilityOf(form, RELEASE_VISIBILITIES));
+    const visibility = visibilityOf(form, RELEASE_VISIBILITIES);
+    const combined = visibility === 'public' && text(form, 'editPublicSettings') === 'yes';
+    const policy = ADD_ON_POLICIES.find((item) => item === text(form, 'addOnPolicy'));
+    if (combined && form.has('addOnPolicy')) {
+      const { draft } = await loadDraftFor(c, author.actor, draftId);
+      if (!policy || draft.addOnReleaseId !== null) throw new Problem(422, 'invalid-body', 'Invalid add-on policy.');
+    }
+    await changeReleaseVisibility(
+      c,
+      author.actor,
+      release.id,
+      visibility,
+      combined
+        ? {
+            publicPackageAllowed: text(form, 'publicPackageAllowed') === 'yes',
+            ...(policy ? { addOnPolicy: policy } : {}),
+          }
+        : undefined,
+    );
+    deliverOutbox(c);
+    return seeOther(c, `/drafts/${draftId}?notice=saved`);
+  });
+
+  pages.post('/drafts/:id/permissions', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    const release = await releaseOfDraft(c, draftId);
+    if (release === null || release.id !== text(form, 'releaseId'))
+      throw new Problem(404, 'not-found', 'No such page.');
+    const uses = new Set(form.getAll('uses'));
+    try {
+      const { jobId } = await changeReleasePermissions(c, author.actor, release.id, {
+        uses: {
+          originalDownload: uses.has('originalDownload'),
+          bemuseDistribution: uses.has('bemuseDistribution'),
+        },
+        termsVersion: text(form, 'termsVersion') ?? '',
+      });
+      if (jobId !== null) dispatchJob(c, jobId);
+    } catch (error) {
+      // The release or the terms changed since the page was read: it comes back as it is now.
+      const stale = error instanceof Problem && ['generation-mismatch', 'terms-changed'].includes(error.code);
+      if (!stale) throw error;
+      return seeOther(c, `/drafts/${draftId}?notice=stale`);
+    }
     deliverOutbox(c);
     return seeOther(c, `/drafts/${draftId}?notice=saved`);
   });
@@ -656,42 +817,6 @@ export function createPages() {
     await yankRelease(c, author.actor, release.id, undefined);
     deliverOutbox(c);
     return seeOther(c, `/drafts/${draftId}?notice=saved`);
-  });
-
-  // The moderators' queue (section 10.1); anyone else finds no such page.
-  pages.get('/admin', async (c) => {
-    const actor = await currentActor(c);
-    if (!isModerator(c.env, actor)) throw new Problem(404, 'not-found', 'No such page.');
-    const frame = await frameFor(c, actor);
-    return page(
-      c,
-      frame,
-      pageText(frame.locale).admin.heading,
-      adminBody(frame.locale, await listReports(c, {}), await readIntake(c.env.DB)),
-    );
-  });
-
-  pages.post('/admin/intake', async (c) => {
-    const actor = await requireModerator(c);
-    const form = await c.req.formData();
-    const reason = text(form, 'reason');
-    await setIntake(c, actor, {
-      paused: text(form, 'paused') === 'true',
-      ...(reason === undefined ? {} : { reason: reason.slice(0, 500) }),
-    });
-    return seeOther(c, '/admin');
-  });
-
-  pages.post('/admin/reports/:id/decision', async (c) => {
-    const actor = await requireModerator(c);
-    const form = await c.req.formData();
-    const input = parse(decisionSchema, {
-      decision: text(form, 'decision') ?? '',
-      ...(text(form, 'note') === undefined ? {} : { note: text(form, 'note') }),
-    });
-    await decideReport(c, actor, idParam(c), input);
-    deliverOutbox(c);
-    return seeOther(c, '/admin');
   });
 
   pages.post('/jobs/:id/cancel', async (c) => {
@@ -713,39 +838,17 @@ export function createPages() {
   return pages;
 }
 
-/**
- * A problem on a page, as a page: what the problem's code means in the page's language, then the API's own detail and
- * issues, the code and the request ID, for a report.
- */
+/** A problem on a page, as a page (src/pages/problem-page.ts). */
 export async function problemPage(c: AppContext, problem: Problem): Promise<Response> {
-  const frame = await frameFor(c, await currentActor(c).catch(() => null));
-  const title = problemTitle(frame.locale, problem.status);
-  const explanation = problemText(frame.locale, problem.code) ?? problem.message;
-  const t = pageText(frame.locale);
-  return page(
-    c,
-    frame,
-    title,
-    html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${title}</h1>
-      <p data-problem-text>${explanation}</p>
-      ${
-        explanation === problem.message && problem.issues === undefined
-          ? ''
-          : html`<div class="text-muted-foreground text-sm" data-problem-detail>
-              <p lang="en">${problem.message}</p>
-              ${
-                problem.issues === undefined
-                  ? ''
-                  : html`<ul lang="en">
-                      ${problem.issues.map((issue) => html`<li><code>${issue.path}</code> ${issue.message}</li>`)}
-                    </ul>`
-              }
-            </div>`
-      }
-      <p class="text-muted-foreground text-sm"><code>${problem.code}</code> · ${c.get('requestId')}</p>
-      <p><a href=${STUDIO_TRACKS_PATH}>${t.back}</a></p>
-    </div>`,
-    problem.status,
-  );
+  const actor = await currentActor(c).catch(() => null);
+  const frame = await frameFor(c, actor);
+  const from = signInReturnPath(c);
+  const input: ProblemPageInput = {
+    problem,
+    requestId: c.get('requestId'),
+    ...(c.req.method === 'GET' || c.req.method === 'HEAD' ? { path: from } : { path: undefined, sentFrom: from }),
+    signedIn: actor !== null,
+    scripted: frame.clientScript !== undefined,
+  };
+  return page(c, frame, problemHeading(frame.locale, input), problemBody(frame.locale, input), problem.status);
 }

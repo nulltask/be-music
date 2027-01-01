@@ -288,7 +288,9 @@ describe('scan', () => {
     const throwing = async () => {
       throw new Error('D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window.');
     };
-    expect(await runJob(registry.scanRunner, { scan: throwing, prepare: throwing }, jobId)).toBe('retry');
+    expect(await runJob(registry.scanRunner, { scan: throwing, prepare: throwing, permissions: throwing }, jobId)).toBe(
+      'retry',
+    );
     expect(await json(await registry.request(`/v0/jobs/${jobId}`, { as: 'scan-hal' }))).toMatchObject({
       state: 'queued',
       attempts: 1,

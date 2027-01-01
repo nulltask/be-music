@@ -2,6 +2,7 @@ import { resolveChart, resolveLandmineDamage, resolveLandmineDamageBase } from '
 import { collectBmsonExtraFields, type JSONFields } from '@be-music/chart-source';
 import { resolveChartLongNoteMode } from '@be-music/chart-model';
 import {
+  createBmsonLinePulses,
   createBeatResolver,
   isInvisibleNoteChannel,
   isLandmineChannel,
@@ -23,7 +24,7 @@ import {
   LRX_TICKS_PER_BEAT,
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BmsonBPMEventEntry,
   type BmsonBGAEvent,
   type BmsonBGASequence,
@@ -36,7 +37,6 @@ import {
 import { normalizeSortedUniqueNonNegativeIntegers } from '@be-music/shared-utils/core';
 import { areBmsonChartsEquivalent } from './equivalence.ts';
 import { convertBmsBGAToBmson } from './bga-export.ts';
-import { chartTotalForOutput } from './chart-total.ts';
 import type { ChartExportDiagnosticHandler } from './diagnostics.ts';
 import { reportLosses } from './losses.ts';
 import type { BmsonStringifyOptions } from './options.ts';
@@ -53,8 +53,7 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
       );
     json = packed;
   }
-  if (intrinsicWAVGains(json).length)
-    throw new RangeError('Intrinsic WAV gain cannot be represented by bmson; export Be-Music JSON.');
+  if (intrinsicWAVGains(json).length) throw new RangeError('bmson cannot write the gain of a WAV slot.');
   const resolution = resolveBmsonResolutionForOutput(json, options);
   const sourceResolution = resolveBmsonSourceResolution(json);
   const indent = options.indent ?? 2;
@@ -89,7 +88,7 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
     xMap,
     // Honor `#BASE 62` so a chart whose `event.value` is a case-sensitive lowercase ID resolves to the right sample /
     // BPM / STOP slot when re-emitted as bmson.
-    idBase: resolveBMSBase(json),
+    idBase: resolveIdBase(json),
   });
   const { soundChannels, keyChannels, mineChannels } = objects;
   addFieldOnlyBmsonChannels(json, objects, conditionalWAVKeys);
@@ -365,11 +364,11 @@ function pushBmsonOutputSoundNote(
   if (longNoteEndBeat !== undefined && longNoteEndBeat > beat && length === 0)
     throw new RangeError('The long note collapses at the output pulse grid; choose a higher resolution.');
   const continuation = event.bmson?.c === true;
-  // beatoraja bmson extension — per-note long-note type rides along only on actual long notes.
+  // beatoraja bmson extension — per-note long-note type rides along only on actual long notes. In a BMS chart the end
+  // object may name it, and a long note of a stitched chart may keep the mode of its stage.
+  const ownType = event.bmson?.t ?? bmsLongNotes.startToMode.get(event) ?? event.prepared?.lnMode;
   const longNoteType =
-    length > 0 && typeof event.bmson?.t === 'number' && BMSON_LONG_NOTE_TYPES.has(event.bmson.t)
-      ? event.bmson.t
-      : undefined;
+    length > 0 && typeof ownType === 'number' && BMSON_LONG_NOTE_TYPES.has(ownType) ? ownType : undefined;
 
   let slot = objects.soundChannels.get(key);
   if (slot === undefined) {
@@ -436,7 +435,7 @@ function pushBmsonOutputTimingEvent(
   }
   if (channel === 'SC') {
     // beatoraja's `scroll_events` extension carries `#SCROLLxx` rates as they are.
-    const rate = json.bms.scroll[normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson')];
+    const rate = json.resources.scroll[normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson')];
     if (typeof rate === 'number' && Number.isFinite(rate)) {
       objects.scrollEvents.push({ ...collectBmsonExtraFields(event.bmson?.extraFields, 'scroll'), y, rate });
     }
@@ -516,9 +515,8 @@ function createPreservedBmsonDocumentForOutput(json: BeMusicJSON, resolution: nu
   if (typeof json.bmson.version === 'string' && json.bmson.version.length > 0) {
     document.version = json.bmson.version;
   }
-  if (json.bmson.barlinesSuppressed === true) document.lines = [];
-  else if (json.preservation.bmson.lines.length > 0) {
-    document.lines = mapBmsonLineValues(json.preservation.bmson.lines, json.bmson.lineExtraFields);
+  if (json.bmson.barLines !== undefined) {
+    document.lines = mapBmsonLineValues(createBmsonLinePulses(json, resolution), json.bmson.lineExtraFields);
   }
   if (json.preservation.bmson.bpmEvents.length > 0) {
     document.bpm_events = json.preservation.bmson.bpmEvents.map(mapBmsonBPMEventForOutput);
@@ -541,20 +539,21 @@ function createPreservedBmsonDocumentForOutput(json: BeMusicJSON, resolution: nu
 }
 
 function createPreservedBmsonInfoForOutput(json: BeMusicJSON, resolution: number): Record<string, unknown> {
+  const { metadata } = json;
   const info = json.bmson.info;
   const output: Record<string, unknown> = { ...collectBmsonExtraFields(info.extraFields, 'info') };
 
-  if (typeof info.title === 'string') {
-    output.title = info.title;
+  if (typeof metadata.title === 'string') {
+    output.title = metadata.title;
   }
-  if (typeof info.subtitle === 'string') {
-    output.subtitle = info.subtitle;
+  if (typeof metadata.subtitle === 'string') {
+    output.subtitle = metadata.subtitle;
   }
-  if (typeof info.artist === 'string') {
-    output.artist = info.artist;
+  if (typeof metadata.artist === 'string') {
+    output.artist = metadata.artist;
   }
-  if (typeof info.genre === 'string') {
-    output.genre = info.genre;
+  if (typeof metadata.genre === 'string') {
+    output.genre = metadata.genre;
   }
   if (Array.isArray(info.subartists)) {
     output.subartists = info.subartists.filter((item) => typeof item === 'string');
@@ -562,39 +561,23 @@ function createPreservedBmsonInfoForOutput(json: BeMusicJSON, resolution: number
   if (typeof info.chartName === 'string') {
     output.chart_name = info.chartName;
   }
-  if (typeof info.level === 'number') {
-    output.level = info.level;
+  if (typeof metadata.playLevel === 'number') {
+    output.level = metadata.playLevel;
   }
-  if (typeof info.initBPM === 'number') {
-    output.init_bpm = info.initBPM;
-  }
+  output.init_bpm = metadata.bpm;
   if (typeof info.modeHint === 'string') {
     output.mode_hint = info.modeHint;
   }
-  if (typeof info.judgeRank === 'number') {
-    output.judge_rank = info.judgeRank;
+  if (metadata.rank !== undefined) {
+    output.judge_rank = metadata.rank.value;
   }
-  if (typeof info.lnType === 'number' && BMSON_LONG_NOTE_TYPES.has(info.lnType)) {
-    output.ln_type = info.lnType;
+  if (metadata.lnMode !== undefined && BMSON_LONG_NOTE_TYPES.has(metadata.lnMode)) {
+    output.ln_type = metadata.lnMode;
   }
-  if (typeof info.total === 'number') {
-    output.total = info.total;
+  if (metadata.total !== undefined) {
+    output.total = metadata.total.value;
   }
-  if (typeof info.backImage === 'string') {
-    output.back_image = info.backImage;
-  }
-  if (typeof info.eyecatchImage === 'string') {
-    output.eyecatch_image = info.eyecatchImage;
-  }
-  if (typeof info.titleImage === 'string') {
-    output.title_image = info.titleImage;
-  }
-  if (typeof info.bannerImage === 'string') {
-    output.banner_image = info.bannerImage;
-  }
-  if (typeof info.previewMusic === 'string') {
-    output.preview_music = info.previewMusic;
-  }
+  Object.assign(output, bmsonFilesForOutput(json));
   if (typeof info.resolution === 'number') {
     output.resolution = info.resolution;
   } else {
@@ -687,17 +670,17 @@ function createBmsonInfoForOutput(
   modeHint: string,
   report?: ChartExportDiagnosticHandler,
 ): Record<string, unknown> {
+  const { metadata } = json;
   const info = json.bmson.info;
-  const metadataPlayLevel = resolveBmsonCompatiblePlayLevel(json.metadata.playLevel);
   const output: Record<string, unknown> = {
     ...collectBmsonExtraFields(info.extraFields, 'info'),
-    title: info.title ?? json.metadata.title ?? '',
-    subtitle: info.subtitle ?? json.metadata.subtitle ?? '',
-    artist: info.artist ?? json.metadata.artist ?? '',
-    genre: info.genre ?? json.metadata.genre ?? '',
-    level: typeof info.level === 'number' ? info.level : (metadataPlayLevel ?? 0),
+    title: metadata.title ?? '',
+    subtitle: metadata.subtitle ?? '',
+    artist: metadata.artist ?? '',
+    genre: metadata.genre ?? '',
+    level: resolveBmsonCompatiblePlayLevel(metadata.playLevel) ?? 0,
     // A chart cannot start at a negative BPM, which runs the time of a BMS chart backwards; a reader refuses it.
-    init_bpm: typeof info.initBPM === 'number' ? info.initBPM : Math.abs(json.metadata.bpm),
+    init_bpm: Math.abs(metadata.bpm),
     mode_hint: modeHint,
     resolution,
   };
@@ -721,7 +704,7 @@ function createBmsonInfoForOutput(
   if (judgeRank !== undefined) {
     output.judge_rank = judgeRank;
   }
-  const total = chartTotalForOutput(json);
+  const { total } = metadata;
   if (total?.unit === 'percent') {
     output.total = total.value;
   } else if (total !== undefined && total.value > 0) {
@@ -731,18 +714,22 @@ function createBmsonInfoForOutput(
     });
   }
 
-  // Another format's chart has these in `metadata` and `#PREVIEW` only; an empty header there names no file.
-  const files = {
-    back_image: info.backImage ?? (json.metadata.backBMP || undefined),
-    eyecatch_image: info.eyecatchImage ?? (json.metadata.stageFile || undefined),
-    title_image: info.titleImage ?? (json.metadata.titleImage || undefined),
-    banner_image: info.bannerImage ?? (json.metadata.banner || undefined),
-    preview_music: info.previewMusic ?? (json.bms.preview || undefined),
-  };
-  for (const [field, name] of Object.entries(files)) {
-    if (typeof name === 'string') output[field] = name;
-  }
+  return Object.assign(output, bmsonFilesForOutput(json));
+}
 
+/** The files `info` names. An empty BMS header names none, where a bmson field that says so is kept. */
+function bmsonFilesForOutput({ sourceFormat, metadata }: BeMusicJSON): Record<string, string> {
+  const files = {
+    back_image: metadata.backBMP,
+    eyecatch_image: metadata.stageFile,
+    title_image: metadata.titleImage,
+    banner_image: metadata.banner,
+    preview_music: metadata.preview,
+  };
+  const output: Record<string, string> = {};
+  for (const [field, name] of Object.entries(files)) {
+    if (name || (name === '' && sourceFormat === 'bmson')) output[field] = name;
+  }
   return output;
 }
 
@@ -760,30 +747,20 @@ function createBmsonInfoForOutput(
 const BMS_RANK_TO_BMSON_JUDGE_RANK = [33, 67, 100, 133, 167] as const;
 
 /**
- * bmson `info.judge_rank` shares `#DEFEXRANK`'s unit (100 = NORMAL), while BMS `#RANK` — `metadata.rank` on any
- * non-bmson chart — is a 0..4 rank index, so writing it verbatim turned `#RANK 2` into a 2 % window. Resolution order:
- * `bmson.info.judge_rank` as authored; for a bmson source, `metadata.rank` (the parser mirrors `judge_rank` there);
- * otherwise a positive `#DEFEXRANK` verbatim, then an integer `#RANK 0..4` through
- * {@link BMS_RANK_TO_BMSON_JUDGE_RANK}. beatoraja judges any other `#RANK` (out of range or fractional) as NORMAL, so
- * the field is left out and the bmson default (100 = NORMAL) applies.
+ * bmson `info.judge_rank` shares `#DEFEXRANK`'s unit (100 = NORMAL), while BMS `#RANK` is a 0..4 rank index, so writing it
+ * verbatim turned `#RANK 2` into a 2 % window. As in play, a positive `#DEFEXRANK` comes first; a rank in percent is
+ * written as it is, and an integer `#RANK 0..4` through {@link BMS_RANK_TO_BMSON_JUDGE_RANK}. beatoraja judges any other
+ * `#RANK` (out of range or fractional) as NORMAL, so the field is left out and the bmson default (100 = NORMAL) applies.
  */
 function resolveBmsonJudgeRankForOutput(json: BeMusicJSON): number | undefined {
-  const authored = json.bmson.info.judgeRank;
-  if (typeof authored === 'number' && Number.isFinite(authored)) {
-    return authored;
-  }
-  const rank = json.metadata.rank;
-  if (json.sourceFormat === 'bmson') {
-    return typeof rank === 'number' && Number.isFinite(rank) ? rank : undefined;
-  }
   const defExRank = json.bms.defExRank;
-  if (typeof defExRank === 'number' && Number.isFinite(defExRank) && defExRank > 0) {
+  if (json.sourceFormat !== 'bmson' && defExRank !== undefined && Number.isFinite(defExRank) && defExRank > 0) {
     return defExRank;
   }
-  if (typeof rank === 'number' && Number.isInteger(rank) && rank >= 0 && rank < BMS_RANK_TO_BMSON_JUDGE_RANK.length) {
-    return BMS_RANK_TO_BMSON_JUDGE_RANK[rank];
-  }
-  return undefined;
+  const { rank } = json.metadata;
+  if (rank?.unit === 'percent') return rank.value;
+  // Any other index is no entry of the table.
+  return rank === undefined ? undefined : BMS_RANK_TO_BMSON_JUDGE_RANK[rank.value];
 }
 
 /** Reports the notes that bmson cannot hold where a long note of their lane reaches them. */
@@ -925,34 +902,18 @@ function normalizeBmsonSubartistsForOutput(value: string[] | undefined): string[
 }
 
 function resolveBmsonLinesForOutput(json: BeMusicJSON, resolution: number): number[] {
-  if (json.bmson.barlinesSuppressed === true) return [];
-  const sourceResolution = resolveBmsonSourceResolution(json);
-  const { lines } = json.preservation.bmson;
-  if (lines.length > 0 && doBmsonLinesMatchMeasures(lines, sourceResolution, json.measures)) {
+  const { barLines } = json.bmson;
+  if (barLines === 0) return [];
+  // The last line gives its measure no length, so an edited chart may need more lines than it had.
+  if (barLines !== undefined && json.measures.every(({ index, length }) => index + 1 < barLines || length === 1)) {
+    const sourceResolution = resolveBmsonSourceResolution(json);
+    const lines = createBmsonLinePulses(json, sourceResolution);
     return normalizeBmsonLines(rescaleBmsonLines(lines, sourceResolution, resolution));
   }
   return createDefaultBmsonLines(json, resolution);
 }
 
-/** Whether preserved bar lines still give the chart's measure lengths, which an edit may have changed since. */
-function doBmsonLinesMatchMeasures(
-  lines: number[],
-  sourceResolution: number,
-  measures: BeMusicJSON['measures'],
-): boolean {
-  const sorted = normalizeBmsonLines(lines);
-  const ticksPerMeasure = Math.max(1, Math.floor(sourceResolution * 4));
-  const lengths = new Map(measures.map((measure) => [measure.index, measure.length]));
-  const last = Math.max(sorted.length - 2, ...lengths.keys());
-  for (let index = 0; index <= last; index += 1) {
-    // Past the last line every measure is a 4/4 one, which the parser leaves out of `measures`.
-    const ticks = index + 1 < sorted.length ? sorted[index + 1]! - sorted[index]! : ticksPerMeasure;
-    if (Math.abs(ticks / ticksPerMeasure - (lengths.get(index) ?? 1)) > 1e-9) return false;
-  }
-  return true;
-}
-
-/** Preserved barlines use the normalized source resolution (240 when absent), just like notes and BGA cues. */
+/** The bar lines are in pulses of the normalized source resolution (240 when absent), just like notes and BGA cues. */
 function rescaleBmsonLines(lines: number[], sourceResolution: number, resolution: number): number[] {
   if (sourceResolution === resolution) return lines;
   const scale = resolution / sourceResolution;
@@ -1108,6 +1069,8 @@ export const LRX_LONG_NOTE_TYPE = 2;
 interface BMSLongNotesForBmsonOutput {
   /** Start event → beat of its end. */
   startToEndBeat: Map<BeMusicEvent, number>;
+  /** Start event → the mode its `#CNOBJ`, `#HCNOBJ` or `#HLNOBJ` end names. */
+  startToMode: ReadonlyMap<BeMusicEvent, number>;
   /** End objects and `#LNTYPE 2` continuations, which belong to the note that starts them. */
   endEvents: Set<BeMusicEvent>;
 }
@@ -1129,7 +1092,7 @@ function resolveBMSLongNotesForBmsonOutput(json: BeMusicJSON): BMSLongNotesForBm
   for (const event of legacy.suppressedTriggerEvents) {
     endEvents.add(event);
   }
-  return { startToEndBeat, endEvents };
+  return { startToEndBeat, startToMode: lnobj.startToMode, endEvents };
 }
 
 /**
@@ -1141,19 +1104,19 @@ function resolveMineDamageForBmsonOutput(json: BeMusicJSON, event: BeMusicEvent,
 }
 
 /**
- * bmson `info.ln_type`: the authored `bmson.info.lnType`, else the effective BMS mode (`#LNMODE` or HDX LONGMODE) — both use 1 = LN, 2 = CN, 3 = HCN, 4 = HLN. The long notes of an LRX chart are CN.
+ * bmson `info.ln_type`: the mode the chart names, else that of a BMS chart's HDX LONGMODE where it is not LN. The long
+ * notes of an LRX chart are CN.
  */
 function resolveBmsonLNTypeForOutput(json: BeMusicJSON): number | undefined {
-  const authored = json.bmson.info.lnType;
-  if (typeof authored === 'number' && BMSON_LONG_NOTE_TYPES.has(authored)) {
-    return authored;
+  const { lnMode } = json.metadata;
+  if (lnMode !== undefined && BMSON_LONG_NOTE_TYPES.has(lnMode)) {
+    return lnMode;
   }
   if (json.sourceFormat === 'lrx' && json.events.some((event) => (event.lrx?.length ?? 0) > 0)) {
     return LRX_LONG_NOTE_TYPE;
   }
   const effective = json.sourceFormat === 'bms' ? resolveChartLongNoteMode(json) : undefined;
-  const lnMode = effective === 2 || effective === 3 || effective === 4 ? effective : json.bms.lnMode;
-  return typeof lnMode === 'number' && BMSON_LONG_NOTE_TYPES.has(lnMode) ? lnMode : undefined;
+  return effective === 1 ? undefined : effective;
 }
 
 /**

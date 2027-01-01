@@ -335,11 +335,11 @@ test.describe('select bars on the beatoraja family', () => {
 
 test('built-in Library and Level folders keep separate sort choices', async ({ player }) => {
   await openWithLibrary(player);
-  await player.openPath(['Library']);
+  await player.openPath(['Library', 'All tracks']);
   await FAMILIES[0]!.setList(player, 'sort', 'TITLE');
   const level = await player.openPath(['Level', '2']);
   expect(level.cursor?.list?.sort).toBe('OFF');
   await FAMILIES[0]!.setList(player, 'sort', 'LEVEL');
-  expect((await player.openPath(['Library'])).cursor?.list?.sort).toBe('TITLE');
+  expect((await player.openPath(['Library', 'All tracks'])).cursor?.list?.sort).toBe('TITLE');
   expect((await player.openPath(['Level', '2'])).cursor?.list?.sort).toBe('LEVEL');
 });

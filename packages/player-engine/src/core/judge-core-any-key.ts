@@ -1,7 +1,9 @@
 import { anyKeyRouteKeys, preferAnyKeyCandidate, type AnyKeyCandidate } from './any-key.ts';
-import { awaitsConditionalBlock, nextConditionalBlock } from './conditional-play.ts';
+import { awaitedConditionalBlock, awaitsConditionalBlock, nextConditionalBlock } from './conditional-play.ts';
+import { waitToJudge } from './judge-core-advance.ts';
 import { reopenRetiredLandmines } from './judge-core-mines.ts';
 import {
+  awaitsBranchOnLanes,
   forEachReachableNote,
   handleLanePress,
   handleLaneRelease,
@@ -9,9 +11,10 @@ import {
   startWaiting,
   type LanePressInput,
 } from './judge-core-press.ts';
-import { resolveMissDeadlineUs, toJudgeClock, toJudgeUs, waitForBlock } from './judge-core-score.ts';
+import { resolveMissDeadlineUs, toJudgeClock } from './judge-core-score.ts';
 import type { JudgeCoreEffectSink, JudgeCoreInput, JudgeCoreState } from './judge-core-types.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** Judgment-core input handling under ANY KEY (#751): the lane each press is routed to, and its release. */
 
@@ -22,7 +25,10 @@ export interface AnyKeyPressRoute {
   /** The lane of {@link note}, or the keys' own lanes when the press reaches none. */
   readonly channels: ReadonlySet<string>;
   readonly note: TimedPlayableNote | undefined;
-  /** A `#CONDITIONAL` block ahead decides the lane: route the press again once it has picked its branch. */
+  /**
+   * A `#CONDITIONAL` block ahead decides the lane, or what the press does there: route the press again once it has
+   * picked its branch. The replay says only that a press waited, so there is one way to wait.
+   */
   readonly undecided: boolean;
 }
 
@@ -38,7 +44,8 @@ function nearest(candidates: readonly NoteCandidate[]): NoteCandidate | undefine
  * Routes an ANY KEY press on `channels` at chart second `nowSec`: to the lane of the nearest unjudged note it reaches
  * on any lane but an auto-played one or one whose long note is still held. The route is undecided while a note a
  * `#CONDITIONAL` block ahead can still bring into play may be the nearest one, or while an earlier press waits and may
- * take the note, unless the note in play would be missed by then. Reads the state only.
+ * take the note, unless the note in play would be missed by then. It is undecided too while the press would wait on the
+ * lane ({@link awaitsBranchOnLanes}). Reads the state only.
  */
 export function resolveAnyKeyPressRoute(
   state: JudgeCoreState,
@@ -73,10 +80,10 @@ export function resolveAnyKeyPressRoute(
   const leaves = best !== undefined && awaitsConditionalBlock(conditional, conditionalCursor, best.note);
   const undecided =
     waits || (bestAwaited !== undefined && (best === undefined || leaves || preferAnyKeyCandidate(best, bestAwaited)));
-  const decidedUs = toJudgeUs(
+  const decidedUs = toMicroseconds(
     bestAwaited === undefined || waits
       ? nextBlock.seconds
-      : conditional!.blocks[bestAwaited.note.event.conditional!.block]!.seconds,
+      : conditional!.blocks[awaitedConditionalBlock(conditional, conditionalCursor, bestAwaited.note)!]!.seconds,
   );
   if (undecided && (best === undefined || resolveMissDeadlineUs(config, best.note) >= decidedUs)) {
     // The nearest note no earlier press sounded for is the one to sound now.
@@ -88,14 +95,15 @@ export function resolveAnyKeyPressRoute(
       undecided: true,
     };
   }
-  return { channels: best === undefined ? channels : new Set([best.channel]), note: best?.note, undecided: false };
+  const routed = best === undefined ? channels : new Set([best.channel]);
+  return { channels: routed, note: best?.note, undecided: awaitsBranchOnLanes(state, routed, nowSec) };
 }
 
 /**
  * An ANY KEY press (#751): routed by {@link resolveAnyKeyPressRoute} to a lane, which its keys then hold down until
- * they come up. The key's own `hold` may arrive before the press (a replay) or after it (live input), so the press
- * holds the routed lane itself and a `hold` holds only lanes its keys were already routed to. The replay records the
- * keys' own lanes, so a simulation routes the press again.
+ * they come up. The press holds the routed lane itself, and the keys' own `hold` holds none: one that arrives before the
+ * press (a replay) would find the lane of the keys' last press, where a long note let go since would be picked up again.
+ * The replay records the keys' own lanes, so a simulation routes the press again.
  */
 export function pressAnyKey(state: JudgeCoreState, input: LanePressInput, emit: JudgeCoreEffectSink): void {
   const own = input.recordedChannels;
@@ -113,7 +121,7 @@ export function pressAnyKey(state: JudgeCoreState, input: LanePressInput, emit: 
     // The driver may reuse the set it handed over.
     const channels = new Set(own);
     const resumed = { ...input, channels, recordedChannels: channels, waited };
-    waitForBlock(state, {
+    waitToJudge(state, input.nowSec, {
       channels,
       keys,
       ...(route.note !== undefined ? { claims: route.note } : {}),
@@ -150,5 +158,9 @@ export function releaseAnyKey(
   if (!recorded) handleLaneRelease(state, { ...input, channels: new Set() }, emit, input.channels);
   const channels = new Set(input.channels);
   const release = { ...input, channels, tokens: [...input.tokens] };
-  waitForBlock(state, { channels, keys, judge: (sink) => releaseAnyKey(state, release, sink, true) });
+  waitToJudge(state, input.nowSec, {
+    channels,
+    keys,
+    judge: (sink) => releaseAnyKey(state, release, sink, true),
+  });
 }

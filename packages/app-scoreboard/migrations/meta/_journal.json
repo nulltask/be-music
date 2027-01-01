@@ -211,6 +211,48 @@
       "when": 1798425500537,
       "tag": "0030_chart_file_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798494809272,
+      "tag": "0031_drop_chart_alias",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1798609261472,
+      "tag": "0032_repair_personal_bests",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1798693786753,
+      "tag": "0033_linked_guest_count",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1798698491772,
+      "tag": "0034_chartset_asked_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1798785113405,
+      "tag": "0035_player_bio",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1798785722963,
+      "tag": "0036_profile_links",
+      "breakpoints": true
     }
   ]
 }

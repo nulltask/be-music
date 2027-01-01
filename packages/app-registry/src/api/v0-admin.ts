@@ -1,3 +1,4 @@
+import { recomputeFingerprints, recomputeSchema } from '../charts/recompute.ts';
 import { migrateStorage, migrationSchema } from '../gc/migrate.ts';
 import { reportBlobGC } from '../gc/report.ts';
 import type { Hono } from 'hono';
@@ -16,8 +17,8 @@ import { deliverOutbox } from './v0-releases.ts';
 import { privateJSON, uuidParam } from './v0.ts';
 
 /**
- * The moderators' API (docs/registry-spec.md section 10): reports and takedowns. Anyone who is not a moderator gets
- * 404, as for a route that does not exist.
+ * The moderators' API (docs/registry-spec.md section 10): reports, takedowns and maintenance. Anyone who is not a
+ * moderator gets 404, as for a route that does not exist.
  */
 export function mountAdminRoutes(v0: Hono<AppEnv>): void {
   v0.get('/admin/gc/report', async (c) => {
@@ -28,6 +29,13 @@ export function mountAdminRoutes(v0: Hono<AppEnv>): void {
   v0.post('/admin/storage/migrate', async (c) => {
     const actor = await requireModerator(c);
     return privateJSON(c, await migrateStorage(c, actor, await readJSONBody(c.req.raw, migrationSchema)));
+  });
+
+  v0.post('/admin/fingerprints/recompute', async (c) => {
+    const actor = await requireModerator(c);
+    const page = await recomputeFingerprints(c, actor, await readJSONBody(c.req.raw, recomputeSchema));
+    if (!page.dryRun) deliverOutbox(c);
+    return privateJSON(c, page);
   });
 
   v0.get('/admin/reports', async (c) => {
