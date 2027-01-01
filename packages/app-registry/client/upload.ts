@@ -32,11 +32,11 @@ import {
   planSends,
   planUploads,
   prepareUploadPaths,
-  UNSUPPORTED_ARCHIVES,
   uploadProgress,
   type ExistingUpload,
   type UploadStep,
 } from './upload-plan.ts';
+import { keepSkippedArchives, skippedArchivesNote, withoutArchives } from './skipped-archives.ts';
 
 /** A ZIP is read whole in the page; a larger one is extracted by the author and picked as a folder. */
 /** A live status with a visual indicator, as the server pages draw it (src/pages/draft-pages.ts). */
@@ -81,6 +81,8 @@ interface UploadState {
   files: FileProgress[];
   running: boolean;
   notice?: string;
+  /** The archives the pick held, which are not uploaded. */
+  skipped: string[];
   /** The files the Registry held already, which were not sent (section 5.1). */
   reused: { files: number; bytes: number };
   error?: ReturnType<typeof uploadFailure>;
@@ -88,6 +90,14 @@ interface UploadState {
   signedOut?: boolean;
   committing: boolean;
 }
+
+const emptyUpload = (): UploadState => ({
+  files: [],
+  running: false,
+  committing: false,
+  skipped: [],
+  reused: { files: 0, bytes: 0 },
+});
 
 class RequestError extends Error {
   readonly status: number;
@@ -258,10 +268,14 @@ async function commitFiles(draftId: string, removing: readonly string[], state: 
   return undefined;
 }
 
-/** The files of a BMS from a pick or a drop: a single ZIP is opened, other archives are refused. */
-async function distributionFiles(files: readonly DistributionFile[]): Promise<DistributionFile[]> {
-  const archive = files.find((entry) => UNSUPPORTED_ARCHIVES.test(entry.path));
-  if (archive !== undefined) throw new Error(messages().unsupportedArchive(archive.path));
+/** The files of a BMS from a pick or a drop, and the archives left out of it: only a single ZIP is opened. */
+async function distributionFiles(given: readonly DistributionFile[]) {
+  const sorted = withoutArchives(await openedFiles(given));
+  if ('refused' in sorted) throw new Error(messages().unsupportedArchive(sorted.refused));
+  return sorted;
+}
+
+async function openedFiles(files: readonly DistributionFile[]): Promise<DistributionFile[]> {
   if (files.length > 1 && files.some(({ path }) => /^[^/]+\.zip$/i.test(path))) throw new Error(messages().oneZip);
   if (files.length === 1 && /\.zip$/i.test(files[0]!.path)) return unzipFile(files[0]!.file as File);
   return files.filter((entry) => !/(^|\/)\.DS_Store$/.test(entry.path));
@@ -829,7 +843,7 @@ export function mountUpload(root: HTMLElement): void {
   const status = root.querySelector<HTMLElement>('[data-upload-status]')!;
   let pick = new PickedBMS<DistributionFile>([]);
   let controller: AbortController | undefined;
-  const state: UploadState = { files: [], running: false, committing: false, reused: { files: 0, bytes: 0 } };
+  const state = emptyUpload();
   let choosing = false;
   const isBusy = () => choosing || state.running || state.committing;
   const upload = keepUpload({
@@ -860,7 +874,9 @@ export function mountUpload(root: HTMLElement): void {
         : pick.rest !== undefined
           ? restView(pick, () => (pick.files.length > 0 ? void start() : chooseAgain()))
           : statusView(state, { start: () => void start(), commit: () => void commit() });
-    renderUploadProgress(upload, target, running, content, batch ? items.length : 0);
+    // A bulk upload named them in its review, before the author sent it.
+    const skipped = batch === undefined ? skippedArchivesNote(state.skipped) : nothing;
+    renderUploadProgress(upload, target, running, html`${skipped}${content}`, batch ? items.length : 0);
   };
 
   async function start() {
@@ -912,6 +928,7 @@ export function mountUpload(root: HTMLElement): void {
       return;
     }
     committed = true;
+    keepSkippedArchives(draftId, state.skipped);
     // The draft page opens the registration while it waits.
     if (!reloadInto(upload, `/drafts/${draftId}`)) {
       state.committing = false;
@@ -930,6 +947,7 @@ export function mountUpload(root: HTMLElement): void {
 
   const chooseAgain = () => {
     selectFiles([]);
+    state.skipped = [];
     renderNow();
   };
 
@@ -966,6 +984,7 @@ export function mountUpload(root: HTMLElement): void {
         }
         review = undefined;
         items = [];
+        state.skipped = [];
         renderNow();
       },
       submit: () => {
@@ -984,14 +1003,16 @@ export function mountUpload(root: HTMLElement): void {
     try {
       state.notice = messages().readingFiles;
       state.error = undefined;
+      state.skipped = [];
       renderNow();
       const given = await protectUpload(async () => read());
-      const files = await protectUpload(() => distributionFiles(given));
+      const { files, skipped } = await protectUpload(() => distributionFiles(given));
+      state.skipped = skipped;
       if (form && draftId === '') {
         const groups = chartFolders(files);
         if (groups.length > 1) {
           items = groups;
-          review = reviewTracks(form, groups);
+          review = reviewTracks(form, groups, skipped);
           form.hidden = false;
           return;
         }

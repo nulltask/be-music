@@ -165,7 +165,7 @@ The author's pages call a registration by its title. Before the charts are read 
 
 ### 3.2 Input and resuming
 
-- Support ZIP (required), folder selection (required where the browser supports it) and multiple file selection. RAR, 7z and LZH may come later; say in the browser that an archive is unsupported.
+- Support ZIP (required), folder selection (required where the browser supports it) and multiple file selection. RAR, 7z and LZH may come later. The picker says beforehand that these have to be extracted. An archive beside a chart is left out of the upload and named during it, in the review of a bulk upload and on the draft's page; without a chart outside the archives the pick is refused. The same holds for the files of a ZIP.
 - Feature-detect `webkitdirectory` and `File.webkitRelativePath` for folder selection. For drops use `webkitGetAsEntry()` and recurse until `readEntries()` returns nothing (reuse `dropEntries` from `@be-music/player-browser`, moving it into a shared browser module if needed). Keep relative paths and upload each file (§5.1). Do not require the File System Access API. Always keep plain ZIP input.
 - The browser keeps no upload state of its own. On a return visit the author picks the same files again; the page matches them to the uploads the Registry holds and sends only the missing parts.
 - A file the Registry already holds is not sent: the browser hashes it and claims it (§5.1), and the status says how many files and bytes were left out. Files under 1 KiB and partly sent files skip this.

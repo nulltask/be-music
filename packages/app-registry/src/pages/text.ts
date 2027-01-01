@@ -58,7 +58,7 @@ const TEXT = {
     chooseFolder: 'Choose a folder',
     dropHere: 'Drop a ZIP or folder here',
     mobilePick: 'Choose files to upload',
-    zipHint: 'You can upload a ZIP without extracting it.',
+    zipHint: 'You can upload a ZIP without extracting it. Extract RAR, 7z or LZH files and choose the folder.',
     uploadedFiles: (count: number) => `${count} ${count === 1 ? 'file' : 'files'} uploaded.`,
     unfinishedUploads: (count: number) =>
       `${count} ${count === 1 ? 'file is' : 'files are'} partially uploaded. Select the same files to resume.`,
@@ -439,7 +439,7 @@ const TEXT = {
     chooseFolder: 'フォルダーを選ぶ',
     dropHere: 'ZIP やフォルダーをここにドロップ',
     mobilePick: 'ファイルを選んでアップロード',
-    zipHint: 'ZIP は解凍せずにアップロードできます。',
+    zipHint: 'ZIP は展開せずにアップロードできます。RAR・7z・LZH は、展開してからフォルダーを選んでください。',
     uploadedFiles: (count: number) => `${count} ファイルをアップロード済みです。`,
     unfinishedUploads: (count: number) =>
       `${count} 件のファイルのアップロードが完了していません。同じファイルを選び直すと再開できます。`,
