@@ -205,7 +205,7 @@ describe('resolveResultCourseCard', () => {
       course: { ...course, kind: 'expert' },
       courseRun: { stagesPlayed: 3, trophy: 'goldmedal' },
     });
-    expect(card?.kind).toBe('COURSE');
+    expect(card?.kind).toBe('EXPERT');
     expect(card?.detail).toBe('3 / 3 STAGES · goldmedal');
   });
 
