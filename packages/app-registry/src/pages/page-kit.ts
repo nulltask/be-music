@@ -5,7 +5,7 @@ import { Problem } from '../http/problem.ts';
 import { ensureArtistWithAvatar } from '../publishers/artists.ts';
 import { publisherContextOf, type PublisherContext } from '../publishers/context.ts';
 import { CLIENT_JS_HASH } from './client.generated.ts';
-import { signInBody } from './draft-pages.ts';
+import { signInBody, type SignInText } from './draft-pages.ts';
 import { pageHeaders, renderPage, type PageFrame } from './layout.ts';
 import { TAKE_DOWN_CONFIRMATION } from './take-down.ts';
 import { pageText } from './text.ts';
@@ -100,8 +100,11 @@ export function signInReturnPath(c: AppContext): string {
   return '/';
 }
 
-/** A signed-in Account that may author, or the sign-in page, which returns to the page asked for. */
-export async function authorOrSignIn(c: AppContext): Promise<{ actor: Actor } | { response: Response }> {
+/** A signed-in Account that may author, or the sign-in page, which returns to the page asked for; `text` says why. */
+export async function authorOrSignIn(
+  c: AppContext,
+  text?: (locale: Locale) => SignInText,
+): Promise<{ actor: Actor } | { response: Response }> {
   const actor = await currentActor(c);
   if (actor !== null && !actor.anonymous) return { actor };
   const frame = await frameFor(c, actor);
@@ -110,7 +113,7 @@ export async function authorOrSignIn(c: AppContext): Promise<{ actor: Actor } | 
       c,
       frame,
       pageText(frame.locale).signIn,
-      signInBody(frame.locale, actor !== null, signInReturnPath(c)),
+      signInBody(frame.locale, actor !== null, signInReturnPath(c), text?.(frame.locale)),
       200,
     ),
   };
@@ -120,6 +123,13 @@ export const text = (form: FormData, name: string): string | undefined => {
   const value = form.get(name);
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 };
+
+/** What `loading` answers, or `undefined` where it says 404. */
+export const orNotFound = <T>(loading: Promise<T>): Promise<T | undefined> =>
+  loading.catch((error: unknown) => {
+    if (error instanceof Problem && error.status === 404) return undefined;
+    throw error;
+  });
 
 /** A form value as the API would take it, or 400 with the same issues the API reports. */
 export function parse<const Schema extends v.GenericSchema>(schema: Schema, value: unknown): v.InferOutput<Schema> {

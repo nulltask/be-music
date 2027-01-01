@@ -8,7 +8,7 @@ import { TEAM_ROLES } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { artistPatchSchema, ensureArtist, searchArtists, updateMyArtist } from '../publishers/artists.ts';
 import { contextReturnPath, publisherContextCookie, publisherContextOf } from '../publishers/context.ts';
-import { acceptInvitation, createInvitation, listInvitations } from '../publishers/invitations.ts';
+import { acceptInvitation, createInvitation, listInvitations, loadInvitationOffer } from '../publishers/invitations.ts';
 import {
   changeMemberRole,
   createTeam,
@@ -21,7 +21,7 @@ import {
   requireTeamRole,
   updateTeam,
 } from '../publishers/teams.ts';
-import { authorOrSignIn, frameFor, idParam, page, parse, seeOther, text } from './page-kit.ts';
+import { authorOrSignIn, frameFor, idParam, orNotFound, page, parse, seeOther, text, UUID } from './page-kit.ts';
 import {
   putTeamAvatar,
   removeTeamAvatar,
@@ -30,7 +30,8 @@ import {
   teamAvatarVersion,
 } from '../publishers/team-avatars.ts';
 import { TEAMS_PATH, teamManagePath } from './layout.ts';
-import { invitationBody, profileBody, teamsBody } from './publisher-pages.ts';
+import { profileBody, teamsBody } from './publisher-pages.ts';
+import { invitationBody, invitationPath, noInvitationBody } from './invitation-page.ts';
 import { teamManageBody, type TeamManageInput } from './team-pages.ts';
 import { publisherText } from './publisher-text.ts';
 
@@ -46,7 +47,7 @@ function accountParam(c: AppContext): string {
 /** The Team management page, with an invitation link to show this once. */
 async function manageInput(c: AppContext, actor: Actor, teamId: string): Promise<TeamManageInput> {
   const { team, role } = await requireTeamRole(c, teamId, actor, TEAM_PERMISSIONS.readMembers);
-  const notice = (['saved', 'role', 'removed'] as const).find((value) => value === c.req.query('notice'));
+  const notice = (['joined', 'saved', 'role', 'removed'] as const).find((value) => value === c.req.query('notice'));
   const mayInvite = (TEAM_PERMISSIONS.inviteMembers as readonly string[]).includes(role);
   const [members, invitations] = await Promise.all([
     listMembers(c, actor, teamId),
@@ -113,7 +114,7 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
       c,
       frame,
       publisherText(frame.locale).teamsTitle,
-      teamsBody(frame.locale, { publishers, ...(notice === 'joined' || notice === 'left' ? { notice } : {}) }),
+      teamsBody(frame.locale, { publishers, ...(notice === 'left' ? { notice } : {}) }),
     );
   });
 
@@ -252,7 +253,7 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     if (artist === null) return answer({ inviteError: { reason: 'unknown', artist: handle, role } }, 404);
     try {
       const invitation = await createInvitation(c, author.actor, id, { artistId: artist.id, role });
-      const link = new URL(`/invitations/${invitation.id}?token=${invitation.token}`, c.req.url).href;
+      const link = new URL(invitationPath(invitation.id, invitation.token), c.req.url).href;
       return await answer({ invited: { name: artist.name, link } });
     } catch (error) {
       // Already a member: the dialog says so, with what was typed.
@@ -261,26 +262,47 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     }
   });
 
+  mountInvitationPages(pages);
+}
+
+/** What an invitation link opens, and accepting it. */
+function mountInvitationPages(pages: Hono<AppEnv>): void {
+  const invitationAuthor = (c: AppContext) => authorOrSignIn(c, (locale) => publisherText(locale).invitationSignIn);
+  /** What the link offers now, or the page that says there is no such invitation (`undefined`). */
+  const invitationPage = async (c: AppContext, actor: Actor, token: string, status?: number) => {
+    const id = c.req.param('id') ?? '';
+    const offer =
+      UUID.test(id) && TOKEN.test(token) ? await orNotFound(loadInvitationOffer(c, actor, id, token)) : undefined;
+    // After a form, the page's own links must not lead to the form's path.
+    const requestURL = c.req.method === 'GET' ? c.req.url : new URL(invitationPath(id, token), c.req.url).href;
+    const frame = await frameFor(c, actor, { requestURL });
+    const t = publisherText(frame.locale);
+    return offer === undefined
+      ? page(c, frame, t.noInvitation, noInvitationBody(frame.locale), 404)
+      : page(c, frame, t.invitationTo(offer.team.displayName), invitationBody(frame.locale, offer, token), status);
+  };
+
   pages.get('/invitations/:id', async (c) => {
-    const author = await authorOrSignIn(c);
+    const author = await invitationAuthor(c);
     if ('response' in author) return author.response;
-    const token = c.req.query('token') ?? '';
-    if (!TOKEN.test(token)) throw new Problem(404, 'not-found', 'No such invitation.');
-    const frame = await frameFor(c, author.actor);
-    return page(
-      c,
-      frame,
-      publisherText(frame.locale).acceptHeading,
-      invitationBody(frame.locale, { id: idParam(c), token }),
-    );
+    return invitationPage(c, author.actor, c.req.query('token') ?? '');
   });
 
   pages.post('/invitations/:id/accept', async (c) => {
-    const author = await authorOrSignIn(c);
+    const author = await invitationAuthor(c);
     if ('response' in author) return author.response;
     const token = text(await c.req.formData(), 'token') ?? '';
-    if (!TOKEN.test(token)) throw new Problem(404, 'not-found', 'No such invitation.');
-    await acceptInvitation(c, author.actor, idParam(c), token);
-    return seeOther(c, `${TEAMS_PATH}?notice=joined`);
+    const id = c.req.param('id');
+    if (!UUID.test(id) || !TOKEN.test(token)) return invitationPage(c, author.actor, '');
+    try {
+      const { teamId } = await acceptInvitation(c, author.actor, id, token);
+      // As with a new Team, the Team becomes who the Account acts as, and its page opens.
+      c.header('set-cookie', publisherContextCookie(teamId, new URL(c.req.url).protocol === 'https:'));
+      return seeOther(c, `${teamManagePath(teamId)}?notice=joined`);
+    } catch (error) {
+      // No longer open, or not this Account's: the page says which, as the link does.
+      if (!(error instanceof Problem) || (error.status !== 409 && error.status !== 404)) throw error;
+      return invitationPage(c, author.actor, token, error.status);
+    }
   });
 }

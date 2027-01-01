@@ -114,8 +114,10 @@ describe('profile and Team pages', () => {
     const { pathname, searchParams } = new URL(link);
     expect(await text(`${pathname}?${searchParams}`, 'pub-cat')).toContain(`action="${pathname}/accept"`);
     const accepted = await post(`${pathname}/accept`, 'pub-cat', { token: searchParams.get('token')! });
-    expect(accepted.headers.get('location')).toBe('/teams?notice=joined');
-    expect(await text('/teams?notice=joined', 'pub-cat')).toContain('Pub Team');
+    expect(accepted.headers.get('location')).toBe(`${manage}?notice=joined`);
+    // The member now acts as the Team.
+    expect(accepted.headers.get('set-cookie')).toContain(`registry-publisher=${id}`);
+    expect(await text(`${manage}?notice=joined`, 'pub-cat')).toContain('You joined Pub Team.');
 
     // An owner changes roles; the editor leaves on their own.
     const members = await text(manage, 'pub-ben');
@@ -140,6 +142,64 @@ describe('profile and Team pages', () => {
     const left = await post(`/teams/${id}/members/pub-cat/remove`, 'pub-cat', {});
     expect(left.headers.get('location')).toBe('/teams?notice=left');
     expect(await text('/teams', 'pub-cat')).not.toContain('Pub Team');
+  });
+
+  test('tell the invitee what the invitation offers, or why its link no longer works', async () => {
+    for (const name of ['inv-amy', 'inv-bob', 'inv-cat']) await registry.artistOf(name);
+    const created = await post('/teams', 'inv-amy', { slug: 'inv-team', displayName: 'Inv Team' });
+    const manage = created.headers.get('location')!;
+    const id = manage.split('/')[2]!;
+    const invite = async (role: string) => {
+      const answer = await (await post(`/teams/${id}/invitations`, 'inv-amy', { artist: 'inv-bob', role })).text();
+      const url = new URL(/value="(http[^"]+\/invitations\/[^"]+)"/.exec(answer)![1]!.replaceAll('&amp;', '&'));
+      return { page: url.pathname + url.search, path: url.pathname, token: url.searchParams.get('token')! };
+    };
+    const accept = (link: { path: string; token: string }, as = 'inv-bob') =>
+      post(`${link.path}/accept`, as, { token: link.token });
+
+    const first = await invite('editor');
+    const link = await invite('admin');
+    const offer = await text(link.page, 'inv-bob');
+    expect(offer).toContain('Invitation to Inv Team');
+    expect(offer).toMatch(/INV-AMY invited you[^]*?@inv-team[^]*?Admin<[^]*?invites editors[^]*?Expires/);
+    expect(offer).toMatch(/form="accept-form"/);
+    // The newer invitation replaced the first, whose link says so, also when it is accepted all the same.
+    expect(await text(first.page, 'inv-bob')).toContain('This invitation link no longer works.');
+    const refused = await accept(first);
+    expect(refused.status).toBe(409);
+    expect(await refused.text()).toContain('This invitation link no longer works.');
+
+    // Another Account, a wrong token and an unknown invitation read the same, and name no Team.
+    const wrong = [
+      registry.request(link.page, { as: 'inv-cat' }),
+      registry.request(`${link.path}?token=${'A'.repeat(43)}`, { as: 'inv-bob' }),
+      registry.request(link.path, { as: 'inv-bob' }),
+      registry.request('/invitations/nothing?token=x', { as: 'inv-bob' }),
+      accept(link, 'inv-cat'),
+      accept({ path: link.path, token: 'x' }),
+    ];
+    for (const response of await Promise.all(wrong)) {
+      expect(response.status).toBe(404);
+      const page = await response.text();
+      expect(page).toContain('Invitation not found');
+      expect(page).not.toContain('Inv Team');
+    }
+    const signedOut = await (await registry.request(link.page)).text();
+    expect(signedOut).toContain('Sign in to see the invitation.');
+    expect(signedOut).not.toContain('Inv Team');
+
+    registry.state.clock += 8 * 24 * 60 * 60 * 1000;
+    const expired = await text(link.page, 'inv-bob');
+    expect(expired).toContain('This invitation has expired.');
+    expect(expired).not.toContain('accept-form');
+    expect(await (await accept(link)).text()).toContain('This invitation has expired.');
+
+    const last = await invite('editor');
+    expect((await accept(last)).status).toBe(303);
+    const member = await text(last.page, 'inv-bob');
+    expect(member).toMatch(new RegExp(`already in this team[^]*?href="${manage}"`));
+    await post(`/teams/${id}/members/inv-bob/remove`, 'inv-bob', {});
+    expect(await text(last.page, 'inv-bob')).toContain('This invitation has been used.');
   });
 
   test('rename a Team from its settings', async () => {
