@@ -93,6 +93,10 @@ describe('showsFileSection', () => {
     for (const state of ['DRAFT', 'UPLOADING', 'NEEDS_FIX'] as const) expect(showsFileSection(state)).toBe(true);
   });
 
+  test('gives way to the problems at the top of the page', () => {
+    expect(showsFileSection('NEEDS_FIX', { kind: 'blocked', errors: [], silent: [], charts: 0 })).toBe(false);
+  });
+
   test('hides the files once they are uploaded', () => {
     for (const state of ['UPLOADED', 'SCANNING', 'SCANNED', 'PREPARING', 'READY', 'FAILED', 'CANCELLED'] as const) {
       expect(showsFileSection(state)).toBe(false);
