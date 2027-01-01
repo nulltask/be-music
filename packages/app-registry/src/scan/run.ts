@@ -1,6 +1,7 @@
 import { readBlob, type BlobBody } from '../storage/blob-read.ts';
 import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { addOnBaseForRelease } from '../drafts/add-ons.ts';
+import { currentManifestKey } from '../releases/manifest-path.ts';
 import { addOnAssetLookup } from './add-on-assets.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { sha256HexAsync, sha256HexOfBytes } from '@be-music/shared-utils/hash';
@@ -127,7 +128,8 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
       .first<Row<'drafts', 'add_on_release_id'>>();
     const releaseId = draft?.add_on_release_id;
     const base = releaseId == null ? null : await addOnBaseForRelease(DB, releaseId);
-    const object = base === null ? null : await runner.env.ARTIFACTS?.get(base.manifest_key);
+    const object =
+      base === null ? null : await runner.env.ARTIFACTS?.get(currentManifestKey({ ...base, id: base.release_id }));
     if (releaseId != null && object == null) throw new PermanentJobError('The main BMS is no longer available.');
     const baseAssets = object == null ? undefined : addOnAssetLookup(await object.json<BMSReleaseManifestV0>());
     report = analyzeDraftFiles({ generation: job.generation, files, chartBytes, baseAssets });

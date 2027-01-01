@@ -74,7 +74,12 @@ const trackSummary = (track: typeof tracks.$inferSelect) => ({
  * A Release's immutable manifest (section 4.6), with its digest as the ETag. Taken down, it is 410; private, it is
  * served only to the Publisher's authors and never cached.
  */
-export async function serveReleaseManifest(c: AppContext, distributionId: string, revision: number): Promise<Response> {
+export async function serveReleaseManifest(
+  c: AppContext,
+  distributionId: string,
+  revision: number,
+  metadataDigest = c.req.query('metadata'),
+): Promise<Response> {
   const db = c.get('db');
   const row = await db.query.releases.findFirst({
     where: and(eq(releases.distributionId, distributionId), eq(releases.revision, revision)),
@@ -89,7 +94,6 @@ export async function serveReleaseManifest(c: AppContext, distributionId: string
   if (row.state !== 'published' || row.heldAt !== null || !(await sourceAvailable(c, row.id))) {
     throw new Problem(410, 'release-taken-down', 'This release was taken down.');
   }
-  const metadataDigest = c.req.query('metadata');
   if (metadataDigest !== undefined && metadataDigest !== row.metadataManifestDigest) throw notFound('The manifest');
   const digest = metadataDigest ?? row.manifestDigest;
   const etag = `"${digest}"`;

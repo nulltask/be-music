@@ -270,7 +270,8 @@ export const uploadInventory = sqliteTable(
   (table) => [primaryKey({ columns: [table.draftId, table.generation, table.path] })],
 );
 
-export const JOB_KINDS = ['scan', 'prepare'] as const;
+/** `permissions` prepares what a published Release needs for a use its publisher allows later. */
+export const JOB_KINDS = ['scan', 'prepare', 'permissions'] as const;
 export const JOB_STATES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export type JobState = (typeof JOB_STATES)[number];
 

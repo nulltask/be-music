@@ -13,7 +13,7 @@ import {
 import { chartHashKey, stageHashes, type ChartHash } from '../courses/resolve.ts';
 import { Problem } from '../http/problem.ts';
 import { readStoredManifest } from '../prepare/stored-manifest.ts';
-import { releaseManifestKey } from '../releases/manifest-path.ts';
+import { currentManifestKey, releaseManifestKey } from '../releases/manifest-path.ts';
 import { CHART_FORMATS } from '../scan/chart-format.ts';
 import { blobKey } from '../storage/blob-key.ts';
 import { readBlob } from '../storage/blob-read.ts';
@@ -191,11 +191,13 @@ async function recomputeRelease(c: AppContext, actor: Actor, input: Input<'relea
       ).bind(JSON.stringify(revisions)),
     ],
     change: DB.prepare(
-      'update releases set metadata_manifest_digest = ?2, catalog_charts_json = ?3 where id = ?1',
+      `update releases set metadata_manifest_digest = ?2, catalog_charts_json = ?3
+         where id = ?1 and metadata_manifest_digest is ?4`,
     ).bind(
       release.id,
       metadataDigest,
       catalogCharts === undefined ? release.catalog_charts_json : JSON.stringify(catalogCharts),
+      release.metadata_manifest_digest,
     ),
     records: [
       auditRecord(c, {
@@ -225,11 +227,7 @@ async function readFingerprint(
 
 /** The manifest the catalogs link: the published one, or its copy made since. */
 async function readManifest(bucket: R2Bucket, release: ReleaseRow): Promise<BMSReleaseManifestV0> {
-  const object = await bucket.get(
-    release.metadata_manifest_digest === null
-      ? release.manifest_key
-      : releaseManifestKey(release.id, release.metadata_manifest_digest),
-  );
+  const object = await bucket.get(currentManifestKey(release));
   if (object === null) throw new Problem(409, 'artifact-missing', 'The manifest is not stored.');
   return readStoredManifest(object);
 }

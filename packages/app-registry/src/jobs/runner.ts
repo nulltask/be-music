@@ -75,7 +75,7 @@ export function concurrencyLimit(limit: number): <T>(task: () => Promise<T>) => 
   };
 }
 
-export type JobKind = 'scan' | 'prepare';
+export type JobKind = 'scan' | 'prepare' | 'permissions';
 
 export interface JobRunner {
   env: Env;
@@ -98,10 +98,14 @@ export type ClaimedJob = Row<'jobs', 'id' | 'draft_id' | 'generation' | 'attempt
 
 export type JobOutcome = 'succeeded' | 'superseded' | 'retry' | 'deferred' | 'failed';
 
-/** The draft state a running job of each kind holds, and leaves for FAILED when it fails for good. */
-export const RUNNING_DRAFT_STATE: Record<JobKind, 'SCANNING' | 'PREPARING'> = {
+/**
+ * The draft state a running job of each kind holds, and leaves for FAILED when it fails for good. The `permissions` job
+ * works on a published Release, whose draft stays published whatever becomes of the job.
+ */
+export const RUNNING_DRAFT_STATE: Record<JobKind, 'SCANNING' | 'PREPARING' | null> = {
   scan: 'SCANNING',
   prepare: 'PREPARING',
+  permissions: null,
 };
 
 /** Input the job can never succeed on: it fails at once instead of being retried (section 5.4). */
@@ -259,18 +263,24 @@ export async function failJobAttempt(
     });
     if (deferred) return 'deferred';
   }
+  const failure = systemAudit(runner, job, `draft.${job.kind}.fail`, { generation: job.generation, error: message });
+  const held = RUNNING_DRAFT_STATE[job.kind];
   await runChange(DB, {
     change: DB.prepare(
       `update jobs set state = 'failed', lease_until = null, retry_at = null, updated_at = ?2, progress_json = ?3
        where id = ?1 and state = 'running' and attempts = ?4`,
     ).bind(job.id, now, progress, job.attempts),
-    next: new NextChange(
-      DB,
-      `update drafts set state = 'FAILED', updated_at = ?3
-       where id = ?1 and generation = ?2 and state = ?4`,
-      [job.draft_id, job.generation, now, RUNNING_DRAFT_STATE[job.kind]],
-      { records: [systemAudit(runner, job, `draft.${job.kind}.fail`, { generation: job.generation, error: message })] },
-    ),
+    ...(held === null
+      ? { records: [failure] }
+      : {
+          next: new NextChange(
+            DB,
+            `update drafts set state = 'FAILED', updated_at = ?3
+             where id = ?1 and generation = ?2 and state = ?4`,
+            [job.draft_id, job.generation, now, held],
+            { records: [failure] },
+          ),
+        }),
   });
   return 'failed';
 }

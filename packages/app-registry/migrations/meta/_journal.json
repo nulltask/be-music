@@ -183,6 +183,13 @@
       "when": 1798676669972,
       "tag": "0025_draft_waited_at",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798770531597,
+      "tag": "0026_job_permissions",
+      "breakpoints": true
     }
   ]
 }
