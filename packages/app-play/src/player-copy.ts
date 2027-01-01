@@ -295,6 +295,7 @@ const en = {
     optionUnavailableHint:
       'The selected play options cannot be used with this chart. Change them and start the chart again.',
     loading: 'Loading…',
+    loadingSkin: 'Loading skin…',
     helpAbout: 'Help & About',
     fullscreenExit: 'Exit full screen',
     installTitle: 'Install Be-Music Play',
@@ -962,6 +963,7 @@ const ja: typeof en = {
     optionUnavailableHint:
       '選んだプレイオプションはこの譜面では使えません。変更してから、もう一度譜面を始めてください。',
     loading: '読み込み中…',
+    loadingSkin: 'スキンを読み込み中…',
     fullscreenExit: 'フルスクリーンを解除',
     helpAbout: 'ヘルプとこのプレイヤーについて',
     installTitle: 'Be-Music Play をインストール',

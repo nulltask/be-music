@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { CHARTS, mockRegistry, RELEASE_ID } from './registry.ts';
 import { expect, test } from './support.ts';
 
-/** A Registry play link opened by a player whose LR2 skin is in a folder the browser remembers. */
+/** The page opened, by a Registry play link or without one, by a player whose LR2 skin is in a remembered folder. */
 
 const SECOND = CHARTS[1]!;
 const FOLDER = 'My Skins';
@@ -106,4 +106,22 @@ test('a play link offers to reconnect the skin folder and keeps the linked chart
   );
   await expect(panel).toBeHidden();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
+});
+
+test('the first select screen of a later visit opens with the saved LR2 skin', async ({ player, page }) => {
+  await seedSavedSkin(page);
+  // The family of each select screen the stage shows, from the start.
+  await page.addInitScript(() => {
+    const families: string[] = [];
+    Object.assign(window, { __families: families });
+    const look = () => {
+      const scene = window.__beMusicTest?.state().scene;
+      if (scene?.kind === 'select' && families.at(-1) !== scene.family) families.push(String(scene.family));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await player.open({ 'be-music.lang': 'en' });
+  await player.waitFor((state) => state.scene.family === 'lr2' && !state.loading, 'the LR2 select screen');
+  expect(await page.evaluate(() => (window as unknown as { __families: string[] }).__families)).toEqual(['lr2']);
 });

@@ -1056,7 +1056,8 @@ export class PlayApp {
     this.replaySlots.store.subscribe(() => this.selectView?.refreshRecords());
     // A built-in skin draws its words in the player's language: the scenes on screen take it from their next frame.
     onPlayerLangChange(() => this.applyBeMusicSkinSettings());
-    // Prepare the renderer and the saved index together. The first selection does not wait for disk walks or fetches.
+    // Prepare the renderer and the saved index together. The first selection waits for no disk walk or fetch but the
+    // picked LR2 or beatoraja skin's.
     void this.mountStage().catch(() => undefined);
     let startRefresh!: () => void;
     const refreshAfter = new Promise<void>((resolve) => {
@@ -1073,8 +1074,11 @@ export class PlayApp {
       this.lastSelectNavigation ??= readStoredSelectPosition();
       // A play link opens the first screen itself, once the skin in use is loaded.
       const link = parsePlayLink(window.location.href, registryOrigin(window.location.hostname));
-      if (localOnly || link === undefined || !this.library.startupSkins.pending) await this.openSelect();
-      startRefresh();
+      if (!localOnly && link !== undefined && this.library.startupSkins.pending) return startRefresh();
+      // Files dropped during the wait for the skin may have opened a screen already.
+      await this.library.startupSkins.openFirstSelect(this.elements, startRefresh, () =>
+        this.router.current ? Promise.resolve() : this.openSelect(),
+      );
     });
     // A page put away (closed, or into the back/forward cache) keeps no decoded samples for a retry.
     window.addEventListener('pagehide', () => this.audio.chartSamples.release());
