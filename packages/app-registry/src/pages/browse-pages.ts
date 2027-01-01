@@ -4,6 +4,7 @@ import { compactList, compactRow } from './compact-list.ts';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { type AddOnPolicy } from '../db/schema.ts';
 import type { LibraryReason } from '../library/contains.ts';
+import { chartsInOrder } from '../browse/chart-summary.ts';
 import { keysLabel, termsNote, uploadControls } from './draft-pages.ts';
 import type { ChartSummary } from '../browse/chart-summary.ts';
 import { pageText } from './text.ts';
@@ -1362,7 +1363,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
             >
           </h2>
           <ul class="divide-y rounded-xl border px-4 text-sm" aria-label=${t.charts}>
-            ${release.charts.map((chart) => {
+            ${chartsInOrder(release.charts, ({ sourcePath }) => sourcePath).map((chart) => {
               const title = chart.title ?? track.title;
               return html`<li
                 class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_5rem_5rem_6rem_auto]"
