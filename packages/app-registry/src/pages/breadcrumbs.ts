@@ -1,6 +1,7 @@
 import { publisherLabel } from './publisher-label.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { BREADCRUMBS_ID } from './in-place.ts';
 import { entityIcon, type EntityKind } from './entity-icon.ts';
 
 /** One step of the breadcrumb trail; the last one is the current page and has no link. */
@@ -31,7 +32,7 @@ export function breadcrumbs(
       : html`${crumb.kind === undefined ? nothing : entityIcon(crumb.kind)}<span class="truncate"
             >${crumb.label}</span
           >`;
-  return html`<nav class="breadcrumb" aria-label=${LABEL[locale]} data-breadcrumbs>
+  return html`<nav class="breadcrumb" id=${BREADCRUMBS_ID} aria-label=${LABEL[locale]} data-breadcrumbs>
     <ol class="text-muted-foreground flex-nowrap gap-1.5 text-sm">
       ${crumbs.map((crumb, index) => {
         const last = index === crumbs.length - 1;

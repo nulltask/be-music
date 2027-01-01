@@ -3,6 +3,7 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import type { DraftState } from '../db/schema.ts';
 import { JOB_HELD_DRAFT_STATES } from '../drafts/drafts.ts';
 import type { DraftSummary } from '../drafts/list.ts';
+import { draftName } from './draft-name.ts';
 import { draftStopped, type EarlierRevision, type MyTrack } from '../drafts/tracks.ts';
 import { actionIcon } from './action-icon.ts';
 import { compactList, compactRow } from './compact-list.ts';
@@ -64,7 +65,7 @@ export function myTrackRow(
   const t = pageText(locale);
   const { latest } = track;
   const draft = mainDraft(track);
-  const title = draft.title ?? t.untitled;
+  const title = draftName(t, draft);
   const updates = track.drafts.filter((other) => other !== draft);
   return compactRow({
     title: wrappedTitle('track', title),

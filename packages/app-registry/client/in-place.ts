@@ -1,6 +1,6 @@
 import { holdControls, watchInPlaceUpdates } from '@be-music/service-web-theme/client';
 import htmx from 'htmx.org';
-import { POLL_ATTRIBUTE } from '../src/pages/in-place.ts';
+import { BREADCRUMBS_ID, IN_PLACE_SWAP, IN_PLACE_TARGET, POLL_ATTRIBUTE } from '../src/pages/in-place.ts';
 import { messages } from './messages.ts';
 import { forgetRegistration, isRegistrationAction } from './registration.ts';
 import { formsOnTheirWay, reloadLoses } from './reload.ts';
@@ -50,6 +50,11 @@ export function mountInPlaceUpdates(updated: (opensDialog: boolean) => void): vo
     },
     true,
   );
+  // An update of the page's body brings the breadcrumb trail above it along; htmx takes over the title itself.
+  document.addEventListener('htmx:config:request', (event) => {
+    const { ctx } = (event as CustomEvent<{ ctx: { select?: string | null; selectOOB?: string | null } }>).detail;
+    if (ctx.select === IN_PLACE_TARGET) ctx.selectOOB ??= `#${BREADCRUMBS_ID}:${IN_PLACE_SWAP}`;
+  });
   watchInPlaceUpdates(document, ({ source, wholePage }) => {
     // Back and Forward swap the whole page, and the navigation sets it up itself (client/navigation.ts).
     if (wholePage) return { failed: loadPlainly };

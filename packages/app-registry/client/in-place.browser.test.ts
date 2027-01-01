@@ -509,6 +509,41 @@ const draftPage = (now: string) =>
   <dialog>${inPlaceForm('<input name="title">')}</dialog>`);
 const poll = () => document.querySelector('[data-poll]')!.dispatchEvent(new Event('poll'));
 
+test('an update of the page names it alike in the breadcrumb trail and the tab, and one of a part leaves them', async () => {
+  const named = (name: string, now: string) =>
+    draftPage(now)
+      .replace(
+        '<body>',
+        `<head><title>${name}</title></head><body><nav id="breadcrumbs"><a href="/s">Studio</a> ${name}</nav>`,
+      )
+      .replace(
+        '<dialog>',
+        `<div id="part" hx-get="/part" hx-trigger="part" hx-target="#part" hx-select="#part" hx-swap="outerMorph"
+        data-part="${now}"></div><dialog>`,
+      );
+  open(draftPage('0'));
+  document.body.prepend(new DOMParser().parseFromString(named('New track', '0'), 'text/html').querySelector('nav')!);
+  document
+    .querySelector('main')!
+    .replaceWith(new DOMParser().parseFromString(named('New track', '0'), 'text/html').querySelector('main')!);
+  htmx.process(document.body);
+  const trail = document.querySelector('#breadcrumbs')!;
+  const before = document.title;
+  serve(named('Night Drive', '1'));
+  poll();
+  await vi.waitFor(() => expect(now()).toBe('1'));
+  await vi.waitFor(() => expect(trail.textContent).toBe('Studio Night Drive'));
+  expect(trail.isConnected).toBe(true);
+  expect(document.querySelectorAll('#breadcrumbs')).toHaveLength(1);
+  await vi.waitFor(() => expect(document.title).toBe('Night Drive'));
+
+  serve(named('Other', '2'));
+  document.querySelector('#part')!.dispatchEvent(new Event('part'));
+  await vi.waitFor(() => expect(document.querySelector<HTMLElement>('#part')!.dataset.part).toBe('2'));
+  expect(trail.textContent).toBe('Studio Night Drive');
+  document.title = before;
+});
+
 test('a poll that a failing server answers leaves the page as it is, and the next one updates it', async () => {
   open(draftPage('0'));
   const answers = [new Response('<h1>Bad gateway</h1>', { status: 502 }), new Response(draftPage('1'))];
