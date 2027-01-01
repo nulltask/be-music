@@ -30,9 +30,84 @@ function isEdited(control: Element): boolean {
  * came back with what the server holds.
  */
 export function hasUnsentRegistration(root: ParentNode): boolean {
-  return [...root.querySelectorAll('form')].some(
-    (form) =>
-      isRegistrationAction(new URL(form.action, location.origin).pathname) &&
-      (form.querySelector('[data-form-error]') !== null || [...form.elements].some(isEdited)),
-  );
+  return registrationForms(root).some((form) => unsentControls(form).length > 0);
+}
+
+const registrationForms = (root: ParentNode) =>
+  [...root.querySelectorAll('form')].filter((form) => isRegistrationAction(actionOf(form)));
+
+const actionOf = (form: HTMLFormElement) => new URL(form.action, location.origin).pathname;
+
+type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+const isField = (control: Element): control is Field =>
+  control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement;
+
+/** The fields the server does not hold: the ones changed, or all of them in a form it refused. */
+function unsentControls(form: HTMLFormElement): Field[] {
+  const refused = form.querySelector('[data-form-error]') !== null;
+  return [...form.elements].filter(isField).filter((control) => refused || isEdited(control));
+}
+
+const isChoice = (control: Field): control is HTMLInputElement =>
+  control instanceof HTMLInputElement && (control.type === 'checkbox' || control.type === 'radio');
+
+interface KeptField {
+  name: string;
+  value: string;
+  /** Whether a checkbox or a radio button was chosen. */
+  checked?: boolean;
+}
+
+const keptKey = (form: HTMLFormElement) => `be-music-registry:registration:${actionOf(form)}`;
+
+/**
+ * Keeps what the author typed into the registration and did not send over a reload of this tab, for
+ * {@link restoreRegistration}. Returns whether all of it was kept.
+ */
+export function keepRegistration(root: ParentNode): boolean {
+  try {
+    for (const form of registrationForms(root)) {
+      const fields = unsentControls(form)
+        .filter((control) => control.name !== '' && control.type !== 'hidden')
+        .map((control): KeptField => ({
+          name: control.name,
+          value: control.value,
+          ...(isChoice(control) ? { checked: control.checked } : {}),
+        }));
+      if (fields.length > 0) sessionStorage.setItem(keptKey(form), JSON.stringify(fields));
+    }
+    return true;
+  } catch {
+    // Storage is full or off: the page keeps the fields, and does not reload.
+    return false;
+  }
+}
+
+/**
+ * Puts what {@link keepRegistration} kept back into the registration, once. It waits while the page polls for a job,
+ * since each update would put the server's values back.
+ */
+export function restoreRegistration(root: ParentNode): void {
+  if (root.querySelector('[data-poll]') !== null) return;
+  for (const form of registrationForms(root)) {
+    let kept: string | null = null;
+    try {
+      kept = sessionStorage.getItem(keptKey(form));
+      sessionStorage.removeItem(keptKey(form));
+    } catch {
+      // Storage is off, so nothing was kept.
+    }
+    if (kept === null) continue;
+    const controls = [...form.elements].filter(isField);
+    for (const { name, value, checked } of JSON.parse(kept) as KeptField[]) {
+      const control = controls.find(
+        (other) => other.name === name && (checked === undefined || (isChoice(other) && other.value === value)),
+      );
+      if (control === undefined) continue;
+      if (isChoice(control)) control.checked = checked ?? false;
+      else control.value = value;
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
 }

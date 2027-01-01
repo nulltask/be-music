@@ -14,7 +14,7 @@ const TEXT = {
     trackTotal: (count: number) => `${count.toLocaleString('en')} ${count === 1 ? 'track' : 'tracks'}`,
     myTracks: {
       registration: 'New',
-      review: 'Review settings',
+      review: 'Waiting for your review',
       update: (step: string) => `Update draft: ${step}`,
       earlier: (count: number) => `Earlier revisions (${count})`,
     },
@@ -187,6 +187,8 @@ const TEXT = {
       readyHeading: 'Test your track',
       lead: 'Your track is ready. Play it in Be-Music Play to check the audio, visuals and charts.',
       linkNote: 'Anyone with the preview link can open it for one hour.',
+      reviewHeading: 'Review registration details',
+      reviewLead: 'We’ll start preparing this track once you review and submit its registration details.',
       needsRights: 'To prepare this track, enable playback in Be-Music Play under Track permissions.',
       start: 'Prepare',
       again: 'Prepare again',
@@ -204,7 +206,6 @@ const TEXT = {
       cancel: 'Cancel preparation',
       summary: (charts: number, files: number) =>
         `${charts} ${charts === 1 ? 'chart' : 'charts'} · ${files} ${files === 1 ? 'file' : 'files'}`,
-      excluded: 'We excluded the following charts because audio files are missing.',
       bemuse: {
         charts: (count: number) => `Bemuse Server gets ${count} ${count === 1 ? 'chart' : 'charts'}.`,
         skipped: {
@@ -356,13 +357,14 @@ const TEXT = {
     } satisfies Record<DraftState, string>,
     issueCodes: {
       'no-charts': 'No charts were found.',
+      'no-playable-charts': 'No charts can be distributed.',
       'too-many-charts': 'This BMS exceeds the chart limit.',
       'chart-too-large': 'The chart file is too large to read.',
       'chart-unreadable': 'The chart could not be read.',
       'unsupported-chart-format': 'This chart format is not supported yet.',
       'missing-title': 'The chart has no title.',
-      'missing-audio': 'Sounds the chart uses are missing.',
-      'missing-image': 'Images the chart uses are missing.',
+      'missing-audio': 'Sounds the chart uses are missing, so it won’t be distributed.',
+      'missing-image': 'Images the chart uses are missing. It can still be distributed.',
       'missing-soundfont': 'The SoundFont the chart names is missing; the player plays it with its default one.',
       'missing-midi': 'The MIDI file the chart names is missing; the player plays the chart without it.',
     } satisfies Record<ScanIssue['code'], string>,
@@ -374,7 +376,7 @@ const TEXT = {
     trackTotal: (count: number) => `全${count.toLocaleString('ja')}曲`,
     myTracks: {
       registration: '新規登録',
-      review: '設定を確認',
+      review: '登録内容の確認待ち',
       update: (step: string) => `更新の下書きあり：${step}`,
       earlier: (count: number) => `過去のリビジョン（${count}件）`,
     },
@@ -539,6 +541,8 @@ const TEXT = {
       readyHeading: 'テストプレイで楽曲を確認',
       lead: '配信準備が完了しました。Be-Music Play で実際にプレイして、音声や映像、譜面に問題がないか確認しましょう。',
       linkNote: 'プレビューリンクは 1 時間有効です。リンクを知っている人は誰でもアクセスできます。',
+      reviewHeading: '登録内容の確認',
+      reviewLead: '登録内容を確認して送信すると、配信準備が始まります。',
       needsRights: '配信準備するには、「楽曲の利用許可」で「Be-Music Play でのプレイ」を有効にしてください。',
       start: '配信準備する',
       again: 'もう一度配信準備する',
@@ -554,7 +558,6 @@ const TEXT = {
       retry: 'もう一度試す',
       cancel: '配信準備をキャンセル',
       summary: (charts: number, files: number) => `譜面 ${charts} 件・ファイル ${files} 件`,
-      excluded: '音声ファイルが不足しているため、次の譜面を除外しました。',
       bemuse: {
         charts: (count: number) => `Bemuse Server で配信する譜面は ${count} 件です。`,
         skipped: {
@@ -706,13 +709,14 @@ const TEXT = {
     } satisfies Record<DraftState, string>,
     issueCodes: {
       'no-charts': '譜面が見つかりません。',
+      'no-playable-charts': '配信できる譜面がありません。',
       'too-many-charts': '1 つの BMS に含められる譜面数の上限を超えています。',
       'chart-too-large': '譜面ファイルが大きすぎて読めません。',
       'chart-unreadable': '譜面を読めませんでした。',
       'unsupported-chart-format': 'この譜面形式にはまだ対応していません。',
       'missing-title': '譜面にタイトルがありません。',
-      'missing-audio': '譜面が使う音声ファイルが見つかりません。',
-      'missing-image': '譜面が使う画像ファイルが見つかりません。',
+      'missing-audio': '音声ファイルが足りないため、この譜面は配信されません。',
+      'missing-image': '譜面が使う画像ファイルが見つかりません。画像なしで配信できます。',
       'missing-soundfont': '譜面が指定する SoundFont が見つかりません。プレイヤーは既定の音源で鳴らします。',
       'missing-midi': '譜面が指定する MIDI ファイルが見つかりません。プレイヤーは MIDI なしで譜面を再生します。',
     } satisfies Record<ScanIssue['code'], string>,

@@ -65,6 +65,7 @@ export interface ScanIssue {
   severity: 'error' | 'warning';
   code:
     | 'no-charts'
+    | 'no-playable-charts'
     | 'too-many-charts'
     | 'chart-too-large'
     | 'chart-unreadable'
@@ -499,6 +500,15 @@ export function analyzeDraftFiles(input: {
   }
   if (chartFiles.length === 0) {
     issues.push({ severity: 'error', code: 'no-charts', path: '', message: 'The files hold no chart.' });
+  }
+  // A release leaves out a chart that misses a sound, so one without any other chart could only fail to prepare.
+  if (charts.length > 0 && charts.every((chart) => !chart.resolutionComplete)) {
+    issues.push({
+      severity: 'error',
+      code: 'no-playable-charts',
+      path: '',
+      message: 'No chart has all of its sounds.',
+    });
   }
   const borrowed = input.baseAssets?.selected(new Set(charts.flatMap(({ assetRefs }) => assetRefs)));
   if (borrowed !== undefined) files.push(...borrowed.files.map((file) => ({ ...file, role: fileRoleOf(file.path) })));

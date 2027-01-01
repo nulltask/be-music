@@ -4,6 +4,26 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import { publisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
+interface DialogOpener {
+  icon: 'Plus' | 'Upload';
+  label: string;
+  variant?: 'outline';
+}
+
+/** A button that opens the dialog `id`. */
+export const dialogOpener = (id: string, opener: DialogOpener): TemplateResult =>
+  html`<button
+    class="btn w-fit"
+    data-variant=${opener.variant ?? nothing}
+    type="button"
+    aria-haspopup="dialog"
+    command="show-modal"
+    commandfor=${id}
+    data-dialog-open=${id}
+  >
+    ${actionIcon(opener.icon)} ${opener.label}
+  </button>`;
+
 /**
  * The dialog on an author list. The browser opens it from the New button. A `wide` dialog leaves room for what it
  * holds, such as the upload's drop zone.
@@ -17,24 +37,15 @@ export function registrationDialog(
     submit?: TemplateResult;
     closeLabel: string;
     wide?: boolean;
-    /** The button that opens it; “New” when left out. */
-    opener?: { icon: 'Plus' | 'Upload'; label: string; variant?: 'outline' };
+    /** The button that opens it; “New” when left out, and none for a dialog opened from elsewhere on the page. */
+    opener?: DialogOpener | null;
   },
 ): TemplateResult {
   const { id, title, body, submit, closeLabel, wide = false } = input;
-  const opener: NonNullable<typeof input.opener> = input.opener ?? { icon: 'Plus', label: pageText(locale).createNew };
+  const opener =
+    input.opener === undefined ? { icon: 'Plus' as const, label: pageText(locale).createNew } : input.opener;
   const headingId = `${id}-title`;
-  return html`<button
-      class="btn w-fit"
-      data-variant=${opener.variant ?? nothing}
-      type="button"
-      aria-haspopup="dialog"
-      command="show-modal"
-      commandfor=${id}
-      data-dialog-open=${id}
-    >
-      ${actionIcon(opener.icon)} ${opener.label}
-    </button>
+  return html`${opener === null ? nothing : dialogOpener(id, opener)}
     <dialog class="dialog" id=${id} aria-labelledby=${headingId} ?data-wide=${wide}>
       <div
         class=${wide ? 'h-[min(47rem,calc(100dvh-2rem))] w-full max-w-2xl overflow-hidden gap-3! max-sm:p-4!' : 'max-w-md overflow-y-auto'}
