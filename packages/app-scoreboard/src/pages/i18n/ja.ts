@@ -125,10 +125,11 @@ export const ja: Messages = {
     signIn: 'ログイン',
     signUp: '新規登録',
     accountOf: (handle) => `@${handle} のアカウント`,
-    yourPage: '自分のページ',
+    yourPage: 'プロフィール',
     events: 'イベント',
     rivals: 'ライバル',
-    settings: '設定',
+    dashboard: 'ダッシュボード',
+    settings: 'アカウント設定',
     signOut: 'ログアウト',
     guestSignOutTitle: 'プレイ記録を引き継ぎませんか？',
     guestSignOutWarning:

@@ -74,7 +74,11 @@ describe('renderDashboard', () => {
     });
     const menu = html.slice(html.indexOf('id="account-menu"'), html.indexOf('</header>'));
     expect(menu).toContain('href="https://scoreboard.be-music.app/players/alice" data-account-menu="player"');
-    expect(menu).toContain('>Your Scoreboard page</a>');
+    expect(menu).toContain('>Scoreboard profile</a>');
+    expect(menu).toContain('href="https://registry.be-music.app/artists/alice" data-account-menu="artist"');
+    const profile = html.slice(html.indexOf('<main'), html.indexOf('data-card-link'));
+    expect(profile).toContain('href="https://scoreboard.be-music.app/players/alice">Scoreboard profile</a>');
+    expect(profile).toContain('href="https://registry.be-music.app/artists/alice">Registry profile</a>');
     expect(menu).toContain('href="/account" data-account-menu="account-settings"');
     expect(menu).toContain('<form method="post" action="/sign-out">');
     expect(menu.indexOf('/players/alice')).toBeLessThan(menu.indexOf('href="/account"'));
@@ -95,6 +99,8 @@ describe('renderDashboard', () => {
     expect(anonymous).toContain('data-service-header="sign-out"');
     expect(anonymous).toContain('ログアウト');
     expect(anonymous).toContain('ゲスト');
+    expect(anonymous).toContain('/players/x1');
+    expect(anonymous).not.toContain('/artists/x1');
     const signedOut = renderDashboard({ account: undefined, hostname: 'be-music.app', locale: 'en' });
     expect(signedOut).toContain('data-state="signed-out"');
     expect(signedOut).not.toContain('/sign-out');

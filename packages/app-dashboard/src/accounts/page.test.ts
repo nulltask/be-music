@@ -294,6 +294,7 @@ describe('Accounts page', () => {
     const page = renderAccountPage({ ...input, signedIn: true, anonymous: true, name: 'Guest' });
     expect(page).toContain('href="#main"');
     expect(page).toContain('id="main"');
+    expect(page).toMatch(/href="\/dashboard"\s+data-account-menu="dashboard"/);
     expect(page).toContain('data-auth-action="continue"');
     expect(page).toContain('data-auth-action="sign-out"');
     expect(page).toContain('aria-live="polite"');

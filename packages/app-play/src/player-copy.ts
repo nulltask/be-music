@@ -358,7 +358,7 @@ const en = {
     signIn: 'Sign in',
     signInLead: 'No email address required. You can also start with a guest account.',
     signedInLead: 'Your plays are submitted to this account.',
-    myPage: 'My page',
+    myPage: 'Scoreboard profile',
     anonymousLead:
       'You’re signed in as a guest. Add a sign-in method to join the rankings, or sign in with another account.',
     keep: 'Add a sign-in method',
@@ -1025,7 +1025,7 @@ const ja: typeof en = {
     signIn: 'ログイン',
     signInLead: 'メールアドレスの入力は不要です。ゲストアカウントでも始められます。',
     signedInLead: 'プレイはこのアカウントに送ります。',
-    myPage: 'マイページ',
+    myPage: 'Scoreboard のプロフィール',
     anonymousLead:
       'ゲストでログイン中です。ログイン方法を追加するとランキングに参加できます。別のアカウントでもログインできます。',
     keep: 'ログイン方法を追加',

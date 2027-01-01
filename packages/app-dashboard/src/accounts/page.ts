@@ -667,7 +667,12 @@ function accountsDocument(
             accountHref: page.accountHref,
             account: page.account,
             // The Dashboard's sign-out form: Accounts runs in the same Worker.
-            accountMenu: { signOut: { formAction: '/sign-out' } },
+            accountMenu: {
+              links: [
+                { kind: 'dashboard', label: locale === 'ja' ? 'ダッシュボード' : 'Dashboard', href: '/dashboard' },
+              ],
+              signOut: { formAction: '/sign-out' },
+            },
             requestURL: input.requestURL ?? page.requestPath,
           })}
           ${page.main} ${footer}

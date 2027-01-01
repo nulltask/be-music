@@ -80,3 +80,26 @@ test('puts the service links before Account settings, then Sign out', () => {
   expect(button?.formAction).toBeUndefined();
   expect(resolveServiceHeader(base).account.menu.signOut).toBeUndefined();
 });
+
+test('keeps Dashboard on the configured service or preview site', () => {
+  const account = { handle: 'alice', displayName: 'Alice', anonymous: false };
+  const view = resolveServiceHeader({
+    ...base,
+    account,
+    locale: 'ja',
+    services: { current: 'play', origins: { dashboard: 'https://dashboard.example/' } },
+    accountNewTab: true,
+  });
+  expect(view.account.menu.links[0]).toMatchObject({
+    key: 'dashboard',
+    label: 'ダッシュボード',
+    href: 'https://dashboard.example/dashboard',
+    newTab: true,
+  });
+  const preview = resolveServiceHeader({
+    ...base,
+    account,
+    services: { current: 'registry', hostname: 'registry.preview.be-music.app' },
+  });
+  expect(preview.account.menu.links[0]?.href).toBe('https://preview.be-music.app/dashboard');
+});
