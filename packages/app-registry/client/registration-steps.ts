@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit';
 import { messages } from './messages.ts';
 import { renderOwned } from './owned.ts';
+import { keepForm, keptStep } from './registration.ts';
 import { askForRole, clearRoleRequest, roleMissing } from './rights-role.ts';
 
 const bindings = new WeakMap<HTMLFormElement, AbortController>();
@@ -26,9 +27,9 @@ export function mountRegistrationSteps(root: Document) {
   const labels = [t.information, ...t.steps.slice(1)];
   const last = panels.length - 1;
   const invalid = panels.findIndex((panel) => panel.querySelector('[aria-invalid="true"]'));
-  let step = Math.max(0, invalid);
-
   const rights = panels.findIndex((panel) => panel.matches('[data-rights-panel]'));
+  // An error comes first, then the step the author left.
+  let step = invalid >= 0 ? invalid : Math.min(keptStep(form), roleMissing(form) ? rights : last);
   const move = (index: number, focus = true) => {
     // The steps after the rights wait for the uploader's role, which a hidden step could not ask for.
     const ask = index > rights && roleMissing(form);
@@ -52,6 +53,8 @@ export function mountRegistrationSteps(root: Document) {
       </div>`,
       actions,
     );
+    // The step is kept with the input, to come back to.
+    if (focus) keepForm(form);
     if (ask) askForRole(form);
     else if (focus) nav.querySelector<HTMLElement>('[aria-current="step"]')?.focus();
   };
