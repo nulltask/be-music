@@ -59,59 +59,59 @@ const megabytes = (bytes: number) => `${bytes / 1024 ** 2} MB`;
 const TEXT: Record<Locale, GuideText> = {
   en: {
     title: 'A guide for BMS authors',
-    lead: 'How to publish a track on the Registry, and what you decide about how it is used. In this guide, a track is one BMS work: its charts with their sounds, images and videos.',
-    paused: 'The Registry is not accepting new tracks at the moment.',
+    lead: 'How to publish a track on the Registry and decide how others may use it. In this guide, a track is one BMS work: its charts, sounds, images and videos.',
+    paused: 'The Registry is not accepting new tracks right now.',
     stepsHeading: 'How publishing works',
     steps: [
       {
         title: 'Sign in',
-        text: 'Use a passkey or your Google or Discord account. You cannot publish with a guest account.',
+        text: 'Use a passkey, Google or Discord. Guest accounts cannot publish.',
       },
       {
         title: 'Upload your files',
-        text: 'Choose a ZIP file or a folder in Studio. The Registry checks for missing sounds and other problems.',
+        text: 'In Studio, choose a ZIP file or a folder. The Registry checks it for missing sounds and other problems.',
       },
       {
         title: 'Review the details',
-        text: 'Check the title and artist read from the charts, then choose who can access the track and how it may be used.',
+        text: 'Check the title and artist that the Registry read from your charts. Then choose who can access the track and how they may use it.',
       },
       {
         title: 'Register the track',
-        text: 'The track is published to the audience you chose once processing finishes. To try it yourself first, register it as unlisted, then change it to public.',
+        text: 'When processing finishes, the track becomes available to the audience you chose. To try it yourself first, register it as unlisted, then make it public.',
       },
     ],
     agreement: {
       before: 'By uploading files, you agree to the ',
       link: 'terms of use for uploads',
-      after: '. Please read them first.',
+      after: '. Read them before you upload.',
     },
     settingsHeading: 'What you decide',
-    settingsLead: 'You choose these when you register a track, and can change them after it is published.',
+    settingsLead: 'Choose these when you register a track. You can change them after you publish it.',
     initial: 'Initial setting',
     settings: [
       {
         title: 'Who can access it',
-        text: 'Public tracks appear in lists and search results. Unlisted tracks can be played only by people who have the link. Private tracks are not available to other players.',
+        text: 'Public tracks appear in lists and search results. Only people with the link can play unlisted tracks. Other players cannot access private tracks.',
         initial: 'Public',
       },
       {
         title: 'BMS downloads',
-        text: 'Choose whether people can download the original files as a ZIP file. The track can still be played in the browser without this.',
+        text: 'Choose whether people can download your original files as a ZIP file. If you do not allow it, they can still play the track in the browser.',
         initial: 'Allowed',
       },
       {
         title: 'Inclusion in other packages',
-        text: 'Choose whether other creators can include the track in their public packages. If you withdraw this, the track is removed from those packages.',
+        text: 'Choose whether other creators can include the track in their public packages. If you withdraw permission, those packages lose the track.',
         initial: 'Not allowed',
       },
       {
         title: 'Add-on charts',
-        text: 'Choose whether to accept charts that others make for your track: not at all, only those you approve, or automatically. The Registry does not notify you of a submission: charts waiting for your approval are listed on the track’s page, where you can try each one before you decide.',
-        initial: 'Only those you approve',
+        text: 'Choose what happens when someone submits a chart for your track: “Do not accept”, “Publish after approval” or “Publish automatically”. The Registry sends no email or other notice of a submission. Charts awaiting your approval appear on the track’s page, where you can try each one before you decide.',
+        initial: 'Publish after approval',
       },
       {
         title: 'Distribution through Bemuse',
-        text: 'Bemuse is another rhythm game that plays BMS in the browser. If you allow this, the Registry also provides the supported 5-key and 7-key charts and their sounds in Bemuse’s format, and players can play the track by adding the URL on a creator’s or package’s page to Bemuse. BGA and add-on charts are not included.',
+        text: 'Bemuse is another rhythm game that plays BMS in the browser. If you allow this, the Registry also distributes supported 5-key and 7-key charts, with their sounds, in Bemuse’s format. To play them, players add the URL on a creator’s or package’s page to Bemuse. The Registry does not distribute BGA or add-on charts this way.',
         initial: 'Not allowed',
       },
     ],
@@ -119,15 +119,15 @@ const TEXT: Record<Locale, GuideText> = {
     after: [
       {
         title: 'Update a track',
-        text: 'To fix a mistake, upload only the files you changed and register them as a new revision. The current one stays available until the new one is published.',
+        text: 'To fix a mistake, upload only the files you changed and register them as a new revision. The current revision stays available until the new one is published.',
       },
       {
         title: 'Stop for a while',
-        text: 'Change the track to private. You can make it public again at any time.',
+        text: 'Make the track private. You can make it public again at any time.',
       },
       {
         title: 'Take a track down',
-        text: 'Use this when you no longer want the track distributed. The published revision can no longer be played or downloaded, and this cannot be undone. Its files are no longer distributed, but they are not deleted from the Registry’s servers. To stop only for a while, make the track private instead.',
+        text: 'Take a track down to end its distribution. Nobody can play or download the published revision any more, and you cannot undo this. The Registry stops distributing the files but does not delete them from its servers. To stop only for a while, make the track private instead.',
       },
     ],
     moreHeading: 'Other things you can do',
@@ -136,9 +136,9 @@ const TEXT: Record<Locale, GuideText> = {
         title: 'Submit an add-on chart',
         lead: 'You can add your own chart to a public track that accepts add-on charts.',
         steps: [
-          'Open the track’s page and upload your chart under “Submit an add-on chart”. You do not need to upload the sounds and images of the original track.',
-          'Check the details and register it.',
-          'It is published once processing finishes or, if the track requires approval, once its creator approves it. You can check its status in Studio.',
+          'Open the track’s page and upload your chart under “Submit an add-on chart”. Leave out the original track’s sounds and images.',
+          'Check the details and register the chart.',
+          'The chart is published when processing finishes. If the track says “Approval required”, its creator must approve the chart first. Check the chart’s status in Studio.',
         ],
       },
       {
@@ -146,8 +146,8 @@ const TEXT: Record<Locale, GuideText> = {
         lead: 'A package is a collection of tracks, such as an album or the entries of an event.',
         steps: [
           'In Studio, open “Packages” and create a package.',
-          'Add tracks and put them in order. You can add your own tracks, and public tracks whose creators allow it.',
-          'Choose who can access it, then publish it. Later changes appear when you publish the next revision.',
+          'Add tracks and put them in order. You can add your own tracks and any public tracks whose creators allow it.',
+          'Choose who can access the package, then publish it. Later changes appear when you publish the next revision.',
         ],
       },
       {
@@ -155,55 +155,55 @@ const TEXT: Record<Locale, GuideText> = {
         lead: 'A team lets several people publish and manage tracks and packages under one name.',
         steps: [
           'Open “Teams” from the account menu and create a team. You become its owner.',
-          'Invite a member: create an invitation link and send it to them yourself. The link is shown only once.',
-          'To register something as the team, switch the creator in Studio to the team first. Owners and admins can publish; editors can register and edit.',
+          'To invite a member, create an invitation link and send it yourself. The Registry shows the link only once.',
+          'To register something as the team, first switch the creator in Studio to the team. Only owners and admins can publish; editors can register and edit.',
         ],
       },
     ],
     questionsHeading: 'Common questions',
     questions: [
       {
-        title: 'Who holds the rights to my work?',
-        text: 'They stay with you. The Registry stores, converts and distributes your files only as far as distributing the work requires.',
+        title: 'Who holds the rights to my track?',
+        text: 'You keep them. The Registry stores, converts and distributes your files only as far as distributing the track requires.',
       },
       {
-        title: 'Are my files changed?',
-        text: 'Your original files are not modified. The Registry makes separate copies of sounds, images and videos for playing in the browser.',
+        title: 'Does the Registry change my files?',
+        text: 'No. It keeps your original files as they are and makes separate sounds, images and videos for playing in the browser.',
       },
       {
-        title: 'Can someone else register my work for me?',
-        text: 'Yes, if you allow them to. They register it as a track they have permission to distribute, and it is marked as a proxy upload.',
+        title: 'Can someone else register my track for me?',
+        text: 'Yes, with your permission. They choose “I have permission from the rights holder to distribute this track”, and the Registry marks the track “Proxy upload”.',
       },
       {
-        title: 'What if my work is published without permission?',
-        text: 'Report the track from its page. Reporting requires an account. Distribution stops when a rights report is received, and the operators then review it.',
+        title: 'What if someone publishes my track without permission?',
+        text: 'Report it from the track’s page. You need an account to report. When a rights report arrives, distribution stops and the operators review the report.',
       },
       {
         title: 'What happens to files people already downloaded?',
-        text: 'They cannot be recalled, even if you stop downloads or take the track down.',
+        text: 'They stay with the people who downloaded them, even if you stop downloads or take the track down.',
       },
       {
         title: 'What happens to add-on charts if I stop my track?',
-        text: 'They are not deleted, but they can no longer be played. If you made your track unlisted or private, they can be played again once it is public. If you took it down, they stay unplayable.',
+        text: 'The Registry keeps them, but nobody can play them. If you made your track unlisted or private, they become playable again when you make it public. If you took it down, they stay unplayable.',
       },
       {
         title: 'Can I manage tracks as a group?',
-        text: 'Yes. Create a team and invite members. Owners and admins can publish; editors can register and edit tracks.',
+        text: 'Yes. Create a team and invite members. Only owners and admins can publish; editors can register and edit tracks.',
       },
     ],
     filesHeading: 'Files you can upload',
     files: [
-      'Only files you made yourself, or whose rights holders allow redistribution. Ripped BMS is not allowed.',
+      'Only files that you made or whose rights holders allow redistribution. Ripped BMS is forbidden.',
       'Charts: BMS, BME, BML, PMS, bmson and others',
-      'How to choose them: a ZIP file or a folder. Extract RAR, 7z or LZH files and choose the folder.',
+      'Selection: a ZIP file or a folder. Extract RAR, 7z and LZH files first, then choose the folder.',
       `Size: up to ${gigabytes(UPLOAD_LIMITS.totalBytes)} per track, and ${megabytes(UPLOAD_LIMITS.fileBytes)} per file or ZIP file`,
       `Number: up to ${UPLOAD_LIMITS.files.toLocaleString('en')} files and ${MAX_CHARTS} charts per track`,
-      'Because Be-Music is in public beta, unavoidable circumstances may require us to delete registered data. Keep your original files.',
+      'Be-Music is in public beta, and unavoidable circumstances may force us to delete registered data. Keep your original files.',
     ],
     figures: {
       upload: 'Choosing the files to upload',
       information: 'The title, artist and genre read from the charts (example)',
-      settings: 'The choices when registering a track, with the initial settings',
+      settings: 'The choices you make when you register a track, at their initial settings',
       track: 'The page of a published track (example)',
     },
     studio: 'Open Studio',
