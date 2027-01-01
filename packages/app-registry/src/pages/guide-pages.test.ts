@@ -1,7 +1,8 @@
-import { renderHTML } from '@be-music/service-web-theme/server';
+import { html, renderHTML } from '@be-music/service-web-theme/server';
 import { describe, expect, test } from 'vite-plus/test';
 import { DEFAULT_ADD_ON_POLICY } from '../db/schema.ts';
 import { browseText } from './browse-text.ts';
+import { pictureOf } from './guide-figures.ts';
 import { guideBody } from './guide-pages.ts';
 import { registrationOptions } from './draft-pages.ts';
 import { pageText } from './text.ts';
@@ -14,6 +15,23 @@ describe('the guide for authors', () => {
       [...guide(locale).matchAll(/<(h[1-3]|dt|dd|li)\b/g)].map((match) => match[1]);
     expect(shape('ja')).toEqual(shape('en'));
     expect(shape('en').filter((tag) => tag === 'h2')).toHaveLength(5);
+  });
+
+  test('shows the screens as pictures that nothing can be done with', () => {
+    for (const locale of ['en', 'ja'] as const) {
+      const page = guide(locale);
+      const pictures = [...page.matchAll(/<figure[^]*?<\/figure>/g)].map(([picture]) => picture);
+      expect(pictures.map((picture) => /data-guide-figure="?(\w+)/.exec(picture)?.[1])).toEqual([
+        'upload',
+        'information',
+        'track',
+        'settings',
+      ]);
+      for (const picture of pictures) {
+        expect(picture).toMatch(/<div[^>]*\sinert/);
+        expect(picture).not.toMatch(/\s(?:href|id|name|action|hx-post|data-upload)=|<h[1-6]/);
+      }
+    }
   });
 
   test('links Studio only while it accepts new tracks', () => {
@@ -46,4 +64,17 @@ describe('the guide for authors', () => {
       '許可しない',
     ]);
   });
+});
+
+test('a picture loses what a control does and keeps how it looks', () => {
+  const picture = pictureOf(
+    html`<h2 id="a" class="[&>span>svg]:size-9 form id name">
+      <a class="btn" href="/x?a=1" data-variant="outline" data-library="add">Add</a>
+      <input class="input" type="checkbox" name="uses" value="id name" checked />
+    </h2>`,
+  );
+  expect(picture).toContain('<div class="[&>span>svg]:size-9 form id name">');
+  expect(picture).toContain('<a class="btn" data-variant="outline">Add</a>');
+  expect(picture).toMatch(/<input class="input" type="checkbox" value="id name" checked\s*\/?>/);
+  expect(picture).toContain('</div>');
 });

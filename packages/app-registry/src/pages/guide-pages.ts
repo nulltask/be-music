@@ -3,6 +3,7 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import { UPLOAD_LIMITS } from '../drafts/uploads.ts';
 import { MAX_CHARTS } from '../scan/analyze.ts';
 import { actionIcon } from './action-icon.ts';
+import { informationFigure, settingsFigure, trackFigure, uploadFigure } from './guide-figures.ts';
 import { STUDIO_PATH, TERMS_PATH } from './layout.ts';
 
 interface Item {
@@ -31,6 +32,8 @@ interface GuideText {
   questions: readonly Item[];
   filesHeading: string;
   files: readonly string[];
+  /** What each picture shows. */
+  figures: { upload: string; information: string; settings: string; track: string };
   studio: string;
   terms: string;
 }
@@ -150,6 +153,12 @@ const TEXT: Record<Locale, GuideText> = {
       `Number: up to ${UPLOAD_LIMITS.files.toLocaleString('en')} files and ${MAX_CHARTS} charts per track`,
       'Be-Music is in public beta, and registered data may be deleted without notice. Keep your original files.',
     ],
+    figures: {
+      upload: 'Choosing the files to upload',
+      information: 'The title, artist and genre read from the charts (example)',
+      settings: 'The choices when registering a track, with the initial settings',
+      track: 'The page of a published track (example)',
+    },
     studio: 'Open Studio',
     terms: 'Terms of use for uploads',
   },
@@ -260,6 +269,12 @@ const TEXT: Record<Locale, GuideText> = {
       `数：1 曲あたりファイル ${UPLOAD_LIMITS.files.toLocaleString('ja')} 個、譜面 ${MAX_CHARTS} 個まで`,
       'Be-Music はパブリックベータのため、登録したデータを予告なく削除する場合があります。元のファイルは手元にも保管してください。',
     ],
+    figures: {
+      upload: 'アップロードするファイルを選ぶ画面',
+      information: '譜面から読み取った楽曲情報（表示例）',
+      settings: '楽曲の登録時に選ぶ項目（初期設定の状態）',
+      track: '公開した楽曲のページ（表示例）',
+    },
     studio: 'Studio を開く',
     terms: 'アップロードの利用規約',
   },
@@ -286,6 +301,13 @@ export function guideBody(locale: Locale, input: { intakePaused: boolean }): Tem
           </div>`,
       )}
     </dl>`;
+  // The pictures of the steps, by index: signing in needs none.
+  const stepFigures = [
+    nothing,
+    uploadFigure(locale, t.figures.upload),
+    informationFigure(locale, t.figures.information),
+    trackFigure(locale, t.figures.track),
+  ];
   return html`<article class="grid max-w-3xl gap-10" data-guide>
     <header class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${t.title}</h1>
@@ -303,6 +325,7 @@ export function guideBody(locale: Locale, input: { intakePaused: boolean }): Tem
               <div class="grid gap-1">
                 <h3 class="font-medium">${step.title}</h3>
                 <p class="text-muted-foreground text-sm leading-relaxed">${step.text}</p>
+                ${stepFigures[index]}
               </div>
             </li>`,
         )}
@@ -323,7 +346,8 @@ export function guideBody(locale: Locale, input: { intakePaused: boolean }): Tem
                 </dd>
               </div>`,
           )}
-        </dl>`,
+        </dl>
+        ${settingsFigure(locale, t.figures.settings)}`,
     )}
     ${section('guide-after', t.afterHeading, items(t.after))}
     ${section('guide-questions', t.questionsHeading, items(t.questions))}

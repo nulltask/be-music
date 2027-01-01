@@ -29,6 +29,7 @@ import { browseText } from './browse-text.ts';
 import { formatDate, formatRecent, withValue } from './format.ts';
 import { termsVersionLabel } from './terms-pages.ts';
 import { shareView } from './share-view.ts';
+import { informationFields } from './information-fields.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
 import { GUIDE_PATH, STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel } from './entity-icon.ts';
@@ -900,20 +901,6 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
     (form?.section === 'information' || form?.section === 'settings' ? form.values[name] : track[name]) ??
     scanned[name] ??
     '';
-  const invalid = (name: string) => (form?.error.fields.includes(name) ? 'true' : nothing);
-  const field = (name: 'title' | 'artist' | 'genre', label: string) =>
-    html`<label class="grid gap-1 text-sm"
-      >${label}
-      <input
-        class="input"
-        name=${name}
-        maxlength="256"
-        autocomplete="off"
-        placeholder=${t.settings.placeholders[name]}
-        value=${trackValue(name)}
-        aria-invalid=${invalid(name)}
-      />
-    </label>`;
   const release = input.release;
   const permissions = input.mayPublish && release?.state === 'published' ? input.permissions : undefined;
   const editVisibility = release?.state === 'published' && input.publicGranted !== undefined;
@@ -1008,7 +995,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
             ${problems?.kind === 'partial' ? fileProblemNote(locale, problems) : nothing}
             <legend class="font-medium">${t.information}</legend>
             ${input.report && !finalized ? html`<p class="text-muted-foreground text-sm">${t.settings.trackLead}</p>` : nothing}
-            ${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
+            ${informationFields(t, trackValue, (name) => form?.error.fields.includes(name) === true)}
             ${finalized ? nothing : html`<p class="text-muted-foreground text-sm">${t.settings.trackHint}</p>`}
           </fieldset>
           ${registrationOptions(t, locale, input, editVisibility ? [] : RELEASE_VISIBILITIES, permissions === undefined)}
