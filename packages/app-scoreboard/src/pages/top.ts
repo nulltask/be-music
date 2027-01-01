@@ -52,15 +52,19 @@ export async function topPage(c: PageContext) {
           >`,
         })}${Filters({
           children: html`${Toggle(
-              {
-                help: 'filters',
-                label: t.latest.includeGuests,
-                description: t.filters.anonymousPlaysHelp,
-                on: includeAnonymous,
-                href: withQuery(c, 'anonymous', includeAnonymous ? undefined : '1'),
-              },
-              messages,
-            )}<a class="text-sm underline" href="/references">${t.latest.importReferences}</a>`,
+            {
+              help: 'filters',
+              label: t.latest.includeGuests,
+              description: t.filters.anonymousPlaysHelp,
+              on: includeAnonymous,
+              href: withQuery(c, 'anonymous', includeAnonymous ? undefined : '1'),
+            },
+            messages,
+          )}${
+            c.env.SHOW_REFERENCE_SCORES === 'true'
+              ? html`<a class="text-sm underline" href="/references">${t.latest.importReferences}</a>`
+              : null
+          }`,
         })}${RecentScoresList(
           {
             scores: scores,
