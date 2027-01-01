@@ -156,7 +156,7 @@ The line names the assist class, the options that cause it, the lamp under the j
 
 ## START BPM HS-FIX
 
-Choose **HS-FIX → STARTBPM** in the Options dialog. The default remains **OFF**. START anchors the chosen hi-speed to the chart header's starting BPM, separately from MAX, MIN and MAIN. When `#BASEBPM` supplies the reference speed, the multiplier is `reference BPM / starting BPM`; a tempo event at beat zero does not replace the header's starting BPM. Subsequent BPM changes still change the scroll rate. This is an ordinary visual speed option and preserves existing score, assist and course eligibility.
+Choose **HS-FIX → STARTBPM** in the Options dialog. The default is **MAXBPM**, which gives every chart the same top scroll speed whatever its BPM. START anchors the chosen hi-speed to the chart header's starting BPM, separately from MAX, MIN and MAIN. When `#BASEBPM` supplies the reference speed, the multiplier is `reference BPM / starting BPM`; a tempo event at beat zero does not replace the header's starting BPM. Subsequent BPM changes still change the scroll rate. This is an ordinary visual speed option and preserves existing score, assist and course eligibility.
 
 The mode and effective drawn hi-speed are recorded in the replay view. beatoraja skins receive START's original option index, 1. LR2 skins retain their original five HS-FIX button cells and cycle; choose START in the Options dialog. Skins can also select it through the shared play-options API.
 
@@ -297,7 +297,7 @@ Source: AC 34 [detail options](https://p.eagate.573.jp/game/2dx/34/howto/play/op
 
 Four settings on the View tab's Effects page show a judgment's timing on the built-in skins. All apply live and change no record.
 
-- **Judge detail (built-in skins)**: **OFF** (the default), **FAST / SLOW** or **±ms**. It is drawn above the judgment, in the colours the judge panel counts FAST and SLOW in.
+- **Judge detail (built-in skins)**: **OFF**, **FAST / SLOW** (the default) or **±ms**. It is drawn above the judgment, in the colours the judge panel counts FAST and SLOW in.
   - **FAST / SLOW** words an early press FAST and a late one SLOW. A PGREAT and a press on the note's time show nothing.
   - **±ms** shows the offset rounded to a millisecond for every timed judgment, a PGREAT included: negative when early, positive when late, the sign of the EARLY–LATE meter and of the timing graph.
   - A judgment without a timing (a missed note, an AUTO hit, a mine) shows no detail.
