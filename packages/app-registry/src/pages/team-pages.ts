@@ -33,7 +33,7 @@ export interface TeamManageInput {
   /** An invitation just made, whose link is shown this once. */
   invited?: { name: string; link: string };
   inviteError?: InviteError;
-  notice?: 'saved' | 'role' | 'removed';
+  notice?: 'joined' | 'saved' | 'role' | 'removed';
   /** The version of the Team's avatar (`teamAvatarVersion`), so the page shows a new upload at once. */
   avatarVersion?: string;
 }
@@ -72,7 +72,7 @@ function dialogButton(input: {
 }
 
 /** A submit button that shows a ring while its form is on its way (client/forms.ts). */
-const submitButton = (form: string, label: TemplateResult, busy: string, destructive = false) =>
+export const submitButton = (form: string, label: TemplateResult, busy: string, destructive = false) =>
   html`<button
     class="btn group/submit"
     type="submit"
@@ -471,7 +471,8 @@ function leaveSection(t: PublisherText, input: TeamManageInput) {
 export function teamManageBody(locale: Locale, input: TeamManageInput): PageContent {
   const t = publisherText(locale);
   const { team, role } = input;
-  const notice = input.notice && { saved: t.saved, role: t.roleChanged, removed: t.removed }[input.notice];
+  const notices = { joined: t.joinedNotice(team.displayName), saved: t.saved, role: t.roleChanged, removed: t.removed };
+  const notice = input.notice && notices[input.notice];
   const body = html`<div class="grid gap-2">
       <div class="flex min-w-0 items-center gap-3">
         <span class="shrink-0">${teamAvatar({ slug: team.slug, avatarVersion: input.avatarVersion }, 40)}</span>
