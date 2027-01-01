@@ -74,6 +74,15 @@ const MESSAGES = {
     zipReadFailed: 'Could not open the ZIP.',
     zipTooLarge: 'This ZIP is over 512 MiB. Extract it and choose the folder instead.',
     unsupportedArchive: (path: string) => `${path} is an archive the Registry cannot open. Use ZIP or choose a folder.`,
+    restHeading: (n: number) =>
+      `The files you chose don’t include ${n} ${n === 1 ? 'file' : 'files'} already in this draft`,
+    restLead: 'Choose what to do with the following files.',
+    restMore: (n: number) => `${n} more`,
+    restKeep: 'Keep them and add or replace',
+    restKeepHint: 'Files with the same name are replaced. All other files stay.',
+    restReplace: 'Replace everything',
+    restReplaceHint: (n: number) =>
+      `Only the ${n} ${n === 1 ? 'file' : 'files'} you chose will be used. The files above will be removed.`,
     signedOut: 'Sign in again in another tab, then return here to resume your upload.',
     signInAgain: 'Sign in again',
     formSignedOut:
@@ -149,6 +158,13 @@ const MESSAGES = {
     zipTooLarge: 'この ZIP は 512 MiB を超えています。展開してフォルダーを選んでください。',
     unsupportedArchive: (path: string) =>
       `${path} は Registry で開けない形式のアーカイブです。ZIP にするか、フォルダーを選んでください。`,
+    restHeading: (n: number) => `選んだファイルに、この下書きのファイル ${n} 件が含まれていません`,
+    restLead: '次のファイルをどうするか選んでください。',
+    restMore: (n: number) => `ほか ${n} 件`,
+    restKeep: '残して追加・差し替え',
+    restKeepHint: '同じ名前のファイルは置き換わり、ほかのファイルはそのまま残ります。',
+    restReplace: 'すべて入れ替える',
+    restReplaceHint: (n: number) => `選んだ ${n} ファイルだけを使い、上のファイルは削除します。`,
     signedOut: '別のタブでログインし直してから、アップロードを再開してください。',
     signInAgain: 'ログインし直す',
     formSignedOut:

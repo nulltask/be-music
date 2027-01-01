@@ -30,7 +30,9 @@ import {
   listDraftUploads,
   loadUploadSession,
   putUploadPart,
+  removeUploads,
   uploadCreateSchema,
+  uploadRemovalSchema,
 } from '../drafts/uploads.ts';
 import { readJSONBody } from '../http/body.ts';
 import { runIdempotent } from '../http/idempotency.ts';
@@ -129,6 +131,14 @@ export function mountDraftRoutes(v0: Hono<AppEnv>): void {
     const actor = await requireAccount(c);
     const input = await readJSONBody(c.req.raw, uploadClaimSchema);
     return privateJSON(c, await claimUploads(c, actor, uuidParam(c, 'id'), input));
+  });
+
+  // Several files at once: what an author who sends the whole BMS again leaves out (section 3.1).
+  v0.post('/drafts/:id/upload-removals', async (c) => {
+    const actor = await requireAccount(c);
+    const input = await readJSONBody(c.req.raw, uploadRemovalSchema);
+    await removeUploads(c, actor, uuidParam(c, 'id'), input.uploads);
+    return c.body(null, 204);
   });
 
   v0.post('/drafts/:id/inventory/commit', async (c) => {
