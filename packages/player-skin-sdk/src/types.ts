@@ -1,4 +1,5 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
+import type { RulesetId } from '@be-music/player-engine/ruleset';
 import type {
   CourseView,
   JudgmentKind,
@@ -993,6 +994,11 @@ export interface BeMusicSelectActions {
   setPlayOption<K extends keyof BeMusicPlayOptions>(key: K, value: BeMusicPlayOptions[K]): void;
   /** Moves one play option to its next (`step` 1, the default) or previous (`-1`) choice, wrapping around. */
   cyclePlayOption(key: keyof BeMusicPlayOptions, step?: 1 | -1): void;
+  /**
+   * Picks the judge ruleset, as {@link BeMusicSelectFrame.judgeRuleset} shows it. One outside its choices is ignored.
+   * Absent from hosts that predate it.
+   */
+  setJudgeRuleset?(ruleset: RulesetId): void;
   /** Opens or closes the focused song's readme (the `.txt` beside the chart), when it has one. */
   toggleReadme: () => void;
 }
@@ -1002,6 +1008,15 @@ export interface BeMusicSelectActions {
  * `PlayOptionChoices` of `@be-music/player-scene-model`.
  */
 export type BeMusicPlayOptionChoices = PlayOptionChoices;
+
+/** The judge ruleset a play started now is judged under, and the ones the player can pick. */
+export interface BeMusicJudgeRuleset {
+  readonly selected: RulesetId;
+  /** In the order to step through; `selected` is always one of them. */
+  readonly choices: readonly RulesetId[];
+  /** The one a reset goes back to. */
+  readonly default: RulesetId;
+}
 
 /** Everything on the select screen this frame. */
 export interface BeMusicSelectFrame {
@@ -1062,8 +1077,16 @@ export interface BeMusicSelectFrame {
   audio: BeMusicAudioFrame | undefined;
   /** The current play options; change them through {@link BeMusicSelectActions.setPlayOption}. */
   playOptions: Readonly<BeMusicPlayOptions>;
-  /** The choices of every play option that has a fixed set. */
+  /**
+   * The choices to offer for every play option that has a fixed set. A host may leave out the less common ones of an
+   * option; the one in force stays among them.
+   */
   playOptionChoices: BeMusicPlayOptionChoices;
+  /**
+   * The judge ruleset, changed through {@link BeMusicSelectActions.setJudgeRuleset}. Absent from hosts that predate it
+   * or judge under one ruleset: show no control for it then.
+   */
+  judgeRuleset?: BeMusicJudgeRuleset;
   /** The pointer in design pixels, or `undefined` when it is outside the screen (or there is none). */
   pointer: { x: number; y: number } | undefined;
   /** The player's best record on `song`, or `undefined` when the host keeps none (or it was never played). */
