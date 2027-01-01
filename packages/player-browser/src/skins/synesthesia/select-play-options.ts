@@ -8,6 +8,7 @@ import {
   HISPEED_MAX,
   HISPEED_MIN,
   HISPEED_STEP,
+  type BeMusicPlayOptions,
   type BeMusicSelectActions,
 } from '@be-music/player-skin-sdk';
 import { addHitArea, type PixiSelectFrame, type SkinTextOptions } from '../pixi-kit/index.ts';
@@ -45,39 +46,51 @@ function rulesetOption({ judgeRuleset, actions }: Pick<PixiSelectFrame, 'judgeRu
   ];
 }
 
+/** The hi-speed one step on, in the unit it is set in: a floating speed, a level or a multiplier. */
+function steppedHiSpeed(options: BeMusicPlayOptions, direction: -1 | 1): Partial<BeMusicPlayOptions> {
+  if (options.floatingHiSpeed) return { hiSpeed: stepNumber(options.hiSpeed, direction * 0.5, 0.5, 10) };
+  if (options.normalHiSpeedLevel > 0)
+    return { normalHiSpeedLevel: stepNumber(options.normalHiSpeedLevel, direction, 1, 20) };
+  if (options.classicHiSpeed) {
+    const steps = CLASSIC_HI_SPEED_STEPS;
+    const index = steps.indexOf(options.hiSpeed);
+    const next =
+      index < 0 ? (direction === 1 ? 0 : steps.length - 1) : (index + direction + steps.length) % steps.length;
+    return { hiSpeed: steps[next]! };
+  }
+  return { hiSpeed: stepNumber(options.hiSpeed, direction * HISPEED_STEP, HISPEED_MIN, HISPEED_MAX) };
+}
+
+function resetHiSpeed(options: BeMusicPlayOptions): Partial<BeMusicPlayOptions> {
+  const { normalHiSpeedLevel, hiSpeed } = DEFAULT_PLAY_OPTIONS;
+  return options.normalHiSpeedLevel > 0 && !options.floatingHiSpeed ? { normalHiSpeedLevel, hiSpeed } : { hiSpeed };
+}
+
+function isSuddenOn({ laneCover, hiddenSudden1P }: BeMusicPlayOptions): boolean {
+  return laneCover && (hiddenSudden1P === 'SUDDEN' || hiddenSudden1P === 'HID+SUD');
+}
+
+/** SUDDEN+ turned on, with the lane cover it needs, or off. HIDDEN stays as it is. */
+function withSudden({ hiddenSudden1P }: BeMusicPlayOptions, enabled: boolean): Partial<BeMusicPlayOptions> {
+  const hidden = hiddenSudden1P === 'HIDDEN' || hiddenSudden1P === 'HID+SUD';
+  if (enabled) return { laneCover: true, hiddenSudden1P: hidden ? 'HID+SUD' : 'SUDDEN' };
+  return { hiddenSudden1P: hidden ? 'HIDDEN' : 'OFF' };
+}
+
 /** The strip's items from the left, for the chart under the cursor. */
 export function quickPlayOptions(
   frame: Pick<PixiSelectFrame, 'playOptions' | 'actions' | 'focusedChart' | 'judgeRuleset'>,
 ): QuickOption[] {
   const { playOptions: options, actions, focusedChart } = frame;
   const double = focusedChart !== undefined && DOUBLE_MODES.has(formatPlayVariantLabel(focusedChart));
-  const coverMode = options.hiddenSudden1P;
-  const sudden = options.laneCover && (coverMode === 'SUDDEN' || coverMode === 'HID+SUD');
-  const hidden = coverMode === 'HIDDEN' || coverMode === 'HID+SUD';
   const measured = options.floatingHiSpeed || options.normalHiSpeedLevel > 0;
   const cycle = (key: Parameters<BeMusicSelectActions['cyclePlayOption']>[0]) => ({
     step: (direction: -1 | 1) => actions.cyclePlayOption(key, direction),
     reset: () => actions.setPlayOption(key, DEFAULT_PLAY_OPTIONS[key]),
   });
-  const stepHiSpeed = (direction: -1 | 1): void => {
-    if (options.floatingHiSpeed) {
-      actions.setPlayOption('hiSpeed', stepNumber(options.hiSpeed, direction * 0.5, 0.5, 10));
-    } else if (options.normalHiSpeedLevel > 0) {
-      actions.setPlayOption('normalHiSpeedLevel', stepNumber(options.normalHiSpeedLevel, direction, 1, 20));
-    } else if (options.classicHiSpeed) {
-      const steps = CLASSIC_HI_SPEED_STEPS;
-      const index = steps.indexOf(options.hiSpeed);
-      const next =
-        index < 0 ? (direction === 1 ? 0 : steps.length - 1) : (index + direction + steps.length) % steps.length;
-      actions.setPlayOption('hiSpeed', steps[next]!);
-    } else {
-      actions.setPlayOption('hiSpeed', stepNumber(options.hiSpeed, direction * HISPEED_STEP, HISPEED_MIN, HISPEED_MAX));
-    }
-  };
-  const setSudden = (enabled: boolean): void => {
-    if (enabled && !options.laneCover) actions.setPlayOption('laneCover', true);
-    actions.setPlayOption('hiddenSudden1P', enabled ? (hidden ? 'HID+SUD' : 'SUDDEN') : hidden ? 'HIDDEN' : 'OFF');
-  };
+  // `options` is out of date for a second click before the next frame, so a step works from those at the click.
+  const update: NonNullable<BeMusicSelectActions['updatePlayOptions']> = (change) =>
+    actions.updatePlayOptions?.(change);
   const items: QuickOption[] = [
     ...rulesetOption(frame),
     {
@@ -98,19 +111,20 @@ export function quickPlayOptions(
           ? `LV ${options.normalHiSpeedLevel}`
           : String(options.hiSpeed),
       numeric: true,
-      step: stepHiSpeed,
-      reset: () => {
-        if (options.normalHiSpeedLevel > 0 && !options.floatingHiSpeed)
-          actions.setPlayOption('normalHiSpeedLevel', DEFAULT_PLAY_OPTIONS.normalHiSpeedLevel);
-        actions.setPlayOption('hiSpeed', DEFAULT_PLAY_OPTIONS.hiSpeed);
-      },
+      step: (direction) => update((current) => steppedHiSpeed(current, direction)),
+      reset: () => update(resetHiSpeed),
     },
-    { label: 'SUDDEN+', value: sudden ? 'ON' : 'OFF', step: () => setSudden(!sudden), reset: () => setSudden(false) },
+    {
+      label: 'SUDDEN+',
+      value: isSuddenOn(options) ? 'ON' : 'OFF',
+      step: () => update((current) => withSudden(current, !isSuddenOn(current))),
+      reset: () => update((current) => withSudden(current, false)),
+    },
     {
       label: 'COVER HEIGHT',
       value: `${Math.round(options.shutter * 100)}%`,
       numeric: true,
-      step: (direction) => actions.setPlayOption('shutter', stepNumber(options.shutter, direction * 0.05, 0.05, 0.95)),
+      step: (direction) => update(({ shutter }) => ({ shutter: stepNumber(shutter, direction * 0.05, 0.05, 0.95) })),
       reset: () => actions.setPlayOption('shutter', DEFAULT_PLAY_OPTIONS.shutter),
     },
   ];

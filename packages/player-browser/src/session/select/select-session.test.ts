@@ -313,6 +313,21 @@ describe('SelectSession list options', () => {
     expect(random()).toBe('RANDOM');
   });
 
+  it('works out a skin’s update from the options in force at each click, and ignores a value out of range', () => {
+    const { session, intent, cues } = createSession();
+    session.setPlayOptions({ hiSpeed: 2 });
+    const faster: SelectIntent = {
+      type: 'update-play-options',
+      update: ({ hiSpeed }) => ({ hiSpeed: hiSpeed + 1 }),
+    };
+    intent(faster);
+    intent(faster);
+    expect(session.getPlayOptions().hiSpeed).toBe(4);
+    intent({ type: 'update-play-options', update: () => ({ gauge1P: 'NOPE' as never, shutter: 0.5 }) });
+    expect(session.getPlayOptions()).toMatchObject({ gauge1P: 'GROOVE', shutter: 0.5 });
+    expect(cues()).toEqual(['optionChange', 'optionChange', 'optionChange']);
+  });
+
   it('ignores a skin’s value outside an option’s choices', () => {
     const { intent, advance, cues } = createSession();
     intent({ type: 'set-play-option', key: 'gauge1P', value: 'NOPE' });

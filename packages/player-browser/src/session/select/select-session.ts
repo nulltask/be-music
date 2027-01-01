@@ -24,7 +24,6 @@ import {
   buildLibrarySearchSections,
   captureBrowse,
   chartFolderLabel,
-  clampFloatingHiSpeed,
   DEFAULT_PLAY_OPTIONS,
   firstReplaySlot,
   focusedChart,
@@ -38,7 +37,6 @@ import {
   replacesThemeSystemSound,
   resolveChartSystemSoundPaths,
   resolvePlayOptions,
-  resolvePlayOptionValue,
   sameBrowseListOptions,
   SCOREBOARD_SORT_LIMIT,
   snapClassicHiSpeed,
@@ -79,7 +77,13 @@ import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { AROUND_ROWS, chartsAround } from './charts-around.ts';
 import { pressHeldKey, RANKING_HOLD_MS, REPLAY_HOLD_MS, type HeldSelectKey } from './held-key.ts';
 import { resolveSelectKeyAction, toggleACBattle } from './select-keys.ts';
-import { listOptionsOf, steppedListOption, steppedPlayOption, withListFilters } from './select-play-options.ts';
+import {
+  listOptionsOf,
+  requestedPlayOptions,
+  steppedListOption,
+  steppedPlayOption,
+  withListFilters,
+} from './select-play-options.ts';
 import {
   readSelectSettings,
   runSettingIntent,
@@ -795,13 +799,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         this.stepPlayOption(intent.key, intent.step, intent.offered);
         return;
       case 'set-play-option':
-        const value =
-          intent.key === 'hiSpeed' && this.playOptions.floatingHiSpeed && typeof intent.value === 'number'
-            ? clampFloatingHiSpeed(intent.value)
-            : resolvePlayOptionValue(intent.key, intent.value);
-        // One the screen does not offer here is ignored, as any value outside an option's choices.
-        if (intent.key === 'sort' && isScoreboardSort(value) && !this.sortChoices().includes(value)) return;
-        this.setPlayOption(intent.key, value);
+      case 'update-play-options':
+        this.applyPlayOptions(requestedPlayOptions(intent, this.playOptions, this.sortChoices()));
         return;
       case 'panel':
         this.togglePanel(intent.panel ?? this.panel, atMs);
@@ -1286,6 +1285,10 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     const chart = focusedChart(this.browseLibrary, this.browse);
     const changed = this.policy.stepPanelOption?.(key, this.playOptions, step, chart);
     if (changed === undefined) return this.stepPlayOption(key, step);
+    this.applyPlayOptions(changed);
+  }
+
+  private applyPlayOptions(changed: Partial<PlayOptions>): void {
     for (const name of Object.keys(changed) as (keyof PlayOptions)[]) this.setPlayOption(name, changed[name]);
   }
 
@@ -1294,8 +1297,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     if (key === 'sort') return this.setPlayOption('sort', nextChoice(this.sortChoices(), this.playOptions.sort, step));
     if (key === 'keysFilter' && this.policy.layout === 'categories') {
       const filter = this.keyPositions.nextFilter(this.browseLibrary, this.playOptions.keysFilter, step);
-      this.setPlayOption('keysFilter', filter);
-      return;
+      return this.setPlayOption('keysFilter', filter);
     }
     const choices = offered ? this.options.playOptionChoices?.() : undefined;
     this.setPlayOption(key, steppedPlayOption(this.playOptions, key, step, choices));
