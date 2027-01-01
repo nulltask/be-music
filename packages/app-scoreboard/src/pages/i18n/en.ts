@@ -407,6 +407,12 @@ export const en = {
     lead: 'Be-Music Accounts isn’t responding. You can still browse public pages. Please try again in a few minutes.',
   },
   player: {
+    bio: 'Bio',
+    addBio: 'Add a bio',
+    editBio: 'Edit bio',
+    saveBio: 'Save bio',
+    bioHint: 'Your bio is public on Scoreboard. Write up to 2,000 characters or leave it blank to remove it.',
+    bioTooLong: 'Use at most 2,000 characters for your bio.',
     description: (name: string, handle: string) => `${name} (@${handle}) on the Be-Music Scoreboard.`,
     stats: {
       plays: 'Plays',

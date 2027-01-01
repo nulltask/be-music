@@ -485,6 +485,8 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 
 Scoreboard Worker の Hono のルートは D1 を直接読み、`@be-music/service-web-theme/server` を通して Lit テンプレートを描画します。Tailwind CSS v4 と Basecoat でページを整え、OS の配色に従います。共通のサービスビューはサーバーとクライアントで同じ表示モデルを使います。ブラウザーのコンポーネントは `@be-music/service-web-theme/client` を読み込み、htmx が非同期リクエストと部分遷移を担います。
 
+ゲストを含むプレイヤーは、自分のプレイヤーページで公開用の自己紹介を編集できます。フォームの送信先は同じオリジンの `/players/:handle/bio` です。Scoreboard は改行を LF に統一し、前後の空白を取り除いてから、プレーンテキストを最大 2,000 UTF-16 コード単位まで受け付けます。空欄で保存すると自己紹介を削除できます。自己紹介は Scoreboard のプロフィールに保存し、Accounts や Registry とは共有しません。
+
 初期版ではイベントと難易度表の達成状況を非表示にします。`SHOW_EVENTS=true` でアカウントメニューのリンクとイベントページを、`SHOW_TABLE_PROGRESS=true` でプロフィールのリンクと達成状況のページを表示できます。非表示のページは HTTP 404 を返します。どちらの設定も API や保存済みのデータには影響しません。
 
 初期版ではトップページとプレイヤーページのコース記録も非表示にします。`SHOW_COURSE_RUNS=true` で一覧に表示できます。コースとプレイ記録の個別ページは引き続き閲覧できます。
