@@ -8,14 +8,9 @@ import {
   resolveAccountIdentity,
 } from '@be-music/service-web-theme/server';
 import type { PageContent } from './template.ts';
-import { html, nothing, unsafeHTML, renderHTML } from '@be-music/service-web-theme/server';
+import { html, nothing, unsafeHTML } from '@be-music/service-web-theme/server';
 import { serviceFooterTemplate } from '@be-music/service-web-theme/server';
-import {
-  serviceOrigins,
-  SERVICE_FOOTER_NAV_CLASS,
-  type BuildInfo,
-  type ServiceName,
-} from '@be-music/service-web-theme';
+import { serviceOrigins, type BuildInfo, type ServiceName } from '@be-music/service-web-theme';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { RULESET_LABELS } from './format.ts';
 import { LOCALE_NAMES, LOCALES, messagesFor, type Locale, type Messages } from './i18n/index.ts';
@@ -316,28 +311,6 @@ function SignUpDialog(messages: Messages) {
 
 /** The Be-Music source repository. */
 export const SOURCE_URL = 'https://github.com/nulltask/be-music';
-
-const FOOTER_LINK = 'hover:text-foreground inline-flex items-center gap-1 underline-offset-4 hover:underline';
-
-/** About, Help, the API and source links, followed by the ranking reset notice. */
-function scoreboardSiteFooter(t: Messages) {
-  return html`<nav class=${SERVICE_FOOTER_NAV_CLASS} aria-label=${t.footer.label}>
-      <a class=${FOOTER_LINK} href="/about">${t.footer.about}</a>
-      <a class=${FOOTER_LINK} href="/help">${t.footer.help}</a>
-      <a
-        class=${FOOTER_LINK}
-        href=${SOURCE_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        title=${t.footer.githubTitle}
-      >
-        ${t.footer.github}${Icon({ svg: ExternalLink, class: '[&>svg]:size-3' })}
-      </a>
-    </nav>
-    <p lang=${t.locale} class="text-muted-foreground max-w-lg text-xs leading-relaxed text-pretty">
-      ${t.footer.beta}
-    </p>`;
-}
 
 /**
  * One ruleset choice: a check on the current one, its name and, in the header's own menu, what it scores by. A choice is
@@ -650,9 +623,12 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
         hostname: new URL(props.meta.url).hostname,
         origins: props.meta.services,
         navLabel: props.meta.locale === 'ja' ? 'サービス' : 'Services',
-        siteHTML: renderHTML(scoreboardSiteFooter(t)),
-        publicBeta: false,
-        copyright: t.footer.copyright,
+        siteLinks: [
+          { href: '/about', label: t.footer.about },
+          { href: '/help', label: t.footer.help },
+          { href: SOURCE_URL, label: t.footer.github, newTabTitle: t.footer.githubTitle },
+        ],
+        publicBeta: t.footer.beta,
         buildInfo: props.meta.buildInfo,
         locale: props.meta.locale,
       })}

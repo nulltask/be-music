@@ -10,7 +10,6 @@ import {
 import {
   configuredServiceOrigins,
   LOCALES,
-  SERVICE_FOOTER_LINK_CLASS,
   SERVICE_STYLESHEET_PATH,
   withLocale,
   type BuildInfo,
@@ -399,8 +398,6 @@ export function renderIntroduction(input: {
     <a class="btn no-underline" data-size="lg" href=${links.play}>${buttonIcon('play')}${copy.play}</a>
     ${accountAction}
   </div>`;
-  const footerLink = (href: string, label: string) =>
-    html`<a class=${SERVICE_FOOTER_LINK_CLASS} href=${href}>${label}</a>`;
   return renderHTML(
     html`<!doctype html>
       <html lang=${input.locale}>
@@ -531,9 +528,12 @@ export function renderIntroduction(input: {
           ${serviceFooterTemplate({
             ...services,
             navLabel: input.locale === 'ja' ? 'サービス' : 'Services',
-            siteHTML: renderHTML(
-              html`${footerLink(SOURCE_URL, 'GitHub')}${input.showDonateLink ? html` · ${footerLink(links.donate, input.locale === 'ja' ? '寄付' : 'Donate')}` : nothing}`,
-            ),
+            siteLinks: [
+              { href: SOURCE_URL, label: 'GitHub' },
+              ...(input.showDonateLink
+                ? [{ href: links.donate, label: input.locale === 'ja' ? '寄付' : 'Donate' }]
+                : []),
+            ],
             buildInfo: input.buildInfo,
             locale: input.locale,
           })}

@@ -892,6 +892,11 @@ test('renders deployment metadata in the shared page footer', async () => {
   expect(footer).not.toContain('>Accounts</a>');
   expect(footer).toContain('href="https://play.be-music.app/">Play</a>');
   expect(footer).toContain('href="/about"');
+  expect(footer).toContain('href="/help"');
+  expect(footer).toMatch(
+    /href="https:\/\/github.com\/nulltask\/be-music"\s+target="_blank"\s+rel="noopener noreferrer"/,
+  );
+  expect(footer).toContain('aria-label="Related links"');
   expect(footer).toContain('© 2026 Be-Music Dev Team · MIT License');
   const notice =
     'Because Scoreboard is in public beta, unavoidable circumstances, such as a change in how scores are calculated, may require us to reset rankings and account data.';

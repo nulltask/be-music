@@ -142,15 +142,11 @@ export const en = {
   },
 
   footer: {
-    label: 'About the Scoreboard',
     about: 'About',
     help: 'Help',
-    api: 'API',
-    apiTitle: 'Opens in a new tab',
     github: 'GitHub',
     githubTitle: 'Opens GitHub',
     beta: 'Because Scoreboard is in public beta, unavoidable circumstances, such as a change in how scores are calculated, may require us to reset rankings and account data.',
-    copyright: '© 2026 Be-Music Dev Team · MIT License',
   },
   help: {
     more: 'More in Help',

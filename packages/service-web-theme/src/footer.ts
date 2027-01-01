@@ -16,21 +16,20 @@ export const SERVICE_LABELS: Record<ServiceName, string> = {
   registry: 'Registry',
 };
 
-/** Wide pages place release details beside the service links. */
+/** Keep navigation, the service notice and release details in separate rows. */
 export const SERVICE_FOOTER_CLASS =
-  'text-muted-foreground mx-auto grid max-w-5xl gap-x-10 gap-y-4 border-t px-4 pt-6 pb-8 text-xs leading-relaxed lg:grid-cols-[1fr_auto] lg:gap-y-2';
+  'text-muted-foreground mx-auto grid max-w-5xl grid-cols-1 gap-y-3 border-t px-4 py-6 text-xs leading-relaxed **:aria-[current=page]:font-semibold **:aria-[current=page]:text-foreground';
 
 export const SERVICE_FOOTER_NAV_CLASS = 'flex flex-wrap items-center gap-x-4 gap-y-1';
 
 export const SERVICE_FOOTER_LINK_CLASS = 'underline underline-offset-4 hover:text-foreground';
 
-/** Holder and licence of the Be-Music repository (LICENSE), as on the Scoreboard. */
 /**
  * The full-width, three-column footer: build line on the left, service links in the centre, copyright on the right.
  * Stacks centred on a narrow screen.
  */
 export const SERVICE_FOOTER_COLUMNS_CLASS =
-  'text-muted-foreground grid w-full grid-cols-1 items-center justify-items-center gap-x-4 gap-y-1 border-t px-4 py-3 text-xs sm:grid-cols-[1fr_auto_1fr]';
+  'text-muted-foreground grid w-full grid-cols-1 items-center justify-items-center gap-x-4 gap-y-1 border-t px-4 py-3 text-center text-xs sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr] **:aria-[current=page]:font-semibold **:aria-[current=page]:text-foreground';
 
 export const SERVICE_COPYRIGHT = '© 2026 Be-Music Dev Team · MIT License';
 
@@ -49,6 +48,10 @@ export interface ServiceFooterInput {
    * A deployment on workers.dev has no common parent domain to derive them from, so a deployed Worker passes them all.
    */
   origins?: Partial<Record<ServiceName, string>>;
+  /** Keep a running application open when following a service link. */
+  serviceLinksNewTab?: boolean;
+  /** Related links next to the service list. */
+  siteLinks?: readonly { href: string; label: string; newTabTitle?: string }[];
   /** Escaped HTML that belongs only to this site. The caller escapes text and attributes. */
   siteHTML?: string;
   copyright?: string;
@@ -67,8 +70,8 @@ export interface ServiceFooterInput {
    * and the copyright. Omitted means the stacked footer.
    */
   layout?: 'stacked' | 'columns';
-  /** False leaves the Public Beta line out, for a site that states it elsewhere on the page. */
-  publicBeta?: boolean;
+  /** A localized service notice replaces the default. False omits the notice when it appears elsewhere. */
+  publicBeta?: boolean | string;
 }
 
 /**
