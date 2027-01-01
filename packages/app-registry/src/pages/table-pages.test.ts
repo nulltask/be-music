@@ -107,6 +107,12 @@ describe('Difficulty table pages', () => {
     expect(profile).toContain('href="/difficulty-tables/page-table"');
     expect(profile).toContain('Page Song');
     const table = await (await registry.request('/tables/page-table/')).text();
+    // Search engines list the page for readers, which both name; the URL players add stays out.
+    const readers = await (await registry.request('/difficulty-tables/page-table')).text();
+    expect([table.includes('noindex'), readers.includes('noindex')]).toEqual([true, false]);
+    for (const page of [table, readers]) {
+      expect(page).toMatch(/og:url" content="[^"]+\/difficulty-tables\/page-table"/);
+    }
     expect(table).toContain('<meta name="bmstable" content="header.json"');
     expect(table.indexOf('◆7')).toBeLessThan(table.indexOf('◆5'));
     expect(table).toContain('Outside');

@@ -9,8 +9,8 @@ import { parseSearchQuery } from '../publishers/publishers.ts';
 import { searchTables } from '../tables/tables.ts';
 import { browseText } from './browse-text.ts';
 import { courseRowItems, packageRowItems, trackRowItems, visitor } from './browse-routes.ts';
-import { landingBody, searchBody, SEARCH_PATH, type HomeLists } from './home-pages.ts';
-import { frameFor, page } from './page-kit.ts';
+import { homeLead, landingBody, searchBody, SEARCH_PATH, type HomeLists } from './home-pages.ts';
+import { frameFor, page, publicFrame } from './page-kit.ts';
 
 /** How many of the newest tracks and Packages the front page shows; the side lists show fewer. */
 const HOME_MAIN_ROWS = 8;
@@ -74,7 +74,7 @@ export function mountHomePages(pages: Hono<AppEnv>): void {
     const viewer = actor === null ? 'visitor' : actor.anonymous ? 'guest' : 'author';
     return page(
       c,
-      frame,
+      publicFrame(c, frame, { path: '/', description: homeLead(frame.locale), listed: true }),
       'Be-Music Registry',
       landingBody(frame.locale, {
         ...lists,

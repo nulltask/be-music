@@ -99,6 +99,9 @@ const TEXT = {
 
 type Text = (typeof TEXT)[Locale];
 
+/** What the Registry is for, in a sentence or two. */
+export const homeLead = (locale: Locale): string => TEXT[locale].lead;
+
 /** The newest of each public list, as the front page and the search page show them. */
 export interface HomeLists {
   tracks: TrackRowItem[];
