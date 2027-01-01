@@ -30,7 +30,9 @@ import { resolvePostChartResultDelayMs } from './result-delay.ts';
  *
  * - A play that reaches its end holds the scene for a lead-out after the last note (`resolvePostChartResultDelayMs`,
  *   in chart time), then runs the theme / skin fade-out (LR2 timer 2, beatoraja `TIMER_FADEOUT`), then shows the
- *   result. Escape and F5 run the same fade-out. Escape once every note is judged ({@link isEveryNoteJudged}) ends the
+ *   result. On the built-in and LR2 families the lead-out also lasts until the chart's last background sound starts
+ *   (`lastBackgroundSoundSeconds`), as LR2's play does, so an outro cut into several sounds plays to its last one.
+ *   Escape and F5 run the same fade-out. Escape once every note is judged ({@link isEveryNoteJudged}) ends the
  *   play this way too, skipping what is left of the lead-out, rather than giving it up.
  * - A play cut short by its gauge emptying (a course stage, a HARD gauge ending on failure) stops at once, as LR2 and
  *   beatoraja do: no lead-out and no fade-out timer; the failure moment (LR2 timer 3, beatoraja `TIMER_FAILED`) starts,
@@ -64,6 +66,11 @@ export interface PlayEndingInput {
   finishMarginMs?: number;
   /** AUTO's last chart event; manual play defaults to its last judged note/tail. */
   chartEndSeconds?: number;
+  /**
+   * When the chart's last background sound starts, for a play still open to sound it. The lead-out waits for it unless
+   * the family times its own music end (`musicEndDelayMs`).
+   */
+  lastBackgroundSoundSeconds?: number;
 }
 
 export interface PlayEnding {
@@ -73,6 +80,8 @@ export interface PlayEnding {
   leadOutMs: number;
   musicEndAtSeconds?: number;
   finishMarginMs?: number;
+  /** The chart second the lead-out waits for, when a background sound starts after it would have ended. */
+  lastSoundAtSeconds?: number;
 }
 
 export function resolvePlayEnding(input: PlayEndingInput): PlayEnding {
@@ -103,10 +112,16 @@ export function resolvePlayEnding(input: PlayEndingInput): PlayEnding {
         chartToElapsedSeconds(Math.max(0, (musicEndAtSeconds - currentSeconds) * 1000), input.tempo) + finishMarginMs,
     };
   }
-  return {
-    failed,
-    leadOutMs: chartToElapsedSeconds(resolvePostChartResultDelayMs(notes, input.timing, currentSeconds), input.tempo),
-  };
+  const leadOutChartMs = resolvePostChartResultDelayMs(notes, input.timing, currentSeconds);
+  const lastSoundAtSeconds = input.lastBackgroundSoundSeconds;
+  if (lastSoundAtSeconds !== undefined && (lastSoundAtSeconds - currentSeconds) * 1000 > leadOutChartMs) {
+    return {
+      failed,
+      lastSoundAtSeconds,
+      leadOutMs: chartToElapsedSeconds((lastSoundAtSeconds - currentSeconds) * 1000, input.tempo),
+    };
+  }
+  return { failed, leadOutMs: chartToElapsedSeconds(leadOutChartMs, input.tempo) };
 }
 
 /**
