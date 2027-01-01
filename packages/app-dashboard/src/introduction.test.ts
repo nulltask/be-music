@@ -78,6 +78,8 @@ describe('renderIntroduction', () => {
         expect(more.match(/<img/g)).toHaveLength(6);
         const popovers = [...more.matchAll(/ id="([^"]+-enlarged)"/g)].map(([, id]) => id);
         expect(new Set(popovers).size).toBe(3);
+        expect(more.split(`<span class="sr-only">${INTRODUCTION_COPY[locale].enlarged.open}</span>`)).toHaveLength(4);
+        expect(more.split(`aria-label="${INTRODUCTION_COPY[locale].enlarged.close}"`)).toHaveLength(4);
         for (const id of popovers) expect(more.split(`popovertarget="${id}"`)).toHaveLength(3);
         expect(new Set(INTRODUCTION_COPY[locale].services[service].moreAlts).size).toBe(3);
         expect(more.match(/ loading="lazy"/g)).toHaveLength(6);
