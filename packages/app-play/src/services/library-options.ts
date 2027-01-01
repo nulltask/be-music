@@ -14,7 +14,7 @@ import type { RulesetId } from '@be-music/player-engine/replay';
 import type { BrowseSnapshot, LibraryChart } from '@be-music/player-scene-model';
 import type { LR2PlaySkinMap, LR2Skin } from '@be-music/skin-lr2';
 import type { LoadingOverlayElements } from '../loading-overlay.ts';
-import type { PlayAppElements } from '../types.ts';
+import type { PlayAppElements, SkinFamilyOverride } from '../types.ts';
 import type { ChartDateBook } from './chart-additions.ts';
 import type { ScoreboardCaches } from './scoreboard-caches.ts';
 
@@ -55,6 +55,8 @@ export interface LibraryServiceOptions {
   readonly resultSkin: () => LR2Skin | undefined;
   /** The beatoraja theme. */
   readonly beatorajaTheme: () => BeatorajaThemeBundle | undefined;
+  /** The skin family picked in the Options dialog. */
+  readonly skinFamily: () => SkinFamilyOverride;
   /** Restores the selected family after a remembered folder loads. */
   readonly restoreSkin: (families: ReadonlySet<SkinFamilyId>) => Promise<void>;
   readonly confirmSkinDrop: (families: ReadonlySet<SkinFamilyId>) => Promise<SkinFamilyId | undefined>;
@@ -74,6 +76,11 @@ export interface LibraryLoadOrigin {
   readonly registryRows?: ReadonlyMap<string, string | undefined>;
   /** Refreshes an active select screen without interrupting other scenes. */
   readonly startup?: boolean;
+  /**
+   * A saved folder the player allowed to be read again: its skins return as at the start, without a prompt, and the
+   * cursor stays where it is.
+   */
+  readonly reconnect?: boolean;
   readonly showLibraryRoot?: boolean;
   readonly entries?: readonly FileSystemEntry[];
   /** Publish this subset while the first background refresh parses the full folder. */

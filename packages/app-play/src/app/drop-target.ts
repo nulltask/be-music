@@ -59,6 +59,13 @@ export interface DropTargetOptions {
   /** A drop or a file pick has finished loading (the test hook's `loads`). */
   readonly recordLoad: () => void;
   readonly resumeSelect: () => Promise<void>;
+  /** Counts a load of the page's start among those that may bring the skin in use (`StartupSkins`). */
+  readonly trackStartupLoad?: (load: Promise<void>) => Promise<void>;
+  /** Shows the saved folders that wait for the player's permission on the select screen. */
+  readonly offerReconnect?: (
+    folders: readonly RememberedFolder[],
+    reconnect: (folder: RememberedFolder) => void,
+  ) => void;
   readonly setStatus: (text: string) => void;
 }
 
@@ -124,9 +131,12 @@ export class DropTarget {
           } else {
             const files = await this.sessionOf(folder).restore();
             if (files === undefined) {
-              void refreshAfter
-                .then(() => this.runBackgroundRefresh((signal) => this.loadFolder(folder, true, undefined, signal)))
-                .catch((error: unknown) => this.reportFolderError(error));
+              const load = refreshAfter.then(() =>
+                this.runBackgroundRefresh((signal) => this.loadFolder(folder, true, undefined, signal)),
+              );
+              void (this.options.trackStartupLoad?.(load) ?? load).catch((error: unknown) =>
+                this.reportFolderError(error),
+              );
             } else {
               await this.loadFolder(folder, true, { files, refreshAfter });
             }
@@ -147,6 +157,7 @@ export class DropTarget {
   }
 
   private renderReconnect(): void {
+    this.options.offerReconnect?.(this.reconnectFolders, (folder) => void this.reconnectFolder(folder));
     for (const root of document.querySelectorAll<HTMLElement>('[data-remembered-folder-actions]')) {
       render(
         this.reconnectFolders.map(
@@ -318,7 +329,7 @@ export class DropTarget {
         await this.forgetUnansweredFolders([folder]);
         return;
       }
-      await this.loadFolder(folder);
+      await this.loadFolder(folder, false, undefined, undefined, undefined, true);
       this.reconnectFolders = this.reconnectFolders.filter((pending) => pending !== folder);
     } catch (error) {
       this.reportFolderError(error);
@@ -355,6 +366,7 @@ export class DropTarget {
     cached?: { files: BrowserDroppedFile[]; refreshAfter: Promise<void> },
     signal?: AbortSignal,
     addedAt?: number,
+    reconnect = false,
   ): Promise<void> {
     const loaded = this.sessionOf(folder);
     if (!startup) showLoadingOverlay(this.elements);
@@ -377,6 +389,7 @@ export class DropTarget {
         files,
         {
           startup,
+          reconnect,
           addedAt,
           chartDates: loaded,
           readFiles: (signal) => loaded.read(undefined, signal),

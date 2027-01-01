@@ -1,6 +1,11 @@
 import { storageKey, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 import { validateCatalogEntries } from '@be-music/registry-schema';
-import type { BrowseFavorites, LibraryCategorySources, LibraryChart } from '@be-music/player-scene-model';
+import type {
+  BrowseFavorites,
+  BrowseSnapshot,
+  LibraryCategorySources,
+  LibraryChart,
+} from '@be-music/player-scene-model';
 import type { PlayerStorage } from '../player-storage.ts';
 import { isRegistryIssuer } from '../service-links.ts';
 import { storedFavorites } from './favorites-storage.ts';
@@ -175,6 +180,19 @@ export function releaseChartRowIds(
     }
   }
   return ids;
+}
+
+/**
+ * `position` with the other key its chart may be listed by, from `rowIds` ({@link releaseChartRowIds}): a chart opened by
+ * a link is listed as loaded on one screen and as the Registry's row on another, so a change of skin keeps the cursor.
+ */
+export function withLinkedChartKey(position: BrowseSnapshot, rowIds: ReadonlyMap<string, string>): BrowseSnapshot {
+  for (const [id, rowId] of rowIds) {
+    const [loaded, row] = [`chart:${id}`, `chart:${rowId}`];
+    if (position.focusKey === loaded) return { ...position, otherFocusKey: row };
+    if (position.focusKey === row) return { ...position, otherFocusKey: loaded };
+  }
+  return position;
 }
 
 interface KeptDeps {
