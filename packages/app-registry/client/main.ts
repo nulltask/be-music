@@ -6,6 +6,7 @@ import { setUpElements } from './elements.ts';
 import { guardForms } from './forms.ts';
 import { mountInPlaceUpdates } from './in-place.ts';
 import { mountNavigation } from './navigation.ts';
+import { mountRegistrationKeeper } from './registration-notice.ts';
 import { syncPublicSettings } from './bulk-review.ts';
 import { dockUploads, returnUploads } from './upload-dock.ts';
 import { mountAvatarShrink } from './avatar.ts';
@@ -18,6 +19,8 @@ guardForms(document);
 // The dialogs' opening buttons, among them the Publisher switcher's that makes a Team.
 mountDialogOpeners(document);
 mountDialogFrames(document);
+// The draft page's registration stays in this tab until it is sent or discarded.
+mountRegistrationKeeper(document);
 document.addEventListener('change', (event) => {
   const field = event.target;
   if (field instanceof HTMLSelectElement && field.name === 'visibility') {

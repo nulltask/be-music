@@ -2,6 +2,7 @@ import { holdControls, watchInPlaceUpdates } from '@be-music/service-web-theme/c
 import htmx from 'htmx.org';
 import { POLL_ATTRIBUTE } from '../src/pages/in-place.ts';
 import { messages } from './messages.ts';
+import { forgetRegistration, isRegistrationAction } from './registration.ts';
 import { formsOnTheirWay, reloadLoses } from './reload.ts';
 import { opensElsewhere } from './submit-target.ts';
 
@@ -65,8 +66,12 @@ export function mountInPlaceUpdates(updated: (opensDialog: boolean) => void): vo
           release();
         },
         updated() {
+          const refused = dialog?.isConnected === true && dialog.querySelector('[data-form-error]') !== null;
+          // The server holds a registration it took.
+          if (!refused && isRegistrationAction(new URL(source.action, location.origin).pathname))
+            forgetRegistration(source);
           // A form sent from a dialog closes it, unless the answer asks to fix something.
-          if (dialog?.open && dialog.isConnected && dialog.querySelector('[data-form-error]') === null) dialog.close();
+          if (dialog?.open && dialog.isConnected && !refused) dialog.close();
           updated(!markedOpen);
         },
         // The form stays as it was filled in: loading the page again would lose that.

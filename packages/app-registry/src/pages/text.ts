@@ -118,6 +118,9 @@ const TEXT = {
     settings: {
       heading: 'Review track registration',
       open: 'Edit registration details',
+      unsent: 'You have details you haven’t submitted yet.',
+      resume: 'Continue editing',
+      discard: 'Discard changes',
       trackLead: 'We filled in the details from the charts. Edit them as needed.',
       trackHint: 'If you leave a field blank, we’ll use the value from the charts.',
       placeholders: { title: 'Enter the track title', artist: 'Enter the artist name', genre: 'Enter the genre' },
@@ -483,6 +486,9 @@ const TEXT = {
     settings: {
       heading: '楽曲の登録内容を確認',
       open: '登録内容を編集',
+      unsent: '入力途中の内容があります。まだ登録していません。',
+      resume: '入力を再開',
+      discard: '入力を破棄',
       trackLead: '譜面から読み取った情報を表示しています。必要に応じて編集してください。',
       trackHint: '空欄の項目には譜面の情報が使われます。',
       placeholders: { title: '曲名を入力', artist: 'アーティスト名を入力', genre: 'ジャンルを入力' },
