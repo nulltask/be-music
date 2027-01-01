@@ -1,6 +1,6 @@
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
-import { ARCHIVED_REGISTRATIONS_PATH, archiveButton, restoreButton } from './archive-controls.ts';
+import { archiveButton, restoreButton } from './archive-controls.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
@@ -10,14 +10,13 @@ import type { AddOnBase } from '../drafts/add-ons.ts';
 import type { JobView } from '../drafts/inventory.ts';
 import type { DraftSummary } from '../drafts/list.ts';
 import { draftName, REGISTERING_STATES } from './draft-name.ts';
-import type { EarlierRevision, MyTrackPage } from '../drafts/tracks.ts';
+import type { EarlierRevision } from '../drafts/tracks.ts';
 import { jobProgressView, preparationHint, publicationStopped } from './job-progress.ts';
 import { RIGHTS_USES, type RightsUse } from '../drafts/rights-model.ts';
 import { UPLOAD_RIGHTS_USES } from '../drafts/start.ts';
 import type { UpdateChanges } from '../drafts/update-files.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
 import { RELEASE_VISIBILITIES, type ReleaseVisibility } from '../db/schema.ts';
-import type { PublisherContext } from '../publishers/context.ts';
 import { trackDefaults } from '../prepare/manifest.ts';
 import type { PrepareSummary } from '../prepare/run.ts';
 import type { ReleasePermissions } from '../releases/permissions.ts';
@@ -26,16 +25,14 @@ import { reportBody } from './scan-report.ts';
 export { keysLabel, bpmLabel, lengthLabel } from './scan-report.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import type { SameWork } from '../scoreboard/chartsets.ts';
-import { browseText } from './browse-text.ts';
 import { formatDate, formatRecent, withValue } from './format.ts';
 import { termsVersionLabel } from './terms-pages.ts';
 import { openView, shareView } from './share-view.ts';
 import { informationFields } from './information-fields.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
-import { GUIDE_PATH, STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
+import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel } from './entity-icon.ts';
-import { listHref, listPagination } from './list-pagination.ts';
-import { draftMoves, draftRing, earlierRevisionsView, myTrackRow, stateBadge } from './my-track-rows.ts';
+import { draftRing, earlierRevisionsView, stateBadge } from './my-track-rows.ts';
 import { visibilityIcons } from './studio-row.ts';
 import {
   excludedCharts,
@@ -90,83 +87,6 @@ const section = (id: string, title: string, body: TemplateResult | typeof nothin
     <header><h2 id=${`${id}-heading`}>${title}</h2></header>
     <section class="grid grid-cols-1 gap-4">${body}</section>
   </section>`;
-
-/** The track list (section 3.1): the drafts of the Publisher the Account acts as, and a form to start one under it. */
-export function draftsBody(
-  locale: Locale,
-  input: {
-    issuer?: string | undefined;
-    context: PublisherContext | undefined;
-    list: MyTrackPage;
-    /** Where this page starts, which its poll asks for again. */
-    cursor?: string | undefined;
-    termsVersion: string;
-    notice?: 'deleted' | 'restored';
-    /** The registration just archived, whose notice offers to restore it. */
-    archivedId?: string;
-    showArchive?: boolean;
-  },
-): TemplateResult {
-  const t = pageText(locale);
-  const { context, list } = input;
-  return html`<div>
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.tracks}</h1>
-        ${list.total === 0 ? nothing : html`<span class="text-muted-foreground text-sm tabular-nums" data-registration-total>${t.trackTotal(list.total)}</span>`}
-      </div>
-      <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
-      ${
-        input.notice === undefined
-          ? nothing
-          : html`<p class="text-sm" role="status">${input.notice === 'deleted' ? t.deleted : t.archive.restored}</p>`
-      }
-      ${
-        input.archivedId === undefined
-          ? nothing
-          : html`<div class="mt-2 flex flex-wrap items-center gap-3" data-archived-notice>
-              <p class="text-sm" role="status">${t.archive.archived}</p>
-              ${restoreButton(t, input.archivedId, 'list')}
-            </div>`
-      }
-    </div>
-    ${
-      context === undefined
-        ? nothing
-        : uploadDialog(locale, {
-            id: 'new-track-dialog',
-            title: t.newTrack,
-            target: {
-              publisherId: context.current.id,
-              termsVersion: input.termsVersion,
-              mayPublish: context.current.role !== 'editor',
-            },
-          })
-    }
-    <div data-bulk-progress hidden></div>
-    <div id="registration-list" class="grid gap-4">
-      ${list.tracks.some((track) => track.drafts.some(draftMoves)) ? html`<div hidden data-poll hx-get=${listHref(STUDIO_TRACKS_PATH, undefined, input.cursor)} hx-trigger=${`every ${DRAFT_POLL_SECONDS}s`} hx-target="#registration-list" hx-select="#registration-list" hx-swap=${IN_PLACE_SWAP}></div>` : nothing}
-      ${
-        list.tracks.length === 0
-          ? html`<div class="grid justify-items-center gap-1 py-8 text-center" data-empty-registrations>
-              <p class="font-semibold">${t.noDrafts}</p>
-              <p class="text-muted-foreground text-sm">${t.noDraftsLead}</p>
-              <p class="text-sm"><a class="underline underline-offset-4" href=${GUIDE_PATH}>${t.guide}</a></p>
-            </div>`
-          : compactList(
-              browseText(locale).mine.tracks,
-              list.tracks.map((track) => myTrackRow(locale, track, input.issuer, context?.current.id)),
-            )
-      }
-      ${listPagination(browseText(locale), list, STUDIO_TRACKS_PATH)}
-    </div>
-    ${
-      input.showArchive
-        ? html`<p class="text-sm">
-            <a class="underline underline-offset-4" href=${ARCHIVED_REGISTRATIONS_PATH}>${t.archive.list}</a>
-          </p>`
-        : nothing
-    }`;
-}
 
 /** The dialog that uploads BMS files as new registrations, with the button that opens it. `lead` comes before the rest. */
 export function uploadDialog(
