@@ -30,7 +30,7 @@ import { formatDate, formatRecent, withValue } from './format.ts';
 import { termsVersionLabel } from './terms-pages.ts';
 import { shareView } from './share-view.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
-import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
+import { GUIDE_PATH, STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel } from './entity-icon.ts';
 import { listHref, listPagination } from './list-pagination.ts';
 import { draftMoves, draftRing, earlierRevisionsView, myTrackRow, stateBadge } from './my-track-rows.ts';
@@ -140,6 +140,7 @@ export function draftsBody(
           ? html`<div class="grid justify-items-center gap-1 py-8 text-center" data-empty-registrations>
               <p class="font-semibold">${t.noDrafts}</p>
               <p class="text-muted-foreground text-sm">${t.noDraftsLead}</p>
+              <p class="text-sm"><a class="underline underline-offset-4" href=${GUIDE_PATH}>${t.guide}</a></p>
             </div>`
           : compactList(
               browseText(locale).mine.tracks,
@@ -715,7 +716,7 @@ function formErrorAlert(t: PageText, error: DraftFormError) {
 
 const permissionOrder: readonly RightsUse[] = ['webPlayback', ...RIGHTS_USES.filter((use) => use !== 'webPlayback')];
 
-function registrationOptions(
+export function registrationOptions(
   t: PageText,
   locale: Locale,
   input?: DraftPageInput,

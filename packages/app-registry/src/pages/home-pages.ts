@@ -20,7 +20,7 @@ import { listHref } from './list-pagination.ts';
 import { browseText } from './browse-text.ts';
 import { compactList } from './compact-list.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
-import { STUDIO_PATH } from './layout.ts';
+import { GUIDE_PATH, STUDIO_PATH } from './layout.ts';
 
 /** Where the search on the front page goes: every public list at once. */
 export const SEARCH_PATH = '/search';
@@ -54,6 +54,7 @@ const TEXT = {
     signInStudio: 'Sign in to open Studio',
     guestPublish: 'To publish your work, add a passkey or link your Google or Discord account.',
     openStudio: 'Open Studio',
+    guide: 'Guide for authors',
     searchHeading: 'Find BMS tracks',
     searchResults: (q: string) => `Results for “${q}”`,
     searchLead: 'Enter a keyword, such as a track title or creator name.',
@@ -88,6 +89,7 @@ const TEXT = {
     signInStudio: 'ログインして Studio を開く',
     guestPublish: '作品を公開するには、パスキーを追加するか、Google または Discord と連携してください。',
     openStudio: 'Studio を開く',
+    guide: 'BMS を公開する方へ',
     searchHeading: 'BMS を探す',
     searchResults: (q: string) => `「${q}」の検索結果`,
     searchLead: '楽曲名やクリエイター名など、気になるキーワードを入力してください。',
@@ -253,6 +255,8 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
       ...(empty === undefined ? {} : { empty }),
     });
   };
+  // Beside the way in to publish, or while the intake is paused and there is none, with what the Registry is.
+  const guide = html`<p class="text-sm"><a class="underline underline-offset-4" href=${GUIDE_PATH}>${t.guide}</a></p>`;
   return html`<div class="grid gap-4" data-landing>
       <div class="grid gap-1">
         <h1 class="text-2xl font-semibold tracking-tight">${t.heading}</h1>
@@ -271,7 +275,10 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
     <div class=${input.intakePaused ? 'grid' : 'grid gap-4 md:grid-cols-2'}>
       <section class="card" data-size="sm" aria-labelledby="about-heading" data-home-about>
         <header><h2 id="about-heading">${t.about}</h2></header>
-        <section><p class="text-muted-foreground text-sm">${t.aboutLead}</p></section>
+        <section class="grid gap-3">
+          <p class="text-muted-foreground text-sm">${t.aboutLead}</p>
+          ${input.intakePaused ? guide : nothing}
+        </section>
       </section>
       ${
         input.intakePaused
@@ -280,7 +287,7 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
               <header><h2 id="publish-heading">${t.publishTitle}</h2></header>
               <section class="grid gap-3">
                 <p class="text-muted-foreground text-sm">${t.publishLead}</p>
-                ${publishLink(t, input.viewer)}
+                ${publishLink(t, input.viewer)} ${guide}
               </section>
             </section>`
       }
