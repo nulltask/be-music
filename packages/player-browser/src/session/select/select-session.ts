@@ -831,6 +831,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       case 'key-config':
       case 'replay-auto-save':
       case 'set-volume':
+      case 'set-judge-ruleset':
         if (runSettingIntent(intent, this.options)) this.playCue('optionChange');
         return;
       case 'exit':

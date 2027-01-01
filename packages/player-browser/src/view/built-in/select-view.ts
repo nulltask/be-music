@@ -6,7 +6,7 @@ import { SILENT_AUDIO } from '@be-music/player-skin-sdk';
  * hit areas) into intents.
  */
 
-import { cyclePlayOptionValue, normalizeSearchQuery, PLAY_OPTION_CHOICES } from '@be-music/player-scene-model';
+import { normalizeSearchQuery } from '@be-music/player-scene-model';
 import {
   resolveBeMusicSelectLayout,
   resolveStageOrientation,
@@ -34,6 +34,7 @@ import { ChartImageCache } from '../../skin/be-music/chart-images.ts';
 import type { BeMusicSelectActions } from '../../skin/be-music/types.ts';
 import { logger } from '../../logger.ts';
 import type { IntentSink, SelectFrame, SelectIntent, SelectView } from '../types.ts';
+import { canCyclePlayOption, cycledOfferedChoice, offeredPlayOptionChoices } from './offered-options.ts';
 
 const log = logger('select');
 
@@ -286,7 +287,8 @@ export class BuiltInSelectView implements SelectView {
       ...(this.kit.lang !== undefined ? { lang: this.kit.lang } : {}),
       launchAt: frame.startedAtMs,
       playOptions: frame.playOptions,
-      playOptionChoices: { ...PLAY_OPTION_CHOICES, sort: frame.sortChoices },
+      playOptionChoices: offeredPlayOptionChoices(frame),
+      ...(frame.judgeRuleset !== undefined ? { judgeRuleset: frame.judgeRuleset() } : {}),
     });
     this.builtRevision = frame.revision;
     // The skin draws itself every tick; only a launch outro needs it built again each frame.
@@ -334,11 +336,11 @@ export class BuiltInSelectView implements SelectView {
     activateSearch: (): void => this.emit?.({ type: 'search' }),
     setPlayOption: (key, value): void => this.emit?.({ type: 'set-play-option', key, value }),
     cyclePlayOption: (key, step = 1): void => {
-      // Options without a fixed set of choices (the hi-speed, the shutter) do not cycle from a skin.
-      if (this.frame === undefined || cyclePlayOptionValue(key, this.frame.playOptions[key], step) === undefined)
-        return;
-      this.emit?.({ type: 'play-option', key, step });
+      if (this.frame === undefined || !canCyclePlayOption(this.frame.playOptions, key)) return;
+      const value = cycledOfferedChoice(this.frame, key, step);
+      this.emit?.(value === undefined ? { type: 'play-option', key, step } : { type: 'set-play-option', key, value });
     },
+    setJudgeRuleset: (ruleset): void => this.emit?.({ type: 'set-judge-ruleset', ruleset }),
     toggleReadme: (): void => this.emit?.({ type: 'readtext' }),
   };
 
