@@ -9,6 +9,7 @@ import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, SCANNING_DRAFT_STATES, type 
 import type { AddOnBase } from '../drafts/add-ons.ts';
 import type { JobView } from '../drafts/inventory.ts';
 import type { DraftSummary } from '../drafts/list.ts';
+import { draftName, REGISTERING_STATES } from './draft-name.ts';
 import type { EarlierRevision, MyTrackPage } from '../drafts/tracks.ts';
 import { jobProgressView, preparationHint, publicationStopped } from './job-progress.ts';
 import { RIGHTS_USES, type RightsUse } from '../drafts/rights-model.ts';
@@ -221,7 +222,7 @@ export function draftRow(
   publisherId?: string,
 ): TemplateResult {
   const t = pageText(locale);
-  const title = draft.title ?? t.untitled;
+  const title = draftName(t, draft);
   return compactRow({
     title: entityLabel('track', title),
     href: `/drafts/${draft.id}`,
@@ -323,6 +324,8 @@ export interface DraftPageInput {
   draft: DraftView;
   uploads: UploadSessionView[];
   addOn?: { base: AddOnBase | null; rejected: boolean; allowed: boolean };
+  /** The title the track is published under, for an update or a published registration without one of its own. */
+  publishedTitle?: string;
   mayPublish?: boolean;
   autoPublication?: AutoPublication;
   job: JobView | null;
@@ -485,7 +488,8 @@ function filesDialog(t: PageText, locale: Locale, input: DraftPageInput) {
 export const draftDeletable = (state: DraftState) =>
   !FINAL_DRAFT_STATES.has(state) && !JOB_HELD_DRAFT_STATES.has(state);
 
-function deleteSection(t: PageText, { draft, report }: DraftPageInput) {
+function deleteSection(t: PageText, input: DraftPageInput) {
+  const { draft } = input;
   if (!draftDeletable(draft.state)) return nothing;
   return section(
     'delete',
@@ -493,7 +497,7 @@ function deleteSection(t: PageText, { draft, report }: DraftPageInput) {
     registrationConfirmation(t, {
       kind: 'draft',
       action: `/drafts/${draft.id}/delete`,
-      title: draft.config.track?.title || report?.charts[0]?.title || t.untitled,
+      title: draftPageName(t, input),
       update: draft.distributionId !== null,
     }),
   );
@@ -510,9 +514,10 @@ function archiveSection(t: PageText, draft: DraftView) {
   );
 }
 
-function takeDownSection(t: PageText, { release, draft, mayPublish, publicGranted, report }: DraftPageInput) {
+function takeDownSection(t: PageText, input: DraftPageInput) {
+  const { release, draft, mayPublish, publicGranted } = input;
   if (!mayPublish || release?.state !== 'published') return nothing;
-  const title = draft.config.track?.title || report?.charts[0]?.title || t.untitled;
+  const title = draftPageName(t, input);
   return section(
     'take-down',
     t.publish.takeDown.open,
@@ -678,7 +683,6 @@ const problemsOf = (input: Pick<DraftPageInput, 'draft' | 'report'>) =>
 const waitsForReview = (draft: DraftView) => draft.state === 'SCANNED' && !registrationDeclared(draft);
 
 /** States the registration can be sent in: before the files are scanned, so the scan goes on to the rest. */
-const REGISTERING_STATES: ReadonlySet<DraftState> = new Set(['DRAFT', 'UPLOADING', 'UPLOADED', 'SCANNING']);
 
 /**
  * Whether a job keeps the settings form off: a preparation reads the settings, and a scan reloads the page every few
@@ -1354,6 +1358,10 @@ function changesSection(locale: Locale, input: DraftPageInput, problems: FilePro
   });
 }
 
+/** What a draft's page calls it, as the author's lists do: by the title set or published, never by a single chart's. */
+export const draftPageName = (t: PageText, { draft, publishedTitle }: DraftPageInput): string =>
+  draftName(t, { state: draft.state, title: draft.config.track?.title || publishedTitle });
+
 /** One draft: its files and upload, the scan's results, its information, its rights and its preparation (section 3.1). */
 export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
   const t = pageText(locale);
@@ -1371,10 +1379,10 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
             kind: 'package' as const,
           },
         ]),
-    { label: draft.config.track?.title ?? t.untitled, kind: 'track' },
+    { label: draftPageName(t, input), kind: 'track' },
   ];
   const body = html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${draft.config.track?.title ?? t.untitled}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">${draftPageName(t, input)}</h1>
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
         ${publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, input.issuer)}
         ${stateBadge(t, problems?.kind === 'blocked' ? 'NEEDS_FIX' : draft.state, waitsForReview(draft) && problems?.kind !== 'blocked' ? t.myTracks.review : undefined)}

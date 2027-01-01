@@ -29,7 +29,7 @@ import { publisherAllows } from '../drafts/access.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
-import { earlierRevisions, listMyTracks } from '../drafts/tracks.ts';
+import { earlierRevisions, listMyTracks, publishedTitleOf } from '../drafts/tracks.ts';
 import { previousRoleOf } from '../drafts/rights-model.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES, termsVersionOf } from '../drafts/rights.ts';
 import { setDraftArchived } from '../drafts/archive.ts';
@@ -73,6 +73,7 @@ import {
 import {
   archivedDraftsBody,
   draftBody,
+  draftPageName,
   draftFormError,
   draftPageRefreshes,
   DRAFT_RELOAD_SECONDS,
@@ -278,25 +279,29 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   const trackId = draft.addOnReleaseId === null ? await trackOfDistribution(c, draft.distributionId) : null;
   // Tracks of the same work, as the Scoreboard files the charts: only a main registration names its track. Asked
   // alongside the add-on policy, so a slow Scoreboard adds no wait of its own.
-  const [earlier, updateId, trackAddOnPolicy, permissions, work, changes, previousRole] = await Promise.all([
-    release && draft.distributionId ? earlierRevisions(c, draft.distributionId, release.revision) : [],
-    release?.state === 'published' && draft.distributionId
-      ? activeUpdateId(c, publisher.id, draft.distributionId)
-      : null,
-    trackId === null ? null : addOnPolicyOf(c.env.DB, trackId),
-    release?.state === 'published' ? releasePermissions(c, draft.id, release.id) : undefined,
-    report === null || draft.addOnReleaseId !== null
-      ? undefined
-      : sameWork(
-          c.env,
-          report.charts.map((chart) => chart.chartFingerprint),
-          trackId,
-        ),
-    draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) || JOB_HELD_DRAFT_STATES.has(draft.state)
-      ? undefined
-      : updateChanges(c, draft, report),
-    draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) ? undefined : previousRoleOf(c, draft),
-  ]);
+  const [earlier, updateId, trackAddOnPolicy, permissions, work, changes, previousRole, publishedTitle] =
+    await Promise.all([
+      release && draft.distributionId ? earlierRevisions(c, draft.distributionId, release.revision) : [],
+      release?.state === 'published' && draft.distributionId
+        ? activeUpdateId(c, publisher.id, draft.distributionId)
+        : null,
+      trackId === null ? null : addOnPolicyOf(c.env.DB, trackId),
+      release?.state === 'published' ? releasePermissions(c, draft.id, release.id) : undefined,
+      report === null || draft.addOnReleaseId !== null
+        ? undefined
+        : sameWork(
+            c.env,
+            report.charts.map((chart) => chart.chartFingerprint),
+            trackId,
+          ),
+      draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) || JOB_HELD_DRAFT_STATES.has(draft.state)
+        ? undefined
+        : updateChanges(c, draft, report),
+      draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) ? undefined : previousRoleOf(c, draft),
+      draft.distributionId === null || view.config.track?.title
+        ? null
+        : publishedTitleOf(c.env.DB, draft.distributionId),
+    ]);
   return {
     draft: view,
     showArchive: c.env.SHOW_REGISTRATION_ARCHIVE === 'true',
@@ -320,6 +325,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     ...(permissions === undefined ? {} : { permissions }),
     ...(changes === undefined ? {} : { changes }),
     ...(previousRole === undefined ? {} : { previousRole }),
+    ...(publishedTitle === null ? {} : { publishedTitle }),
     earlier,
     ...(share === undefined ? {} : { share }),
     ...(trackAddOnPolicy === null ? {} : { trackAddOnPolicy }),
@@ -372,7 +378,7 @@ async function draftSettingsForm(
     return page(
       c,
       frame,
-      input.draft.config.track?.title ?? t.untitled,
+      draftPageName(t, input),
       draftBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }),
       error.status,
     );
@@ -708,12 +714,7 @@ export function createPages() {
     const input = await draftPageInput(c, actor, idParam(c));
     const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: DRAFT_RELOAD_SECONDS } : {});
     const t = pageText(frame.locale);
-    return page(
-      c,
-      frame,
-      input.draft.config.track?.title ?? t.untitled,
-      draftBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }),
-    );
+    return page(c, frame, draftPageName(t, input), draftBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }));
   });
 
   pages.post('/drafts/:id/prepare', async (c) => {
