@@ -392,6 +392,51 @@ describe('PlaySession.seek (a play-loop command)', () => {
   });
 });
 
+describe('a play whose background sounds go on after its last note', () => {
+  /** A settled play whose last background sound starts at chart second 30. */
+  function settleWithOutro(extra: object = {}) {
+    const context = createSeekablePlay();
+    Object.assign(context.play, {
+      autoSampleTriggers: [
+        { event: { measure: 15, position: [0, 1], channel: '01', value: '01' }, channel: '01', seconds: 30 },
+      ],
+      ...extra,
+    });
+    const run = playFirstThreeSeconds(context);
+    run.options.engineOptions?.holdAfterChart?.onSettled?.();
+    return { ...context, run };
+  }
+
+  test('fades out once the last of them starts, however long a pause holds it', () => {
+    vi.useFakeTimers();
+    try {
+      const { play, run } = settleWithOutro();
+      run.frame(29.9);
+      vi.advanceTimersByTime(60_000);
+      expect(play.exiting).toBe(false);
+      run.frame(30);
+      expect(play.exiting).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('does not wait in an LRX chart, which ends at its own end', () => {
+    const { play } = settleWithOutro({ resolvedChart: { ...createEmptyJSON('bms'), sourceFormat: 'lrx' } });
+    expect(play.chartEndGate).toBeUndefined();
+    expect(play.chartEndTimeout).toBeDefined();
+    clearTimeout(play.chartEndTimeout);
+  });
+
+  test('drops the wait when sought back into the chart', async () => {
+    const context = settleWithOutro();
+    expect(context.play.chartEndGate).toBeTypeOf('function');
+    await seekAndTick(context, 2);
+    expect(context.play.chartEndGate).toBeUndefined();
+    expect(context.play.chartEnded).toBe(false);
+  });
+});
+
 test('manual seeking requires the practice option and marks the result', async () => {
   const context = createSeekablePlay();
   playFirstThreeSeconds(context);

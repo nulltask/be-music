@@ -1066,6 +1066,16 @@ function applyEngineJudgeCombo(ctx: PlayEngineContext, state: Readonly<PlayerJud
 }
 
 /**
+ * When the last background sound of the play starts. `undefined` without one, and for a play that ends elsewhere: an LRX
+ * chart at its own end, a PRACTICE play with its range.
+ */
+function resolveLastBackgroundSoundSeconds(ctx: PlayEngineContext): number | undefined {
+  const chart = ctx.resolvedChart ?? ctx.chart?.chart;
+  if (chart?.sourceFormat === 'lrx' || ctx.options.practiceRange !== undefined) return undefined;
+  return ctx.autoSampleTriggers.at(-1)?.seconds;
+}
+
+/**
  * Fires when the engine driver's `manualPlay` / `autoPlay` promise resolves cleanly (= chart played to its end
  * without an interrupt). The host's `onChartFinished` callback receives a `PlayResult` snapshot and the theme's exit
  * (its fade-out, or a failed play's stop) runs before the result-screen transition. The engine's resolution is the
@@ -1087,6 +1097,8 @@ function handleSharedEngineChartFinished(
   // The end-of-play policy every gameplay family shares (`resolvePlayEnding`): a lead-out after the last note, then the
   // fade-out, or — for a play cut short by its gauge emptying — a stop at once (`beginExitSequence`).
   const viewTiming = ctx.theme.timing();
+  // Only a held play still sounds the chart: one the engine has ended has no background sound to wait for.
+  const lastBackgroundSoundSeconds = held ? resolveLastBackgroundSoundSeconds(ctx) : undefined;
   const ending = resolvePlayEnding({
     summary: finalSummary,
     notes: ctx.notes,
@@ -1096,9 +1108,11 @@ function handleSharedEngineChartFinished(
     musicEndDelayMs: viewTiming.musicEndDelayMs,
     finishMarginMs: viewTiming.finishMarginMs,
     ...(ctx.options.autoPlay ? { chartEndSeconds: ctx.resolveChartDurationSeconds() } : {}),
+    ...(lastBackgroundSoundSeconds !== undefined ? { lastBackgroundSoundSeconds } : {}),
   });
-  // Families without a music-end stage retain the two-measure lead-out. A family with that stage waits on the
-  // engine's chart clock, then holds its finish margin on the scene clock before fading.
+  // Families without a music-end stage hold the two-measure lead-out, or until the last background sound starts. A
+  // family with that stage waits on the engine's chart clock, then holds its finish margin on the scene clock before
+  // fading.
   const beginFade = () => {
     ctx.chartEndFade = undefined;
     ctx.chartEndTimeout = undefined;
@@ -1148,6 +1162,14 @@ function handleSharedEngineChartFinished(
     } else {
       ctx.chartEndTimeout = window.setTimeout(musicEnd, Math.max(0, ending.leadOutMs - (ending.finishMarginMs ?? 0)));
     }
+  } else if (ending.lastSoundAtSeconds !== undefined) {
+    // An outro can be long: on the engine's clock, so that a pause or a tempo change during it holds.
+    const target = ending.lastSoundAtSeconds;
+    ctx.chartEndGate = (seconds) => {
+      if (seconds < target) return;
+      ctx.chartEndGate = undefined;
+      beginFade();
+    };
   } else {
     ctx.chartEndTimeout = window.setTimeout(beginFade, ending.leadOutMs);
   }

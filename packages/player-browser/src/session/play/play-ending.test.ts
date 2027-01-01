@@ -62,6 +62,25 @@ describe('resolvePlayEnding', () => {
     expect(resolvePlayEnding(input({ tempo: 2 })).leadOutMs).toBe(2000);
   });
 
+  test('waits for the last background sound to start when that is past the lead-out', () => {
+    expect(resolvePlayEnding(input({ lastBackgroundSoundSeconds: 40, tempo: 2 }))).toEqual({
+      failed: false,
+      lastSoundAtSeconds: 40,
+      leadOutMs: 17_000,
+    });
+    // A sound that starts within the lead-out changes nothing.
+    expect(resolvePlayEnding(input({ lastBackgroundSoundSeconds: 10 }))).toEqual({ failed: false, leadOutMs: 4000 });
+  });
+
+  test('leaves a family that times its own music end, and a failed play, without the wait', () => {
+    expect(resolvePlayEnding(input({ lastBackgroundSoundSeconds: 40, musicEndDelayMs: 5000 })).musicEndAtSeconds).toBe(
+      11,
+    );
+    expect(
+      resolvePlayEnding(input({ summary: failedMidPlay, currentSeconds: 3, lastBackgroundSoundSeconds: 40 })),
+    ).toEqual({ failed: true, leadOutMs: 0 });
+  });
+
   test('ends a play cut short by its gauge at once', () => {
     expect(resolvePlayEnding(input({ summary: failedMidPlay, currentSeconds: 3 }))).toEqual({
       failed: true,
