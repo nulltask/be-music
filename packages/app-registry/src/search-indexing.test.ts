@@ -94,14 +94,21 @@ describe('the pages of the Registry', () => {
       .run();
   }
 
-  test.each(['/', '/tracks', '/packages', '/artists', '/courses', '/difficulty-tables', '/terms', `/artists/${as}`])(
-    '%s is for search engines, at its own URL',
-    async (path) => {
-      const page = await head(path);
-      expect(page).not.toContain('noindex');
-      expect(ogURL(page)).toBe(new URL(path, origin).href);
-    },
-  );
+  test.each([
+    '/',
+    '/tracks',
+    '/packages',
+    '/artists',
+    '/courses',
+    '/difficulty-tables',
+    '/terms',
+    '/guide',
+    `/artists/${as}`,
+  ])('%s is for search engines, at its own URL', async (path) => {
+    const page = await head(path);
+    expect(page).not.toContain('noindex');
+    expect(ogURL(page)).toBe(new URL(path, origin).href);
+  });
 
   test('a track says who made it and what it is', async () => {
     const page = await head(trackPath);

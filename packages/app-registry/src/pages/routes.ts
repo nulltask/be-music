@@ -36,6 +36,7 @@ import { deleteDraft } from '../drafts/delete.ts';
 import { listDraftUploads, removeUploads } from '../drafts/uploads.ts';
 import { carryFiles, updateChanges } from '../drafts/update-files.ts';
 import { Problem } from '../http/problem.ts';
+import { readIntake } from '../operations/intake.ts';
 import { scoreboardOrigin } from '../http/scoreboard-origin.ts';
 import { sameWork } from '../scoreboard/chartsets.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
@@ -81,7 +82,8 @@ import {
 } from './draft-pages.ts';
 import { problemBody, problemHeading, type ProblemPageInput } from './problem-page.ts';
 import { pageText } from './text.ts';
-import { pageHeaders, STUDIO_TRACKS_PATH, renderPage, TERMS_PATH } from './layout.ts';
+import { guideBody, guideLead, guideTitle } from './guide-pages.ts';
+import { GUIDE_PATH, pageHeaders, STUDIO_TRACKS_PATH, renderPage, TERMS_PATH } from './layout.ts';
 import { termsBody, termsTitle } from './terms-pages.ts';
 import {
   authorOrSignIn,
@@ -225,6 +227,7 @@ const PAGE_GROUPS = [
   mountBrowsePages,
   mountPublisherPages,
   mountReportPages,
+  mountAuthorInformation,
   mountAdminPages,
   mountSessionRenewed,
   mountDraftChangePages,
@@ -589,6 +592,32 @@ function mountPageAvailability(pages: Hono<AppEnv>) {
   }
 }
 
+/** The pages that explain publishing here: the guide for authors and the terms an upload is made under. */
+function mountAuthorInformation(pages: Hono<AppEnv>) {
+  // Public: an author reads it before deciding whether to publish here.
+  pages.get(GUIDE_PATH, async (c) => {
+    const [actor, intake] = await Promise.all([currentActor(c).catch(() => null), readIntake(c.env.DB)]);
+    const frame = await frameFor(c, actor);
+    return page(
+      c,
+      publicFrame(c, frame, { path: GUIDE_PATH, description: guideLead(frame.locale), listed: true }),
+      guideTitle(frame.locale),
+      guideBody(frame.locale, { intakePaused: intake.paused }),
+    );
+  });
+
+  // What an upload agrees to; public, so it can be read before signing in.
+  pages.get(TERMS_PATH, async (c) => {
+    const frame = await frameFor(c, await currentActor(c));
+    return page(
+      c,
+      publicFrame(c, frame, { path: TERMS_PATH, description: '', listed: true }),
+      termsTitle(frame.locale),
+      termsBody(frame.locale, termsVersionOf(c)),
+    );
+  });
+}
+
 /**
  * The author pages (docs/registry-spec.md section 3.1), rendered on the server; the only script is the upload. Forms
  * post to the same paths the pages live under and call the same operations as the API, with its checks.
@@ -667,17 +696,6 @@ export function createPages() {
       ...(c.req.query('notice') === 'restored' ? { notice: 'restored' } : {}),
     });
     return page(c, frame, pageText(frame.locale).archive.list, body);
-  });
-
-  // What an upload agrees to; public, so it can be read before signing in.
-  pages.get(TERMS_PATH, async (c) => {
-    const frame = await frameFor(c, await currentActor(c));
-    return page(
-      c,
-      publicFrame(c, frame, { path: TERMS_PATH, description: '', listed: true }),
-      termsTitle(frame.locale),
-      termsBody(frame.locale, termsVersionOf(c)),
-    );
   });
 
   pages.get('/drafts/:id', async (c) => {

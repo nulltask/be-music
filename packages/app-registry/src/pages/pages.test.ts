@@ -134,6 +134,11 @@ describe('author pages', () => {
       const page = await (await registry.request('/')).text();
       expect(page).toContain('data-home-about');
       expect(page).not.toContain('data-home-publish');
+      // The guide is still linked and read, without the way in to publish.
+      expect(page).toContain('href="/guide"');
+      const guide = await (await registry.request('/guide')).text();
+      expect(guide).toContain('data-intake-paused');
+      expect(guide).not.toContain('class="btn" href="/studio"');
     } finally {
       await intake.bind(JSON.stringify({ paused: false })).run();
     }
