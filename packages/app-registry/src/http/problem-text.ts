@@ -105,6 +105,21 @@ export function problemText(locale: 'en' | 'ja', code: string): string | undefin
   return (PROBLEM_TEXT[locale] as Record<string, string>)[code];
 }
 
+/** The issue of an `intake-paused` problem that holds the operator's reason. */
+export const INTAKE_REASON_PATH = 'reason';
+
+/** What a problem means, as {@link problemText} says it, with the operator's reason for a paused intake. */
+export function problemExplanation(
+  locale: 'en' | 'ja',
+  problem: { code?: string | undefined; issues?: readonly { path: string; message: string }[] | undefined },
+): string | undefined {
+  const text = problem.code === undefined ? undefined : problemText(locale, problem.code);
+  if (text === undefined || problem.code !== 'intake-paused') return text;
+  const reason = problem.issues?.find((issue) => issue.path === INTAKE_REASON_PATH)?.message;
+  if (reason === undefined) return text;
+  return locale === 'ja' ? `${text}理由: ${reason}` : `${text} Reason: ${reason}`;
+}
+
 /** The heading of a problem page: a page that did not open, or a form that did not go through. */
 export function problemTitle(
   locale: 'en' | 'ja',

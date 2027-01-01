@@ -1,6 +1,6 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
-import { problemText, problemTitle } from '../http/problem-text.ts';
+import { problemExplanation, problemTitle } from '../http/problem-text.ts';
 import type { Problem } from '../http/problem.ts';
 import { copyButton } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
@@ -74,7 +74,7 @@ export function problemBody(locale: Locale, input: ProblemPageInput): TemplateRe
   return html`<div class="grid max-w-prose gap-4" data-problem=${problem.code}>
     <div class="grid gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">${problemHeading(locale, input)}</h1>
-      <p class="text-sm" data-problem-text>${problemText(locale, problem.code) ?? problem.message}</p>
+      <p class="text-sm" data-problem-text>${problemExplanation(locale, problem) ?? problem.message}</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">${nextStep(locale, input)}</div>
     <details class="text-muted-foreground min-w-0 text-sm" data-problem-detail>

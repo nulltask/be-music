@@ -5,7 +5,7 @@ import { zipSync, type Zippable } from 'fflate';
 import { progressTemplate } from '@be-music/service-web-theme/client';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { html, nothing } from 'lit';
-import { problemText } from '../src/http/problem-text.ts';
+import { problemExplanation } from '../src/http/problem-text.ts';
 import { WAITING_RING_CLASS, waitingStatusClass } from '../src/pages/waiting-status.ts';
 import { claimProofPrefix } from '../src/drafts/claim-proof.ts';
 import { localModifiedAt } from '../src/drafts/modified-time.ts';
@@ -92,30 +92,37 @@ class RequestError extends Error {
   readonly status: number;
   /** The problem's code, when the answer carried one. */
   readonly code: string | undefined;
-  constructor(status: number, message: string, code?: string) {
+  /** What the code means, in the page's language. */
+  readonly explanation: string | undefined;
+  constructor(status: number, message: string, code?: string, explanation?: string) {
     super(message);
     this.status = status;
     this.code = code;
+    this.explanation = explanation;
   }
 }
 
 /** A refused response as an error the page can show: its code explained in the page's language, or its detail. */
 async function requestError(response: Response): Promise<RequestError> {
-  const problem = (await response.json().catch(() => ({}))) as { detail?: string; code?: string };
+  const problem = (await response.json().catch(() => ({}))) as {
+    detail?: string;
+    code?: string;
+    issues?: { path: string; message: string }[];
+  };
   const locale = document.documentElement.lang === 'ja' ? 'ja' : 'en';
-  const explained = problem.code === undefined ? undefined : problemText(locale, problem.code);
+  const explained = problemExplanation(locale, problem);
   // In English the detail says more than the code's explanation; in Japanese only the explanation is readable.
   const message = locale === 'ja' ? (explained ?? problem.detail) : (problem.detail ?? explained);
-  return new RequestError(response.status, message ?? `HTTP ${response.status}`, problem.code);
+  return new RequestError(response.status, message ?? `HTTP ${response.status}`, problem.code, explained);
 }
 
 function uploadFailure(cause: unknown): { error: string; detail?: string } {
   const t = messages();
   const message = cause instanceof Error ? cause.message : String(cause);
   if (cause instanceof RequestError) {
-    const explanation = cause.code && problemText(document.documentElement.lang === 'ja' ? 'ja' : 'en', cause.code);
     const error =
-      explanation || (cause.status === 403 ? t.denied : cause.status >= 500 ? t.serverError : t.registrationFailed);
+      cause.explanation ||
+      (cause.status === 403 ? t.denied : cause.status >= 500 ? t.serverError : t.registrationFailed);
     const status = `HTTP ${cause.status}`;
     return { error, detail: message === error || message === status ? status : `${status} · ${message}` };
   }

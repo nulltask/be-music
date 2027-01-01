@@ -469,6 +469,13 @@ describe('moderation', () => {
     expect(await page.text()).toContain('Bad file.');
     const form = new FormData();
     form.set('decision', 'takedown');
+    const unconfirmed = await registry.request(`/admin/reports/${filed.id}/decision`, {
+      method: 'POST',
+      as: 'mod-one',
+      body: form,
+    });
+    expect(unconfirmed.status).toBe(400);
+    form.set('confirm', 'yes');
     const decided = await registry.request(`/admin/reports/${filed.id}/decision`, {
       method: 'POST',
       as: 'mod-one',

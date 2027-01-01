@@ -1,6 +1,5 @@
 import { browseText } from './browse-text.ts';
 import { html } from '@be-music/service-web-theme/server';
-import { readIntake, setIntake } from '../operations/intake.ts';
 import { Hono } from 'hono';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import {
@@ -40,14 +39,13 @@ import { createPreview } from '../prepare/preview.ts';
 import { issuerOf } from '../prepare/run.ts';
 import { loadPrepared, loadPrepareSummary, startPrepare } from '../prepare/start.ts';
 import { deliverOutbox } from '../api/v0-releases.ts';
-import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
 import { awaitDecision } from '../releases/automatic.ts';
 import { ReleaseHeld } from '../releases/holds.ts';
 import { publishDraft, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listPackageGrants } from '../packages/grants.ts';
 import { embedReleaseURL, releaseShareLinks } from '../browse/browse.ts';
 import { ARCHIVED_REGISTRATIONS_PATH, restoredPath } from './archive-controls.ts';
-import { adminBody } from './admin-pages.ts';
+import { mountAdminPages } from './admin-routes.ts';
 import { mountBrowsePages } from './browse-routes.ts';
 import { mountPackagePages } from './package-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
@@ -215,6 +213,7 @@ const PAGE_GROUPS = [
   mountBrowsePages,
   mountPublisherPages,
   mountReportPages,
+  mountAdminPages,
   mountSessionRenewed,
   mountDraftChangePages,
   mountDraftSettingsPages,
@@ -729,42 +728,6 @@ export function createPages() {
     await yankRelease(c, author.actor, release.id, undefined);
     deliverOutbox(c);
     return seeOther(c, `/drafts/${draftId}?notice=saved`);
-  });
-
-  // The moderators' queue (section 10.1); anyone else finds no such page.
-  pages.get('/admin', async (c) => {
-    const actor = await currentActor(c);
-    if (!isModerator(c.env, actor)) throw new Problem(404, 'not-found', 'No such page.');
-    const frame = await frameFor(c, actor);
-    return page(
-      c,
-      frame,
-      pageText(frame.locale).admin.heading,
-      adminBody(frame.locale, await listReports(c, {}), await readIntake(c.env.DB)),
-    );
-  });
-
-  pages.post('/admin/intake', async (c) => {
-    const actor = await requireModerator(c);
-    const form = await c.req.formData();
-    const reason = text(form, 'reason');
-    await setIntake(c, actor, {
-      paused: text(form, 'paused') === 'true',
-      ...(reason === undefined ? {} : { reason: reason.slice(0, 500) }),
-    });
-    return seeOther(c, '/admin');
-  });
-
-  pages.post('/admin/reports/:id/decision', async (c) => {
-    const actor = await requireModerator(c);
-    const form = await c.req.formData();
-    const input = parse(decisionSchema, {
-      decision: text(form, 'decision') ?? '',
-      ...(text(form, 'note') === undefined ? {} : { note: text(form, 'note') }),
-    });
-    await decideReport(c, actor, idParam(c), input);
-    deliverOutbox(c);
-    return seeOther(c, '/admin');
   });
 
   pages.post('/jobs/:id/cancel', async (c) => {

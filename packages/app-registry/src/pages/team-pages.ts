@@ -45,7 +45,7 @@ const can = (role: TeamRole, action: keyof typeof TEAM_PERMISSIONS) =>
   (TEAM_PERMISSIONS[action] as readonly TeamRole[]).includes(role);
 
 /** The attributes of a button that opens a dialog would repeat, so the button is made here. */
-function dialogButton(input: {
+export function dialogButton(input: {
   dialog: string;
   label: TemplateResult;
   variant?: 'outline';

@@ -1,11 +1,23 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { problemText, problemTitle } from './problem-text.ts';
+import { problemExplanation, problemText, problemTitle } from './problem-text.ts';
 
 describe('problemText', () => {
   test('explains a known code in each language and nothing for an unknown one', () => {
     expect(problemText('en', 'not-found')).toBe('The link may be wrong, or the page may not be public.');
     expect(problemText('ja', 'intake-paused')).toContain('受け付けていません');
     expect(problemText('ja', 'no-such-code')).toBeUndefined();
+  });
+});
+
+describe('problemExplanation', () => {
+  const issues = [{ path: 'reason', message: 'maintenance' }];
+
+  test('adds the operator’s reason to a paused intake, and to nothing else', () => {
+    expect(problemExplanation('ja', { code: 'intake-paused', issues })).toMatch(/お試しください。理由: maintenance$/);
+    expect(problemExplanation('en', { code: 'intake-paused', issues })).toMatch(/ Reason: maintenance$/);
+    expect(problemExplanation('en', { code: 'intake-paused' })).toBe(problemText('en', 'intake-paused'));
+    expect(problemExplanation('en', { code: 'invalid-body', issues })).toBe(problemText('en', 'invalid-body'));
+    expect(problemExplanation('en', {})).toBeUndefined();
   });
 });
 

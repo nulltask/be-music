@@ -5,10 +5,12 @@ import { outboxRecord } from '../catalogs/events.ts';
 import { requireAccount, type Actor, type AppContext } from '../context.ts';
 import { NextChange, runChange } from '../db/change.ts';
 import type { Cell, Row } from '../db/rows.ts';
+import { trackPath, type PublisherLink } from '../browse/browse.ts';
 import { releases, REPORT_STATUSES } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { releaseManifestURL, takeDown } from '../releases/publish.ts';
+import type { ReportCategory } from '../releases/reports.ts';
 
 /** The Accounts (OIDC `sub`) that moderate this Registry, from `MODERATOR_SUBS` (comma-separated). */
 export function moderatorsOf(env: Env): ReadonlySet<string> {
@@ -53,6 +55,25 @@ export interface ReportListing {
   };
 }
 
+/** A report as the moderators' page shows it: the listing, and what the page needs to decide on it. */
+export interface QueuedReport extends ReportListing {
+  category: ReportCategory;
+  publisher: PublisherLink;
+  /** The public track page, or why the reported Release has none to open. */
+  trackPage: { href: string } | { href: null; because: 'yanked' | 'held' | 'private' };
+  /** The other open rights reports on the Release, which keep it held when this one is dismissed. */
+  otherRightsReports: number;
+}
+
+/** The oldest open reports, and how many are open in all. */
+export interface ModerationQueue {
+  reports: QueuedReport[];
+  open: number;
+}
+
+/** Reports a page of the queue holds. */
+export const REPORTS_PER_PAGE = 100;
+
 const listQuerySchema = v.object({ status: v.optional(v.picklist(REPORT_STATUSES), 'open') });
 
 /** Reports for moderators, oldest first, with the reporter's text read from R2 (docs/registry-spec.md section 10.1). */
@@ -62,20 +83,63 @@ export async function listReports(
 ): Promise<ReportListing[]> {
   const parsed = v.safeParse(listQuerySchema, query);
   if (!parsed.success) throw new Problem(400, 'invalid-request', 'The status is invalid.');
+  return (await readReports(c, parsed.output.status)).map(({ listing }) => listing);
+}
+
+/** The open reports as the moderators' page shows them, oldest first. */
+export async function moderationQueue(c: AppContext): Promise<ModerationQueue> {
+  const [read, count] = await Promise.all([
+    readReports(c, 'open'),
+    c.env.DB.prepare(`select count(*) as open from reports where status = 'open'`).first<{ open: number }>(),
+  ]);
+  const reports = read.map(({ listing, row }): QueuedReport => {
+    const publisher = { id: row.publisher_id, kind: row.kind, slug: row.slug, name: row.display_name };
+    return {
+      ...listing,
+      category: row.category,
+      publisher,
+      trackPage:
+        row.state !== 'published'
+          ? { href: null, because: 'yanked' }
+          : row.held_at !== null
+            ? { href: null, because: 'held' }
+            : row.visibility === 'private'
+              ? { href: null, because: 'private' }
+              : { href: trackPath(publisher, row.track_id) },
+      otherRightsReports: row.rights_reports - (row.category === 'rights' ? 1 : 0),
+    };
+  });
+  return { reports, open: count?.open ?? reports.length };
+}
+
+type ReportRow = Row<'reports', 'id' | 'category' | 'status' | 'created_at' | 'reporter_sub' | 'evidence_key'> &
+  Row<'releases', 'distribution_id' | 'revision' | 'state' | 'visibility' | 'held_at'> &
+  Row<'tracks', 'title'> &
+  Row<'publishers', 'kind' | 'slug' | 'display_name'> & {
+    release_id: Cell<'releases', 'id'>;
+    track_id: Cell<'tracks', 'id'>;
+    publisher_id: Cell<'publishers', 'id'>;
+    /** The open rights reports on the Release. */
+    rights_reports: number;
+  };
+
+async function readReports(
+  c: AppContext,
+  status: (typeof REPORT_STATUSES)[number],
+): Promise<{ row: ReportRow; listing: ReportListing }[]> {
   const rows = await c.env.DB.prepare(
     `select rp.id, rp.category, rp.status, rp.created_at, rp.reporter_sub, rp.evidence_key, r.id as release_id,
-       r.distribution_id, r.revision, r.state, r.held_at, t.title
+       r.distribution_id, r.revision, r.state, r.visibility, r.held_at, t.id as track_id, t.title,
+       p.id as publisher_id, p.kind, p.slug, p.display_name,
+       (select count(*) from reports o where o.release_id = r.id and o.category = 'rights' and o.status = 'open')
+         as rights_reports
      from reports rp join releases r on r.id = rp.release_id join distributions d on d.id = r.distribution_id
-       join tracks t on t.id = d.track_id
-     where rp.status = ? order by rp.created_at, rp.id limit 100`,
+       join tracks t on t.id = d.track_id join publishers p on p.id = d.publisher_id
+     where rp.status = ? order by rp.created_at, rp.id limit ?`,
   )
-    .bind(parsed.output.status)
-    .all<
-      Row<'reports', 'id' | 'category' | 'status' | 'created_at' | 'reporter_sub' | 'evidence_key'> &
-        Row<'releases', 'distribution_id' | 'revision' | 'state' | 'held_at'> &
-        Row<'tracks', 'title'> & { release_id: Cell<'releases', 'id'> }
-    >();
-  const listings: ReportListing[] = [];
+    .bind(status, REPORTS_PER_PAGE)
+    .all<ReportRow>();
+  const listings: { row: ReportRow; listing: ReportListing }[] = [];
   for (const row of rows.results) {
     const evidence = (await (await c.env.ARTIFACTS?.get(row.evidence_key))?.json().catch(() => null)) as {
       details?: string;
@@ -84,7 +148,7 @@ export async function listReports(
       work?: string;
       basis?: string;
     } | null;
-    listings.push({
+    const listing: ReportListing = {
       id: row.id,
       category: row.category,
       status: row.status,
@@ -104,7 +168,8 @@ export async function listReports(
         title: row.title,
         manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
       },
-    });
+    };
+    listings.push({ row, listing });
   }
   return listings;
 }

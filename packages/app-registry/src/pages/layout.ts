@@ -1,3 +1,4 @@
+import { adminText } from './admin-text.ts';
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
 import {
@@ -40,6 +41,8 @@ export interface PageFrame {
   locale: Locale;
   requestURL: string;
   account?: ServiceHeaderAccount;
+  /** Whether the signed-in Account moderates this Registry, whose account menu then leads to the moderators' page. */
+  moderator?: boolean;
   /** The Publisher the signed-in Account acts as, and the ones it can switch to (`publisherContextOf`). */
   context?: PublisherContext;
   buildInfo?: BuildInfo;
@@ -74,6 +77,9 @@ export const STUDIO_TRACKS_PATH = `${STUDIO_PATH}/tracks`;
 
 /** The terms of use an upload is made under. */
 export const TERMS_PATH = '/terms';
+
+/** The moderators' page, a 404 for anyone else. */
+export const ADMIN_PATH = '/admin';
 
 /** The sections of the public pages' navigation, in order, with the path each one starts at. */
 export const SECTIONS = [
@@ -490,6 +496,9 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
                   ...(myPage === undefined ? [] : [{ kind: 'player' as const, label: pt.myPage, href: myPage }]),
                   { kind: 'settings', label: pt.settings, href: PROFILE_PATH },
                   { kind: 'teams', label: pt.teamsTitle, href: TEAMS_PATH },
+                  ...(frame.moderator === true
+                    ? [{ kind: 'moderation' as const, label: adminText(frame.locale).heading, href: ADMIN_PATH }]
+                    : []),
                 ],
                 // The session ends on this host and, through the shared sign-in cookie, on the others; the author pages
                 // need a sign-in, so the form returns to the top page.
