@@ -152,7 +152,7 @@ const TEXT: Record<Locale, GuideText> = {
       'How to choose them: a ZIP file or a folder. Extract RAR, 7z or LZH files and choose the folder.',
       `Size: up to ${gigabytes(UPLOAD_LIMITS.totalBytes)} per track, and ${megabytes(UPLOAD_LIMITS.fileBytes)} per file or ZIP file`,
       `Number: up to ${UPLOAD_LIMITS.files.toLocaleString('en')} files and ${MAX_CHARTS} charts per track`,
-      'Be-Music is in public beta, and unavoidable circumstances may require us to delete registered data. Keep your original files.',
+      'Because Be-Music is in public beta, unavoidable circumstances may require us to delete registered data. Keep your original files.',
     ],
     figures: {
       upload: 'Choosing the files to upload',
