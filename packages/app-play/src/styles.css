@@ -1894,6 +1894,42 @@ textarea {
   padding-right: 8px;
 }
 
+.help-dialog .help-service-footer {
+  display: grid;
+  width: 100%;
+  flex: none;
+  gap: 0.375rem;
+  padding: 0.75rem 0 0;
+}
+.help-service-footer > div {
+  justify-content: center;
+  text-align: center;
+}
+.help-service-footer nav {
+  justify-content: center;
+  font-size: 0.8125rem;
+}
+@media (max-width: 30rem) {
+  .help-dialog > div {
+    padding-inline: 1rem;
+    gap: 1rem;
+  }
+  .help-service-footer nav {
+    column-gap: 0.625rem;
+    font-size: 0.75rem;
+  }
+}
+@media (max-height: 32rem) {
+  .help-dialog > div {
+    height: calc(100dvh - 1rem);
+    gap: 0.75rem;
+    padding-block: 1rem;
+  }
+  .help-tabs {
+    min-height: 8rem;
+  }
+}
+
 .help-section-title {
   margin: 0 0 8px;
   font-size: 11px;
@@ -1907,7 +1943,37 @@ textarea {
   margin-top: 18px;
 }
 
+.help-shortcuts {
+  width: 100%;
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #d2d9e4;
+}
+.help-shortcuts :is(th, td) {
+  padding: 6px 4px;
+  border-bottom: 1px solid rgb(151 163 179 / 0.18);
+  text-align: left;
+}
+.help-shortcuts td {
+  text-wrap: balance;
+}
+.help-shortcuts tbody th {
+  white-space: nowrap;
+  font-weight: normal;
+}
+.help-details {
+  margin-top: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.help-details > summary {
+  cursor: pointer;
+  padding-block: 5px;
+  font-weight: 600;
+}
 .help-list {
+  overflow-wrap: anywhere;
   margin: 0;
   padding-left: 18px;
   display: flex;
@@ -3074,16 +3140,6 @@ html.touch-first .search-input.search-inline:focus {
 .replay-slots-row > button:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-.service-build-footer {
-  color: #94a3b8;
-  text-align: center;
-  font-size: 11px;
-  line-height: 1.6;
-}
-.service-build-footer code {
-  font: inherit;
 }
 
 /*

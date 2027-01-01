@@ -1,18 +1,12 @@
-import { playerLang, playerText } from './player-copy.ts';
+import { playerText } from './player-copy.ts';
 import { localized } from './ui/localized.ts';
 import { PLAYER_HELP_TEMPLATE } from './ui/help-template.ts';
 import { OPTIONS_HELP_TEMPLATE } from './ui/options/help-template.ts';
 import { settingsSizeNotice } from './ui/options/source-sync-status.ts';
-import { PLAYER_BUILD_INFO } from './ui/shell-build-info.ts';
+import { playerFooter } from './ui/shell-footer.ts';
 import { html } from 'lit';
 import { dialogShortcutAria, dialogShortcutHint } from './ui/dialog-shortcuts.ts';
-import { publicBetaNoticeTemplate, serviceFooterTemplate } from '@be-music/service-web-theme/client';
-import { footerServiceOrigins } from './service-links.ts';
-
-/** Local play uses production siblings, matching `scoreboardLink`. A preview host stays on preview. */
-function playHostname(): string {
-  return typeof location === 'undefined' ? 'localhost' : location.hostname;
-}
+import { publicBetaNoticeTemplate } from '@be-music/service-web-theme/client';
 
 const loadButtons = html`
   <button class="btn" @click=${() => document.querySelector('#songs')?.dispatchEvent(new Event('open-folder'))}>
@@ -752,18 +746,6 @@ export const PLAYER_APP_TEMPLATE = html`
         </button>
       </div>
     </main>
-    ${localized(() =>
-      serviceFooterTemplate({
-        current: 'play',
-        hostname: playHostname(),
-        origins: footerServiceOrigins(),
-        className: 'service-page-footer',
-        buildInfo: PLAYER_BUILD_INFO,
-        layout: 'columns',
-        publicBeta: false,
-        navLabel: playerText().shell.services,
-        locale: playerLang(),
-      }),
-    )}
+    ${playerFooter('start')}
   </div>
 `;

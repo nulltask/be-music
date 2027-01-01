@@ -45,7 +45,17 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   expect(pageHTML.match(/>2026-10-20 08:00:00 UTC<\/time>/g)).toHaveLength(2);
   expect(pageHTML.match(/<be-music-local-time/g)).toHaveLength(2);
   expect(pageHTML.match(/>01234567<\/code>/g)).toHaveLength(2);
-  expect(pageHTML).toContain('class="service-build-footer"');
+  const help = pageHTML.split('id="help-modal"')[1]!.split('</dialog>')[0]!;
+  const helpFooter = help.slice(help.lastIndexOf('<footer'));
+  expect(helpFooter).toContain('help-service-footer');
+  expect(helpFooter).not.toContain('service-page-footer');
+  expect(helpFooter).toContain('aria-current="page">Play</span>');
+  expect(helpFooter).toContain('© 2026 Be-Music Dev Team · MIT License');
+  expect(helpFooter).toContain('>01234567</code>');
+  expect(helpFooter.match(/target="_blank" rel="noopener noreferrer"/g)).toHaveLength(3);
+  for (const service of ['dashboard', 'scoreboard', 'registry'])
+    expect(helpFooter).toContain(`data-service="${service}"`);
+  expect(help.indexOf('<footer')).toBeGreaterThan(help.indexOf('id="help-pane-oss"'));
   const footer = pageHTML.slice(pageHTML.lastIndexOf('<footer'));
   expect(footer).toContain('service-page-footer');
   expect(footer).toContain('aria-current="page">Play</span>');
@@ -114,9 +124,48 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
 
 test('uses chart and replay vocabulary in bilingual help', TEMPLATE_IMPORT_TIMEOUT, async () => {
   const pageHTML = await plainShell();
-  expect(pageHTML).toContain('Loading charts');
-  expect(pageHTML).toContain('Chart select');
-  expect(pageHTML).toContain('譜面の読み込み');
+  expect(pageHTML).toContain('Be-Music Play は、ブラウザで遊べる BMS プレイヤーです。');
+  expect(pageHTML).toContain('play tracks published on Be-Music Registry');
+  expect(pageHTML).not.toContain('@be-music/player-terminal');
+  for (const labels of [
+    [
+      'Loading charts',
+      'Playing tracks from Registry',
+      'Chart select',
+      'Result',
+      'Courses',
+      'Replays',
+      'Loading from a URL',
+      'Skins',
+      'Scoreboard',
+      'Author and source code',
+    ],
+    [
+      '譜面の読み込み',
+      'Registry からプレイする',
+      '選曲画面',
+      'リザルト',
+      'コース',
+      'リプレイ',
+      'URL からの読み込み',
+      'スキン',
+      'Scoreboard',
+      '作者・ソースコード',
+    ],
+  ]) {
+    let previous = -1;
+    for (const label of labels) {
+      const index = pageHTML.indexOf(`<h3 class="help-section-title">${label}</h3>`, previous + 1);
+      expect(index).toBeGreaterThan(previous);
+      previous = index;
+    }
+  }
+  expect(pageHTML).toContain('Open in Be-Music Play');
+  expect(pageHTML.match(/<table class="help-shortcuts">/g)).toHaveLength(2);
+  for (const label of ['More examples and filter syntax', 'その他の検索例とフィルターの書き方']) {
+    expect(pageHTML).toContain(`<summary>${label}</summary>`);
+  }
+  expect(pageHTML).toContain('Be-Music Play で遊ぶ');
   expect(pageHTML).toContain('リプレイ（単曲は <code>*.bmplay.json</code>、コースは <code>*.bmcourse.json</code>）');
   expect(pageHTML).not.toContain('チャート');
   expect(pageHTML).not.toContain('Loading songs');
@@ -141,7 +190,7 @@ test('builds Help as a Basecoat dialog with Basecoat tabs', TEMPLATE_IMPORT_TIME
   expect(help).toContain('<nav role="tablist" aria-orientation="horizontal">');
   expect(help.match(/role="tab" /g)).toHaveLength(3);
   expect(help).toContain('id="help-tab-usage" aria-controls="help-pane-usage" aria-selected="true" tabindex="0"');
-  expect(help).toMatch(/id="help-tab-keyboard"[^>]*>\s*Keyboard\s*<\/button>/);
+  expect(help).toMatch(/id="help-tab-keyboard"[^>]*>\s*Controls\s*<\/button>/);
   expect(help.match(/role="tabpanel"/g)).toHaveLength(3);
   expect(help).toContain(
     'id="help-pane-keyboard" aria-labelledby="help-tab-keyboard" tabindex="-1" aria-selected="false" hidden',
