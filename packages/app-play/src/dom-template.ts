@@ -3,7 +3,6 @@ import { localized } from './ui/localized.ts';
 import { PLAYER_HELP_TEMPLATE } from './ui/help-template.ts';
 import { OPTIONS_HELP_TEMPLATE } from './ui/options/help-template.ts';
 import { settingsSizeNotice } from './ui/options/source-sync-status.ts';
-import { playerFooter } from './ui/shell-footer.ts';
 import { html } from 'lit';
 import { dialogShortcutAria, dialogShortcutHint } from './ui/dialog-shortcuts.ts';
 import { publicBetaNoticeTemplate } from '@be-music/service-web-theme/client';
@@ -30,7 +29,7 @@ const loadButtons = html`
  * stays self-documenting.
  *
  * Sub-elements wired up elsewhere:
- *  - `#player-service-header` — `player-header.ts` (`mountPlayerHeader`): the shared site header. Settings opens the Options dialog (`#options-modal`, `ui/options/`). Fullscreen covers `#main`, so this header and the site footer stay on the page.
+ *  - `#player-service-header` — `player-header.ts` (`mountPlayerHeader`): the shared site header. Settings opens the Options dialog (`#options-modal`, `ui/options/`). Fullscreen covers `#main`, so this header stays on the page.
  *  - `#help-modal` — `help-modal.ts` (`wireHelpModal`), opened from the header's Help button
  *  - `#compat-panel*` — `compat-panel.ts` (`renderBrowserCompatPanel`), folded inside the drop card
  *  - `#start-scoreboard` / `#start-*` — `scoreboard-ui.ts` (`ScoreboardPanel.bindStartCard`)
@@ -746,6 +745,5 @@ export const PLAYER_APP_TEMPLATE = html`
         </button>
       </div>
     </main>
-    ${playerFooter('start')}
   </div>
 `;

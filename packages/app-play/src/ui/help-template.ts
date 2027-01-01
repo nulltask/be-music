@@ -828,7 +828,7 @@ export const PLAYER_HELP_TEMPLATE = html`
           <ol class="help-oss-list" id="help-oss-list"></ol>
         </div>
       </section>
-      ${playerFooter('help')}
+      ${playerFooter()}
       <button
         type="button"
         id="help-modal-close"

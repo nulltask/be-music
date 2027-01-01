@@ -5,16 +5,16 @@ import { localized } from './localized.ts';
 import { PLAYER_BUILD_INFO } from './shell-build-info.ts';
 
 /** Help stays available after the start screen goes away. Its links preserve the loaded session. */
-export function playerFooter(place: 'start' | 'help') {
+export function playerFooter() {
   return localized(() =>
     serviceFooterTemplate({
       current: 'play',
       hostname: typeof location === 'undefined' ? 'localhost' : location.hostname,
       origins: footerServiceOrigins(),
-      className: place === 'help' ? 'help-service-footer' : 'service-page-footer',
+      className: 'help-service-footer',
       buildInfo: PLAYER_BUILD_INFO,
-      layout: place === 'help' ? 'stacked' : 'columns',
-      serviceLinksNewTab: place === 'help',
+      layout: 'stacked',
+      serviceLinksNewTab: true,
       publicBeta: false,
       navLabel: playerText().shell.services,
       locale: playerLang(),

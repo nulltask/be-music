@@ -38,13 +38,13 @@ test('opens on selection with only the local actions outside the drop card', TEM
   expect(actions).toContain('Open ZIP');
 });
 
-test('shows fixed build metadata in the page footer and the help overlay', TEMPLATE_IMPORT_TIMEOUT, async () => {
+test('shows the service footer and build metadata only in Help', TEMPLATE_IMPORT_TIMEOUT, async () => {
   vi.stubGlobal('__BE_MUSIC_BUILD_TIME__', '2026-10-20T08:00:00Z');
   vi.stubGlobal('__BE_MUSIC_BUILD_REVISION__', '0123456789abcdef');
   const pageHTML = await shellHTML();
-  expect(pageHTML.match(/>2026-10-20 08:00:00 UTC<\/time>/g)).toHaveLength(2);
-  expect(pageHTML.match(/<be-music-local-time/g)).toHaveLength(2);
-  expect(pageHTML.match(/>01234567<\/code>/g)).toHaveLength(2);
+  expect(pageHTML.match(/>2026-10-20 08:00:00 UTC<\/time>/g)).toHaveLength(1);
+  expect(pageHTML.match(/<be-music-local-time/g)).toHaveLength(1);
+  expect(pageHTML.match(/>01234567<\/code>/g)).toHaveLength(1);
   const help = pageHTML.split('id="help-modal"')[1]!.split('</dialog>')[0]!;
   const helpFooter = help.slice(help.lastIndexOf('<footer'));
   expect(helpFooter).toContain('help-service-footer');
@@ -56,20 +56,8 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   for (const service of ['dashboard', 'scoreboard', 'registry'])
     expect(helpFooter).toContain(`data-service="${service}"`);
   expect(help.indexOf('<footer')).toBeGreaterThan(help.indexOf('id="help-pane-oss"'));
-  const footer = pageHTML.slice(pageHTML.lastIndexOf('<footer'));
-  expect(footer).toContain('service-page-footer');
-  expect(footer).toContain('aria-current="page">Play</span>');
-  expect(footer).not.toContain('>Play</a>');
-  expect(footer).toContain('href="https://be-music.app/dashboard">Dashboard</a>');
-  expect(footer).toContain('href="https://registry.be-music.app/">Registry</a>');
-  expect(footer).not.toContain('>Accounts</a>');
-  expect(footer).toContain('href="https://scoreboard.be-music.app/">Scoreboard</a>');
-  expect(footer).toContain('© 2026 Be-Music Dev Team · MIT License');
-  // Build line on the left, service links in the centre, copyright on the right.
-  expect(footer.indexOf('class="build-info"')).toBeLessThan(footer.indexOf('<nav'));
-  expect(footer.indexOf('<nav')).toBeLessThan(footer.indexOf('© 2026 Be-Music Dev Team'));
-  // Public Beta sits in the drop card, not the footer.
-  expect(footer).not.toContain('data-public-beta-notice');
+  expect(pageHTML).not.toContain('service-page-footer');
+  expect(pageHTML.match(/help-service-footer/g)).toHaveLength(1);
   const dropCard = pageHTML.slice(pageHTML.indexOf('class="card drop-card'), pageHTML.indexOf('id="skin-drop"'));
   expect(dropCard).toContain(
     '<p data-public-beta-notice="en" lang="en">Because Be-Music is in Public Beta, unavoidable circumstances may require us to delete scores and account data.</p>',
@@ -81,8 +69,6 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   const dropCardBody = dropCard.indexOf('class="drop-card-body');
   expect(dropCard.indexOf('drop-card-close')).toBeLessThan(dropCardBody);
   expect(dropCard.indexOf('class="drop-title"')).toBeGreaterThan(dropCardBody);
-  expect(footer).not.toContain('>beta</span>');
-  expect(footer).not.toContain('>Beta</span>');
   expect(pageHTML).toContain('id="player-service-header"');
   const mainStart = pageHTML.indexOf('<main id="main"');
   const mainEnd = pageHTML.lastIndexOf('</main>');
@@ -90,9 +76,7 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   expect(mainStart).toBeGreaterThan(pageHTML.indexOf('id="player-service-header"'));
   expect(pageHTML.slice(pageHTML.indexOf('class="player-service-header"'), mainStart)).toContain('id="result-ranking"');
   expect(main).not.toContain('id="result-ranking"');
-  expect(main).not.toContain('service-page-footer');
   expect(main).not.toContain('id="player-service-header"');
-  expect(pageHTML.indexOf('service-page-footer')).toBeGreaterThan(mainEnd);
   // The shell reserves a host; the bootstrap mounts this view into it exactly once.
   expect(pageHTML).toContain(
     '<div class="player-service-header"><div id="player-service-header"></div><div class="select-start">',

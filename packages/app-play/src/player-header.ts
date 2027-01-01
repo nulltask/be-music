@@ -69,7 +69,7 @@ export interface PlayerHeaderFullscreenDocument extends FullscreenDocumentLike {
 
 /**
  * The element the header toggles: the play surface (`#main`), the same target as a double-click and a phone's first
- * tap. The site header and the site footer sit outside it.
+ * tap. The site header sits outside it.
  */
 export function playerHeaderFullscreenTarget(doc: PlayerHeaderFullscreenDocument): FullscreenElementLike {
   return playerFullscreenElement(doc);

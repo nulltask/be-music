@@ -172,7 +172,7 @@ export interface OptionsDialogDeps {
   readonly audioContext: () => OutputLatencyMonitorContext | undefined;
   /**
    * The player shell. "Toggle fullscreen" covers the play surface inside it (`#main`), where this menu is mounted, so
-   * the site header and the site footer stay outside fullscreen.
+   * the site header stays outside fullscreen.
    */
   readonly shell: HTMLElement;
   /** The camera the play can show in its BGA frame, which the Camera tab sets up. */

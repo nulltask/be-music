@@ -62,14 +62,8 @@ textarea {
   pointer-events: none;
   transition-delay: 0s, 0s, 200ms;
 }
-.shell.in-gameplay .service-page-footer {
-  transform: translateY(100%);
-  opacity: 0;
-  pointer-events: none;
-}
 @media (prefers-reduced-motion: reduce) {
-  .shell .player-service-header,
-  .shell .service-page-footer {
+  .shell .player-service-header {
     transition: none;
   }
 }
@@ -813,7 +807,6 @@ textarea {
   overflow: auto;
 }
 .quick-options-dock[hidden],
-/* The start screen, before any chart is loaded, keeps the page footer there instead. */
 .shell.no-chart .quick-options-dock {
   display: none;
 }
@@ -934,8 +927,8 @@ textarea {
  * Fullscreen target is `#main` (not the canvas, and not `.shell`) so Pixi's
  * `resizeTo: #stage` still sees a 100%-of-viewport container after
  * the browser chrome disappears, and so the floating debug / help /
- * search overlays stay reachable. The site header and the site footer
- * sit outside `#main`, so fullscreen leaves them on the page. The
+ * search overlays stay reachable. The site header
+ * sits outside `#main`, so fullscreen leaves it on the page. The
  * Options dialog and its fullscreen button (`.options-open`) sit inside
  * `#main` for that reason. The background fill covers Safari's brief unstyled
  * flash as the element is promoted.
@@ -3168,25 +3161,6 @@ html.touch-first .search-input.search-inline:focus {
 [data-tooltip][data-side='bottom']::after {
   border-top: 1px solid var(--player-tooltip-border);
   border-left: 1px solid var(--player-tooltip-border);
-}
-
-/* The page footer is the start screen only, so it stays off the skin's playfield. */
-.service-page-footer {
-  transform: translateY(0);
-  opacity: 1;
-  transition:
-    transform 200ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 200ms ease-out;
-  flex: none;
-  background: color-mix(in oklch, var(--background) 92%, transparent);
-}
-.shell:not(.no-chart) .service-page-footer {
-  display: none;
-}
-@media (max-height: 480px) {
-  .shell.no-chart .service-page-footer {
-    display: none;
-  }
 }
 
 /* A DOM skin owns a real search input; remove the Canvas overlay from focus and accessibility as well. */
