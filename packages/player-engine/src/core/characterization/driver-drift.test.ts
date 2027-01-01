@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { resolveChart } from '@be-music/chart-model';
+import { parseBMS } from '@be-music/chart-parser';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { ReplayRulesetResult } from '../../replay/format.ts';
+import { preparePlaybackChart } from '../bootstrap.ts';
 import { basicChart, denseChart, exRankChart, longNoteChart, mineChart } from './charts.ts';
 import { command, observePlay, tap, type PlayObservation, type ScriptStep } from './harness.ts';
 
@@ -51,6 +54,27 @@ describe('driver drift', () => {
     for (const observation of [manual, auto]) {
       expect(settledAt(observation)).toBeGreaterThanOrEqual(4700);
       expect(settledAt(observation)).toBeLessThanOrEqual(4700 + TICK_MS);
+    }
+  });
+
+  test('a held play goes on sounding the background sounds after its last note', async () => {
+    // At 120 BPM the last note is at 2 s and the background sounds start at 2 s, 10 s and 12 s. A chart the host
+    // prepared ends with its last note, as the browser player's does.
+    const chart = parseBMS('#BPM 120\n#WAV01 a.wav\n#WAV02 b.wav\n#00111:01\n#00101:02\n#00501:02\n#00601:02\n');
+    for (const driver of ['manual', 'auto'] as const) {
+      const play = await observePlay({
+        chart,
+        driver,
+        script: driver === 'manual' ? tap(2000, '11') : [],
+        options: { preparedChart: preparePlaybackChart(resolveChart(chart)) },
+        holdAfterChart: { releaseAfterMs: 10_000 },
+      });
+      const settledAtMs = Number(play.host.find((entry) => entry.endsWith('hold settled'))!.split(' ')[0]);
+      expect(settledAtMs).toBeLessThan(4000);
+      const startsAfterSettling = play.audio.filter(
+        (entry) => Number(entry.split(' ')[0]) > settledAtMs && /trigger|schedule/u.test(entry.split(' ')[1]!),
+      );
+      expect(startsAfterSettling).toHaveLength(2);
     }
   });
 
