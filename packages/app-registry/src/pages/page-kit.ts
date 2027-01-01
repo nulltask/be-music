@@ -2,6 +2,7 @@ import { localeFromCookie, resolveLocale, type Locale } from '@be-music/service-
 import * as v from 'valibot';
 import { currentActor, type Actor, type AppContext } from '../context.ts';
 import { Problem } from '../http/problem.ts';
+import { isModerator } from '../moderation/moderation.ts';
 import { ensureArtistWithAvatar } from '../publishers/artists.ts';
 import { publisherContextOf, type PublisherContext } from '../publishers/context.ts';
 import { CLIENT_JS_HASH } from './client.generated.ts';
@@ -64,6 +65,7 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
     locale: localeOf(c),
     requestURL: c.req.url,
     account,
+    moderator: isModerator(c.env, actor),
     ...(context === undefined ? {} : { context }),
     buildInfo:
       c.env.BUILD_REVISION === undefined

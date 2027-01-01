@@ -1,0 +1,84 @@
+import { renderHTML } from '@be-music/service-web-theme/server';
+import { describe, expect, test } from 'vite-plus/test';
+import type { QueuedReport } from '../moderation/moderation.ts';
+import { adminBody, dismissEffect, type AdminPageInput } from './admin-pages.ts';
+
+const release = {
+  id: 'release-1',
+  distributionId: 'distribution-1',
+  revision: 3,
+  state: 'published',
+  held: false,
+  title: 'Glass Garden',
+  manifestURL: '/manifest',
+};
+const report = (change: Partial<QueuedReport> = {}): QueuedReport => ({
+  id: 'report-1',
+  category: 'rights',
+  status: 'open',
+  createdAt: '2026-12-07T00:00:00.000Z',
+  reporterSub: 'reporter-1',
+  details: 'Mine.',
+  name: null,
+  contact: null,
+  work: null,
+  basis: null,
+  release,
+  publisher: { id: 'p', kind: 'artist', slug: 'few', name: 'FEW' },
+  trackPage: { href: '/artists/few/tracks/t' },
+  otherRightsReports: 0,
+  ...change,
+});
+const read = (input: Partial<AdminPageInput> = {}) =>
+  renderHTML(adminBody('en', { queue: { reports: [report()], open: 1 }, intake: { paused: false }, ...input }));
+
+describe('dismissEffect', () => {
+  const held = { ...release, held: true };
+  test('says whether distribution resumes, as the decision leaves it', () => {
+    expect(dismissEffect(report())).toBe('unchanged');
+    expect(dismissEffect(report({ release: held }))).toBe('resumes');
+    expect(dismissEffect(report({ release: held, otherRightsReports: 1 }))).toBe('staysHeld');
+    expect(dismissEffect(report({ release: { ...held, state: 'yanked' } }))).toBe('unchanged');
+  });
+});
+
+describe('the moderators’ page', () => {
+  test('sends no decision before a dialog, and takes down only once confirmed', () => {
+    const page = read();
+    const [before, after] = page.split('id="take-down-report-1"') as [string, string];
+    expect(before).not.toContain('<form');
+    expect(after).toContain('Revision 3 will stop being public');
+    expect(after).toMatch(/data-destructive-form[^]*?value="takedown"[^]*?name="confirm"[^]*?required/);
+    // The script enables the button inside the form, so one outside it would never be enabled (client/forms.ts).
+    expect(/<form[^>]*data-destructive-form[^]*?<\/form>/.exec(after)?.[0]).toMatch(/disabled[^>]*data-confirm-action/);
+  });
+
+  test('folds the IDs and names the kind of report in words', () => {
+    const [shown, folded] = read().split('data-report-technical') as [string, string];
+    expect(shown).not.toContain('reporter-1');
+    expect(shown).not.toContain('>rights<');
+    expect(folded).toContain('reporter-1');
+  });
+
+  test('links the track page, or says why there is none', () => {
+    expect(read()).toContain('href="/artists/few/tracks/t"');
+    const held = report({ trackPage: { href: null, because: 'held' } });
+    const page = read({ queue: { reports: [held], open: 1 } });
+    expect(page).toContain('The track page is closed while distribution is paused.');
+    expect(page).not.toContain('Open track page');
+  });
+
+  test('says when it shows only the oldest reports', () => {
+    expect(read()).not.toContain('oldest');
+    const page = read({ queue: { reports: [report()], open: 120 } });
+    expect(page).toContain('120 open');
+    expect(page).toContain('Showing the 1 oldest');
+  });
+
+  test('offers to resume a paused intake, with its reason', () => {
+    const page = read({ intake: { paused: true, reason: 'maintenance', updatedAt: '2026-12-07T00:00:00.000Z' } });
+    expect(page).toContain('Reason: maintenance');
+    expect(page).toContain('name="paused" value="false"');
+    expect(page).not.toContain('name="reason"');
+  });
+});

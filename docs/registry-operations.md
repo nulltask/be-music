@@ -53,7 +53,7 @@ Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` i
 | `curl -s $REGISTRY/bemuse/index.json`                  | 200 JSON with `songs`, CORS `*`                                        |
 | `curl -sI $FILES/releases/<release id>/files/<sha256>` | 200 for a published file, `x-content-type-options: nosniff`, no cookie |
 | Sign in on `$REGISTRY`, open the drafts page           | the Artist and the drafts list                                         |
-| Admin page as a moderator                              | the reports, and "Accepting new uploads and jobs." under "Intake"      |
+| Admin page as a moderator                              | the reports, and "Open" under "Uploads"                                |
 | A fixture through upload → scan → prepare → try        | READY, and the preview plays                                           |
 
 While the intake is paused (§4), the admin page shows the pause and its reason instead, and the fixture cannot be uploaded.
@@ -116,7 +116,7 @@ Roll back the Worker, not the data.
 
 Pausing refuses new uploads, scans, preparations and job retries and starts no queued job. Running jobs finish; reading, publishing and taking down go on. Pause first whenever costs or the conversion Container misbehave, then investigate.
 
-- **Admin page**: `/admin` → Intake → give a reason (authors see it) → "Pause intake". "Resume intake" opens it again.
+- **Admin page**: "Moderation" in the account menu (`/admin`) → Uploads → "Pause uploads…" → give a reason (authors see it when they are refused) → "Pause uploads". "Resume uploads…" opens it again.
 - **API**: `PUT /v0/admin/intake` with `{"paused": true, "reason": "…"}`, as a moderator.
 
 Both are audited (`intake.pause`, `intake.resume`), and the setting takes effect at once, with no deploy.

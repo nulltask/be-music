@@ -1,79 +1,292 @@
-import { actionIcon } from './action-icon.ts';
 import type { Locale } from '@be-music/service-web-theme';
-import type { Intake } from '../operations/intake.ts';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
-import type { ReportListing } from '../moderation/moderation.ts';
-import { pageText } from './text.ts';
+import { publisherPath } from '../browse/browse.ts';
+import type { ModerationQueue, QueuedReport } from '../moderation/moderation.ts';
+import type { Intake } from '../operations/intake.ts';
+import { actionIcon } from './action-icon.ts';
+import { adminText, type AdminNotice, type AdminText } from './admin-text.ts';
+import { formatDate } from './format.ts';
+import { reportCategoryLabel } from './report-pages.ts';
+import { TAKE_DOWN_CONFIRMATION } from './take-down.ts';
+import { dialogButton, submitButton } from './team-pages.ts';
+import { WAITING_RING_CLASS } from './waiting-status.ts';
 
-/** The moderators' report queue (docs/registry-spec.md sections 3.1 and 10.1). */
-export function adminBody(locale: Locale, reports: ReportListing[], intake: Intake): TemplateResult {
-  const t = pageText(locale);
-  return html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${t.admin.heading}</h1>
-      <p class="text-muted-foreground text-sm">${t.admin.lead}</p>
-    </div>
-    <section class="card" data-size="sm" aria-labelledby="intake-heading">
-      <header><h2 id="intake-heading">${t.admin.intake}</h2></header>
+export interface AdminPageInput {
+  queue: ModerationQueue;
+  intake: Intake;
+  notice?: AdminNotice | undefined;
+}
+
+/** A dialog that says what a moderator's action does before its form is sent. */
+function actionDialog(
+  t: AdminText,
+  input: {
+    id: string;
+    title: string;
+    /** The track it is about. */
+    subject?: string;
+    warning: string;
+    form: TemplateResult;
+    /** The button that sends the form; left out where the form holds its own buttons. */
+    submit?: TemplateResult;
+  },
+) {
+  return html`<dialog class="dialog" id=${input.id} aria-labelledby=${`${input.id}-title`}>
+    <div class="max-w-md">
+      <header><h2 id=${`${input.id}-title`}>${input.title}</h2></header>
       <section class="grid gap-3 text-sm">
-        <p role="status" class=${intake.paused ? 'text-destructive' : ''}>
-          ${intake.paused ? t.admin.intakePaused(intake.reason) : t.admin.intakeOpen}
+        ${input.subject === undefined ? nothing : html`<p class="font-medium wrap-anywhere">${input.subject}</p>`}
+        <p class="flex items-start gap-2">
+          <span class="shrink-0">${actionIcon('TriangleAlert')}</span><span>${input.warning}</span>
         </p>
-        <form class="flex flex-wrap items-end gap-2" method="post" action="/admin/intake">
-          <input type="hidden" name="paused" value=${intake.paused ? 'false' : 'true'} />
+        ${input.form}
+      </section>
+      ${
+        input.submit === undefined
+          ? nothing
+          : html`<footer>
+              <form method="dialog"><button class="btn max-sm:w-full" data-variant="outline">${t.cancel}</button></form>
+              ${input.submit}
+            </footer>`
+      }
+    </div>
+  </dialog>`;
+}
+
+/** An optional line of text in a dialog, with what becomes of it. */
+const textField = (input: { id: string; name: string; label: string; hint: string; max: number }) =>
+  html`<div class="grid gap-1">
+    <label class="grid gap-1"
+      >${input.label}
+      <input
+        class="input"
+        name=${input.name}
+        maxlength=${String(input.max)}
+        autocomplete="off"
+        aria-describedby=${`${input.id}-hint`}
+    /></label>
+    <p class="text-muted-foreground text-xs" id=${`${input.id}-hint`}>${input.hint}</p>
+  </div>`;
+
+const noteField = (t: AdminText, id: string) =>
+  textField({ id, name: 'note', label: t.note, hint: t.noteHint, max: 1000 });
+
+/** What dismissing a report does to the Release's distribution, as `decideReport` decides it. */
+export function dismissEffect(report: Pick<QueuedReport, 'release' | 'otherRightsReports'>) {
+  const { held, state } = report.release;
+  if (!held || state !== 'published') return 'unchanged';
+  return report.otherRightsReports > 0 ? 'staysHeld' : 'resumes';
+}
+
+function decisions(t: AdminText, report: QueuedReport) {
+  const { release } = report;
+  const action = `/admin/reports/${report.id}/decision`;
+  const subject = `${release.title} · ${t.revision(release.revision)}`;
+  const takeDown = `take-down-${report.id}`;
+  const dismiss = `dismiss-${report.id}`;
+  return html`<div class="flex flex-wrap items-center gap-2">
+      ${dialogButton({ dialog: takeDown, variant: 'outline', label: html`${actionIcon('CircleOff')} ${t.takeDown.open}` })}
+      ${dialogButton({ dialog: dismiss, variant: 'outline', label: html`${actionIcon('X')} ${t.dismiss.open}` })}
+    </div>
+    ${actionDialog(t, {
+      id: takeDown,
+      title: t.takeDown.title,
+      subject,
+      warning: release.state === 'published' ? t.takeDown.warning(release.revision) : t.takeDown.yanked,
+      // The script that waits for the confirmation (client/forms.ts) finds the button inside the form.
+      form: html`<form method="dialog" id=${`${takeDown}-cancel`} hidden></form>
+        <form class="grid gap-3" method="post" action=${action} data-destructive-form>
+          <input type="hidden" name="decision" value="takedown" />
+          ${noteField(t, takeDown)}
+          <label class="flex cursor-pointer items-start gap-2"
+            ><input
+              class="input mt-0.5 shrink-0"
+              type="checkbox"
+              name=${TAKE_DOWN_CONFIRMATION}
+              value="yes"
+              required
+              autocomplete="off"
+            />${t.takeDown.confirm}</label
+          >
+          <div class="mt-2 flex flex-wrap justify-end gap-2">
+            <button class="btn" data-variant="outline" form=${`${takeDown}-cancel`} type="submit">${t.cancel}</button>
+            <button class="btn group/submit" data-variant="destructive" type="submit" disabled data-confirm-action>
+              <span class="inline-flex items-center gap-2 group-aria-busy/submit:hidden"
+                >${actionIcon('CircleOff')} ${t.takeDown.submit}</span
+              >
+              <span class="hidden items-center gap-2 group-aria-busy/submit:inline-flex"
+                ><span class=${WAITING_RING_CLASS} aria-hidden="true"></span>${t.takeDown.busy}</span
+              >
+            </button>
+          </div>
+        </form>`,
+    })}
+    ${actionDialog(t, {
+      id: dismiss,
+      title: t.dismiss.title,
+      subject,
+      warning: t.dismiss[dismissEffect(report)],
+      form: html`<form method="post" action=${action} id=${`${dismiss}-form`} data-update>
+        <input type="hidden" name="decision" value="dismiss" />
+        ${noteField(t, dismiss)}
+      </form>`,
+      submit: submitButton(`${dismiss}-form`, html`${actionIcon('X')} ${t.dismiss.submit}`, t.dismiss.busy),
+    })}`;
+}
+
+/** The public track page, or why there is none to open. */
+function trackLink(t: AdminText, report: QueuedReport) {
+  const { trackPage } = report;
+  if (trackPage.href === null) {
+    return html`<p class="text-muted-foreground text-sm">${t.noTrackPage[trackPage.because]}</p>`;
+  }
+  return html`<a
+    class="btn w-fit"
+    data-variant="outline"
+    data-size="sm"
+    href=${trackPage.href}
+    target="_blank"
+    rel="noopener"
+    >${actionIcon('ExternalLink')} ${t.openTrack}</a
+  >`;
+}
+
+function reportCard(t: AdminText, locale: Locale, report: QueuedReport) {
+  const { release, publisher } = report;
+  const heading = `report-${report.id}`;
+  return html`<li>
+    <section class="card" data-size="sm" aria-labelledby=${heading}>
+      <header class="grid gap-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 class="min-w-0 font-semibold wrap-anywhere" id=${heading}>${release.title}</h3>
           ${
-            intake.paused
-              ? nothing
-              : html`<label class="grid gap-1"
-                  >${t.admin.intakeReason} <input class="input" name="reason" maxlength="500" autocomplete="off"
-                /></label>`
+            release.state !== 'published'
+              ? html`<span class="badge" data-variant="secondary">${t.yanked}</span>`
+              : release.held
+                ? html`<span class="badge" data-variant="destructive">${actionIcon('TriangleAlert')} ${t.held}</span>`
+                : nothing
           }
-          <button class="btn" data-variant=${intake.paused ? nothing : 'destructive'} type="submit">
-            ${actionIcon(intake.paused ? 'Play' : 'Pause')} ${intake.paused ? t.admin.resume : t.admin.pause}
-          </button>
-        </form>
+        </div>
+        <p class="text-sm">${reportCategoryLabel(locale, report.category)} · ${formatDate(report.createdAt, locale)}</p>
+        <p class="text-muted-foreground text-sm wrap-anywhere">
+          <a class="underline underline-offset-4" href=${publisherPath(publisher)} target="_blank" rel="noopener"
+            >${publisher.name}</a
+          >
+          · ${t.revision(release.revision)}
+        </p>
+      </header>
+      <section class="grid min-w-0 gap-4 text-sm">
+        ${trackLink(t, report)}
+        ${
+          report.details === null
+            ? html`<p class="text-destructive">${t.noDetails}</p>`
+            : html`<p class="wrap-anywhere whitespace-pre-wrap">${report.details}</p>`
+        }
+        ${
+          (['contact', 'name', 'work', 'basis'] as const).some((field) => report[field] !== null)
+            ? html`<dl class="grid gap-2">
+                ${(['contact', 'name', 'work', 'basis'] as const).map((field) =>
+                  report[field] === null
+                    ? nothing
+                    : html`<div>
+                        <dt class="text-muted-foreground text-xs">${t[field]}</dt>
+                        <dd class="wrap-anywhere whitespace-pre-wrap">${report[field]}</dd>
+                      </div>`,
+                )}
+              </dl>`
+            : nothing
+        }
+        <details class="text-muted-foreground min-w-0" data-report-technical>
+          <summary class="cursor-pointer">${t.technical}</summary>
+          <div class="mt-2 grid gap-1">
+            <p>${t.reporter}: <code class="break-all">${report.reporterSub ?? '-'}</code></p>
+            <p>${t.reportId}: <code class="break-all">${report.id}</code></p>
+            <p>${t.releaseId}: <code class="break-all">${release.id}</code></p>
+            <p><a class="underline underline-offset-4" href=${release.manifestURL}>${t.manifest}</a></p>
+          </div>
+        </details>
+        ${decisions(t, report)}
       </section>
     </section>
+  </li>`;
+}
+
+function intakeSection(t: AdminText, locale: Locale, intake: Intake) {
+  const words = intake.paused ? t.intake.resume : t.intake.pause;
+  const id = 'intake-dialog';
+  const icon = actionIcon(intake.paused ? 'Play' : 'Pause');
+  return html`<section class="grid gap-3" aria-labelledby="intake-heading">
+    <h2 class="text-lg font-semibold" id="intake-heading">${t.intake.heading}</h2>
+    <p class="flex items-center gap-2 text-sm font-medium" data-intake=${intake.paused ? 'paused' : 'open'}>
+      ${actionIcon(intake.paused ? 'TriangleAlert' : 'Check')} ${intake.paused ? t.intake.paused : t.intake.open}
+    </p>
     ${
-      reports.length === 0
-        ? html`<p class="text-sm">${t.admin.none}</p>`
-        : reports.map(
-            (report) =>
-              html`<section class="card" data-size="sm" aria-label=${report.release.title}>
-                <header>
-                  <h2>${report.release.title}</h2>
-                  <p class="text-muted-foreground text-sm">
-                    <code>${report.category}</code> · ${report.createdAt}
-                    ${report.release.held ? html`· <span class="badge" data-variant="destructive">${t.admin.held}</span>` : nothing}
-                  </p>
-                </header>
-                <section class="grid gap-2 text-sm">
-                  <p class="whitespace-pre-wrap">${report.details ?? ''}</p>
-                  <p>
-                    ${t.admin.release}: <a href=${report.release.manifestURL}>revision ${report.release.revision}</a>
-                  </p>
-                  <p>${t.admin.reporter}: <code>${report.reporterSub ?? '-'}</code></p>
-                  ${(['name', 'contact', 'work', 'basis'] as const).map((field) =>
-                    report[field] === null
-                      ? nothing
-                      : html`<p class="whitespace-pre-wrap">${t.admin[field]}: ${report[field]}</p>`,
-                  )}
-                  <form
-                    class="flex flex-wrap items-end gap-2"
-                    method="post"
-                    action=${`/admin/reports/${report.id}/decision`}
-                  >
-                    <label class="grid gap-1"
-                      >${t.admin.note} <input class="input" name="note" maxlength="1000" autocomplete="off"
-                    /></label>
-                    <button class="btn" data-variant="destructive" name="decision" value="takedown" type="submit">
-                      ${actionIcon('CircleOff')} ${t.admin.takeDown}
-                    </button>
-                    <button class="btn" data-variant="outline" name="decision" value="dismiss" type="submit">
-                      ${actionIcon('X')} ${t.admin.dismiss}
-                    </button>
-                  </form>
-                </section>
-              </section>`,
-          )
-    }`;
+      intake.paused
+        ? html`<div class="text-muted-foreground grid gap-1 text-sm">
+            ${
+              intake.updatedAt === undefined
+                ? nothing
+                : html`<p>${t.intake.since}: ${formatDate(intake.updatedAt, locale)}</p>`
+            }
+            ${intake.reason === undefined ? nothing : html`<p class="wrap-anywhere">${t.intake.reason}: ${intake.reason}</p>`}
+          </div>`
+        : nothing
+    }
+    ${dialogButton({ dialog: id, variant: 'outline', label: html`${icon} ${words.open}` })}
+    ${actionDialog(t, {
+      id,
+      title: words.title,
+      warning: words.warning,
+      form: html`<form method="post" action="/admin/intake" id="intake-form" data-update>
+        <input type="hidden" name="paused" value=${intake.paused ? 'false' : 'true'} />
+        ${
+          intake.paused
+            ? nothing
+            : textField({
+                id: 'intake-reason',
+                name: 'reason',
+                label: t.intake.pause.reason,
+                hint: t.intake.pause.reasonHint,
+                max: 500,
+              })
+        }
+      </form>`,
+      submit: submitButton('intake-form', html`${icon} ${words.submit}`, words.busy, !intake.paused),
+    })}
+  </section>`;
+}
+
+/** The moderators' page: the report queue, then the intake (docs/registry-spec.md sections 3.1, 9.3 and 10.1). */
+export function adminBody(locale: Locale, { queue, intake, notice }: AdminPageInput): TemplateResult {
+  const t = adminText(locale);
+  return html`<div class="grid gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight">${t.heading}</h1>
+      ${
+        notice === undefined
+          ? nothing
+          : html`<p class="flex items-center gap-2 text-sm" role="status" data-admin-notice=${notice}>
+              <span class="shrink-0">${actionIcon(notice === 'already-decided' ? 'TriangleAlert' : 'Check')}</span
+              >${t.notices[notice]}
+            </p>`
+      }
+    </div>
+    <section class="grid min-w-0 gap-3" aria-labelledby="reports-heading">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-lg font-semibold" id="reports-heading">${t.reports}</h2>
+        ${queue.open === 0 ? nothing : html`<p class="text-muted-foreground text-sm">${t.open(queue.open)}</p>`}
+      </div>
+      ${
+        queue.reports.length === 0
+          ? html`<p class="text-muted-foreground text-sm">${t.none}</p>`
+          : html`${
+                queue.open > queue.reports.length
+                  ? html`<p class="text-muted-foreground text-sm">${t.oldest(queue.reports.length)}</p>`
+                  : nothing
+              }
+              <ul class="grid min-w-0 gap-4">
+                ${queue.reports.map((report) => reportCard(t, locale, report))}
+              </ul>`
+      }
+    </section>
+    ${intakeSection(t, locale, intake)}`;
 }

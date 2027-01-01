@@ -15,6 +15,7 @@ import {
   RIGHTS_REPORT_LENGTHS,
   type ReportField,
   type ReportTarget,
+  type ReportCategory,
 } from '../releases/reports.ts';
 import { actionIcon } from './action-icon.ts';
 import { entityIcon } from './entity-icon.ts';
@@ -22,8 +23,6 @@ import { authorOrSignIn, frameFor, idParam, localeOf, orNotFound, page, parse, s
 import { publisherLabel } from './publisher-label.ts';
 import { submitButton } from './team-pages.ts';
 import { pageText } from './text.ts';
-
-type Category = (typeof REPORT_CATEGORIES)[number];
 
 const TRACKS_PATH = '/tracks';
 
@@ -40,7 +39,7 @@ const TEXT = {
       malware: 'It contains malware or a harmful file',
       broken: 'It does not load or play',
       other: 'Something else',
-    } satisfies Record<Category, string>,
+    } satisfies Record<ReportCategory, string>,
     details: 'Reason',
     detailsHint: (max: number) => `Up to ${max} characters`,
     contact: 'Contact (optional)',
@@ -81,7 +80,7 @@ const TEXT = {
       malware: 'マルウェアや有害なファイルを含む',
       broken: '読み込めない・プレイできない',
       other: 'その他',
-    } satisfies Record<Category, string>,
+    } satisfies Record<ReportCategory, string>,
     details: '通報理由',
     detailsHint: (max: number) => `${max} 文字まで`,
     contact: '連絡先（任意）',
@@ -363,3 +362,7 @@ export function mountReportPages(pages: Hono<AppEnv>): void {
     return seeOther(c, `/report/${releaseId}?sent=${typed.category}`);
   });
 }
+
+/** What a report says is wrong, in the words its reporter chose. */
+export const reportCategoryLabel = (locale: Locale, category: ReportCategory): string =>
+  TEXT[locale].categories[category];
