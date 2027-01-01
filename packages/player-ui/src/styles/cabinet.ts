@@ -324,6 +324,26 @@ export const cabinetStyles: CSSResult = css`
     padding: calc(var(--px) * 1) calc(var(--px) * 6);
     font-size: 0.9em;
   }
+  /* A narrow band keeps every button whole: they close up, the label takes what they leave, and the name goes. */
+  .stage-band[data-narrow] {
+    gap: calc(var(--px) * 4);
+    padding-right: calc(var(--px) * 4);
+  }
+  .stage-band[data-narrow] strong {
+    display: none;
+  }
+  .stage-band[data-narrow] .eyebrow {
+    flex: 1;
+    min-width: 0;
+  }
+  .stage-band[data-narrow] .actions {
+    flex-wrap: nowrap;
+    gap: calc(var(--px) * 2);
+  }
+  .stage-band[data-narrow] button {
+    padding-inline: calc(var(--px) * 3);
+    font-size: 0.8em;
+  }
   .players {
     display: grid !important;
     grid-template-columns: calc(var(--px) * 84) minmax(0, 1fr) auto;
