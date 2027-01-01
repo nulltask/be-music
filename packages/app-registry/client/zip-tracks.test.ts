@@ -89,3 +89,39 @@ test('refuses a pick whose only possible tracks are in archives it cannot read',
   expect(await pickedTracks(picked('pack/huge.zip'), reader())).toEqual({ refused: 'pack/huge.zip' });
   expect(await pickedTracks(picked('pack/a.rar'), reader())).toEqual({ refused: 'pack/a.rar' });
 });
+
+/** What macOS writes beside `a.bms` and its folder on a disk without resource forks, or into a ZIP. */
+const METADATA = ['._song', 'song/._a.bms', 'song/._a.wav', 'song/.DS_Store', '__MACOSX/song/._a.bms', 'apart/._b.bms'];
+
+test('makes no track of the metadata macOS writes into a picked folder', async () => {
+  const found = await tracksOf(picked('song/a.bms', 'song/a.wav', ...METADATA));
+  expect(found.tracks.map(({ folder }) => folder)).toEqual(['song']);
+  expect(paths(found.files)).toEqual(['song/a.bms', 'song/a.wav']);
+  expect(await tracksOf(picked(...METADATA))).toEqual({ files: [], tracks: [], skipped: [], zipped: false });
+});
+
+test('leaves the metadata out of a folder of ZIPs, without reading it as a ZIP or naming it', async () => {
+  const found = await tracksOf(
+    picked(
+      { path: 'pack/a.zip', holds: ['song/a.bms', ...METADATA] },
+      'pack/._a.zip',
+      { path: 'pack/b.zip', holds: ['b.bms', '._b.bms'] },
+      'pack/._b.zip',
+      'pack/._old.rar',
+    ),
+  );
+  expect(found.tracks.map(({ folder }) => folder)).toEqual(['pack/a.zip', 'pack/b.zip']);
+  expect(found.skipped).toEqual([]);
+  expect(paths(await found.tracks[0]!.open!())).toEqual(['song/a.bms']);
+  expect(paths(await found.tracks[1]!.open!())).toEqual(['b.bms']);
+});
+
+test('leaves the metadata out of a ZIP of ZIPs', async () => {
+  // The outer ZIP is opened in place, so its files are the pick.
+  const found = await tracksOf(
+    picked({ path: 'a.zip', holds: ['a.bms', 'a.wav', '._a.bms', '._a.wav'] }, '._a.zip', '__MACOSX/._a.zip'),
+  );
+  expect(found.tracks).toHaveLength(1);
+  expect(found.skipped).toEqual([]);
+  expect(paths(found.files)).toEqual(['a/a.bms', 'a/a.wav']);
+});

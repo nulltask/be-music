@@ -343,6 +343,22 @@ describe('analyzeDraftFiles', () => {
     expect(report.summary.errors).toBe(2);
   });
 
+  test('takes no metadata of macOS for a chart, a sound or an image', () => {
+    const chart = chartFile('song/7key.bme', SEVEN_KEY);
+    const files = [chart.file, asset('song/._7key.bme'), asset('song/._kick.wav'), asset('__MACOSX/song/a.bms')];
+    expect([...chartPathsToRead(files)]).toEqual(['song/7key.bme']);
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files,
+      chartBytes: new Map([[chart.file.path, chart.bytes]]),
+    });
+    expect(report.charts.map(({ path }) => path)).toEqual(['song/7key.bme']);
+    expect(report.files.filter(({ role }) => role === 'other')).toHaveLength(3);
+    expect(report.issues.map(({ code }) => code)).not.toContain('chart-too-large');
+    const only = analyzeDraftFiles({ generation: 1, files: files.slice(1), chartBytes: new Map() });
+    expect(only.issues.map(({ code }) => code)).toEqual(['no-charts']);
+  });
+
   test('refuses chart bytes that do not match their hash, and caps the chart count', () => {
     const chart = chartFile('a.bms', '#TITLE A');
     expect(() =>

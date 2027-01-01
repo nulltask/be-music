@@ -1,5 +1,6 @@
 import { chartFormatOf, extensionOf, type ChartFormat } from './chart-format.ts';
 export { chartFormatOf, type ChartFormat } from './chart-format.ts';
+import { isMacOSMetadata } from './macos-metadata.ts';
 import type { addOnAssetLookup, InheritedAssets } from './add-on-assets.ts';
 import { soundFontNoteOf } from './sound-font-notes.ts';
 import {
@@ -182,6 +183,7 @@ const IMAGE_EXTENSIONS = new Set(['bmp', 'png', 'jpg', 'jpeg', 'gif', 'webp']);
 const VIDEO_EXTENSIONS = new Set(['mpg', 'mpeg', 'mp4', 'm4v', 'avi', 'mov', 'wmv', 'webm', 'mkv', 'm1v', 'm2v']);
 
 export function fileRoleOf(path: string): ScanFileRole {
+  if (isMacOSMetadata(path)) return 'other';
   const extension = extensionOf(path);
   if (chartFormatOf(path) !== undefined || UNSUPPORTED_CHART_EXTENSIONS.has(extension)) return 'chart';
   if (AUDIO_EXTENSIONS.has(extension)) return 'audio';

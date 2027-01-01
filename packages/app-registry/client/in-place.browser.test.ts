@@ -207,7 +207,8 @@ test('several ZIPs are reviewed as tracks, the one too large is named, and one t
   stubZIPWorker(['song/a.bms', 'song/a.wav']);
   open(packagePage('0'));
   const large = Object.defineProperty(new File([], 'huge.zip'), 'size', { value: 512 * 1024 * 1024 + 1 });
-  dropFiles([new File([], 'first.zip'), new File([], 'second.ZIP'), large]);
+  // macOS writes `._first.zip` beside `first.zip`: it is neither a track nor a ZIP to name.
+  dropFiles([new File([], 'first.zip'), new File([], '._first.zip'), new File([], 'second.ZIP'), large]);
   const form = document.querySelector<HTMLFormElement>('[data-bulk-form]')!;
   await vi.waitFor(() => expect(form.hidden).toBe(false));
   expect(form.textContent).toContain('2 tracks found');
@@ -215,7 +216,7 @@ test('several ZIPs are reviewed as tracks, the one too large is named, and one t
     expect.arrayContaining(['first.zip', 'second.ZIP']),
   );
   const note = form.querySelector('[data-skipped-archives]')!;
-  expect(note.querySelector('li')?.textContent).toBe('huge.zip');
+  expect([...note.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['huge.zip']);
   expect(note.textContent).toContain('over 512 MiB');
   expect(note.textContent).not.toContain('other than ZIP');
   form.querySelector<HTMLButtonElement>('[data-bulk-folders] button:nth-child(3)')!.click();
