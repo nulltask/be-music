@@ -1,3 +1,4 @@
+import { loggableError } from '@be-music/service-auth-client/error-log';
 import type { Context } from 'hono';
 
 /**
@@ -12,5 +13,5 @@ export function afterResponse(c: Context, work: () => Promise<unknown>): void {
     context = undefined;
   }
   if (context === undefined) return;
-  context.waitUntil(work().catch((error: unknown) => console.warn('background work failed', error)));
+  context.waitUntil(work().catch((error: unknown) => console.error('background work failed', loggableError(error))));
 }
