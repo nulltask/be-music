@@ -3,7 +3,6 @@ import { actionIcon } from './action-icon.ts';
 import { ARCHIVED_REGISTRATIONS_PATH, archiveButton, restoreButton } from './archive-controls.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
-import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { type AddOnPolicy, DEFAULT_ADD_ON_POLICY, type DraftState } from '../db/schema.ts';
 import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, SCANNING_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
@@ -64,33 +63,6 @@ const section = (id: string, title: string, body: TemplateResult | typeof nothin
     <header><h2 id=${`${id}-heading`}>${title}</h2></header>
     <section class="grid grid-cols-1 gap-4">${body}</section>
   </section>`;
-
-/** What the sign-in page says: what needs the Account, and why a guest cannot go on. */
-export interface SignInText {
-  heading: string;
-  lead: string;
-  guestLead: string;
-}
-
-const signInText = (locale: Locale): SignInText => {
-  const t = pageText(locale);
-  return { heading: t.drafts, lead: t.signInLead, guestLead: t.guestLead };
-};
-
-/** Sign-in prompt for a signed-out visitor or a guest; signing in returns to `returnTo`. */
-export function signInBody(
-  locale: Locale,
-  guest: boolean,
-  returnTo = '/',
-  text: SignInText = signInText(locale),
-): TemplateResult {
-  const t = pageText(locale);
-  return html`<div class="grid gap-4">
-    <h1 class="text-2xl font-semibold tracking-tight">${text.heading}</h1>
-    <p class="text-muted-foreground">${guest ? text.guestLead : text.lead}</p>
-    ${guest ? nothing : html`<p><a class="text-sm font-medium underline underline-offset-4" href=${accountSignInPath(returnTo)}>${t.signIn}</a></p>`}
-  </div>`;
-}
 
 /** The track list (section 3.1): the drafts of the Publisher the Account acts as, and a form to start one under it. */
 export function draftsBody(

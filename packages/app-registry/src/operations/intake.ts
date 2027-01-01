@@ -3,6 +3,7 @@ import { auditStatement } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
 import type { Row } from '../db/rows.ts';
 import { registrySettings } from '../db/schema.ts';
+import { INTAKE_REASON_PATH } from '../http/problem-text.ts';
 import { Problem } from '../http/problem.ts';
 
 /**
@@ -52,6 +53,8 @@ export async function assertIntakeOpen(c: AppContext): Promise<void> {
       503,
       'intake-paused',
       `The Registry is not accepting new uploads or jobs for now${intake.reason ? `: ${intake.reason}` : '.'}`,
+      // Apart too, so a page can show the reason after its own explanation (src/http/problem-text.ts).
+      intake.reason === undefined ? undefined : [{ path: INTAKE_REASON_PATH, message: intake.reason }],
     );
   }
 }

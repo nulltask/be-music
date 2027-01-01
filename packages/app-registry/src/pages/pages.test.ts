@@ -193,16 +193,16 @@ describe('author pages', () => {
     expect([...entries].sort((a, b) => a - b)).toEqual(entries);
   });
 
-  test('explain a problem in the page’s language and keep the API’s detail below it', async () => {
+  test('explain a problem in the page’s language and fold the API’s detail below it', async () => {
     const missing = await registry.request('/drafts/00000000-0000-4000-8000-000000000000', {
       as: 'page-ivy',
       headers: { 'accept-language': 'ja' },
     });
     expect(missing.status).toBe(404);
     const page = await missing.text();
-    expect(page).toContain('<h1 class="text-2xl font-semibold tracking-tight">見つかりません</h1>');
-    expect(page).toContain('ページが見つからないか、表示する権限がありません。');
-    expect(page).toContain('<p lang="en">The draft');
+    expect(page).toContain('<h1 class="text-2xl font-semibold tracking-tight">ページが見つかりません</h1>');
+    expect(page).toContain('リンクが正しくないか、公開されていない可能性があります。');
+    expect(page).toMatch(/<details[^>]*data-problem-detail\s*>[^]*?技術情報[^]*?lang="en">The draft/);
   });
 
   test('return a visitor to the page they asked for once signed in', async () => {
