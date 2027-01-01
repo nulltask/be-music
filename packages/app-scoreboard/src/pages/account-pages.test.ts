@@ -154,7 +154,7 @@ test('only the owner can publish, edit and clear a Scoreboard bio', async () => 
       headers: { cookie: session, origin },
       body: new URLSearchParams({ bio }),
     });
-  expect(await html(path + '?lang=ja', cookie)).toContain('自己紹介を追加');
+  expect(await html(path + '?lang=ja', cookie)).toContain('自己紹介・リンクを追加');
   expect((await save('forbidden', other)).status).toBe(403);
   expect((await save('forbidden', '')).status).toBe(403);
   expect((await save('forbidden', cookie, 'https://other.example')).status).toBe(403);
@@ -174,4 +174,30 @@ test('only the owner can publish, edit and clear a Scoreboard bio', async () => 
   expect((await save('   ')).status).toBe(303);
   expect(await html(path)).not.toContain('曲'.repeat(10));
   expect(await html(path, cookie)).toContain('Add a bio');
+});
+
+test('publishes links with the bio, preserves them for older forms and clears them explicitly', async () => {
+  const cookie = await signInAnonymously(fetchApp);
+  const { handle } = (await (await fetchApp('/api/v0/me', { headers: { cookie } })).json()) as { handle: string };
+  const path = '/players/' + handle;
+  const save = (fields: Record<string, string>) =>
+    fetchApp(path + '/bio', { method: 'POST', headers: { cookie, origin: ORIGIN }, body: new URLSearchParams(fields) });
+  const links = 'https://example.org/music?a=1&b=2\nhttps://example.net/@player';
+  expect((await save({ bio: '', links })).status).toBe(303);
+  const visitor = await html(path);
+  expect(visitor).toMatch(
+    /href="https:\/\/example.org\/music\?a=1&amp;b=2"\s+target="_blank"\s+rel="nofollow ugc noopener noreferrer"/,
+  );
+  expect(visitor.indexOf('example.net/@player')).toBeGreaterThan(visitor.indexOf('example.org/music'));
+  expect(visitor).not.toContain('id="player-links"');
+  expect((await save({ bio: 'Updated bio' })).status).toBe(303);
+  expect((await save({ bio: 'Rejected bio', links: 'javascript:alert(1)' })).status).toBe(400);
+  expect((await save({ bio: 'Rejected bio', links: 'https://example.org\n'.repeat(9) })).status).toBe(400);
+  const own = await html(path + '?lang=ja', cookie);
+  expect(own).toContain('外部リンク');
+  expect(own).toContain('Updated bio');
+  expect(own).not.toContain('Rejected bio');
+  expect(own).toContain('https://example.org/music?a=1&amp;b=2\nhttps://example.net/@player');
+  expect((await save({ bio: 'Updated bio', links: '' })).status).toBe(303);
+  expect(await html(path)).not.toContain('example.org/music');
 });

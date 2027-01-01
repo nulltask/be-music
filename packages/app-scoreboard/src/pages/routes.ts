@@ -57,7 +57,7 @@ export function mountPages(app: Hono<AppEnv>): void {
   app.get('/course-scores/:id/card', courseScoreCardImage);
   app.get('/players/:handle', playerPage);
   // URL encoding can expand each UTF-16 code unit to nine bytes.
-  app.post('/players/:handle/bio', bodyLimit({ maxSize: 24 * 1024 }), savePlayerBio);
+  app.post('/players/:handle/bio', bodyLimit({ maxSize: 192 * 1024 }), savePlayerBio);
   app.get('/players/:handle/avatar', avatarImage);
   app.get('/players/:handle/tables/:tableId', playerTablePage);
   app.get('/chartsets/:id', chartsetPage);

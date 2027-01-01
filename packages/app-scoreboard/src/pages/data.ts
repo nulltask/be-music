@@ -285,6 +285,7 @@ export async function loadPlayer(db: Database, handle: string) {
       anonymous: user.isAnonymous,
       avatarKey: profile.avatarKey,
       bio: profile.bio,
+      links: profile.links,
       joinedAt: profile.createdAt,
     })
     .from(profile)
