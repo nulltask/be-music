@@ -156,7 +156,7 @@ The line names the assist class, the options that cause it, the lamp under the j
 
 ## START BPM HS-FIX
 
-Choose **HS-FIX → STARTBPM** in the Options dialog. The default is **MAXBPM**, which gives every chart the same top scroll speed whatever its BPM. START anchors the chosen hi-speed to the chart header's starting BPM, separately from MAX, MIN and MAIN. When `#BASEBPM` supplies the reference speed, the multiplier is `reference BPM / starting BPM`; a tempo event at beat zero does not replace the header's starting BPM. Subsequent BPM changes still change the scroll rate. This is an ordinary visual speed option and preserves existing score, assist and course eligibility.
+Choose **HS-FIX → STARTBPM** in the Options dialog. The default is **OFF**. START anchors the chosen hi-speed to the chart header's starting BPM, separately from MAX, MIN and MAIN. When `#BASEBPM` supplies the reference speed, the multiplier is `reference BPM / starting BPM`; a tempo event at beat zero does not replace the header's starting BPM. Subsequent BPM changes still change the scroll rate. This is an ordinary visual speed option and preserves existing score, assist and course eligibility.
 
 The mode and effective drawn hi-speed are recorded in the replay view. beatoraja skins receive START's original option index, 1. LR2 skins retain their original five HS-FIX button cells and cycle; choose START in the Options dialog. Skins can also select it through the shared play-options API.
 
