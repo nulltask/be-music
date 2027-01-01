@@ -171,7 +171,7 @@ describe('page language', () => {
       expect(about).toContain(`id="${id}"`);
     }
     expect(about).toContain('パブリックベータ');
-    expect(about).toContain('譜面の識別方法や採点ルールの変更など、やむを得ない事情により');
+    expect(about).toContain('パブリックベータのため、譜面の識別方法や採点ルールの変更など、やむを得ない事情により');
     expect(about).toContain('スコアや登録データを削除したりする場合があります。');
     expect(about).toMatch(
       /Be-Music Scoreboard\s*<\/a\s*>\s*<span class="badge" data-variant="outline">\s*Beta\s*<\/span\s*>/,
@@ -231,7 +231,7 @@ describe('page language', () => {
     expect(help).toContain('クリア条件を満たせなかった場合。');
     const footer = help.slice(help.lastIndexOf('<footer'));
     expect(footer).toContain(
-      '現在はパブリックベータ期間中です。スコアの計算方法の変更など、やむを得ない事情により、ランキングや登録データをリセットする場合があります。',
+      '現在はパブリックベータのため、スコアの計算方法の変更など、やむを得ない事情により、ランキングや登録データをリセットする場合があります。',
     );
     expect(footer.match(/パブリックベータ/g)).toHaveLength(1);
     expect(help).toContain('id="lamps"');
@@ -275,11 +275,11 @@ describe('about and help pages', () => {
     expect(about.html).toContain('href="#replays"');
     expect(about.html).toContain('Public Beta');
     expect(about.html).toContain(
-      'Unavoidable circumstances, such as a change in how we identify charts or score plays',
+      'Because it is in beta, unavoidable circumstances, such as a change in how we identify charts or score plays',
     );
     expect(about.html).toContain('rankings or delete scores and account data.');
     expect(about.html).toContain(
-      'Scoreboard is currently in public beta. Unavoidable circumstances, such as a change in how scores are calculated, may require us to reset rankings and account data.',
+      'Because Scoreboard is in public beta, unavoidable circumstances, such as a change in how scores are calculated, may require us to reset rankings and account data.',
     );
     expect(about.html).not.toContain('パブリックベータ');
     expect(about.html).toMatch(
@@ -894,7 +894,7 @@ test('renders deployment metadata in the shared page footer', async () => {
   expect(footer).toContain('href="/about"');
   expect(footer).toContain('© 2026 Be-Music Dev Team · MIT License');
   const notice =
-    'Scoreboard is currently in public beta. Unavoidable circumstances, such as a change in how scores are calculated, may require us to reset rankings and account data.';
+    'Because Scoreboard is in public beta, unavoidable circumstances, such as a change in how scores are calculated, may require us to reset rankings and account data.';
   expect(footer).toContain(notice);
   expect(footer.match(/public beta/gi)).toHaveLength(1);
   expect(footer.indexOf(notice)).toBeGreaterThan(footer.lastIndexOf('</nav>'));

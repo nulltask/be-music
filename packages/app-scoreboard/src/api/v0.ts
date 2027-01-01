@@ -62,10 +62,11 @@ export const OPENAPI_DOCUMENTATION = {
     title: 'Be-Music Scoreboard API',
     version: '0',
     description:
-      'Version 0 is a Public Beta: it may still change incompatibly (docs/scoreboard.md section 8). ' +
-      'Unavoidable circumstances may require us to delete data. Requests are authenticated with a host-only OIDC app session or a resource-bound ' +
-      'Accounts access token; reads are public. While Accounts cannot confirm a session or token, public reads answer ' +
-      'as they do signed out, and what needs a session answers 503 `accounts-unavailable` instead of 401.',
+      'Version 0 is a Public Beta: it may still change incompatibly (docs/scoreboard.md section 8), ' +
+      'and unavoidable circumstances may require us to delete data. Requests are authenticated with a host-only OIDC ' +
+      'app session or a resource-bound Accounts access token; reads are public. While Accounts cannot confirm a ' +
+      'session or token, public reads answer as they do signed out, and what needs a session answers 503 ' +
+      '`accounts-unavailable` instead of 401.',
   },
   servers: [{ url: '/api/v0' }],
 };
