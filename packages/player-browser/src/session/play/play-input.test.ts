@@ -412,10 +412,19 @@ describe('START and SELECT in a play', () => {
       },
     );
 
-    test('9 KEY: a key the player gave both a lane and START stays both', () => {
-      const play = playOn('9', { laneKeys: { popn: { '1': ['q'] } } });
-      pressTwice(play, 'KeyQ');
-      expect(suddenOn(play)).toBe(true);
+    test.each([
+      ['a lane moved to START', { laneKeys: { popn: { '1': ['q'] } } }, 'KeyQ'],
+      ['START moved to a lane', { controlKeys: { '1P-start': ['g'] } }, 'KeyG'],
+    ])('9 KEY: %s is only the lane', (_case, options, code) => {
+      const play = playOn('9', options);
+      pressTwice(play, code);
+      expect(suddenOn(play)).toBe(false);
+      handleSharedEngineExitKey(play, key(code));
+      expect(heldStartSelect(play).start).toBe(false);
+      // The same START works where no lane takes its key.
+      const other = playOn('7', options);
+      pressTwice(other, code);
+      expect(suddenOn(other)).toBe(true);
     });
 
     test('START held since before the chart was ready comes up with its key', () => {
