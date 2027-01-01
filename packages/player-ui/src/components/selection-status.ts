@@ -1,5 +1,6 @@
 import {
   canStartCourse,
+  describeChartAvailability,
   describeChartUnavailability,
   formatPlayVariantLabel,
   resolveDifficultyName,
@@ -23,7 +24,7 @@ export function selectionStatus(
 ): SelectionStatus {
   if (entry.kind === 'folder')
     return { kind: ja ? 'フォルダ' : 'Folder', facts: '', availability: '', action: 'disabled' };
-  const online = ja ? 'オンライン' : 'Online';
+  const lang = ja ? 'ja' : 'en';
   if (entry.kind === 'course') {
     const { course } = entry;
     const kind = ja ? 'コース' : 'Course';
@@ -33,23 +34,22 @@ export function selectionStatus(
     return {
       kind,
       facts: '',
-      availability: course.playable ? (ja ? 'プレイ可能' : 'Playable') : online,
+      availability: course.playable
+        ? ja
+          ? 'プレイ可能'
+          : 'Playable'
+        : (describeChartAvailability({ availability: 'online' }, lang) ?? ''),
       action: 'play',
     };
   }
   const { chart } = entry;
   const kind = ja ? '譜面' : 'Chart';
+  const availability = describeChartAvailability(chart, lang) ?? '';
   // These table entries open a resolver. Their placeholders cannot tell us the chart's key mode.
   if (chart.availability === 'candidates' || chart.availability === 'looking' || chart.availability === 'unresolved') {
-    const availability = {
-      candidates: ja ? '候補を選択' : 'Choose a version',
-      looking: ja ? '検索中' : 'Searching',
-      unresolved: ja ? '譜面が見つかりません' : 'Chart not found',
-    }[chart.availability];
     return { kind, facts: '', availability, action: 'details' };
   }
-  const obstacle = describeChartUnavailability(chart, ja ? 'ja' : 'en');
-  const availability = obstacle ?? (chart.availability === 'online' || chart.availability === 'trial' ? online : '');
+  const obstacle = describeChartUnavailability(chart, lang);
   const action = obstacle && chart.unavailableReason !== 'unreachable' ? 'disabled' : 'play';
   const known = chart.chart && chart.availability !== 'unavailable';
   const mode = known ? formatPlayVariantLabel(chart) : undefined;

@@ -671,6 +671,12 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.resolveChartStats(song);
     },
   });
+  define('player-skin-sdk.describeChartAvailability', {
+    run: () => {
+      skinSdkAPI.describeChartAvailability({ availability: 'online' }, 'ja');
+      skinSdkAPI.describeChartAvailability({ availability: 'unavailable', unavailableReason: 'taken-down' }, 'ja');
+    },
+  });
   define('player-skin-sdk.describeChartUnavailability', {
     run: () => {
       skinSdkAPI.describeChartUnavailability({ availability: 'unavailable', unavailableReason: 'taken-down' }, 'ja');
