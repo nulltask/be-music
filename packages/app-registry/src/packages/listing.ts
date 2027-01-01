@@ -25,11 +25,48 @@ export interface MyPackagePage extends PageInfo {
 
 /** The Packages of the Publishers the Account (?1) may author for, or of one (?2). */
 const MY_PACKAGES = `with mine as (
-    select c.id, c.created_at from packages c join publishers p on p.id = c.owner_publisher_id
+    select c.id, c.created_at, c.updated_at from packages c join publishers p on p.id = c.owner_publisher_id
     where p.status = 'active' and (?2 is null or c.owner_publisher_id = ?2) and (
       exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
       or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id and m.account_sub = ?1))
   )`;
+
+/** The Packages of the CTE `page`, and how many tracks each has. */
+const PAGE_ROWS = `${PACKAGE_SELECT} where c.id in (select id from page)`;
+const PAGE_TRACKS = `select c.id, case when c.state = 'published'
+      then (select count(*) from package_entries e where e.edition_id = c.current_edition_id)
+      else (select count(*) from package_draft_entries e where e.package_id = c.id) end as tracks
+  from page join packages c on c.id = page.id`;
+
+function myPackages(
+  c: AppContext,
+  rows: readonly PackageRow[],
+  entries: readonly { id: string; tracks: number }[],
+): MyPackage[] {
+  const tracks = new Map(entries.map((entry) => [entry.id, entry.tracks]));
+  return rows.map((row) => ({ ...packageView(c, row), tracks: tracks.get(row.id) ?? 0 }));
+}
+
+/** The last changed of all the Publisher's Packages, at most `limit`, and how many it has (Studio's overview). */
+export async function packageOverview(
+  c: AppContext,
+  actor: Actor,
+  publisherId: string,
+  limit: number,
+): Promise<{ total: number; recent: MyPackage[] }> {
+  const db = c.env.DB;
+  const scope = [actor.sub, publisherId] as const;
+  const page = `${MY_PACKAGES}, page as (select * from mine order by updated_at desc, id desc limit ?3)`;
+  const [listed, entries, counted] = (await db.batch([
+    db.prepare(`${page} ${PAGE_ROWS} order by c.updated_at desc, c.id desc`).bind(...scope, limit),
+    db.prepare(`${page} ${PAGE_TRACKS}`).bind(...scope, limit),
+    db.prepare(`${MY_PACKAGES} select count(*) as total from mine`).bind(...scope),
+  ])) as [D1Result<PackageRow>, D1Result<{ id: string; tracks: number }>, D1Result<{ total: number }>];
+  return {
+    total: counted.results[0]?.total ?? 0,
+    recent: myPackages(c, listed.results, entries.results),
+  };
+}
 
 /**
  * The Packages the Account may author, newest first (the author pages): the page that `cursor` starts, or the first
@@ -49,17 +86,8 @@ export async function listMyPackages(
       order by created_at desc, id desc limit ${PACKAGES_PER_PAGE}
     )`;
   const [listed, entries, counted] = (await db.batch([
-    db
-      .prepare(`${page} ${PACKAGE_SELECT} where c.id in (select id from page) order by c.created_at desc, c.id desc`)
-      .bind(...scope, ...from),
-    db
-      .prepare(
-        `${page} select c.id, case when c.state = 'published'
-             then (select count(*) from package_entries e where e.edition_id = c.current_edition_id)
-             else (select count(*) from package_draft_entries e where e.package_id = c.id) end as tracks
-         from page join packages c on c.id = page.id`,
-      )
-      .bind(...scope, ...from),
+    db.prepare(`${page} ${PAGE_ROWS} order by c.created_at desc, c.id desc`).bind(...scope, ...from),
+    db.prepare(`${page} ${PAGE_TRACKS}`).bind(...scope, ...from),
     // The Packages of the pages before this one, the cursor's own among them.
     db
       .prepare(
@@ -81,10 +109,9 @@ export async function listMyPackages(
           .bind(...scope, ...from)
           .first<ListCursor>()
       : null;
-  const tracks = new Map(entries.results.map((entry) => [entry.id, entry.tracks]));
   const last = rows.at(-1);
   return {
-    packages: rows.map((row) => ({ ...packageView(c, row), tracks: tracks.get(row.id) ?? 0 })),
+    packages: myPackages(c, rows, entries.results),
     ...pageInfo({
       size: PACKAGES_PER_PAGE,
       total,
