@@ -720,13 +720,13 @@ function drawBGAFrame(
   const frameY = BGA.y - margin;
   const frameW = BGA.w + margin * 2;
   const frameH = BGA.h + margin * 2;
+  // Under the frame: over it, the screen would leave half a hairline, which drops out on a small display.
+  shapes.rect(BGA.x, BGA.y, BGA.w, BGA.h, SYN_VOID, hasBGA ? 0 : 0.92);
   shapes.draw(MONITOR_HALO, frameX, frameY, frameW, frameH, color, 0.06);
   shapes.draw(HAIRLINE, frameX, frameY, frameW, frameH, color, 0.4);
   shapes.draw(MONITOR_CORNERS, frameX, frameY, frameW, frameH, SYN_WHITE, 0.9);
   if (hasBGA) return;
 
-  // Over the frame, whose inner half it covers.
-  shapes.rect(BGA.x, BGA.y, BGA.w, BGA.h, SYN_VOID, 0.92);
   // The monitor's camera circles the scene: the shot's turn is exaggerated into an orbit, its travel damped.
   const orbit = 60;
   const orbitCamera: CameraPose = {

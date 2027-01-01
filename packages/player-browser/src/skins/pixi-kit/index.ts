@@ -15,6 +15,8 @@ export * from './text-metrics.ts';
 export * from './font-arrival.ts';
 export * from './particle-layer.ts';
 export * from './retained-shapes.ts';
+export * from './skin-graphics.ts';
+export { visibleThickness } from './resolution.ts';
 export * from './key-beam.ts';
 export * from './gpu-pass.ts';
 export * from './host-render.ts';
