@@ -537,10 +537,20 @@ describe('the draft page of a published release', () => {
     expect(page).toContain(`href="${trackURL}"`);
     expect(page).toContain(`readonly value="${trackURL}"`);
     expect(page.match(/data-share-row/g)).toHaveLength(2);
-    expect(page).toContain('Copy track page link');
+    expect(page).toContain('Copy link to the track page');
+    const opening = (html: string) =>
+      [...html.matchAll(/<a\s[^>]*aria-label="([^"]*opens in a new tab\))"[^>]*>/g)].map(([tag, name]) => [
+        name,
+        !tag.includes('data-variant'),
+      ]);
+    expect(opening(page)).toEqual([
+      ['View track page (opens in a new tab)', true],
+      ['Play in Be-Music Play (opens in a new tab)', false],
+    ]);
+    expect(page.indexOf('data-open-links')).toBeLessThan(page.indexOf('data-share-row'));
     expect(page).toContain('?release=');
     expect(page).toContain('Anyone can play it in Be-Music Play.');
-    expect(page).toMatch(/data-share[^]*?readonly value="([^"]+\?release=[^"]+)"[^]*?href="\1"/);
+    expect(page).toMatch(/data-open-links[^]*?href="([^"]+\?release=[^"]+)"[^]*?readonly value="\1"/);
     // A Package or a difficulty table names a release by its ID, so the pages show it.
     expect(page).toContain(`<code data-release-id>${shown.release.id}</code>`);
     const publicTrack = await text(trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId));
@@ -556,7 +566,8 @@ describe('the draft page of a published release', () => {
     const unlisted = await draftPage('share-ada', hidden.draftId);
     expect(unlisted).toContain('?release=');
     expect(unlisted.match(/data-share-row/g)).toHaveLength(1);
-    expect(unlisted).toContain('Copy play link');
+    expect(unlisted).toContain('Copy link to Be-Music Play');
+    expect(opening(unlisted)).toEqual([['Play in Be-Music Play (opens in a new tab)', true]]);
     expect(unlisted).not.toContain(`/tracks/${hidden.trackId}`);
   });
 
