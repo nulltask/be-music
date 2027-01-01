@@ -493,13 +493,14 @@ export function parseStoredBemuseServerURLs(
   return [...fallback];
 }
 
+/** The Bemuse music server a player starts with, as its index URL: Bemuse's official server. */
+export const DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = ['https://music4.bemuse.ninja/server/index.json'];
+
 /**
- * The public Bemuse music servers a player starts with, as index URLs: Bemuse's official server, and the servers its
- * documentation and server list (bemusic/bemuse-meta `servers.yml`) link that still serve songs. The two nekokan servers
- * send no CORS header and are read through the player's proxy.
+ * The other servers that earlier versions registered to start with. A list stored by an earlier version may hold them
+ * without the player having chosen them, so a merged guest's do not join an account that lacks them.
  */
-export const DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = [
-  'https://music4.bemuse.ninja/server/index.json',
+export const FORMER_DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = [
   'https://flicknote.bemuse.ninja/index.json',
   'https://bmson.nekokan.dyndns.info/mettatunes/index.json',
   'https://bmson.nekokan.dyndns.info/forgetalia/index.json',

@@ -16,15 +16,15 @@ import { resolveURLLoadFetchURL } from './url-load.ts';
 
 /** `localStorage` key of the difficulty-table URLs whose courses are imported again on load. */
 export const COURSE_TABLE_URLS_STORAGE_KEY = 'be-music.course-table-urls';
-/** `localStorage` key of the well-known tables ({@link DEFAULT_COURSE_TABLE_URLS}) the player removed from the list. */
+/** `localStorage` key of the tables of {@link FORMER_DEFAULT_COURSE_TABLE_URLS} that the list lacks. */
 export const REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY = 'be-music.course-table-removed-defaults';
 
 /**
- * Well-known difficulty tables whose headers list courses, imported until the player stores a list of their own. Each
- * is the page URL players share; its `bmstable` meta names the header. Tables whose header lists no course (Overjoy,
- * DP Stella) are not among them: the player adds those for their charts by level.
+ * The difficulty tables that earlier versions registered to start with. Nobody starts with a table now. A list stored by
+ * an earlier version may hold them without the player having chosen them, so a merged guest's do not join an account
+ * that lacks them, and the ones a list lacks are still stored as removed, which keeps an empty list empty there.
  */
-export const DEFAULT_COURSE_TABLE_URLS: readonly string[] = [
+export const FORMER_DEFAULT_COURSE_TABLE_URLS: readonly string[] = [
   // NEW GENERATION 通常難易度表 (▽) and 発狂難易度表 (▼)
   'https://rattoto10.jounin.jp/table.html',
   'https://rattoto10.jounin.jp/table_insane.html',
@@ -83,10 +83,8 @@ export function parseStoredCourseTableURLs(raw: string | null | undefined): stri
 }
 
 /**
- * The remembered table URLs as `storage` has them ({@link courseTableList} has the page's): the stored list, or
- * {@link DEFAULT_COURSE_TABLE_URLS} while none is stored, less the well-known tables the player removed. Empty when storage is blocked. A stored empty list reads as none: builds before
- * the well-known tables stored one with every Options save (and synced it to their account), so it says nothing about
- * the tables the player wants; removing the last table records the removed well-known tables instead.
+ * The remembered table URLs as `storage` has them ({@link courseTableList} has the page's): the stored list, less the
+ * tables stored as removed. Empty until the player adds a table, and when storage is blocked.
  */
 export function readStoredCourseTableURLs(storage: Pick<PlayerStorage, 'getItem'> | undefined): string[] {
   if (storage === undefined) return [];
@@ -97,18 +95,18 @@ export function readStoredCourseTableURLs(storage: Pick<PlayerStorage, 'getItem'
     const removed = parseStoredCourseTableURLs(
       readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs'),
     );
-    return (urls.length > 0 ? urls : [...DEFAULT_COURSE_TABLE_URLS]).filter((url) => !removed.includes(url));
+    return urls.filter((url) => !removed.includes(url));
   } catch {
     return [];
   }
 }
 
-/** The well-known tables `urls` lacks: what a stored list records as removed, so an empty list stays empty. */
+/** The tables of {@link FORMER_DEFAULT_COURSE_TABLE_URLS} that `urls` lacks, which are stored as removed. */
 export function removedDefaultCourseTableURLs(urls: readonly string[]): string[] {
-  return DEFAULT_COURSE_TABLE_URLS.filter((url) => !urls.includes(url));
+  return FORMER_DEFAULT_COURSE_TABLE_URLS.filter((url) => !urls.includes(url));
 }
 
-/** The remembered tables. An edit also records which well-known tables the list lacks, so an empty list stays empty. */
+/** The remembered tables. An edit also stores which former default tables the list lacks, for earlier versions. */
 export const courseTableList = new StoredList<string>({
   read: readStoredCourseTableURLs,
   clean: (urls) => parseStoredCourseTableURLs(JSON.stringify(urls)),

@@ -171,10 +171,10 @@ const en = {
     rememberedFolderError: 'Could not open or remember the folder.',
     bemuseServers: 'Bemuse music servers',
     bemuseServersHint:
-      'The public Bemuse servers are registered to start with. Registered servers are listed each time you open the player, and sound files download when you play a song. Removing a server applies the next time you open the player.',
+      "Bemuse's official server is registered to start with. Registered servers are listed each time you open the player, and sound files download when you play a song. Removing a server applies the next time you open the player.",
     bemuseServerURL: 'Server URL',
     addBemuseServer: 'Add server',
-    restoreBemuseServers: 'Add default servers',
+    restoreBemuseServers: 'Add default server',
     removeBemuseServer: (name: string) => `Remove ${name}`,
     invalidBemuseServerURL: 'Enter a public HTTPS URL for the Bemuse music server without credentials or tokens.',
     playableTables:
@@ -234,11 +234,10 @@ const en = {
     },
     courseTables: 'Difficulty tables',
     courseTablesHint:
-      'Courses of these difficulty tables are listed on the select screen. Well-known tables are registered to start with, and every table is imported again each time you open the player. Enter a table page or its header JSON URL to add one.',
+      'Courses of these difficulty tables are listed on the select screen. Every table is imported again each time you open the player. Enter a table page or its header JSON URL to add one.',
     courseTableURL: 'Table URL',
     addCourseTable: 'Add table',
     publishCourse: 'Create or publish a course in Be-Music Registry',
-    restoreCourseTables: 'Add default tables',
     removeCourseTable: (name: string) => `Remove ${name}`,
     invalidCourseTableURL: 'Enter the http(s) URL of a difficulty table.',
     openZIP: 'Open ZIP',
@@ -837,7 +836,7 @@ const ja: typeof en = {
     rememberedFolderError: 'フォルダを開くか登録する際にエラーが発生しました。',
     bemuseServers: 'Bemuse 音楽サーバー',
     bemuseServersHint:
-      '公開されている Bemuse サーバーが最初から登録されています。登録したサーバーの曲はプレイヤーを開くたびに一覧に出て、音声は曲を遊ぶときにダウンロードします。削除はプレイヤーの次回起動時に反映されます。',
+      'Bemuse の公式サーバーが最初から登録されています。登録したサーバーの曲はプレイヤーを開くたびに一覧に出て、音声は曲を遊ぶときにダウンロードします。削除はプレイヤーの次回起動時に反映されます。',
     bemuseServerURL: 'サーバー URL',
     addBemuseServer: 'サーバーを追加',
     restoreBemuseServers: '既定のサーバーを追加',
@@ -900,11 +899,10 @@ const ja: typeof en = {
     },
     courseTables: '難易度表',
     courseTablesHint:
-      '登録した難易度表のコースが選曲画面に並びます。有名な表が最初から登録されていて、どの表もプレイヤーを開くたびに取り込み直します。追加するには、表のページかヘッダー JSON の URL を入力します。',
+      '登録した難易度表のコースが選曲画面に並びます。どの表もプレイヤーを開くたびに取り込み直します。追加するには、表のページかヘッダー JSON の URL を入力します。',
     courseTableURL: '表の URL',
     addCourseTable: '表を追加',
     publishCourse: 'Be-Music Registry でコースを作成・公開する',
-    restoreCourseTables: '既定の表を追加',
     removeCourseTable: (name: string) => `${name} の登録を削除`,
     invalidCourseTableURL: '難易度表の http(s) URL を入力してください。',
     openZIP: 'ZIP を開く',
