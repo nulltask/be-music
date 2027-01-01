@@ -1,7 +1,13 @@
-// The skins the remembered folders bring back as the page starts, which a play link waits for so that its select screen
-// opens with the skin in use, and how a load's files are told to hold a skin.
+// The skins the remembered folders bring back as the page starts, which the first select screen and a play link wait for
+// so that the screen opens with the skin in use, and how a load's files are told to hold a skin.
 import { skinFamilyRegistry, type SkinFamilyId } from '@be-music/player-browser/skin';
 import { discoverBeatorajaTheme } from '@be-music/skin-beatoraja';
+import {
+  hideLoadingOverlay,
+  offerLoadingCancel,
+  showLoadingOverlay,
+  type LoadingOverlayElements,
+} from '../loading-overlay.ts';
 import type { SkinFamilyOverride } from '../types.ts';
 
 /** The loads of the page's start that may bring the skin in use. */
@@ -49,6 +55,37 @@ export class StartupSkins {
   /** Resolves once the skin in use is loaded, or no load is left that could bring it. Never rejects. */
   public async loaded(): Promise<void> {
     if (this.pending) await Promise.race([Promise.all(this.loads), this.inForce]);
+  }
+
+  /**
+   * Opens the page's first select screen with `open`. With LR2 or beatoraja picked, it first waits behind the loading
+   * overlay until every load is over: each folder that holds a skin of the family makes an open screen again. `start`
+   * lets the loads go on, before the wait or else once the screen is open. Cancel opens the screen without the skin,
+   * which is put in force when it has loaded.
+   */
+  public async openFirstSelect(
+    elements: LoadingOverlayElements,
+    start: () => void,
+    open: () => Promise<void>,
+  ): Promise<void> {
+    // `auto` puts no startup skin in force, so there is none to wait for.
+    if (!this.pending || this.family() === 'auto') {
+      await open();
+      start();
+      return;
+    }
+    showLoadingOverlay(elements, 'loadingSkin');
+    try {
+      const cancelled = new Promise<void>((resolve) => offerLoadingCancel(elements, resolve));
+      start();
+      await Promise.race([Promise.all(this.loads), cancelled]);
+      offerLoadingCancel(elements, undefined);
+      // A beatoraja select skin is read as its screen opens.
+      await open();
+    } finally {
+      offerLoadingCancel(elements, undefined);
+      hideLoadingOverlay(elements);
+    }
   }
 }
 
