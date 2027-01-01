@@ -81,6 +81,9 @@ export const STUDIO_TRACKS_PATH = `${STUDIO_PATH}/tracks`;
 /** The terms of use an upload is made under. */
 export const TERMS_PATH = '/terms';
 
+/** The guide for those who publish a BMS here. */
+export const GUIDE_PATH = '/guide';
+
 /** The moderators' page, a 404 for anyone else. */
 export const ADMIN_PATH = '/admin';
 
