@@ -55,7 +55,7 @@ const en: AboutContent = {
     },
     {
       title: 'One play, three rulesets',
-      text: 'Each play is scored under LR2, beatoraja and DX Mode rules. You can compare scores under the same rules, regardless of which ruleset you played with.',
+      text: 'Plays are scored under LR2, beatoraja and DX Mode rules. You can compare scores under the same rules, regardless of which ruleset you played with.',
       more: 'rulesets',
       link: 'About the rulesets',
     },
@@ -111,12 +111,24 @@ const en: AboutContent = {
           Your play record shows which ruleset you used. Switch rulesets in the header to see how the same play scores
           under different rules.
         </p>
+        <p>
+          A ruleset can’t score a play if it lacks the gauge you chose. For example, LR2 doesn’t score EX-HARD or ASSIST
+          EASY plays. Plays with CUSTOM JUDGE are scored only under beatoraja.
+        </p>
         <details class="pt-2">
           <summary class="text-foreground cursor-pointer font-medium">Which plays are excluded from rankings?</summary>
           <p class="mt-2">Scoreboard saves these plays but leaves them out of the rankings.</p>
-          <ul class="mt-2">
+          <ul class="mt-2 list-disc space-y-1 ps-5">
             <li>Plays at a different playback speed</li>
             <li>Plays on bmson charts with a TOTAL of 0 and no gauge recovery</li>
+            <li>Plays where Long Note Override changed the type of a long note</li>
+            <li>
+              Plays with ANY KEY, DX Mode BATTLE, LR2 ADD NOTES or LOUDNESS, or NOTES COPY or DBLCOPY that you turned on
+            </li>
+            <li>
+              Plays that ended on an empty gauge but would have continued under another ruleset (unranked only under
+              that ruleset)
+            </li>
           </ul>
         </details>`,
     })}${Section({
@@ -248,7 +260,7 @@ const ja: AboutContent = {
     },
     {
       title: '1回のプレイを3つの判定ルールで採点',
-      text: 'LR2・beatoraja・DX Mode のそれぞれの判定ルールで採点します。プレイ時の設定にかかわらず、同じ基準でスコアを比較できます。',
+      text: 'LR2・beatoraja・DX Mode のそれぞれの判定ルールで採点します。プレイ時の判定ルールにかかわらず、同じ基準でスコアを比較できます。',
       more: 'rulesets',
       link: '判定ルールについて',
     },
@@ -300,12 +312,21 @@ const ja: AboutContent = {
         <p>
           プレイ時に使用した判定ルールは、プレイ記録に表示されます。ヘッダーから判定ルールを切り替えると、同じプレイを別のルールで採点した結果も確認できます。
         </p>
+        <p>
+          選んだゲージがない判定ルールでは採点しません。たとえば、EX-HARD と ASSIST EASY のプレイは LR2
+          では採点しません。CUSTOM JUDGE を使ったプレイは beatoraja だけで採点します。
+        </p>
         <details class="pt-2">
           <summary class="text-foreground cursor-pointer font-medium">ランキングに反映されないプレイ</summary>
           <p class="mt-2">以下のプレイは記録として保存されますが、ランキングには反映されません。</p>
-          <ul class="mt-2">
+          <ul class="mt-2 list-disc space-y-1 ps-5">
             <li>楽曲の再生速度を変更したプレイ</li>
             <li>TOTAL が 0 でゲージが回復しない bmson 譜面でのプレイ</li>
+            <li>Long Note Override でロングノーツの種類が変わったプレイ</li>
+            <li>
+              ANY KEY、DX Mode の BATTLE、LR2 の ADD NOTES・LOUDNESS、自分で選んだ NOTES COPY・DBLCOPY を使ったプレイ
+            </li>
+            <li>途中でゲージが空になって終了し、別の判定ルールなら続いていたプレイ（その判定ルールでのみ対象外）</li>
           </ul>
         </details>`,
     })}${Section({

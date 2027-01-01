@@ -3,7 +3,7 @@ import { renderHTML } from '@be-music/service-web-theme/server';
 import { messagesFor } from '../i18n/index.ts';
 import { ShareCard } from './share-card.ts';
 import { LocalTime, Toggle } from './basics.ts';
-import { RivalButton } from './lists.ts';
+import { ResultCards, RivalButton } from './lists.ts';
 
 const compact = (html: string) => html.replace(/\s+>/g, '>');
 
@@ -74,4 +74,40 @@ test("a ranking row's rival button names itself in a tooltip, as it is only an i
   expect(html).toContain(`aria-label="${t.lists.addRival('Ann')}"`);
   expect(html).toContain(`data-tooltip="${t.lists.addRival('Ann')}"`);
   expect(html).not.toContain('title=');
+});
+
+test('a ruleset without figures keeps its card and says why, and a truncated result says it is not ranked', () => {
+  const result = {
+    exScore: 1612,
+    noteCount: 1250,
+    clearLamp: 1,
+    missCount: 21,
+    maxCombo: 300,
+    gaugeType: 'EX-HARD',
+    gaugeFinal: 12,
+    judges: {},
+  };
+  const props = {
+    results: [
+      { ...result, ruleset: 'dx', outcome: 'truncated' },
+      { ...result, ruleset: 'beatoraja', outcome: null },
+    ],
+    unscored: [{ ruleset: 'lr2' as const, reason: 'gauge' as const }],
+    playedRuleset: 'beatoraja',
+    displayRuleset: 'lr2',
+  };
+  const cards = renderHTML(ResultCards(props, messagesFor('en')))
+    .split(/<section\s+class="card/)
+    .slice(1);
+  expect(cards).toHaveLength(3);
+  const [lr2, beatoraja, dx] = cards as [string, string, string];
+  expect(lr2).toContain('LR2 doesn’t have this gauge, so it can’t score the play.');
+  expect(lr2).toContain('data-state="selected"');
+  expect(lr2).not.toContain('<dl');
+  expect(beatoraja).toContain('1612');
+  expect(beatoraja).not.toContain('unranked');
+  expect(dx).toContain('scored in part, unranked');
+  expect(dx).toContain('it would have continued under DX Mode');
+  expect(dx).toContain('1612');
+  expect(renderHTML(ResultCards(props, messagesFor('ja')))).toContain('このゲージは LR2 にないため、採点できません。');
 });

@@ -239,6 +239,44 @@ function Gauges(locale: Locale) {
     </details>`;
 }
 
+/** The gauges some rulesets lack, whose plays those rulesets do not score (`findReplayNotSimulatedReason`). */
+function UnscoredGauges(locale: Locale) {
+  const ja = locale === 'ja';
+  const rows = [
+    ['EX-HARD / ASSIST EASY', 'LR2'],
+    ['DEATH / HAZARD', 'DX Mode'],
+    ['P-ATTACK / G-ATTACK', ja ? 'beatoraja・DX Mode' : 'beatoraja, DX Mode'],
+  ] as const;
+  return html`<details>
+    <summary class="text-foreground cursor-pointer font-medium">
+      ${ja ? '採点できないプレイ' : 'Plays a ruleset can’t score'}
+    </summary>
+    <p class="mt-2">
+      ${ja ? '選んだゲージがない判定ルールでは採点しません。ただし、コースの DEATH / HAZARD は DX Mode でも採点します。' : 'A ruleset can’t score a play if it lacks the gauge you chose. In courses, however, DX Mode scores DEATH / HAZARD too.'}
+    </p>
+    <table class="mt-2 w-full text-sm">
+      <thead>
+        <tr class="border-b">
+          <th scope="col" class="w-1/2 py-2 pe-3 text-start">${ja ? 'ゲージ' : 'Gauge'}</th>
+          <th scope="col" class="py-2 text-start">${ja ? '採点しない判定ルール' : 'Not scored under'}</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y">
+        ${rows.map(
+          ([gauge, rulesets]) =>
+            html`<tr>
+              <th scope="row" class="text-foreground py-2 pe-3 text-start font-medium">${gauge}</th>
+              <td class="py-2">${rulesets}</td>
+            </tr>`,
+        )}
+      </tbody>
+    </table>
+    <p class="mt-2">
+      ${ja ? '別の判定ルールのゲージを指定してプレイした場合は、どの判定ルールでも採点します。CUSTOM JUDGE を使ったプレイは beatoraja だけで採点します。' : 'If you picked a gauge from another ruleset, every ruleset scores the play with that gauge. Plays with CUSTOM JUDGE are scored only under beatoraja.'}
+    </p>
+  </details>`;
+}
+
 function Judgments(locale: Locale) {
   const ja = locale === 'ja';
   return html`<h3 class="text-foreground font-semibold">${ja ? '判定' : 'Judgments'}</h3>
@@ -417,7 +455,7 @@ function LongNotes(locale: Locale) {
         ${ja ? 'ロングノーツのモードについて' : 'Long note modes'}
       </summary>
       <p class="mt-2">
-        ${ja ? html`BMS では <code>#LNMODE</code>、bmson では <code>info.ln_type</code> でモードを指定できます。指定がない場合は LN として扱われます。プレイ時のオプションでモードを変更することもできます。` : html`BMS charts use <code>#LNMODE</code> and bmson charts use <code>info.ln_type</code> to set the mode. The default is LN. You can override the mode in the play options.`}
+        ${ja ? html`BMS では <code>#LNMODE</code>、bmson では <code>info.ln_type</code> でモードを指定できます。指定がない場合は LN として扱われます。プレイ時の Long Note Override でモードを変更することもできますが、ロングノーツの種類が変わったプレイはランキングに反映されません。` : html`BMS charts use <code>#LNMODE</code> and bmson charts use <code>info.ln_type</code> to set the mode. The default is LN. Long Note Override in the play options changes the mode, but plays with changed long notes are not ranked.`}
       </p>
     </details>`;
 }
@@ -448,6 +486,11 @@ const en: HelpContent = {
             <li>Under beatoraja rules, you can also earn PERFECT and MAX.</li>
             <li>Clearing with DEATH or DEATH corrected under LR2 rules earns CLEAR.</li>
             <li>Clearing with HAZARD under beatoraja rules earns FULL COMBO.</li>
+            <li>
+              With assists, LR2 caps the lamp at EASY CLEAR. beatoraja awards LIGHT ASSIST EASY or ASSIST EASY,
+              depending on the option, and DX Mode awards ASSIST EASY. LR2 sets no cap if D-BATTLE, SP TO DP or EXTRA
+              MODE is the only assist.
+            </li>
             <li>
               ASSIST EASY clears recorded before LIGHT ASSIST EASY became a separate lamp still appear as ASSIST EASY.
             </li>
@@ -487,18 +530,22 @@ const en: HelpContent = {
       id: 'rules',
       t: t,
       children: html`<p>
-          Scoreboard scores each play under three rulesets — LR2, beatoraja and DX Mode. Differences in judgment
-          windows, gauges and clear lamps can give the same play different results.
+          Scoreboard scores plays under three rulesets — LR2, beatoraja and DX Mode. Differences in judgment windows,
+          gauges and clear lamps can give the same play different results.
         </p>
         <p>
           Switch rulesets in the header to compare scores and rankings. Scoreboard remembers your choice for future
           visits.
         </p>
+        ${UnscoredGauges('en')}
         ${Terms({
           rows: [
             [t.rules.name(RULESET_LABELS.lr2!), 'Uses LR2 rules. FULL COMBO is the highest clear lamp.'],
             [t.rules.name(RULESET_LABELS.beatoraja!), 'Uses beatoraja rules. PERFECT and MAX rank above FULL COMBO.'],
-            [t.rules.name(RULESET_LABELS.dx!), 'Supports charge notes. FULL COMBO is the highest clear lamp.'],
+            [
+              t.rules.name(RULESET_LABELS.dx!),
+              'The judgment windows don’t change with the chart’s judgment rank. FULL COMBO is the highest clear lamp.',
+            ],
             [Tag({ children: t.score.selected }), 'The ruleset used for the scores and rankings you’re viewing.'],
             [Tag({ children: t.score.playedWith }), 'The ruleset you used when you played.'],
           ],
@@ -541,8 +588,8 @@ const en: HelpContent = {
       t: t,
       children: html`<p>Scoreboard recalculates your score from the key inputs recorded in your replay.</p>
         <p>
-          It judges the same play under three rulesets (LR2, beatoraja and DX Mode) and shows a separate result for
-          each.
+          It judges the same play under each of the three rulesets (LR2, beatoraja and DX Mode) that can score it and
+          shows a separate result for each.
         </p>
         <p>The verification level shows how closely Scoreboard could check the replay against the chart.</p>
         ${Terms({
@@ -652,6 +699,11 @@ const ja: HelpContent = {
             <li>beatoraja では PERFECT と MAX も獲得できます。</li>
             <li>LR2 の DEATH・DEATH corrected でのクリアは CLEAR として扱われます。</li>
             <li>beatoraja の HAZARD でのクリアは FULL COMBO として扱われます。</li>
+            <li>
+              アシストを使ってクリアした場合、LR2 のランプは EASY CLEAR が上限です。beatoraja ではオプションに応じて
+              LIGHT ASSIST EASY か ASSIST EASY、DX Mode では ASSIST EASY になります。LR2 の D-BATTLE・SP TO DP・EXTRA
+              MODE だけを使った場合、LR2 での上限はありません。
+            </li>
             <li>LIGHT ASSIST EASY が独立する前の ASSIST EASY でのクリアは、ASSIST EASY として表示されます。</li>
           </ul>
         </details>`,
@@ -687,6 +739,7 @@ const ja: HelpContent = {
         <p>
           ヘッダーから判定ルールを切り替えると、それぞれのスコアやランキングを比較できます。選択した判定ルールは次回以降も引き継がれます。
         </p>
+        ${UnscoredGauges('ja')}
         ${Terms({
           rows: [
             [
@@ -699,7 +752,7 @@ const ja: HelpContent = {
             ],
             [
               t.rules.name(RULESET_LABELS.dx!),
-              'チャージノートに対応した判定ルールです。最上位のクリアランプは FULL COMBO です。',
+              '判定幅が譜面の判定ランクで変わらない判定ルールです。最上位のクリアランプは FULL COMBO です。',
             ],
             [Tag({ children: t.score.selected }), '現在表示しているスコアやランキングに適用されている判定ルールです。'],
             [Tag({ children: t.score.playedWith }), '実際にプレイしたときに使用した判定ルールです。'],
@@ -742,7 +795,7 @@ const ja: HelpContent = {
       id: 'verification',
       t: t,
       children: html`<p>Scoreboard では、リプレイに記録されたキー入力をもとに、スコアを再計算しています。</p>
-        <p>同じプレイを LR2、beatoraja、DX Mode の3つの判定ルールで判定し、それぞれの結果を表示します。</p>
+        <p>同じプレイを LR2、beatoraja、DX Mode のうち、採点できる判定ルールで判定し、それぞれの結果を表示します。</p>
         <p>検証レベルは、リプレイと譜面の一致をどこまで確認できたかを表します。</p>
         ${Terms({
           rows: [

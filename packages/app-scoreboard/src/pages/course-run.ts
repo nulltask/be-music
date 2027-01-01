@@ -3,6 +3,7 @@ import { avatarURL } from '../avatars.ts';
 import { courseCardURL } from '../cards.ts';
 import { openDatabase } from '../db/client.ts';
 import { loadCourseDetail } from '../courses/detail.ts';
+import { listUnscoredRulesets } from '../unscored.ts';
 import { toPlayInfo } from '../play-info.ts';
 import { CourseStagesList } from './components/course-lists.ts';
 import { Details } from './components/cards.ts';
@@ -157,6 +158,7 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
           }${CalculatedScoreNote(messages)}${ResultCards(
             {
               results: found.results,
+              unscored: listUnscoredRulesets({ ...run, course: true }, found.results),
               stageCount: course.stages.length,
               playedRuleset: run.playedRuleset,
               displayRuleset: ruleset,

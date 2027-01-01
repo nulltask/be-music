@@ -935,6 +935,12 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.simulateReplayRulesets(largeReplay(fixtures));
     },
   });
+  define('player-engine.replay.definesGauge', {
+    run: () => {
+      replayAPI.definesGauge('lr2', 'EX-HARD', false);
+      replayAPI.definesGauge('dx', 'beatoraja:DEATH', false);
+    },
+  });
   define('player-engine.replay.findReplayNotSimulatedReason', {
     run: () => {
       replayAPI.findReplayNotSimulatedReason(BENCH_REPLAY, 'beatoraja');

@@ -166,7 +166,9 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   define, or CUSTOM JUDGE outside beatoraja) stores no figures and is answered in `notSimulated`
   with the reason. A play that ended where its gauge emptied is judged under another ruleset only up to that point; if
   that ruleset's gauge would have survived, its figures are stored with `outcome: 'truncated'` and, like an unranked
-  play, move no personal best and stay out of the rankings and lists. Courses follow the same rules.
+  play, move no personal best and stay out of the rankings and lists. Courses follow the same rules. The page of a play
+  or a course run keeps a card for a ruleset without figures and says why, read from the stored gauge and assist flags
+  since the reason is not stored (`src/unscored.ts`), and marks truncated figures as unranked.
 - **Gauges** map across rulesets as the replay already does (`GROOVE` is beatoraja's `NORMAL`, `DEATH` its
   `HAZARD`, and so on).
 - **Assists** are classified by their option's source (`classifyReplayAssists`, [Assist and record policy](./play-options.md#assist-and-record-policy)) and stored with their flags.
