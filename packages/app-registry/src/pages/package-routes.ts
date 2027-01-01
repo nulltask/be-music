@@ -39,6 +39,7 @@ import {
   generationOf,
   idParam,
   localeOf,
+  listFrame,
   page,
   parse,
   seeOther,
@@ -117,7 +118,7 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     const items = await packageRowItems(c, result.items);
     return page(
       c,
-      frame,
+      listFrame(c, frame, '/packages', browseText(frame.locale).packagesLead),
       packageText(frame.locale).packages,
       packageListBody(frame.locale, {
         ...listState(c, result.nextCursor),

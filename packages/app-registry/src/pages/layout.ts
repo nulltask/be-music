@@ -25,6 +25,7 @@ import { publisherPath } from '../browse/browse.ts';
 import { breadcrumbs, type Crumb } from './breadcrumbs.ts';
 import { browseText } from './browse-text.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
+import { pageMetaTags, type PublicPageMeta } from './link-preview.ts';
 import { WAITING_RING_CLASS } from './waiting-status.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
@@ -56,6 +57,8 @@ export interface PageFrame {
   refreshSeconds?: number;
   /** A difficulty table's header URL, which `<meta name="bmstable">` names for the tools that read tables. */
   bmstable?: string;
+  /** What a public page tells search engines and link previews; without it the page stays out of search engines. */
+  publicMeta?: PublicPageMeta;
 }
 
 /**
@@ -455,13 +458,14 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
   const authorSection = authorSectionOf(pathname);
   const pt = publisherText(frame.locale);
   const myPage = myPagePath(frame);
+  const fullTitle = title === t.service ? title : `${title} · ${t.service}`;
   return renderHTML(
     html`<!doctype html>
       <html lang=${frame.locale} class="scroll-pt-40">
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
-          <meta name="robots" content="noindex" />
+          ${pageMetaTags(frame.publicMeta, fullTitle, frame.locale, frame.requestURL)}
           ${
             frame.refreshSeconds === undefined
               ? nothing
@@ -473,7 +477,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
                   )
           }
           ${frame.bmstable === undefined ? nothing : html`<meta name="bmstable" content=${frame.bmstable} />`}
-          <title>${title === t.service ? title : `${title} · ${t.service}`}</title>
+          <title>${fullTitle}</title>
           <link rel="stylesheet" href=${SERVICE_STYLESHEET_PATH} />
           ${frame.embedScript === undefined ? nothing : html`<script src=${frame.embedScript} defer></script>`}
           ${frame.clientScript === undefined ? nothing : html`<script src=${frame.clientScript} defer></script>`}
