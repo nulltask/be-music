@@ -7,6 +7,8 @@ import {
   createDraft,
   draftConfigSchema,
   draftView,
+  FINAL_DRAFT_STATES,
+  JOB_HELD_DRAFT_STATES,
   loadDraftFor,
   updateDraftConfig,
   type DraftConfig,
@@ -31,7 +33,8 @@ import { earlierRevisions, listMyTracks } from '../drafts/tracks.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES, termsVersionOf } from '../drafts/rights.ts';
 import { setDraftArchived } from '../drafts/archive.ts';
 import { deleteDraft } from '../drafts/delete.ts';
-import { abortUploadSession, listDraftUploads, loadUploadSession } from '../drafts/uploads.ts';
+import { listDraftUploads, removeUploads } from '../drafts/uploads.ts';
+import { carryFiles, updateChanges } from '../drafts/update-files.ts';
 import { Problem } from '../http/problem.ts';
 import { scoreboardOrigin } from '../http/scoreboard-origin.ts';
 import { sameWork } from '../scoreboard/chartsets.ts';
@@ -132,13 +135,17 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
     const draftId = idParam(c);
     const form = await c.req.formData();
     const ids = form.getAll('upload').filter((id): id is string => typeof id === 'string' && UUID.test(id));
-    for (const id of ids) {
-      // Only this draft's files: an id from another draft is no such file here.
-      const upload = await loadUploadSession(c, author.actor, id);
-      if (upload.draftId !== draftId) throw new Problem(404, 'not-found', 'No such page.');
-      await abortUploadSession(c, author.actor, id);
-    }
+    if (ids.length > 0) await removeUploads(c, author.actor, draftId, ids);
     return seeOther(c, `/drafts/${draftId}?notice=saved`);
+  });
+
+  // An update started before files were carried over, or whose files were cleaned up, takes them on request.
+  pages.post('/drafts/:id/files/carry', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const { draft } = await loadDraftFor(c, author.actor, idParam(c));
+    await carryFiles(c, author.actor, draft);
+    return seeOther(c, `/drafts/${draft.id}`);
   });
 
   pages.post('/drafts/:id/delete', async (c) => {
@@ -174,7 +181,7 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
     if (draft.state !== 'PUBLISHED' || draft.distributionId === null) {
       throw new Problem(409, 'invalid-state', 'Only a published registration can be updated.');
     }
-    // The information and the rights settings carry over; the rights are declared again under the current terms.
+    // The information, the rights settings and the files carry over; the rights are declared again under the current terms.
     const { track, rights } = JSON.parse(draft.configJSON) as DraftConfig;
     const next = await createDraft(
       c,
@@ -187,6 +194,7 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
       draft.addOnReleaseId,
       { resumeUpdate: true },
     );
+    await carryFiles(c, author.actor, (await loadDraftFor(c, author.actor, next.id)).draft);
     return seeOther(c, `/drafts/${next.id}`);
   });
 }
@@ -266,7 +274,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   const trackId = draft.addOnReleaseId === null ? await trackOfDistribution(c, draft.distributionId) : null;
   // Tracks of the same work, as the Scoreboard files the charts: only a main registration names its track. Asked
   // alongside the add-on policy, so a slow Scoreboard adds no wait of its own.
-  const [earlier, updateId, trackAddOnPolicy, permissions, work] = await Promise.all([
+  const [earlier, updateId, trackAddOnPolicy, permissions, work, changes] = await Promise.all([
     release && draft.distributionId ? earlierRevisions(c, draft.distributionId, release.revision) : [],
     release?.state === 'published' && draft.distributionId
       ? activeUpdateId(c, publisher.id, draft.distributionId)
@@ -280,6 +288,9 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
           report.charts.map((chart) => chart.chartFingerprint),
           trackId,
         ),
+    draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) || JOB_HELD_DRAFT_STATES.has(draft.state)
+      ? undefined
+      : updateChanges(c, draft, report),
   ]);
   return {
     draft: view,
@@ -302,6 +313,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     prepared,
     release,
     ...(permissions === undefined ? {} : { permissions }),
+    ...(changes === undefined ? {} : { changes }),
     earlier,
     ...(share === undefined ? {} : { share }),
     ...(trackAddOnPolicy === null ? {} : { trackAddOnPolicy }),
