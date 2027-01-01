@@ -10,6 +10,7 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import type { PackageDraftView, PackageView } from '../packages/packages.ts';
 import type { MyPackage, MyPackagePage, ReleaseSummary } from '../packages/listing.ts';
 import type { PackageDraftSummary } from '../drafts/list.ts';
+import { draftName } from './draft-name.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import { browseText } from './browse-text.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
@@ -354,6 +355,7 @@ function uploadEntryDialog(t: PackageText, input: PackageEditInput) {
 function uploadsList(t: PackageText, input: PackageEditInput) {
   const { package: pkg, uploads } = input;
   const edit = `/packages/${pkg.id}/edit`;
+  const names = pageText(input.locale);
   // The Registry moves these on by itself; an upload moves on only while its page sends the files.
   const carried = (upload: PackageDraftSummary) =>
     JOB_HELD_DRAFT_STATES.has(upload.state) || upload.publishing === true;
@@ -380,7 +382,7 @@ function uploadsList(t: PackageText, input: PackageEditInput) {
               ${uploads.map(
                 (upload) =>
                   html`<li class="flex flex-wrap items-center gap-2">
-                    ${entityLink('track', `/drafts/${upload.id}`, upload.title ?? t.untitled)}
+                    ${entityLink('track', `/drafts/${upload.id}`, draftName(names, upload))}
                     <span class="badge" data-variant="secondary">${input.draftStates[upload.state]}</span>
                     ${
                       upload.state === 'UPLOADING' || carried(upload)
