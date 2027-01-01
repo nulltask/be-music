@@ -2,11 +2,20 @@ import { html, nothing } from '@be-music/service-web-theme/server';
 import { actionIcon } from './action-icon.ts';
 import type { BrowseText } from './browse-text.ts';
 
-/** A list page's URL with its search and cursor; an empty search and the first page add nothing. */
-export function listHref(path: string, q: string | undefined, cursor?: string | null): string {
+/**
+ * A list page's URL with its search and cursor; an empty search and the first page add nothing. `more` are the list's
+ * own parameters.
+ */
+export function listHref(
+  path: string,
+  q: string | undefined,
+  cursor?: string | null,
+  more: Readonly<Record<string, string>> = {},
+): string {
   const params = new URLSearchParams();
   if (q !== undefined && q.trim() !== '') params.set('q', q.trim());
   if (cursor) params.set('cursor', cursor);
+  for (const [name, value] of Object.entries(more)) params.set(name, value);
   const query = params.toString();
   return query === '' ? path : `${path}?${query}`;
 }
@@ -25,6 +34,8 @@ export interface PagedList extends ListState {
   page: number;
   pages: number;
   previousCursor: string | null;
+  /** The list's own parameters, which each page keeps. */
+  more?: Readonly<Record<string, string>>;
 }
 
 /** The lists with a pager, and the text that names it. */
@@ -57,7 +68,7 @@ export function listPagination(t: BrowseText, input: PagedList, path: PagedPath)
           class="btn"
           data-size="sm"
           data-variant="outline"
-          href=${listHref(path, input.q, cursor)}
+          href=${listHref(path, input.q, cursor, input.more)}
           rel=${next ? 'next' : first ? 'first' : 'prev'}
           >${content}</a
         >`;

@@ -1,5 +1,16 @@
 # @be-music/app-scoreboard
 
+## 0.10.0
+
+### Minor Changes
+
+- be67f3a: Link a chart to its ranking on BMS-IR in the related links, when a play reported the chart file's MD5.
+
+### Patch Changes
+
+- 55e503e: Keep About, Help and GitHub together and give the ranking reset notice its own row in the footer.
+- Updated dependencies: `@be-music/service-web-theme@0.9.0`
+
 ## 0.9.2
 
 ### Patch Changes

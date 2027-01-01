@@ -620,10 +620,6 @@ function accountsDocument(
   const locale = input.locale ?? 'en';
   const t = TEXT[locale];
   const home = input.apps?.dashboard ?? '/dashboard';
-  const donate =
-    input.showDonateLink && input.apps?.donate
-      ? html`<a class=${LINK_CLASS} href=${new URL('/api/auth/sign-in', input.apps.donate).href}>${t.donate}</a>`
-      : nothing;
   const services = {
     hostname: requestHostname(input.requestURL),
     // Accounts runs in the Dashboard Worker; the other services are its OIDC clients (`OIDC_CLIENTS`).
@@ -637,7 +633,12 @@ function accountsDocument(
   const footer = serviceFooterTemplate({
     ...services,
     navLabel: t.services,
-    siteHTML: input.showDonateLink && input.apps?.donate ? renderHTML(donate) : undefined,
+    siteLinks: [
+      { href: '/', label: locale === 'ja' ? 'Be-Music について' : 'About Be-Music' },
+      ...(input.showDonateLink && input.apps?.donate
+        ? [{ href: new URL('/api/auth/sign-in', input.apps.donate).href, label: t.donate }]
+        : []),
+    ],
     buildInfo: input.buildInfo,
     locale,
   });

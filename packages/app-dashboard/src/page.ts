@@ -11,7 +11,6 @@ import {
   resolveLocale,
   SERVICE_STYLESHEET_PATH,
   SERVICE_LABELS,
-  SERVICE_FOOTER_LINK_CLASS,
   configuredServiceOrigins,
   serviceOrigins,
   serviceSite,
@@ -162,10 +161,6 @@ export function renderDashboard(input: {
   const t = TEXT[input.locale];
   const links = input.links ?? { ...serviceLinks(input.hostname), donate: `https://donate.${input.hostname}/` };
   const registry = links.registry ?? registryLink(input.hostname);
-  const donate = input.showDonateLink
-    ? html` ·
-        <a class=${SERVICE_FOOTER_LINK_CLASS} href=${links.donate}>${input.locale === 'ja' ? '寄付' : 'Donate'}</a>`
-    : nothing;
   const services = {
     current: 'dashboard' as const,
     hostname: input.hostname,
@@ -180,11 +175,10 @@ export function renderDashboard(input: {
   const footer = serviceFooterTemplate({
     ...services,
     navLabel: input.locale === 'ja' ? 'サービス' : 'Services',
-    siteHTML: renderHTML(
-      html`<a class=${SERVICE_FOOTER_LINK_CLASS} href="/"
-          >${input.locale === 'ja' ? 'Be-Music について' : 'About Be-Music'}</a
-        >${donate}`,
-    ),
+    siteLinks: [
+      { href: '/', label: input.locale === 'ja' ? 'Be-Music について' : 'About Be-Music' },
+      ...(input.showDonateLink ? [{ href: links.donate, label: input.locale === 'ja' ? '寄付' : 'Donate' }] : []),
+    ],
     buildInfo: input.buildInfo,
     locale: input.locale,
   });

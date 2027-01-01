@@ -110,7 +110,7 @@ export class PlayerShell {
     const { shell } = this.elements;
     shell.classList.toggle('in-gameplay', inGameplay);
     if (inGameplay) shell.classList.add('played');
-    for (const element of shell.querySelectorAll<HTMLElement>('.player-service-header, .service-page-footer')) {
+    for (const element of shell.querySelectorAll<HTMLElement>('.player-service-header')) {
       element.inert = inGameplay;
     }
     // A skin with its own search box hides the field at the foot of the screen; the box opens it in place.
@@ -166,7 +166,7 @@ export class PlayerShell {
     });
     // A phone gives the stage the whole screen on the first tap: the browser bars eat a large share of a landscape
     // phone's height, and the stage is fitted to that height. The play surface (`#main`) goes fullscreen. It holds the
-    // Options dialog, and the site header and the site footer sit outside it. iPhone Safari has no element fullscreen
+    // Options dialog, and the site header sits outside it. iPhone Safari has no element fullscreen
     // and simply stays windowed.
     stage.addEventListener('click', () => {
       if (phoneTap.tap()) void enterTouchFullscreen(playerFullscreenElement(document));

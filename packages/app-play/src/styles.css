@@ -62,14 +62,8 @@ textarea {
   pointer-events: none;
   transition-delay: 0s, 0s, 200ms;
 }
-.shell.in-gameplay .service-page-footer {
-  transform: translateY(100%);
-  opacity: 0;
-  pointer-events: none;
-}
 @media (prefers-reduced-motion: reduce) {
-  .shell .player-service-header,
-  .shell .service-page-footer {
+  .shell .player-service-header {
     transition: none;
   }
 }
@@ -813,7 +807,6 @@ textarea {
   overflow: auto;
 }
 .quick-options-dock[hidden],
-/* The start screen, before any chart is loaded, keeps the page footer there instead. */
 .shell.no-chart .quick-options-dock {
   display: none;
 }
@@ -934,8 +927,8 @@ textarea {
  * Fullscreen target is `#main` (not the canvas, and not `.shell`) so Pixi's
  * `resizeTo: #stage` still sees a 100%-of-viewport container after
  * the browser chrome disappears, and so the floating debug / help /
- * search overlays stay reachable. The site header and the site footer
- * sit outside `#main`, so fullscreen leaves them on the page. The
+ * search overlays stay reachable. The site header
+ * sits outside `#main`, so fullscreen leaves it on the page. The
  * Options dialog and its fullscreen button (`.options-open`) sit inside
  * `#main` for that reason. The background fill covers Safari's brief unstyled
  * flash as the element is promoted.
@@ -1894,6 +1887,42 @@ textarea {
   padding-right: 8px;
 }
 
+.help-dialog .help-service-footer {
+  display: grid;
+  width: 100%;
+  flex: none;
+  gap: 0.375rem;
+  padding: 0.75rem 0 0;
+}
+.help-service-footer > div {
+  justify-content: center;
+  text-align: center;
+}
+.help-service-footer nav {
+  justify-content: center;
+  font-size: 0.8125rem;
+}
+@media (max-width: 30rem) {
+  .help-dialog > div {
+    padding-inline: 1rem;
+    gap: 1rem;
+  }
+  .help-service-footer nav {
+    column-gap: 0.625rem;
+    font-size: 0.75rem;
+  }
+}
+@media (max-height: 32rem) {
+  .help-dialog > div {
+    height: calc(100dvh - 1rem);
+    gap: 0.75rem;
+    padding-block: 1rem;
+  }
+  .help-tabs {
+    min-height: 8rem;
+  }
+}
+
 .help-section-title {
   margin: 0 0 8px;
   font-size: 11px;
@@ -1907,7 +1936,37 @@ textarea {
   margin-top: 18px;
 }
 
+.help-shortcuts {
+  width: 100%;
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #d2d9e4;
+}
+.help-shortcuts :is(th, td) {
+  padding: 6px 4px;
+  border-bottom: 1px solid rgb(151 163 179 / 0.18);
+  text-align: left;
+}
+.help-shortcuts td {
+  text-wrap: balance;
+}
+.help-shortcuts tbody th {
+  white-space: nowrap;
+  font-weight: normal;
+}
+.help-details {
+  margin-top: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.help-details > summary {
+  cursor: pointer;
+  padding-block: 5px;
+  font-weight: 600;
+}
 .help-list {
+  overflow-wrap: anywhere;
   margin: 0;
   padding-left: 18px;
   display: flex;
@@ -3076,16 +3135,6 @@ html.touch-first .search-input.search-inline:focus {
   cursor: default;
 }
 
-.service-build-footer {
-  color: #94a3b8;
-  text-align: center;
-  font-size: 11px;
-  line-height: 1.6;
-}
-.service-build-footer code {
-  font: inherit;
-}
-
 /*
  * Icon-only buttons name themselves in a black tooltip that points at the button. The
  * Options dialog's help (`.options-help-tip`) draws the same bubble from these colours.
@@ -3112,25 +3161,6 @@ html.touch-first .search-input.search-inline:focus {
 [data-tooltip][data-side='bottom']::after {
   border-top: 1px solid var(--player-tooltip-border);
   border-left: 1px solid var(--player-tooltip-border);
-}
-
-/* The page footer is the start screen only, so it stays off the skin's playfield. */
-.service-page-footer {
-  transform: translateY(0);
-  opacity: 1;
-  transition:
-    transform 200ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 200ms ease-out;
-  flex: none;
-  background: color-mix(in oklch, var(--background) 92%, transparent);
-}
-.shell:not(.no-chart) .service-page-footer {
-  display: none;
-}
-@media (max-height: 480px) {
-  .shell.no-chart .service-page-footer {
-    display: none;
-  }
 }
 
 /* A DOM skin owns a real search input; remove the Canvas overlay from focus and accessibility as well. */

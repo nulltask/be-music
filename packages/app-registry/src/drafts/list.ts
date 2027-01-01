@@ -13,6 +13,8 @@ export interface DraftSummary {
   /** Sent to be published, which waits for a moderator's decision. */
   held?: boolean;
   title: string | null;
+  artist?: string;
+  genre?: string;
   updatedAt: string;
 }
 

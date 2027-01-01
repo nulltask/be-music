@@ -30,12 +30,14 @@ const BY_SHA256: ReadonlyArray<{ name: string; url: (sha256: string) => string }
 const BY_MD5: ReadonlyArray<{ name: string; url: (md5: string) => string }> = [
   // A read-only archive of LR2IR's rankings. The original (dream-pro.info) has closed, so the archive is the only link.
   { name: 'LR2IR Archive', url: (md5) => `https://lr2ir.com/charts/${md5}` },
+  // An independent, LR2IR-compatible ranking that takes scores from LR2 and the beatoraja family.
+  { name: 'BMS-IR', url: (md5) => `https://bms-ir.org/new/song?songmd5=${md5}` },
 ];
 
 /**
  * Links to the chart on other sites, one set per known file (one chart fingerprint can cover several files: re-saves,
  * re-encodes). Mocha-Repository, MinIR and BMS Search look a chart up by the file's SHA-256, the LR2IR archive
- * (lr2ir.com) by its MD5. Malformed hashes are skipped. When no hash is known at all, BMS
+ * (lr2ir.com) and BMS-IR by its MD5. Malformed hashes are skipped. When no hash is known at all, BMS
  * Search still gets a search for the title. `files` pairs each MD5 with the SHA-256 of the same file (from the plays),
  * so a file's links can be shown together.
  */

@@ -511,8 +511,8 @@ Scoreboard Worker の Hono のルートは D1 を直接読み、`@be-music/servi
 プレイ自体のルールセットは「played with」として併記します。切り替えは専用の URL（`/ruleset/:id?next=…`。
 戻り先は Scoreboard のページに限る）で行うので、ページの URL を共有しても、開いた人の設定は変わりません。ページが
 Cookie に依存するので、`Cache-Control: private, max-age=0` を返します。譜面のページには、既知のファイルごとに、BMS Search 自身が使う形式で他のサイトへのリンクを置きます。ファイルの
-SHA-256 で Mocha-Repository、MinIR、BMS Search（`/patterns/{sha256}`）を、プレイが MD5 を報告していれば MD5 で LR2IR Archive（`lr2ir.com`）を
-引きます。LR2IR の本家は閉鎖したので、リンク先はアーカイブだけです。ハッシュが 1 つも分からない譜面には、BMS Search での曲名検索を置きます。
+SHA-256 で Mocha-Repository、MinIR、BMS Search（`/patterns/{sha256}`）を、プレイが MD5 を報告していれば MD5 で LR2IR Archive（`lr2ir.com`）と
+BMS-IR（`bms-ir.org`。形式は本家のページのリンクと同じ）を引きます。LR2IR の本家は閉鎖したので、本家へのリンクは置きません。ハッシュが 1 つも分からない譜面には、BMS Search での曲名検索を置きます。
 
 ブラウザー側の動作は、htmx 4 を同梱した 1 つのクライアントスクリプト（`client/main.ts`）が担います。フィルターのスイッチ、譜面のページのファイル選択、ルールセットのメニューは通常のリンクのままで、htmx が同じページを取得し、`<main>` とヘッダーだけを表示中のページへモーフィングで差し替えます（`src/pages/partial-swap.ts`）。スクロール位置、フォーカス、開いているポップオーバーは保たれ、フィルターの URL は履歴に積みます（ルールセットの切り替えは積みません）。サインアウト、プレイの非表示、プロフィールの保存も、再読み込みせずに同じ方法でページを更新します。スクリプトがなければ、リンクは従来どおりページを移動します。
 

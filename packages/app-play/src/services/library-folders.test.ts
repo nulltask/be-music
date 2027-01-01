@@ -14,6 +14,7 @@ import {
   composeLibraryFolders,
   linkContextPath,
   linkedReleaseChart,
+  linkedReleaseRecentCharts,
   REGISTRY_COURSE_LABELS,
   sourceFolders,
   SourceDirectory,
@@ -369,6 +370,24 @@ describe('linkedReleaseChart with a chart ID', () => {
     expect(linkedReleaseChart([a, b], { release, sourceIds: new Set(['s']) }, none, 'gone')).toBeUndefined();
     expect(linkedReleaseChart([a], { release, sourceIds: new Set(['s']) }, none, 'c2')).toBeUndefined();
     expect(linkedReleaseChart([a, b], { release, sourceIds: new Set(['s']) }, none)).toBe(a);
+  });
+
+  test('Recent notes the whole release, the opened chart first, unless the library lists it all', () => {
+    const loaded = { release, sourceIds: new Set(['s']) };
+    expect(linkedReleaseRecentCharts(b, [a, b], loaded, none)).toEqual([b, a]);
+    expect(linkedReleaseRecentCharts(a, [a, b], loaded, none)).toEqual([a, b]);
+    const rows = new Map([
+      ['R/a.bms', chart('registry:a', 'R')],
+      ['R/b.bms', chart('registry:b', 'R')],
+    ]);
+    const rowB = rows.get('R/b.bms')!;
+    const all = { listedRowOf: ({ chartPath }: { chartPath: string }) => rows.get(chartPath) };
+    expect(linkedReleaseRecentCharts(rowB, [...rows.values()], loaded, all)).toEqual([rowB]);
+    // A library that holds one chart of it does not show the others, so Recent lists them together.
+    const one = {
+      listedRowOf: ({ chartPath }: { chartPath: string }) => (chartPath === 'R/b.bms' ? rowB : undefined),
+    };
+    expect(linkedReleaseRecentCharts(rowB, [a, rowB], loaded, one)).toEqual([rowB, a]);
   });
 });
 

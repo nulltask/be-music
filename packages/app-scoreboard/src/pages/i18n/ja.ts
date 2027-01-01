@@ -140,15 +140,11 @@ export const ja: Messages = {
   },
 
   footer: {
-    label: 'Scoreboard について',
     about: 'このサイトについて',
     help: 'ヘルプ',
-    api: 'API',
-    apiTitle: '新しいタブで開きます',
     github: 'GitHub',
     githubTitle: 'GitHub を開きます',
     beta: '現在はパブリックベータのため、スコアの計算方法の変更など、やむを得ない事情により、ランキングや登録データをリセットする場合があります。',
-    copyright: '© 2026 Be-Music Dev Team · MIT License',
   },
   help: {
     more: 'ヘルプで詳しく',

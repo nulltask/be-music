@@ -1,5 +1,17 @@
 # @be-music/app-registry
 
+## 0.4.0
+
+### Minor Changes
+
+- d028234: Make **Manage tracks** work for many tracks by different artists: select several tracks and change their visibility together, see each track's artist and genre, and search by title, artist or genre. Tracks that were taken down are hidden until you ask for them.
+
+### Patch Changes
+
+- 55e503e: Link to the author guide and upload terms from the footer on every Registry page.
+- 9456079: Stop registering the files macOS writes beside real ones as tracks of their own. A folder or ZIP from a Mac can hold `._name.bms`, `._name.wav` or a `__MACOSX` folder, and each `._name.bms` passed for a chart. The upload now leaves these files out, in folders, ZIPs and ZIPs inside them, and the check no longer reads one sent through the API as a chart.
+- Updated dependencies: `@be-music/service-web-theme@0.9.0`
+
 ## 0.3.0
 
 ### Minor Changes

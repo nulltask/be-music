@@ -1,5 +1,13 @@
 # @be-music/app-play
 
+## 0.21.2
+
+### Patch Changes
+
+- 0914b99: The Help dialog keeps service links, copyright and build information available after loading a chart. Links in Help open in a new tab to preserve the current play session. The start screen no longer shows a footer. Help now explains how to play tracks from Registry, lists chart selection shortcuts and groups advanced controls by skin. The Controls tab covers both keyboard and gamepad input.
+- f7af953: List every chart of a release opened from the Registry's Play link. Only the chart the link opened on was listed in Recent, so a release outside the library showed one chart and its other charts could not be picked. Recent now lists them all, the opened one first.
+- Updated dependencies: `@be-music/service-web-theme@0.9.0`
+
 ## 0.21.1
 
 ### Patch Changes

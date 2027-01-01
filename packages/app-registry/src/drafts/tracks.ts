@@ -4,6 +4,7 @@ import type { Actor, AppContext } from '../context.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import type { DraftState, ReleaseState, ReleaseVisibility } from '../db/schema.ts';
 import { pageInfo, parseListCursor, type ListCursor, type PageInfo } from '../http/list-page.ts';
+import { trackSearchText } from '../releases/stamp.ts';
 
 /** Tracks one page of the author's list shows at most; the newest first. */
 export const TRACKS_PER_PAGE = 200;
@@ -18,6 +19,7 @@ export const draftStopped = (state: DraftState) => (STOPPED_DRAFT_STATES as read
 export interface MyTrack {
   /** The latest Release, with the draft it came from; none before the first is registered. */
   latest?: {
+    releaseId: string;
     draft: DraftSummary;
     revision: number;
     visibility: ReleaseVisibility;
@@ -31,19 +33,26 @@ export interface MyTrack {
 /** One page of the author's tracks. */
 export interface MyTrackPage extends PageInfo {
   tracks: MyTrack[];
+  /** The tracks whose every Release was taken down, of those the search finds, whether the list shows them or not. */
+  takenDown: number;
 }
 
 /**
  * The drafts the Account (?1) may author for its Publishers, or for one (?2), without the archived ones; and the tracks
- * they make. The drafts of one Distribution are one track; a draft with none yet is a track of its own.
+ * they make. The drafts of one Distribution are one track; a draft with none yet is a track of its own. A track that has
+ * nothing left but Releases that were taken down is left out unless ?3 is 1. ?4 is a JSON list of the tracks to choose
+ * from, or null for all.
  */
 const MY_TRACKS = `with mine as (
-    select d.id, d.created_at, coalesce(d.distribution_id, d.id) as track_key
+    select d.id, d.created_at, d.state, coalesce(d.distribution_id, d.id) as track_key
     from drafts d join publishers p on p.id = d.publisher_id
     where p.status = 'active' and d.archived_at is null and (?2 is null or d.publisher_id = ?2) and (
       exists (select 1 from artists a where a.publisher_id = d.publisher_id and a.account_sub = ?1)
       or exists (select 1 from team_members m where m.team_id = d.publisher_id and m.account_sub = ?1))
-  ), tracks as (select track_key, max(created_at) as created_at from mine group by track_key)`;
+  ), found as (
+    select track_key, max(created_at) as created_at, max(state <> 'YANKED') as standing from mine
+    where ?4 is null or track_key in (select value from json_each(?4)) group by track_key
+  ), tracks as (select track_key, created_at from found where standing or ?3 = 1)`;
 
 /**
  * The drafts of the tracks in `page` that a row shows, in `order`: each track's latest Release and the drafts that are
@@ -51,17 +60,17 @@ const MY_TRACKS = `with mine as (
  * `main.tracks` is the table, which the `tracks` of `MY_TRACKS` hides.
  */
 const trackRows = (order: string) => `ranked as (
-    select mine.id, mine.track_key, page.created_at as track_created_at, r.revision, r.visibility,
+    select mine.id, mine.track_key, page.created_at as track_created_at, r.id as release_id, r.revision, r.visibility,
       r.state as release_state, r.held_at,
       row_number() over (partition by mine.track_key, r.id is null order by r.revision desc) as place
     from page join mine on mine.track_key = page.track_key left join releases r on r.draft_id = mine.id
   )
   select ranked.*, d.state, d.generation, d.add_on_release_id, d.config_json, d.updated_at, d.publisher_id,
     p.kind, p.slug, p.display_name,
-    (select t.title from distributions ds join main.tracks t on t.id = ds.track_id where ds.id = d.distribution_id)
-      as published_title
+    t.title as published_title, t.artist as published_artist, t.genre as published_genre
   from ranked join page on page.track_key = ranked.track_key join drafts d on d.id = ranked.id
     join publishers p on p.id = d.publisher_id
+    left join distributions ds on ds.id = d.distribution_id left join main.tracks t on t.id = ds.track_id
   where ranked.revision is null or ranked.place = 1
   order by ${order}, ranked.track_key desc, d.updated_at desc, d.id desc`;
 
@@ -73,12 +82,30 @@ type TrackDraftRow = Row<
   Row<'publishers', 'kind' | 'slug' | 'display_name'> & {
     track_key: string;
     track_created_at: number;
+    release_id: Cell<'releases', 'id'> | null;
     revision: Cell<'releases', 'revision'> | null;
     visibility: Cell<'releases', 'visibility'>;
     release_state: Cell<'releases', 'state'>;
     held_at: Cell<'releases', 'held_at'>;
-    published_title: Cell<'tracks', 'title'> | null;
+  } & PublishedNames;
+
+/** What a draft's track is published under; null before its first Release. */
+interface PublishedNames {
+  published_title: Cell<'tracks', 'title'> | null;
+  published_artist: Cell<'tracks', 'artist'> | null;
+  published_genre: Cell<'tracks', 'genre'>;
+}
+
+/** What a draft calls its track, or what the track is published under where the draft does not say. */
+function namesOf(track: StoredDraftConfig['track'], row: PublishedNames) {
+  const artist = track?.artist ?? row.published_artist;
+  const genre = track?.genre ?? row.published_genre;
+  return {
+    title: track?.title ?? row.published_title,
+    ...(artist ? { artist } : {}),
+    ...(genre ? { genre } : {}),
   };
+}
 
 function draftSummary(row: TrackDraftRow): DraftSummary {
   const { track, publication } = JSON.parse(row.config_json) as StoredDraftConfig;
@@ -87,7 +114,7 @@ function draftSummary(row: TrackDraftRow): DraftSummary {
     publisher: { id: row.publisher_id, kind: row.kind, slug: row.slug, displayName: row.display_name },
     state: row.state,
     generation: row.generation,
-    title: track?.title ?? row.published_title,
+    ...namesOf(track, row),
     ...(row.add_on_release_id === null && isPublishing(row.state, row.generation, publication)
       ? { publishing: true }
       : {}),
@@ -116,34 +143,70 @@ function gatherTracks(rows: readonly TrackDraftRow[]): MyTrack[] {
     const track = tracks.get(row.track_key) ?? { drafts: [] };
     tracks.set(row.track_key, track);
     const draft = draftSummary(row);
-    if (row.revision === null) track.drafts.push(draft);
+    if (row.revision === null || row.release_id === null) track.drafts.push(draft);
     else {
-      const { revision, visibility, release_state: state } = row;
-      track.latest = { draft, revision, visibility, state, held: row.held_at !== null };
+      const { release_id: releaseId, revision, visibility, release_state: state } = row;
+      track.latest = { releaseId, draft, revision, visibility, state, held: row.held_at !== null };
     }
   }
   return [...tracks.values()];
 }
 
 /**
+ * The keys of the tracks whose row has `q` in its title, artist or genre, as JSON for `MY_TRACKS`. A draft keeps its
+ * names in its settings, which have no search text of their own, so they are compared here as the public search does.
+ */
+async function tracksNamed(db: D1Database, accountSub: string, publisherId: string | null, q: string): Promise<string> {
+  const { results } = await db
+    .prepare(
+      `${MY_TRACKS}, named as (
+         select mine.id, mine.track_key, row_number() over (
+           partition by mine.track_key order by r.revision desc, d.updated_at desc, d.id desc) as place
+         from mine join drafts d on d.id = mine.id left join releases r on r.draft_id = mine.id
+       )
+       select named.track_key, json_extract(d.config_json, '$.track') as track,
+         t.title as published_title, t.artist as published_artist, t.genre as published_genre
+       from named join drafts d on d.id = named.id
+         left join distributions ds on ds.id = d.distribution_id left join main.tracks t on t.id = ds.track_id
+       where named.place = 1`,
+    )
+    .bind(accountSub, publisherId, 1, null)
+    .all<PublishedNames & { track_key: string; track: string | null }>();
+  const matches = results.filter((row) => {
+    const names = namesOf(row.track === null ? undefined : (JSON.parse(row.track) as StoredDraftConfig['track']), row);
+    return trackSearchText({ artist: '', ...names, title: names.title ?? '' }).includes(q);
+  });
+  return JSON.stringify(matches.map((row) => row.track_key));
+}
+
+/**
  * The tracks the Account may author, one entry each whatever its revisions, the one with the newest draft first: the
  * page that `cursor` starts, or the first one. A cursor that nothing follows any more, as after the last track of the
- * last page was deleted, leads to the first page.
+ * last page was deleted, leads to the first page. `q` is looked for in the title, artist and genre. Tracks that were
+ * taken down are left out unless `takenDown` asks for them.
  */
 export async function listMyTracks(
   c: AppContext,
   actor: Actor,
-  options: { publisherId?: string | undefined; cursor?: string | undefined } = {},
+  options: {
+    publisherId?: string | undefined;
+    cursor?: string | undefined;
+    q?: string | undefined;
+    takenDown?: boolean | undefined;
+  } = {},
 ): Promise<MyTrackPage> {
   const db = c.env.DB;
   const after = parseListCursor(options.cursor);
-  const scope = [actor.sub, options.publisherId ?? null] as const;
+  const publisherId = options.publisherId ?? null;
+  const q = trackSearchText({ title: options.q ?? '', artist: '' });
+  const keys = q === '' ? null : await tracksNamed(db, actor.sub, publisherId, q);
+  const scope = [actor.sub, publisherId, options.takenDown === true ? 1 : 0, keys] as const;
   const from = [after?.time ?? null, after?.id ?? null] as const;
   const [listed, counted] = (await db.batch([
     db
       .prepare(
         `${MY_TRACKS}, page as (
-           select * from tracks where ?3 is null or (created_at, track_key) < (?3, ?4)
+           select * from tracks where ?5 is null or (created_at, track_key) < (?5, ?6)
            order by created_at desc, track_key desc limit ${TRACKS_PER_PAGE}
          ), ${trackRows('track_created_at desc')}`,
       )
@@ -152,18 +215,19 @@ export async function listMyTracks(
     db
       .prepare(
         `${MY_TRACKS} select count(*) as total,
-           count(*) filter (where ?3 is not null and (created_at, track_key) >= (?3, ?4)) as skipped from tracks`,
+           count(*) filter (where ?5 is not null and (created_at, track_key) >= (?5, ?6)) as skipped,
+           (select count(*) from found where not standing) as taken_down from tracks`,
       )
       .bind(...scope, ...from),
-  ])) as [D1Result<TrackDraftRow>, D1Result<{ total: number; skipped: number }>];
+  ])) as [D1Result<TrackDraftRow>, D1Result<{ total: number; skipped: number; taken_down: number }>];
   const tracks = gatherTracks(listed.results);
-  if (tracks.length === 0 && after !== undefined) return listMyTracks(c, actor, { publisherId: options.publisherId });
-  const { total, skipped } = counted.results[0] ?? { total: 0, skipped: 0 };
+  if (tracks.length === 0 && after !== undefined) return listMyTracks(c, actor, { ...options, cursor: undefined });
+  const { total, skipped, taken_down: takenDown } = counted.results[0] ?? { total: 0, skipped: 0, taken_down: 0 };
   const previous =
     skipped > TRACKS_PER_PAGE
       ? await db
           .prepare(
-            `${MY_TRACKS} select track_key as id, created_at as time from tracks where (created_at, track_key) >= (?3, ?4)
+            `${MY_TRACKS} select track_key as id, created_at as time from tracks where (created_at, track_key) >= (?5, ?6)
              order by created_at, track_key limit 1 offset ${TRACKS_PER_PAGE}`,
           )
           .bind(...scope, ...from)
@@ -172,6 +236,7 @@ export async function listMyTracks(
   const last = listed.results.at(-1);
   return {
     tracks,
+    takenDown,
     ...pageInfo({
       size: TRACKS_PER_PAGE,
       total,
@@ -194,7 +259,10 @@ export interface TrackOverview {
   recent: MyTrack[];
 }
 
-/** The last changed of all the Publisher's tracks (Studio's overview), those that stopped apart from the rest. */
+/**
+ * The last changed of all the Publisher's tracks (Studio's overview), those that stopped apart from the rest. Like the
+ * list, it leaves out those that were taken down.
+ */
 export async function trackOverview(
   c: AppContext,
   actor: Actor,
@@ -205,9 +273,10 @@ export async function trackOverview(
   const standing = `${MY_TRACKS}, standing as (
       select mine.track_key, max(mine.created_at) as created_at, max(d.updated_at) as updated_at,
         max(d.state in (${STOPPED_DRAFT_STATES.map((state) => `'${state}'`).join(', ')})) as stopped
-      from mine join drafts d on d.id = mine.id group by mine.track_key
+      from tracks join mine on mine.track_key = tracks.track_key join drafts d on d.id = mine.id
+      group by mine.track_key
     )`;
-  const scope = [actor.sub, publisherId] as const;
+  const scope = [actor.sub, publisherId, 0, null] as const;
   const [listed, counted] = (await db.batch([
     db
       .prepare(
@@ -215,7 +284,7 @@ export async function trackOverview(
            select * from (
              select *, row_number() over (partition by stopped order by updated_at desc, track_key desc) as pick
              from standing
-           ) where pick <= ?3
+           ) where pick <= ?5
          ), ${trackRows('page.updated_at desc')}`,
       )
       .bind(...scope, limit),

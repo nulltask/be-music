@@ -72,3 +72,12 @@ test("names the service once in a page's title", () => {
   expect(titleOf('楽曲')).toBe('楽曲 · Be-Music Registry');
   expect(titleOf('Be-Music Registry')).toBe('Be-Music Registry');
 });
+
+test.each(['en', 'ja'] as const)('links to the guide and upload terms in the %s footer', (locale) => {
+  const page = renderPage({ locale, requestURL: 'https://registry.be-music.app/' }, '', html``);
+  const footer = page.slice(page.lastIndexOf('<footer'));
+  expect(footer).toContain(`href="/guide">${locale === 'ja' ? 'BMS を公開する方へ' : 'Guide for authors'}</a>`);
+  expect(footer).toContain(
+    `href="/terms">${locale === 'ja' ? 'アップロードの利用規約' : 'Terms of use for uploads'}</a>`,
+  );
+});

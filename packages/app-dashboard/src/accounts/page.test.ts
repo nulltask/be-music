@@ -130,6 +130,7 @@ describe('Accounts page', () => {
     expect(footer).toContain(
       '<a class="underline underline-offset-4 hover:text-foreground" href="https://donate.example/api/auth/sign-in">Donate</a>',
     );
+    expect(footer).toContain('href="/">About Be-Music</a>');
     expect(footer).toContain('<p>© 2026 Be-Music Dev Team · MIT License</p>');
     expect(page).not.toContain('>Accounts</a>');
     expect(page).toContain('>Be-Music Accounts</a><span class="badge" data-variant="outline">Beta</span>');

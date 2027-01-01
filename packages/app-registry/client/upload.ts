@@ -11,7 +11,7 @@ import { localModifiedAt } from '../src/drafts/modified-time.ts';
 import { zipDatingOf } from './upload-dating.ts';
 import type { HashRequest, HashResult } from './upload-hash-worker.ts';
 import type { ListedZIP, UnpackedZIP, ZIPRequest } from './upload-zip-worker.ts';
-import { pickedTracks, type ZIPReader } from './zip-tracks.ts';
+import { pickedTracks, withoutMacOSMetadata, type ZIPReader } from './zip-tracks.ts';
 import { renderOwned } from './owned.ts';
 import { RATE_LIMITED_WAIT_MS, sendWithinLimit } from './rate-limit-wait.ts';
 import { protectUpload } from './upload-guard.ts';
@@ -286,16 +286,15 @@ async function commitFiles(draftId: string, removing: readonly string[], state: 
 }
 
 /** The tracks of a pick or a drop, and the archives left out of it. Only a new registration takes `several`. */
-async function distributionTracks(given: readonly DistributionFile[], several: boolean) {
+async function distributionTracks(picked: readonly DistributionFile[], several: boolean) {
   const t = messages();
+  // Before the ZIPs are counted: `._a.zip` beside `a.zip` is no second one.
+  const given = withoutMacOSMetadata(picked);
   const topZIP = ({ path }: DistributionFile) => /^[^/]+\.zip$/i.test(path);
   const single = given.length === 1 && topZIP(given[0]!);
   if (!several && !single && given.some(topZIP)) throw new Error(t.oneZip);
   const files = single ? await zipReader.open(given[0]!) : given;
-  const found = await pickedTracks(
-    files.filter(({ path }) => !/(^|\/)\.DS_Store$/.test(path)),
-    zipReader,
-  );
+  const found = await pickedTracks(files, zipReader);
   if ('refused' in found) throw new Error(t.unsupportedArchive(found.refused));
   if (!several && found.zipped && found.tracks.length > 1) throw new Error(t.oneZip);
   // A ZIP picked beside the files of one track would be sent unopened.

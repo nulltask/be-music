@@ -19,9 +19,10 @@ describe('externalLinks', () => {
     ]);
   });
 
-  test('links an MD5 to the LR2IR archive only (the original LR2IR has closed)', () => {
+  test('links an MD5 to the LR2IR archive (the original LR2IR has closed) and BMS-IR', () => {
     expect(externalLinks(titled, [{ kind: 'md5', hash: MD5 }])).toEqual([
       { name: 'LR2IR Archive', url: `https://lr2ir.com/charts/${MD5}`, kind: 'chart', hash: MD5 },
+      { name: 'BMS-IR', url: `https://bms-ir.org/new/song?songmd5=${MD5}`, kind: 'chart', hash: MD5 },
     ]);
   });
 
@@ -70,6 +71,7 @@ describe('externalLinks', () => {
       hash: MD5,
       file: SHA,
     });
-    expect(links.slice(1).every((link) => link.file === undefined && link.hash === SHA)).toBe(true);
+    expect(links[1]).toMatchObject({ name: 'BMS-IR', hash: MD5, file: SHA });
+    expect(links.slice(2).every((link) => link.file === undefined && link.hash === SHA)).toBe(true);
   });
 });

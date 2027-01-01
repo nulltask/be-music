@@ -33,6 +33,8 @@ const COPY = {
     none: 'No operation on this key map.',
     gamepad: 'Gamepad',
     iidx: 'IIDX controller',
+    selectNote:
+      'Use the turntable to move the cursor. With built-in skins, 1P key 3 toggles favorites and key 5 switches between tracks and courses.',
     gamepadNote:
       'A gamepad button does what the key it stands for does, on the same key map. The first pad is 1P, the second 2P. Outside a play the D-pad is the arrow keys, and a held turntable or D-pad repeats; in a play the D-pad is key 1.',
   },
@@ -50,6 +52,8 @@ const COPY = {
     none: 'このキー操作にはありません。',
     gamepad: 'ゲームパッド',
     iidx: 'IIDX コントローラー',
+    selectNote:
+      'スクラッチでカーソルを動かせます。内蔵スキンでは、1P の鍵盤 3 でお気に入りの登録・解除、鍵盤 5 で楽曲とコースの切り替えができます。',
     gamepadNote:
       'ゲームパッドのボタンは、対応するキーと同じキー操作で同じ働きをします。1 台目が 1P、2 台目が 2P です。プレイ以外の画面では十字キーが矢印キーになり、スクラッチや十字キーは押し続けるとくり返します。プレイ中の十字キーは鍵盤 1 です。',
   },
@@ -145,6 +149,7 @@ export class HelpKeyboard {
           : html`<div class="help-keyboard-lists">
                 ${this.list(copy.gamepad, gamepad.standard)} ${this.list(copy.iidx, gamepad.iidx)}
               </div>
+              ${this.screen === 'select' ? html`<p class="help-keyboard-note">${copy.selectNote}</p>` : nothing}
               <p class="help-keyboard-note">${copy.gamepadNote}</p>`
       }
     </div>`;

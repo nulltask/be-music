@@ -437,17 +437,26 @@ export class RegistryKeptCharts {
    * opened by its link), which a later visit finds again.
    */
   public noteRecent(chart: LibraryChart, id: string = chart.id): void {
-    const play = recentPlayOf(id, chart, this.deps.now());
-    const { plays, dropped } = withRecentPlay(this.recent, play);
-    this.recent = plays;
-    this.noted.set(id, chart);
-    for (const gone of dropped) {
-      this.noted.delete(gone);
-      this.rows.delete(gone);
+    this.noteRecentCharts([{ chart, id }]);
+  }
+
+  /** Notes `charts` as opened together now ({@link noteRecent}), listed in their order on later visits too. */
+  public noteRecentCharts(charts: readonly { readonly chart: LibraryChart; readonly id: string }[]): void {
+    const now = this.deps.now();
+    // The last one goes in first, and each is a millisecond older than the one before it, which keeps their order.
+    for (const [index, { chart, id }] of [...charts.entries()].reverse()) {
+      const play = recentPlayOf(id, chart, now - index);
+      const { plays, dropped } = withRecentPlay(this.recent, play);
+      this.recent = plays;
+      this.noted.set(id, chart);
+      for (const gone of dropped) {
+        this.noted.delete(gone);
+        this.rows.delete(gone);
+      }
+      this.deps.recentStore
+        .save(play, dropped)
+        .catch((error: unknown) => this.deps.warn('Recent plays: could not keep them', error));
     }
-    this.deps.recentStore
-      .save(play, dropped)
-      .catch((error: unknown) => this.deps.warn('Recent plays: could not keep them', error));
     this.retain();
   }
 
