@@ -10,6 +10,8 @@ export function syncPublicSettings(form: HTMLFormElement) {
   if (settings) settings.disabled = !form.querySelector('input[name="releaseVisibility"][value="public"]:checked');
 }
 
+const VISIBILITIES = ['public', 'unlisted', 'private'] as const;
+
 /** Keep the server-rendered controls as a single editor. Only changed tracks override shared defaults. */
 export function reviewTracks(form: HTMLFormElement, items: { folder: string }[]) {
   const t = messages();
@@ -96,15 +98,29 @@ export function reviewTracks(form: HTMLFormElement, items: { folder: string }[])
     draw();
     panel.querySelector<HTMLElement>('[aria-current="step"]')?.focus();
   }
+  /** How many tracks get each visibility, leaving out the ones no track gets. */
+  function visibilityCounts() {
+    const chosen = items.map((_, index) => settingsOf(index).get('releaseVisibility'));
+    return VISIBILITIES.map((value) => ({ value, count: chosen.filter((other) => other === value).length })).filter(
+      ({ count }) => count > 0,
+    );
+  }
   function draw() {
     const individual = selected >= 0;
+    // A Team editor's tracks wait for an owner or admin, whatever visibility is chosen.
+    const counts = step === 2 && form.hasAttribute('data-publishes') ? visibilityCounts() : [];
+    const start =
+      counts.length === 0
+        ? t.bulkStart(items.length)
+        : t.bulkRegister[counts.length === 1 ? counts[0]!.value : 'mixed'](items.length);
     rights.hidden = step !== 1;
     visibility.hidden = terms.hidden = step !== 2;
     renderOwned(
-      html`<div class="flex items-center justify-between gap-2">
-        ${step === 0 ? html`<button type="reset" class="btn" data-variant="outline">${t.chooseAgain}</button>` : html`<button type="button" class="btn" data-variant="outline" @click=${() => move(step - 1)}>${t.back}</button>`}
-        ${step === 2 ? html`<button class="btn" type="submit" data-bulk-start>${uploadIcon(Upload)} ${t.bulkStart(items.length)}</button>` : html`<button type="button" class="btn" @click=${() => move(step + 1)}>${t.next}</button>`}
-      </div>`,
+      html`${counts.length > 1 ? html`<p class="mb-2 text-right text-sm" role="status" data-visibility-counts>${counts.map(({ value, count }) => t.visibilityCounts[value](count)).join(' · ')}</p>` : nothing}
+        <div class="flex items-center justify-between gap-2">
+          ${step === 0 ? html`<button type="reset" class="btn" data-variant="outline">${t.chooseAgain}</button>` : html`<button type="button" class="btn" data-variant="outline" @click=${() => move(step - 1)}>${t.back}</button>`}
+          ${step === 2 ? html`<button class="btn" type="submit" data-bulk-start>${uploadIcon(Upload)} ${start}</button>` : html`<button type="button" class="btn" @click=${() => move(step + 1)}>${t.next}</button>`}
+        </div>`,
       actions,
     );
     renderOwned(
@@ -173,7 +189,6 @@ export function reviewTracks(form: HTMLFormElement, items: { folder: string }[])
     changed() {
       syncPublicSettings(form);
       if (!roleMissing(form)) clearRoleRequest(form);
-      if (selected < 0) return;
       save();
       draw();
     },
