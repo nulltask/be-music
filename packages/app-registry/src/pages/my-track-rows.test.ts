@@ -5,7 +5,7 @@ import type { MyTrack } from '../drafts/tracks.ts';
 import type { Env } from '../env.ts';
 import { draftSteps } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
-import { myTrackRow, trackUpdatedAt } from './my-track-rows.ts';
+import { myTrackRow } from './my-track-rows.ts';
 
 const publisher = { id: 'p-1', kind: 'artist', slug: 'ann', displayName: 'Ann' } as const;
 const draft = (id: string, state: DraftSummary['state'], more: Partial<DraftSummary> = {}): DraftSummary => ({
@@ -67,7 +67,6 @@ describe('a track’s row in Studio', () => {
     expect(read('en', track)).toContain('Update draft: Review settings');
     const stopped = renderHTML(myTrackRow('ja', { latest: latest(), drafts: [draft('u-3', 'FAILED')] }, undefined));
     expect(stopped.slice(stopped.indexOf('data-update-draft'))).toMatch(/text-destructive[^]*lucide-triangle/);
-    expect(trackUpdatedAt(track)).toBe('2026-09-02T00:00:00.000Z');
   });
 });
 
@@ -126,7 +125,10 @@ describe('Studio’s tracks', () => {
     expect(list).not.toContain(`/drafts/${ready.id}`);
     // Studio's overview counts the same way.
     const studio = await html('/studio');
-    expect(studio).toMatch(/data-studio-count="tracks"[^]*?data-count-value>1<[^]*?公開 1 · 作業中 1/);
+    expect(studio).toMatch(/data-studio-list="tracks"[^]*?data-studio-total>全1曲</);
+    expect(studio).toContain('リビジョン 2');
+    expect(studio).toContain(`href="${updateHref}"`);
+    expect(studio).not.toContain(`/drafts/${ready.id}`);
 
     const page = await html(`/drafts/${second}`);
     expect(page).toContain('過去のリビジョン（1件）');

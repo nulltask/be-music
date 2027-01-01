@@ -26,6 +26,7 @@ import type { ScanReport } from '../scan/analyze.ts';
 import type { SameWork } from '../scoreboard/chartsets.ts';
 import { browseText } from './browse-text.ts';
 import { formatBytes, formatDate, formatRecent, withValue } from './format.ts';
+import { termsVersionLabel } from './terms-pages.ts';
 import { shareView } from './share-view.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
 import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
@@ -64,12 +65,29 @@ const section = (id: string, title: string, body: TemplateResult | typeof nothin
     <section class="grid grid-cols-1 gap-4">${body}</section>
   </section>`;
 
+/** What the sign-in page says: what needs the Account, and why a guest cannot go on. */
+export interface SignInText {
+  heading: string;
+  lead: string;
+  guestLead: string;
+}
+
+const signInText = (locale: Locale): SignInText => {
+  const t = pageText(locale);
+  return { heading: t.drafts, lead: t.signInLead, guestLead: t.guestLead };
+};
+
 /** Sign-in prompt for a signed-out visitor or a guest; signing in returns to `returnTo`. */
-export function signInBody(locale: Locale, guest: boolean, returnTo = '/'): TemplateResult {
+export function signInBody(
+  locale: Locale,
+  guest: boolean,
+  returnTo = '/',
+  text: SignInText = signInText(locale),
+): TemplateResult {
   const t = pageText(locale);
   return html`<div class="grid gap-4">
-    <h1 class="text-2xl font-semibold tracking-tight">${t.drafts}</h1>
-    <p class="text-muted-foreground">${guest ? t.guestLead : t.signInLead}</p>
+    <h1 class="text-2xl font-semibold tracking-tight">${text.heading}</h1>
+    <p class="text-muted-foreground">${guest ? text.guestLead : text.lead}</p>
     ${guest ? nothing : html`<p><a class="text-sm font-medium underline underline-offset-4" href=${accountSignInPath(returnTo)}>${t.signIn}</a></p>`}
   </div>`;
 }
@@ -730,7 +748,7 @@ function registrationOptions(
         declaration === null
           ? nothing
           : html`<p class="text-sm" data-declaration>
-              ${withValue((at) => t.declared(t.roles[declaration.role], at, declaration.termsVersion), formatDate(declaration.declaredAt, locale))}
+              ${withValue((at) => t.declared(t.roles[declaration.role], at, termsVersionLabel(declaration.termsVersion, locale)), formatDate(declaration.declaredAt, locale))}
             </p>`
       }
       ${
