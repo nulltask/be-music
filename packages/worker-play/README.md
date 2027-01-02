@@ -6,6 +6,10 @@ The Player delivery Worker on Cloudflare Workers: Static Assets for the built pl
 
 See [Services and environments](../../docs/services.md).
 
+## Link previews
+
+The Worker adds Open Graph tags to the player's page (`src/link-preview.ts`). A link that opens a Release, a Course or a replay by its ID (`?release=`, `?course=`, `?replay=`) shows the picture the Registry or the Scoreboard draws for it. Every other link shows the player's own, `link-preview.png`, which `pnpm --filter @be-music/app-play run build:link-preview` draws. The embed has no tags.
+
 ## Library preferences
 
 `GET /api/library-preferences` reads the signed-in account's revision and its `folders` and `excluded` arrays or an empty snapshot at revision zero. The `revision` field is a number. `PUT` sends the current revision and both arrays as JSON, up to 1 MiB. Both calls require the matching `be-music-library-owner` header. Writes require the same origin. The session determines the account. A successful write increments the revision even when clearing both arrays. On HTTP 409, read the current snapshot again and check the account before applying it.
