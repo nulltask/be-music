@@ -67,4 +67,19 @@ describe('planBemuseExport', () => {
       { path: 'e.pms', reason: 'not-bms' },
     ]);
   });
+
+  test('packs the sounds only a #RANDOM branch names, and needs the ones an object plays', () => {
+    const random = (...lines: string[]) =>
+      ['#WAV01 kick.wav', SEVEN, '#RANDOM 2', '#IF 2', ...lines, '#ENDIF', '#ENDRANDOM'].join('\n');
+    const plan = planBemuseExport(
+      [
+        chart('a.bms', random('#WAV02 snare.wav', '#WAV03 unused.wav', '#00112:02')),
+        chart('b.bms', random('#WAV02 gone.wav', '#00112:02')),
+      ],
+      ['a.bms', 'b.bms', 'kick.wav', 'snare.wav'],
+    );
+    expect(plan.charts.map((entry) => entry.path)).toEqual(['a.bms']);
+    expect(plan.sounds.map((sound) => sound.name)).toEqual(['kick.ogg', 'snare.ogg']);
+    expect(plan.excluded).toEqual([{ path: 'b.bms', reason: 'unresolved-assets' }]);
+  });
 });

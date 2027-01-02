@@ -2,7 +2,7 @@ import { scoreboardChartURL, scoreboardCourseURL } from '../http/scoreboard-orig
 import { courseExports } from './course-exports.ts';
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
-import { ownWorkDetails, ownWorkState } from './studio-row.ts';
+import { AUTHOR_LINKS, ownWorkDetails, ownWorkState, type StudioLinks } from './studio-row.ts';
 import { compactList, compactRow, numberedTitle } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
@@ -217,7 +217,7 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
             name="files"
             multiple
             required
-            accept=".bms,.bme,.bml,.pms,.bmc,.bmd,.bmson"
+            accept=".bms,.bme,.bml,.pms,.mbm,.bmc,.bmd,.bmson"
           />
           <button class="btn" type="submit">${actionIcon('Plus')} ${shared.add}</button>
         </form>`,
@@ -379,10 +379,12 @@ export function myCourseRow(
   course: CourseView,
   issuer: string | undefined,
   publisherId?: string,
+  links: StudioLinks = AUTHOR_LINKS,
 ): TemplateResult {
+  const href = links.course(course);
   return compactRow({
     title: entityLabel('course', course.name),
-    href: `/courses/${course.id}/edit`,
+    ...(href === undefined ? {} : { href }),
     titleHint: course.name,
     details: [courseText(locale).kinds[course.kind], ...ownWorkDetails(locale, course, issuer, publisherId)],
     end: ownWorkState(locale, course),

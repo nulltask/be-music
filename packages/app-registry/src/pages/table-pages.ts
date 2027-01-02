@@ -1,6 +1,6 @@
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
-import { ownWorkDetails, ownWorkState } from './studio-row.ts';
+import { AUTHOR_LINKS, ownWorkDetails, ownWorkState, type StudioLinks } from './studio-row.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
@@ -205,7 +205,7 @@ ${tableTSV(draft.entries)}</textarea>
             name="files"
             multiple
             required
-            accept=".bms,.bme,.bml,.pms,.bmc,.bmd,.bmson"
+            accept=".bms,.bme,.bml,.pms,.mbm,.bmc,.bmd,.bmson"
           />
           <label class="grid gap-1 text-sm"
             >${t.level} <input class="input w-20" name="level" required maxlength="16" autocomplete="off"
@@ -374,10 +374,12 @@ export function myTableRow(
   table: TableView,
   issuer: string | undefined,
   publisherId?: string,
+  links: StudioLinks = AUTHOR_LINKS,
 ): TemplateResult {
+  const href = links.table(table);
   return compactRow({
     title: entityLabel('table', `${table.symbol} ${table.name}`),
-    href: `/tables/${table.id}/edit`,
+    ...(href === undefined ? {} : { href }),
     titleHint: `${table.symbol} ${table.name}`,
     details: ownWorkDetails(locale, table, issuer, publisherId),
     end: ownWorkState(locale, table),

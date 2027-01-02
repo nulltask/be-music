@@ -8,7 +8,7 @@ import type { Env } from './env.ts';
 import { archiveStream, buildOriginalArchive, readArchiveIndex } from './prepare/archive-run.ts';
 import { PREVIEW_TTL_MS } from './prepare/preview.ts';
 import { blobKey } from './prepare/run.ts';
-import type { ScanReport } from './scan/analyze.ts';
+import { MAX_CHART_BYTES, type ScanReport } from './scan/analyze.ts';
 import { bmpText, createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
 import { sha256Hex, sha256HexOfBytes } from '@be-music/shared-utils/hash';
 
@@ -937,8 +937,8 @@ describe('the Bemuse export', () => {
     'song/dp.bms': '#WAV01 kick.wav\n#00121:01',
   };
 
-  async function prepared(as: string, rights = bemuse) {
-    const { id, generation } = await scannedDraft(as, rights, files);
+  async function prepared(as: string, rights = bemuse, uploaded: Record<string, string> = files) {
+    const { id, generation } = await scannedDraft(as, rights, uploaded);
     await declare(as, id, rights);
     await prepare(as, id, generation);
     await registry.runBackground();
@@ -991,6 +991,20 @@ describe('the Bemuse export', () => {
     expect(new TextDecoder().decode(chunk.subarray(14))).toBe('OggS:RIFFOggS:hat');
     expect((await registry.request(`${base}%2E%2E/a.bms`)).status).toBe(404);
     expect((await registry.request(`${base}assets/x.exe`)).status).toBe(404);
+  });
+
+  test('leaves out a chart too large to parse in the Worker, which the release still delivers', async () => {
+    const { manifest, summary } = await prepared('bem-lou', bemuse, {
+      'song/a.bms': CHART,
+      'song/big.bms': `${CHART}\n${';'.repeat(MAX_CHART_BYTES)}`,
+      'song/kick.wav': 'RIFF',
+    });
+    expect(summary.excludedCharts).toEqual([]);
+    expect(summary.bemuse).toMatchObject({
+      charts: 1,
+      excludedCharts: [{ path: 'song/big.bms', reason: 'too-large' }],
+    });
+    expect(manifest.charts).toHaveLength(2);
   });
 
   test('reuses its conversions when the draft is prepared again', async () => {

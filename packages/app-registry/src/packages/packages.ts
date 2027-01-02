@@ -330,6 +330,13 @@ export async function loadPackageDraft(c: AppContext, actor: Actor, packageId: s
   return readDraft(c, packageId);
 }
 
+/** A Publisher's Package and its draft, after the caller has checked that a moderator reads them. */
+export async function packageOfPublisher(c: AppContext, publisherId: string, packageId: string) {
+  const row = await loadPackageRow(c, packageId);
+  if (row === undefined || row.owner_publisher_id !== publisherId) throw notFound('The Package');
+  return { package: packageView(c, row), draft: await readDraft(c, packageId) };
+}
+
 /**
  * Why each entry cannot be in the Package as it would be: a Release it may not list (section 3.4) or a selected
  * chart the Release does not deliver. Empty when every entry is allowed.

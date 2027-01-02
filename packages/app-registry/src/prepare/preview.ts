@@ -114,6 +114,11 @@ export async function createAddOnReviewPreview(
   return previewLinks(c, draftId, await loadPreparedGeneration(c, draftId, generation));
 }
 
+/** A preview of a prepared draft, after the caller has checked that a moderator asks for it. */
+export async function createModeratorPreview(c: AppContext, draft: { id: string; generation: number }) {
+  return previewLinks(c, draft.id, await loadPreparedGeneration(c, draft.id, draft.generation));
+}
+
 async function previewLinks(
   c: AppContext,
   draftId: string,

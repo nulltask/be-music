@@ -101,9 +101,9 @@ const TEXT = {
   ja: {
     kinds: { overtaken: 'ライバルにスコアを抜かれたとき', 'rival-added': 'ライバルに追加されたとき' },
     untitled: '無題の譜面',
-    overtaken: (player: string, title: string) => `${player} に「${title}」のスコアを抜かれました`,
-    overtakenMany: (player: string, count: number) => `${player} に ${count} 譜面のスコアを抜かれました`,
-    rivalAdded: (player: string) => `${player} があなたをライバルに追加しました`,
+    overtaken: (player: string, title: string) => `${player} さんに「${title}」のスコアを抜かれました`,
+    overtakenMany: (player: string, count: number) => `${player} さんに ${count} 譜面のスコアを抜かれました`,
+    rivalAdded: (player: string) => `${player} さんがあなたをライバルに追加しました`,
     list: '、',
   },
 } as const;

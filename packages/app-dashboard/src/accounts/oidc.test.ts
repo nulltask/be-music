@@ -153,6 +153,22 @@ describe('Accounts OIDC across unrelated domains', () => {
       OIDC_CLIENT_ID: 'donate',
       SESSION_SECRET: 'donate-session-secret-with-at-least-32-characters',
     });
+    // The services take signed access tokens and no refresh tokens, so Accounts stores neither. Both tables are looked up
+    // by session and by authorization code, which takes an index each once they hold rows.
+    for (const table of ['oauthAccessToken', 'oauthRefreshToken'])
+      expect(await env.DB.prepare(`select count(*) as n from ${table}`).first('n'), table).toBe(0);
+  });
+
+  test.each([
+    ['expired sign-in attempts', 'delete from verification where expires_at < ?', 'verification_expiry_idx'],
+    [
+      'the guests an account took in',
+      'select from_user_id from identity_link where to_user_id = ?',
+      'identity_link_to_user_idx',
+    ],
+  ])('finds %s through an index', async (_, sql, index) => {
+    const plan = await env.DB.prepare(`explain query plan ${sql}`).bind(1).first<string>('detail');
+    expect(plan).toContain(`USING INDEX ${index}`);
   });
 
   test('automatically signs in browser visits and falls back safely when Accounts is signed out', async () => {

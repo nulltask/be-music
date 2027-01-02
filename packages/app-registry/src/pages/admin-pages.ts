@@ -8,6 +8,8 @@ import { actionIcon } from './action-icon.ts';
 import { adminText, type AdminNotice, type AdminText } from './admin-text.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { formatDate } from './format.ts';
+import { moderatedStudioPath } from './layout.ts';
+import { publisherSearchForm } from './publisher-search.ts';
 import { reportCategoryLabel } from './report-pages.ts';
 import { TAKE_DOWN_CONFIRMATION } from './take-down.ts';
 import { dialogButton, submitButton } from './team-pages.ts';
@@ -213,7 +215,17 @@ function reportCard(t: AdminText, locale: Locale, report: QueuedReport) {
         </p>
       </header>
       <section class="grid min-w-0 gap-4 text-sm">
-        ${trackLink(t, report)}
+        <div class="flex flex-wrap items-center gap-2">
+          ${trackLink(t, report)}
+          <a
+            class="btn w-fit"
+            data-variant="outline"
+            data-size="sm"
+            href=${moderatedStudioPath(publisher.id)}
+            data-moderated-studio
+            >${actionIcon('Eye')} ${t.studio.open}</a
+          >
+        </div>
         ${
           report.details === null
             ? html`<p class="text-destructive">${t.noDetails}</p>`
@@ -467,6 +479,11 @@ export function adminBody(
                 ${queue.reports.map((report) => reportCard(t, locale, report))}
               </ul>`
       }
+    </section>
+    <section class="grid gap-3" aria-labelledby="studio-heading">
+      <h2 class="text-lg font-semibold" id="studio-heading">${t.studio.heading}</h2>
+      <p class="text-muted-foreground text-sm">${t.studio.lead}</p>
+      ${publisherSearchForm(locale)}
     </section>
     ${intakeSection(t, locale, intake)} ${quotaSection(t, locale, quotas, quotaError)}`;
 }

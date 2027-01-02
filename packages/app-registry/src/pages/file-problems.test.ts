@@ -76,6 +76,16 @@ describe('fileProblems', () => {
     expect(fileProblems('SCANNED', partial)?.silent.map(({ path }) => path)).toEqual(['c.bms']);
   });
 
+  test('offers to accept missing sounds unless another error needs its files fixed', () => {
+    expect(fileProblems('NEEDS_FIX', silent)?.acceptable).toBe(true);
+    expect(fileProblems('SCANNED', partial)?.acceptable).toBe(true);
+    const unreadable = reportOf([...silent.charts], [...silent.issues, issue('chart-unreadable', 'error', 'x.bms')]);
+    expect(fileProblems('NEEDS_FIX', unreadable)).toMatchObject({ kind: 'blocked', acceptable: false });
+    expect(fileProblems('NEEDS_FIX', unreadable, true)?.kind).toBe('blocked');
+    expect(fileProblems('SCANNED', silent, true)).toMatchObject({ kind: 'accepted', acceptable: false });
+    expect(fileProblems('SCANNED', reportOf([chart('a.bms')]), true)).toBeUndefined();
+  });
+
   test('finds nothing in whole files, without a report, or while a job or a new upload holds the files', () => {
     expect(fileProblems('SCANNED', reportOf([chart('a.bms')], [issue('missing-image', 'warning')]))).toBeUndefined();
     expect(fileProblems('NEEDS_FIX', null)).toBeUndefined();
@@ -113,6 +123,23 @@ describe('the draft page', () => {
       const legacy = input('FAILED', reportOf([chart('rain.bms', ['vocal.wav'])]), { job });
       expect(page(locale, legacy)).not.toContain('/jobs/j/retry');
       expect(registrationNeeded(input('SCANNED', reportOf([chart('rain.bms', ['vocal.wav'])])))).toBe(false);
+    });
+
+    test(`offers to ignore the missing sounds, and goes on once they are (${locale})`, () => {
+      const blocked = page(locale, input('NEEDS_FIX', silent));
+      expect(blocked).toContain('action="/drafts/d/accept-missing-sounds"');
+      expect(text(blocked)).toContain(t.accept);
+      const from = input('SCANNED', {
+        ...silent,
+        issues: [...silent.issues, issue('missing-audio', 'warning', 'rain.bms')],
+      });
+      const accepted = { ...from, draft: { ...from.draft, config: { missingSoundsAccepted: true as const } } };
+      const html = page(locale, accepted);
+      expect(html).not.toContain('accept-missing-sounds');
+      expect(text(html)).toContain(t.accepted(1));
+      expect(text(html)).toContain(pageText(locale).missingAudioAccepted);
+      expect(text(html)).not.toContain(pageText(locale).issueCodes['no-playable-charts']);
+      expect(registrationNeeded(accepted)).toBe(true);
     });
 
     test(`offers both to try again and to replace files after another failure (${locale})`, () => {

@@ -139,6 +139,8 @@ Production opened with its intake paused. Resume it only once the terms and the 
 | Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly                                                    |
 | Staged files                      | deleted once the draft is published or taken down, or left 7 days idle (spec §9.3) | `discardStaleStaging`, hourly                                                    |
 | Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly                                            |
+| Front page counts                 | counted again once 5 minutes old, after the page that showed them                  | `COUNTS_MAX_AGE_MS` in `src/browse/counts.ts`; also hourly                       |
+| Query planner statistics          | measured again when a table grows about tenfold                                    | `refreshStatistics`, hourly                                                      |
 | Conversion Containers             | 16 instances, and 2 for videos, SoundFonts and previews                            | `CONVERTER_INSTANCES`, `VIDEO_CONVERTER_INSTANCES` in `src/convert/converter.ts` |
 
 Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. The quota counts the drafts an Account started in the last 24 hours, deleted ones included. Changing a rate limit or the Container count takes a deploy.
@@ -254,7 +256,7 @@ Start every incident by writing down when it began, what users see and what you 
 
 ### 6.2 A release must come down now
 
-A report does not stop the release: it stays public until a moderator decides, so read new reports promptly. From the report on the admin page, a moderator holds the release while the review goes on, or takes it down; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The Registry stops serving the release at once, though a client may reuse a response it already has for up to 60 seconds, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
+A report does not stop the release: it stays public until a moderator decides, so read new reports promptly. From the report on the admin page, a moderator holds the release while the review goes on, or takes it down; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. **Open Studio** on the report shows the Publisher's other works, drafts and private ones included, and the ID of each release. The Registry stops serving the release at once, though a client may reuse a response it already has for up to 60 seconds, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
 
 While a release is on hold, its distribution takes no new revision and nobody publishes the same chart file (spec §10.1), so do not leave it on hold: dismissing the report lifts the hold, unless the release is also held over another open report. A registration that waits for the decision is published within a minute of a dismissal, or once the intake resumes. After a takedown the same files can be registered again, because the review for that is not built; watch for it and take the new release down too.
 

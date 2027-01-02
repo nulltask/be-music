@@ -1,5 +1,12 @@
 # @be-music/app-dashboard
 
+## 0.6.1
+
+### Patch Changes
+
+- 439d531: Keep signing in fast as Accounts grows. Clearing out expired sign-in attempts and finding the guests an account took in read whole tables; both now use an index.
+- Updated dependencies: `@be-music/service-web-theme@0.11.0`
+
 ## 0.6.0
 
 ### Minor Changes

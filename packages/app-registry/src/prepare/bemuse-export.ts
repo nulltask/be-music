@@ -2,14 +2,16 @@ import { resolveChartAudioKey } from '@be-music/chart-model';
 import { parseBMSBytes } from '@be-music/chart-parser/core';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { bemuseChartEntry, bemuseExportSupport, type BemuseChartEntry } from '@be-music/chart-writer';
-import { caseInsensitiveLookup } from '../scan/analyze.ts';
+import { caseInsensitiveLookup, playedSoundSlots } from '../scan/analyze.ts';
+import { branchAssetCharts } from '../scan/branch-headers.ts';
 
 /**
  * Why a chart is left out of the Bemuse export (docs/registry-spec.md section 6.1). The first three come from
  * `bemuseExportSupport`; the rest are Be-Music's own limits, kept narrow:
  * - `other-folder`: Bemuse names every sound relative to one song folder, so only charts in one folder go together;
  * - `path-wav`: Bemuse does not read `#PATH_WAV` (inferred: its loader looks names up as written);
- * - `sound-name-collision`: two sounds the charts name the same once lower-cased come from different files.
+ * - `sound-name-collision`: two sounds the charts name the same once lower-cased come from different files;
+ * - `too-large`: the chart is over `MAX_CHART_BYTES`, and the export parses every chart in the Worker.
  */
 export type BemuseExclusion =
   | 'not-bms'
@@ -19,7 +21,8 @@ export type BemuseExclusion =
   | 'unresolved-assets'
   | 'other-folder'
   | 'path-wav'
-  | 'sound-name-collision';
+  | 'sound-name-collision'
+  | 'too-large';
 
 export interface BemuseChartInput {
   path: string;
@@ -51,7 +54,10 @@ export function bemuseSoundName(sample: string): string {
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 
-/** The sounds a chart needs Bemuse to find, or why it cannot be exported. */
+/**
+ * The sounds a chart needs Bemuse to find, or why it cannot be exported. They include the sounds that only a `#RANDOM`
+ * branch names, and a sound no object plays may be missing, as in the scan.
+ */
 function chartSounds(
   chart: BeMusicJSON,
   path: string,
@@ -59,9 +65,14 @@ function chartSounds(
 ): Map<string, { name: string; sourcePath: string }> | BemuseExclusion {
   if (chart.bms.pathWAV !== undefined) return 'path-wav';
   const sounds = new Map<string, { name: string; sourcePath: string }>();
-  for (const sample of Object.values(chart.resources.wav)) {
+  const sources = [chart, ...branchAssetCharts(chart)];
+  const playedSlots = playedSoundSlots(chart, sources);
+  for (const [slot, sample] of sources.flatMap((source) => Object.entries(source.resources.wav))) {
     const sourcePath = resolveChartAudioKey(path, sample, lookup);
-    if (sourcePath === undefined) return 'unresolved-assets';
+    if (sourcePath === undefined) {
+      if (playedSlots.has(slot)) return 'unresolved-assets';
+      continue;
+    }
     const name = bemuseSoundName(sample);
     const key = name.toLowerCase();
     const other = sounds.get(key);

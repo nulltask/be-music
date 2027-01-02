@@ -275,11 +275,13 @@ type TrackRow = Row<'tracks', 'id' | 'title' | 'artist' | 'genre' | 'created_at'
     release_id: Cell<'releases', 'id'>;
   };
 
+// `cross join` keeps SQLite reading the tracks first, newest first, so a page stops once it is full; starting from the
+// Releases or the Publishers it would gather and sort every track.
 const TRACK_SELECT = `select t.id, t.title, t.artist, t.genre, p.id as publisher_id, p.kind as publisher_kind,
     p.slug as publisher_slug, p.display_name as publisher_name, d.id as distribution_id, r.id as release_id,
     r.revision, r.published_at, t.created_at
-  from tracks t join publishers p on p.id = t.publisher_id join distributions d on d.track_id = t.id
-    join releases r on r.id = d.current_release_id`;
+  from tracks t cross join publishers p on p.id = t.publisher_id cross join distributions d on d.track_id = t.id
+    cross join releases r on r.id = d.current_release_id`;
 
 const publisherOf = (row: TrackRow): PublisherLink => ({
   id: row.publisher_id,

@@ -1,6 +1,6 @@
 import type { Locale } from '@be-music/service-web-theme';
 import type { DescribeNotification, NotificationText } from './deliver.ts';
-import { PUSH_SETTINGS_HREF, PUSH_KINDS_PATH, PUSH_PATH, PUSH_STATUS_PATH, READ_PATH, RECENT_PATH } from './paths.ts';
+import { NOTIFICATIONS_PATH, PUSH_KINDS_PATH, PUSH_PATH, PUSH_STATUS_PATH, READ_PATH, RECENT_PATH } from './paths.ts';
 import {
   listNotifications,
   markOneRead,
@@ -21,6 +21,8 @@ export interface RecentNotification extends NotificationText {
 /** The answer of {@link RECENT_PATH}. */
 export interface RecentNotifications {
   notifications: RecentNotification[];
+  /** The `?cursor=` of the notifications before these; absent with the oldest. */
+  next?: string;
   /** Whether the service can push at all. */
   pushes: boolean;
 }
@@ -57,20 +59,25 @@ async function readFields(request: Request): Promise<Record<string, unknown> | u
   }
 }
 
-/** Answers what the notifications page, the bell and their elements send, or `undefined` for a request that is none of theirs. */
+/** Answers what the settings page, the bell and their elements send, or `undefined` for a request that is none of theirs. */
 export async function answerNotificationRequest(
   request: Request,
   { DB, accountId, locale, kinds, describe, vapidKey, now }: NotificationRequestOptions,
 ): Promise<Response | undefined> {
-  const route = `${request.method} ${new URL(request.url).pathname}`;
+  const url = new URL(request.url);
+  const route = `${request.method} ${url.pathname}`;
   if (route === `GET ${RECENT_PATH}`) {
-    const { notifications } = await listNotifications(DB, accountId);
+    const { notifications, next } = await listNotifications(DB, accountId, url.searchParams.get('cursor') ?? undefined);
     const recent: RecentNotification[] = notifications.map(({ kind, items, createdAt, read }) => ({
       ...describe(kind, items, locale),
       createdAt,
       read,
     }));
-    return answer(200, { notifications: recent, pushes: vapidKey !== undefined } satisfies RecentNotifications);
+    return answer(200, {
+      notifications: recent,
+      ...(next === undefined ? {} : { next }),
+      pushes: vapidKey !== undefined,
+    } satisfies RecentNotifications);
   }
   const known = [`POST ${READ_PATH}`, `PUT ${PUSH_PATH}`, `DELETE ${PUSH_PATH}`, `POST ${PUSH_STATUS_PATH}`];
   if (route !== `POST ${PUSH_KINDS_PATH}` && !known.includes(route)) return undefined;
@@ -87,13 +94,13 @@ export async function answerNotificationRequest(
     }
     const pushed = new Set(form.getAll('kind').filter((kind) => typeof kind === 'string'));
     await setPushedKinds(DB, accountId, kinds, pushed);
-    return new Response(null, { status: 303, headers: { ...HEADERS, location: PUSH_SETTINGS_HREF } });
+    return new Response(null, { status: 303, headers: { ...HEADERS, location: NOTIFICATIONS_PATH } });
   }
 
   const fields = await readFields(request);
   if (fields === undefined) return answer(400);
   if (route === `POST ${READ_PATH}`) {
-    // A clicked push names its notification; a list names how far it showed them.
+    // A clicked push names its notification; the bell names how far it showed them.
     if (typeof fields.id === 'string') await markOneRead(DB, accountId, fields.id, now);
     else if (Number.isSafeInteger(fields.through)) await markRead(DB, accountId, fields.through as number, now);
     else return answer(400);

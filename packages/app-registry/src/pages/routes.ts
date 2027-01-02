@@ -1,3 +1,4 @@
+import { acceptMissingSounds } from '../drafts/missing-sounds.ts';
 import { html } from '@be-music/service-web-theme/server';
 import { Hono } from 'hono';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
@@ -56,12 +57,14 @@ import { mountBrowsePages } from './browse-routes.ts';
 import { mountPackagePages } from './package-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
 import { mountHomePages } from './home-routes.ts';
+import { mountModeratedStudioPages } from './moderated-studio-routes.ts';
 import { mountStudioPages } from './studio-routes.ts';
 import { mountNotificationPages } from './notification-routes.ts';
 import { mountMyTracksPages } from './my-tracks-routes.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
+import { mountTransferPages } from './transfer-routes.ts';
 import {
   EMBED_JS,
   EMBED_JS_HASH,
@@ -70,6 +73,7 @@ import {
   LINK_PREVIEW_BASE64,
   LINK_PREVIEW_PATH,
   UPLOAD_HASH_JS,
+  UPLOAD_MEDIA_JS,
   UPLOAD_ZIP_JS,
 } from './client.generated.ts';
 import {
@@ -225,6 +229,7 @@ const PAGE_GROUPS = [
   mountHomePages,
   mountStudioPages,
   mountMyTracksPages,
+  mountTransferPages,
   mountPackagePages,
   mountCoursePages,
   mountTablePages,
@@ -234,6 +239,7 @@ const PAGE_GROUPS = [
   mountReportPages,
   mountAuthorInformation,
   mountAdminPages,
+  mountModeratedStudioPages,
   mountSessionRenewed,
   mountDraftChangePages,
   mountDraftSettingsPages,
@@ -661,6 +667,13 @@ export function createPages() {
       'x-content-type-options': 'nosniff',
     }),
   );
+  pages.get('/assets/upload-media.js', (c) =>
+    c.body(UPLOAD_MEDIA_JS, 200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+    }),
+  );
 
   pages.get('/assets/embed.js', (c) =>
     c.body(EMBED_JS, 200, {
@@ -703,6 +716,17 @@ export function createPages() {
     const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: DRAFT_RELOAD_SECONDS } : {});
     const t = pageText(frame.locale);
     return page(c, frame, draftPageName(t, input), draftBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }));
+  });
+
+  pages.post('/drafts/:id/accept-missing-sounds', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    return draftForm(c, draftId, async () => {
+      await acceptMissingSounds(c, author.actor, draftId, generationOf(form));
+      await prepareAgain(c, author.actor, draftId);
+    });
   });
 
   pages.post('/drafts/:id/prepare', async (c) => {

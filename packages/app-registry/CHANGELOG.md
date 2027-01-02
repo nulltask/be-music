@@ -1,5 +1,38 @@
 # @be-music/app-registry
 
+## 0.7.0
+
+### Minor Changes
+
+- 0032754: You can now publish charts that miss sounds. When the check finds missing audio files, the registration offers to ignore them: the charts are then distributed too, and the missing sounds stay silent. Adding or replacing files checks the sounds again.
+- d286d12: Accept MacBeat `.mbm` charts in uploads, difficulty tables and courses. They are read as BMS, and left out of the Bemuse export because Bemuse does not index the extension.
+- bdba9ff: The notifications page is now the page of the push settings. The list under the header bell loads older notifications as you scroll it, and opens on that page too.
+  
+  A notification about several revisions of one track counts them as one track. Notifications about registrations, moderation and invitations are worded more clearly.
+- baa2ab3: You can now transfer tracks and packages to another Artist or Team. Choose tracks in your track list, or open a track or a package, and name the recipient; the transfer completes once they accept. Until then, its sender can cancel it.
+  
+  Studio lists the transfers waiting for your answer, where you can select several and accept or decline them together. The track list and the package list link them under the heading, and the count includes the transfers you offered that wait for the recipient.
+  
+  Old links keep working: a track's page under its former creator redirects to its page under the new one. Public tracks stay in the packages that list them.
+- 00b56b7: An upload leaves out the sounds, images and videos that no chart uses, and names them, so a track no longer stores and distributes files nobody plays. Texts such as a README, and sounds whose names start with `preview`, are always uploaded with their track.
+  
+  An upload also leaves out the metadata Windows writes, such as `Thumbs.db` and `desktop.ini`, as it does that of macOS.
+- a62d244: Invite someone who has no Be-Music account yet to a team. Leave “Who to invite” blank to get an invitation link for anyone: the page it opens leads to making an account and back, and the first person to accept the link joins. `POST /v0/teams/:id/invitations` takes the same invitation without `artistId`.
+  
+  Revoke a pending invitation from the team's page or with `DELETE /v0/teams/:id/invitations/:invitationId`. When a member leaves, is removed or is demoted, the open links they could no longer make stop working.
+- 49dc986: Moderators can read any Artist's or Team's Studio, drafts and private works included, from the moderators' page, a report or the public page of the Artist or Team. The pages are read-only, and everyone else gets a 404.
+
+### Patch Changes
+
+- 8f0dbc8: A chart file of 8 to 32 MiB can be registered. The scan refused it as too large to read, because parsing it could take more memory than a Worker has; the conversion Container analyzes it now. Bemuse Server does not get such a chart, and the draft page says so.
+- 985399f: A chart is no longer reported as missing sounds, and left out of the distribution, over sound definitions it never plays. Authors often leave such definitions behind when they remove notes. Only the sounds that an object of the chart plays, in any `#RANDOM` or `#SWITCH` branch, have to be among the files.
+  
+  A chart no longer plays without the sounds and images it names only inside a `#RANDOM` or `#SWITCH` branch. The release and the Bemuse export lacked these files, and a missing one was not reported. The Bemuse export also no longer leaves out a chart over a missing sound that it never plays.
+- a0b9908: Open the front page without counting every public track, Package, Course, difficulty table and Artist. The counts are now stored and refreshed after the page is shown, so a new publication may take a few minutes to appear in them.
+- 72df26c: Keep chart lookups, the track list, Studio's lists and the scheduled jobs fast as the Registry grows. They read every published release, track or draft; they now find their rows through new indexes, and the database's query statistics are refreshed every hour.
+- 663c84a: While any track is selected in Manage tracks, a click anywhere on a row now toggles its selection. Before, a click beside the checkbox opened the track's page and lost the selection.
+- Updated dependencies: `@be-music/registry-schema@0.3.0`, `@be-music/service-notifications@0.2.0`, `@be-music/service-web-theme@0.11.0`
+
 ## 0.6.0
 
 ### Minor Changes

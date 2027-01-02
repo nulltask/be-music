@@ -6,12 +6,15 @@ import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { html, nothing } from 'lit';
 import { problemExplanation } from '../src/http/problem-text.ts';
 import { WAITING_RING_CLASS, waitingStatusClass } from '../src/pages/waiting-status.ts';
+import { chartFormatOf } from '../src/scan/chart-format.ts';
+import { isMediaPath } from '../src/scan/file-role.ts';
 import { claimProofPrefix } from '../src/drafts/claim-proof.ts';
 import { localModifiedAt } from '../src/drafts/modified-time.ts';
 import { zipDatingOf } from './upload-dating.ts';
 import type { HashRequest, HashResult } from './upload-hash-worker.ts';
+import type { MediaRequest, MediaResult } from './upload-media-worker.ts';
 import type { ListedZIP, UnpackedZIP, ZIPRequest } from './upload-zip-worker.ts';
-import { pickedTracks, withoutMacOSMetadata, type ZIPReader } from './zip-tracks.ts';
+import { pickedTracks, withoutSystemMetadata, type ZIPReader } from './zip-tracks.ts';
 import { renderOwned } from './owned.ts';
 import { RATE_LIMITED_WAIT_MS, sendWithinLimit } from './rate-limit-wait.ts';
 import { protectUpload } from './upload-guard.ts';
@@ -66,6 +69,8 @@ interface DistributionFile {
   file: Blob;
   /** When the file last changed: a picked file's own date, a ZIP entry's the ZIP's. */
   lastModified?: number;
+  /** No chart of the pick names this sound, image or video. */
+  unreferenced?: boolean;
   /** The file's own date (`ModifiedAt`), which the track's ZIPs give it: a ZIP entry's is the one the ZIP records. */
   modifiedAt?: string;
 }
@@ -85,7 +90,7 @@ interface UploadState {
   files: FileProgress[];
   running: boolean;
   notice?: string;
-  /** The archives the pick held, which are not uploaded. */
+  /** The archives the pick held and the media no chart names, which are not uploaded. */
   skipped: string[];
   /** The files the Registry held already, which were not sent (section 5.1). */
   reused: { files: number; bytes: number };
@@ -251,6 +256,28 @@ async function readZIP<T extends object>(request: ZIPRequest): Promise<T> {
   }
 }
 
+/**
+ * The files of a pick that no chart in it names, found in a worker as charts take a while to read. Where they cannot be
+ * found, every file is sent.
+ */
+async function unreferencedIn(files: readonly DistributionFile[]): Promise<Set<string>> {
+  if (!files.some(({ path }) => isMediaPath(path)) || !files.some(({ path }) => chartFormatOf(path))) return new Set();
+  const request: MediaRequest = files.map(({ path, file }) => ({ path, file }));
+  const worker = new Worker('/assets/upload-media.js');
+  try {
+    const result = await new Promise<MediaResult>((resolve, reject) => {
+      worker.addEventListener('message', (event: MessageEvent<MediaResult>) => resolve(event.data), { once: true });
+      worker.addEventListener('error', (event) => reject(new Error(event.message)), { once: true });
+      worker.postMessage(request);
+    });
+    return new Set('error' in result ? [] : result.unreferenced);
+  } catch {
+    return new Set();
+  } finally {
+    worker.terminate();
+  }
+}
+
 const zipReader: ZIPReader<DistributionFile> = {
   async list({ file }) {
     const { names } = await readZIP<Exclude<ListedZIP, { error: string }>>({ zip: file, listOnly: true });
@@ -289,7 +316,7 @@ async function commitFiles(draftId: string, removing: readonly string[], state: 
 async function distributionTracks(picked: readonly DistributionFile[], several: boolean) {
   const t = messages();
   // Before the ZIPs are counted: `._a.zip` beside `a.zip` is no second one.
-  const given = withoutMacOSMetadata(picked);
+  const given = withoutSystemMetadata(picked);
   const topZIP = ({ path }: DistributionFile) => /^[^/]+\.zip$/i.test(path);
   const single = given.length === 1 && topZIP(given[0]!);
   if (!several && !single && given.some(topZIP)) throw new Error(t.oneZip);
@@ -726,10 +753,17 @@ function sendableFiles(files: readonly DistributionFile[]): DistributionFile[] {
   const paths = prepareUploadPaths(files);
   if (paths.kind === 'invalid') throw new Error(messages().invalidPath(paths.path, paths.problem));
   if (paths.kind === 'collision') throw new Error(messages().pathCollision(paths.path, paths.previous));
-  const large = files.find(({ file }) => file.size > MAX_FILE_BYTES);
-  if (large) throw new Error(messages().fileTooLarge(large.path));
   return paths.entries;
 }
+
+function refuseLargeFiles(files: readonly DistributionFile[]) {
+  const large = files.find(({ file }) => file.size > MAX_FILE_BYTES);
+  if (large) throw new Error(messages().fileTooLarge(large.path));
+}
+
+/** Every file of a pick before it is sent. */
+const waitingFiles = (files: readonly DistributionFile[]) =>
+  files.map((entry): FileProgress => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
 
 /** The files a stopped upload was sending wait for it to go on. */
 function stopSending(state: UploadState) {
@@ -857,6 +891,26 @@ async function readItem(
   }
 }
 
+/** Runs `change`, which may leave files out of the pick, and has the progress count the files that remain. */
+function leaveOutUnreferenced<R>(
+  pick: PickedBMS<DistributionFile>,
+  state: UploadState,
+  active: BulkItem<DistributionFile> | undefined,
+  change: () => R,
+): R {
+  const before = pick.unreferenced.length;
+  const result = change();
+  const left = pick.unreferenced.slice(before);
+  if (left.length > 0) {
+    state.files = waitingFiles(pick.files);
+    if (active) active.unreferenced = pick.unreferenced;
+    else state.skipped = [...state.skipped, ...left];
+  }
+  // Checked once the files that are not sent are gone: a large unused one stops nothing.
+  if (result !== false) refuseLargeFiles(pick.files);
+  return result;
+}
+
 export function mountUpload(root: HTMLElement): void {
   // A draft page uploads into its draft; the registrations page starts one with the first files chosen.
   let draftId = root.dataset['draftId'] ?? '';
@@ -935,11 +989,15 @@ export function mountUpload(root: HTMLElement): void {
     try {
       pick.files = sendableFiles(pick.files);
       const current = controller;
+      if (!pick.checked) pick.markUnreferenced(await unreferencedIn(pick.files));
+      // A new draft, and that of a track of a bulk upload, has no chart but the picked ones.
+      const alone = draftId === '' || active !== undefined;
+      if (alone) leaveOutUnreferenced(pick, state, active, () => pick.dropUnreferenced());
       await protectUpload(async () => {
         await ensureDraft(current.signal);
         const existing = await draftFiles(draftId, current.signal);
         // A track of a bulk upload goes into a draft of its own, which holds its files alone.
-        if (!active && !pick.settle(existing)) return;
+        if (!active && !leaveOutUnreferenced(pick, state, active, () => pick.settle(existing))) return;
         pick.files.forEach((file, index) => (state.files[index]!.path = file.path));
         await transferFiles({ draftId, picked: pick.files, controller: current, state, update }, existing);
       });
@@ -986,7 +1044,7 @@ export function mountUpload(root: HTMLElement): void {
   function selectFiles(files: DistributionFile[], packed = false) {
     pick = new PickedBMS(files, packed);
     committed = false;
-    state.files = files.map((entry) => ({ path: entry.path, size: entry.file.size, sent: 0, state: 'waiting' }));
+    state.files = waitingFiles(files);
     state.reused = { files: 0, bytes: 0 };
     state.notice = undefined;
   }
@@ -1232,6 +1290,7 @@ function batchView(
             ${item.submitted ? t.submitted : item.error ? nothing : !current ? t.queued : state.committing ? t.registering : state.running ? `${t.uploading} ${trackPercent}%` : t.paused}
           </div>
           ${item.error ? html`<div class="pl-6">${failureReason(item.error, item.detail)}</div>` : nothing}
+          ${item.unreferenced ? html`<p class="text-muted-foreground pl-6" data-unreferenced>${t.unreferencedCount(item.unreferenced.length)}</p>` : nothing}
           ${current ? statusView(state, actions, item.folder) : nothing}
         </li>`;
       })}

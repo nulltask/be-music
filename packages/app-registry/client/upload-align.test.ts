@@ -94,3 +94,43 @@ describe('PickedBMS', () => {
     expect(pick.files).toEqual([]);
   });
 });
+
+describe('the files no picked chart names', () => {
+  const pick = (...paths: string[]) => {
+    const made = new PickedBMS(
+      paths.map((path): { path: string; unreferenced?: boolean } => ({ path })),
+      true,
+    );
+    made.markUnreferenced(new Set(['song/full.wav']));
+    return made;
+  };
+  const paths = (made: ReturnType<typeof pick>) => made.files.map((file) => file.path);
+
+  test('are left out of a draft that has no other chart, and leave it where it holds them', () => {
+    const made = pick('song/a.bms', 'song/a.wav', 'song/full.wav');
+    const existing = held(['rain/a.bms', 'rain/full.wav']);
+    // A retry settles again, and gives the same answer without asking about the file.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      expect(made.settle(existing)).toBe(true);
+      expect(paths(made)).toEqual(['rain/a.bms', 'rain/a.wav']);
+      expect(made.unreferenced).toEqual(['rain/full.wav']);
+      expect(made.removing).toEqual(['id:rain/full.wav']);
+    }
+  });
+
+  test('stay while a chart of the draft that the pick lacks stays', () => {
+    const existing = held(['song/a.bms', 'song/b.bms']);
+    const kept = pick('song/a.bms', 'song/full.wav');
+    expect(kept.settle(existing)).toBe(false);
+    kept.decide('keep');
+    expect(kept.settle(existing)).toBe(true);
+    expect(paths(kept)).toEqual(['song/a.bms', 'song/full.wav']);
+    expect(kept.removing).toEqual([]);
+    const replaced = pick('song/a.bms', 'song/full.wav');
+    replaced.settle(existing);
+    replaced.decide('replace');
+    expect(replaced.settle(existing)).toBe(true);
+    expect(paths(replaced)).toEqual(['song/a.bms']);
+    expect(replaced.removing).toEqual(['id:song/b.bms']);
+  });
+});

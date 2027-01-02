@@ -204,6 +204,49 @@ describe('profile and Team pages', () => {
     expect(await text(last.page, 'inv-bob')).toContain('This invitation has been used.');
   });
 
+  test('invite someone without an Account by an open link, and take one back', async () => {
+    await registry.artistOf('open-amy');
+    const manage = (await post('/teams', 'open-amy', { slug: 'open-team', displayName: 'Open Team' })).headers.get(
+      'location',
+    )!;
+    const id = manage.split('/')[2]!;
+    const invite = async () => {
+      const page = await (await post(`/teams/${id}/invitations`, 'open-amy', { artist: '', role: 'editor' })).text();
+      expect(page).toContain('The first person to accept it joins the team.');
+      return new URL(/value="(http[^"]+\/invitations\/[^"]+)"/.exec(page)![1]!.replaceAll('&amp;', '&'));
+    };
+    const link = await invite();
+    const path = link.pathname + link.search;
+    // Signed out, the page tells how to get an Account, and signing in returns to the link with its token.
+    const signedOut = await (await registry.request(path)).text();
+    expect(signedOut).toContain('you can create one as you sign in');
+    expect(signedOut).not.toContain('Open Team');
+    const signIn = /href="([^"]+)"\s+data-sign-in/.exec(signedOut)![1]!.replaceAll('&amp;', '&');
+    expect(decodeURIComponent(signIn)).toContain(path);
+
+    // The inviter sees only that they are a member; without the token there is no invitation.
+    expect(await text(path, 'open-amy')).toContain('already in this team');
+    registry.profiles.set('open-new', { handle: 'open-new', displayName: 'New' });
+    expect((await registry.request(link.pathname, { as: 'open-new' })).status).toBe(404);
+    expect(await text(path, 'open-new')).toMatch(/OPEN-AMY invited you[^]*?form="accept-form"/);
+    const token = link.searchParams.get('token')!;
+    expect((await post(`${link.pathname}/accept`, 'open-new', { token })).headers.get('location')).toBe(
+      `${manage}?notice=joined`,
+    );
+    registry.profiles.set('open-late', { handle: 'open-late', displayName: 'Late' });
+    const late = await registry.request(path, { as: 'open-late' });
+    expect(late.status).toBe(404);
+    expect(await late.text()).toContain('Someone else may have used the link already.');
+
+    const second = await invite();
+    const pending = await text(manage, 'open-amy');
+    expect(pending).toMatch(/Pending invitations[^]*?Anyone with the link[^]*?data-dialog-open="revoke-invitation-1"/);
+    const action = /action="(\/teams\/[^"]+\/invitations\/[^"]+\/revoke)"/.exec(pending)![1]!;
+    expect((await post(action, 'open-amy', {})).headers.get('location')).toBe(`${manage}?notice=revoked`);
+    expect(await text(`${manage}?notice=revoked`, 'open-amy')).toContain('Invitation revoked.');
+    expect(await text(second.pathname + second.search, 'open-late')).toContain('This invitation link no longer works.');
+  });
+
   test('rename a Team from its settings', async () => {
     await registry.artistOf('pub-dan');
     const created = await post('/teams', 'pub-dan', { slug: 'pub-rename', displayName: 'Before' });

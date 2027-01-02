@@ -6,10 +6,12 @@ import {
   analyzeDraftFiles,
   caseInsensitiveLookup,
   chartFormatOf,
+  chartPathsForContainer,
   chartPathsToRead,
   fileRoleOf,
   MAX_CHART_BYTES,
   MAX_CHARTS,
+  MAX_LARGE_CHART_BYTES,
   MAX_SCAN_CHART_BYTES,
   chartModeOf,
   chartStatsOf,
@@ -175,6 +177,89 @@ describe('analyzeDraftFiles', () => {
       'song/sounds/preview.ogg',
     ]);
     expect(report.charts[0]!.missingAudio).toEqual(['gone.wav']);
+  });
+
+  test('reports a missing sound only when an object plays it, in any #RANDOM branch', () => {
+    const lines = ['#TITLE Song', '#BPM 150', '#WAV01 kick.wav', '#WAV02 removed.wav', '#00111:01'];
+    const branch = (object: string) => ['#RANDOM 2', '#IF 2', object, '#ENDIF', '#ENDRANDOM'];
+    const charts = [
+      chartFile('a-unused.bms', lines.join('\n')),
+      // A landmine's value is its damage, not a sound.
+      chartFile('b-landmine.bms', [...lines, '#001D1:02'].join('\n')),
+      chartFile('c-bgm.bms', [...lines, '#00101:02'].join('\n')),
+      chartFile('d-invisible.bms', [...lines, '#00131:02'].join('\n')),
+      chartFile('e-branch.bms', [...lines, ...branch('#00112:02')].join('\n')),
+      chartFile('f-other-branch.bms', [...lines, ...branch('#00112:01')].join('\n')),
+    ];
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files: [...charts.map(({ file }) => file), asset('kick.wav')],
+      chartBytes: new Map(charts.map(({ file, bytes }) => [file.path, bytes])),
+    });
+    expect(report.charts.map((chart) => [chart.path, chart.missingAudio, chart.resolutionComplete])).toEqual([
+      ['a-unused.bms', [], true],
+      ['b-landmine.bms', [], true],
+      ['c-bgm.bms', ['removed.wav'], false],
+      ['d-invisible.bms', ['removed.wav'], false],
+      ['e-branch.bms', ['removed.wav'], false],
+      ['f-other-branch.bms', [], true],
+    ]);
+    expect(report.issues.map((issue) => [issue.code, issue.path])).toEqual([
+      ['missing-audio', 'c-bgm.bms'],
+      ['missing-audio', 'd-invisible.bms'],
+      ['missing-audio', 'e-branch.bms'],
+    ]);
+  });
+
+  describe('files that only a control-flow branch names', () => {
+    const analyze = (path: string, lines: string[], assets: string[]) => {
+      const { file, bytes } = chartFile(path, ['#TITLE Song', '#BPM 150', '#WAV01 k.wav', ...lines].join('\n'));
+      const files = [file, ...['k.wav', ...assets].map(asset)];
+      return analyzeDraftFiles({ generation: 1, files, chartBytes: new Map([[path, bytes]]) }).charts[0]!;
+    };
+
+    test('delivers and checks the sounds of every #RANDOM branch', () => {
+      const branches = ['#IF 1', '#WAV02 x.wav', '#00112:02', '#ENDIF', '#IF 2', '#WAV03 gone.wav', '#00112:03'];
+      const chart = analyze('a.bms', ['#RANDOM 2', ...branches, '#ENDIF', '#ENDRANDOM'], ['x.wav']);
+      expect(chart.assetRefs).toEqual(['k.wav', 'x.wav']);
+      expect(chart.missingAudio).toEqual(['gone.wav']);
+      expect(chart.resolutionComplete).toBe(false);
+    });
+
+    test('reads each file that branches give one slot, for an object outside them', () => {
+      const branches = ['#CASE 1', '#WAV02 a.wav', '#SKIP', '#CASE 2', '#EXWAV02 f 22050 b.wav', '#SKIP'];
+      const lines = ['#SWITCH 2', ...branches, '#DEF', '#WAV02 gone.wav', '#ENDSW', '#00111:02'];
+      const chart = analyze('a.bms', lines, ['a.wav', 'b.wav']);
+      expect(chart.assetRefs).toEqual(['k.wav', 'a.wav', 'b.wav']);
+      expect(chart.missingAudio).toEqual(['gone.wav']);
+      expect(chart.features).toContain('exwav-frequency');
+    });
+
+    test('reports no definition that no object plays, or that no play applies', () => {
+      const random = ['#RANDOM 2', '#IF 1', '#WAV02 unused.wav', '#WAV03 old.wav', '#ENDIF', '#ENDRANDOM'];
+      const conditional = ['#CONDITIONAL 1', '#WHEN MISS>=1', '#WAV04 when.wav', '#DEFAULT', '#WAV04 default.wav'];
+      const lines = [...random, '#WAV03 new.wav', ...conditional, '#ENDCONDITIONAL', '#00111:0304'];
+      const chart = analyze('a.bms', lines, ['new.wav', 'default.wav', 'old.wav']);
+      expect(chart.assetRefs).toEqual(['k.wav', 'new.wav', 'default.wav']);
+      expect(chart.missingAudio).toEqual([]);
+      expect(chart.resolutionComplete).toBe(true);
+    });
+
+    test('keeps the case of a #BASE 62 slot', () => {
+      const lines = ['#BASE 62', '#RANDOM 2', '#IF 1', '#WAV0a low.wav', '#WAV0A up.wav', '#00112:0a', '#ENDIF'];
+      const chart = analyze('a.bms', lines, []);
+      expect(chart.missingAudio).toEqual(['low.wav']);
+    });
+
+    test('delivers the images and the video, and reports missing ones', () => {
+      const images = ['#BMP01 bga.png', '#BMP02 gone.png', '#STAGEFILE stage.png', '#MOVIE movie.mp4', '#00104:01'];
+      const lines = ['#RANDOM 2', '#IF 1', ...images, '#ENDIF', '#ENDRANDOM'];
+      const chart = analyze('a.bms', lines, ['bga.png', 'stage.png', 'movie.mp4']);
+      expect(chart.assetRefs).toEqual(['k.wav', 'bga.png', 'movie.mp4', 'stage.png']);
+      expect(chart.missingImages).toEqual(['gone.png']);
+      expect(chart.features).toContain('bga');
+      expect(chart.requiredCapabilities).toContain('event-bga');
+    });
   });
 
   test('reads a .bmc as BMS and a .bmd in base 62, delivering the SoundFont instead of its synthesizer sounds', () => {
@@ -418,6 +503,7 @@ describe('analyzeDraftFiles', () => {
 describe('file helpers', () => {
   test('classify paths by extension, case-insensitively', () => {
     expect(chartFormatOf('A/B.BMSON')).toBe('bmson');
+    expect(chartFormatOf('a.MBM')).toBe('mbm');
     expect(chartFormatOf('a.BMC')).toBe('bmc');
     expect(chartFormatOf('a.bmd')).toBe('bmd');
     expect(fileRoleOf('a.bmd')).toBe('chart');
@@ -464,6 +550,44 @@ describe('chartPathsToRead', () => {
     expect(paths.has('0-huge.bms')).toBe(false);
     expect(paths.size).toBe(count + (MAX_SCAN_CHART_BYTES % MAX_CHART_BYTES === 0 ? 0 : 1));
     expect(paths.has(`${count + 1}.bms`)).toBe(false);
+  });
+
+  test('leaves the charts it does not read to the Container, up to its own limit', () => {
+    const files = [
+      { path: 'a.bms', size: 10 },
+      { path: 'b.bms', size: MAX_CHART_BYTES + 1 },
+      { path: 'c.bms', size: MAX_LARGE_CHART_BYTES },
+      { path: 'd.bms', size: MAX_LARGE_CHART_BYTES + 1 },
+      { path: 'e.lrs', size: MAX_CHART_BYTES + 1 },
+      { path: 'f.wav', size: MAX_CHART_BYTES + 1 },
+    ];
+    expect(chartPathsForContainer(files, chartPathsToRead(files))).toEqual(['b.bms', 'c.bms']);
+  });
+
+  test('takes what the Container made of a chart, and reports one over its limit', () => {
+    const { file, bytes } = chartFile('a.bms', SEVEN_KEY);
+    const [chart] = analyzeDraftFiles({
+      generation: 1,
+      files: [file],
+      chartBytes: new Map([[file.path, bytes]]),
+    }).charts;
+    const issue = { severity: 'warning' as const, code: 'missing-title' as const, path: 'a.bms', message: 'x' };
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files: [file, { path: 'b.bms', size: MAX_LARGE_CHART_BYTES + 1, sha256: 'x' }],
+      chartBytes: new Map(),
+      analyzed: new Map([['a.bms', { chart: chart!, issues: [issue] }]]),
+    });
+    expect(report.charts).toEqual([chart]);
+    expect(report.issues).toEqual([
+      issue,
+      expect.objectContaining({
+        code: 'chart-too-large',
+        path: 'b.bms',
+        message: expect.stringContaining(String(MAX_LARGE_CHART_BYTES)),
+      }),
+      expect.objectContaining({ code: 'no-playable-charts' }),
+    ]);
   });
 
   test('a chart left unread is reported, not analyzed', () => {

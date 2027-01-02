@@ -106,3 +106,11 @@ test('JSON normalization validates byte prefixes without accepting arbitrary val
   };
   expect(parseChart(JSON.stringify(raw), 'json').bms.wavNameBytePrefixes).toEqual({ 'aa.wav': 'aabb', a: 'aa' });
 });
+
+test('reads a MacBeat .mbm body: bare CR line ends and lowercase, tab-separated #wavcmd', () => {
+  const text = '#TITLE MOD\r#BPM 120\r#WAV0E tone.wav\r#wavcmd\t00 0E 61\r#00111:0E\r';
+  const chart = parseBMSBytes(new TextEncoder().encode(text));
+  expect(chart.metadata.title).toBe('MOD');
+  expect(chart.bms.wavCmds).toEqual(['00 0E 61']);
+  expect(chart.events).toMatchObject([{ channel: '11', value: '0E' }]);
+});

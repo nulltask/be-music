@@ -81,7 +81,7 @@ export const sourceFileSchema = v.object({
 
 export const chartSchema = v.object({
   chartId: uuidSchema,
-  format: v.picklist(['bms', 'bme', 'bml', 'pms', 'bmc', 'bmd', 'bmson', 'lrx', 'n2s']),
+  format: v.picklist(['bms', 'bme', 'bml', 'pms', 'mbm', 'bmc', 'bmd', 'bmson', 'lrx', 'n2s']),
   sourcePath: pathSchema,
   sha256: sha256Schema,
   md5: md5Schema,
@@ -101,6 +101,8 @@ export const chartSchema = v.object({
   requiredCapabilities: capabilityListSchema,
   assetRefs: v.pipe(v.array(pathSchema), v.maxLength(REGISTRY_LIMITS.assets)),
   resolutionComplete: v.boolean(),
+  /** Sounds the chart plays that are in no file: its publisher released it without them, and they stay silent. */
+  missingSoundCount: v.optional(positiveCountSchema),
   presentation: v.optional(chartPresentationSchema),
 });
 

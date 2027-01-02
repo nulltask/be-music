@@ -1,5 +1,11 @@
 # @be-music/app-play
 
+## 0.21.6
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-browser@0.27.0`, `@be-music/registry-schema@0.3.0`, `@be-music/service-web-theme@0.11.0`
+
 ## 0.21.5
 
 ### Patch Changes

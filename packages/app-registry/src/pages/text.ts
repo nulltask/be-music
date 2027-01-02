@@ -247,6 +247,7 @@ const TEXT = {
           'other-folder': 'In another folder than most of the charts',
           'path-wav': 'Uses #PATH_WAV, which Bemuse does not read',
           'sound-name-collision': 'Gives a sound the name another chart uses for a different file',
+          'too-large': 'The chart file is too large for the conversion',
         } satisfies Record<BemuseExclusion, string>,
       },
       tryIt: 'Test in Be-Music Play',
@@ -380,6 +381,7 @@ const TEXT = {
       PUBLISHED: 'Registered',
       YANKED: 'Taken down',
     } satisfies Record<DraftState, string>,
+    missingAudioAccepted: 'Sounds the chart uses are missing. It is distributed without them.',
     issueCodes: {
       'no-charts': 'No charts were found.',
       'no-playable-charts': 'No charts can be distributed.',
@@ -623,6 +625,7 @@ const TEXT = {
           'other-folder': 'ほとんどの譜面とは別のフォルダにある',
           'path-wav': 'Bemuse が対応していない #PATH_WAV を使っている',
           'sound-name-collision': 'ほかの譜面と同じ名前で別の音声ファイルを使っている',
+          'too-large': '譜面ファイルが大きすぎて変換できない',
         } satisfies Record<BemuseExclusion, string>,
       },
       tryIt: 'テストプレイする',
@@ -756,6 +759,7 @@ const TEXT = {
       PUBLISHED: '登録済み',
       YANKED: '取り下げ済み',
     } satisfies Record<DraftState, string>,
+    missingAudioAccepted: '譜面が使う音声ファイルが足りません。足りないまま配信します。',
     issueCodes: {
       'no-charts': '譜面が見つかりません。',
       'no-playable-charts': '配信できる譜面がありません。',

@@ -1,5 +1,11 @@
 # @be-music/service-web-theme
 
+## 0.11.0
+
+### Minor Changes
+
+- bdba9ff: The header bell links to the push settings and opens its popover on every page. `NotificationBell` no longer takes `current`.
+
 ## 0.10.0
 
 ### Minor Changes

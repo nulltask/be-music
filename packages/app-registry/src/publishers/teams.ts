@@ -1,10 +1,10 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 import { auditRecord, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import { runChange } from '../db/change.ts';
-import { artists, teamMembers, teams, publishers, type TeamRole } from '../db/schema.ts';
+import { artists, teamInvitations, teamMembers, teams, publishers, type TeamRole } from '../db/schema.ts';
 import { displayNameSchema } from '../http/body.ts';
 import { forbidden, notFound, Problem } from '../http/problem.ts';
 import { publisherNameStatements } from './names.ts';
@@ -251,6 +251,30 @@ function notLastOwner(teamId: string, sub: string) {
 const lastOwner = () =>
   new Problem(409, 'last-owner', 'The last owner cannot leave or be demoted; make another member an owner first.');
 
+/**
+ * Revokes the open invitations `sub` made and, with the role it has now, could no longer make: whoever holds such a
+ * link may join, so a member who was removed or demoted must not keep one. It reads the role left by the change before
+ * it in the batch, so it does nothing after a refused one.
+ */
+function revokeLapsedInvitations(c: AppContext, teamId: string, sub: string) {
+  return toStatement(
+    c,
+    c
+      .get('db')
+      .update(teamInvitations)
+      .set({ status: 'revoked' })
+      .where(
+        and(
+          eq(teamInvitations.teamId, teamId),
+          eq(teamInvitations.invitedByAccountSub, sub),
+          eq(teamInvitations.status, 'pending'),
+          isNull(teamInvitations.inviteeAccountSub),
+          sql`not exists (select 1 from ${teamMembers} as inviter where inviter.team_id = ${teamId} and inviter.account_sub = ${sub} and (inviter.role = 'owner' or (inviter.role = 'admin' and ${teamInvitations.role} = 'editor')))`,
+        ),
+      ),
+  );
+}
+
 async function requireMember(c: AppContext, teamId: string, sub: string): Promise<TeamRole> {
   const role = await membershipRole(c, teamId, sub);
   if (role === undefined) throw notFound('The member');
@@ -285,6 +309,7 @@ export async function changeMemberRole(
         detail: { accountId: targetSub, from: previous, to: role },
       }),
     ],
+    after: [revokeLapsedInvitations(c, teamId, targetSub)],
   });
   if (!updated) throw lastOwner();
 }
@@ -323,6 +348,7 @@ export async function removeMember(c: AppContext, actor: Actor, teamId: string, 
         detail: { accountId: targetSub, role: targetRole },
       }),
     ],
+    after: [revokeLapsedInvitations(c, teamId, targetSub)],
   });
   if (!removed) throw lastOwner();
 }

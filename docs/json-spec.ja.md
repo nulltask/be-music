@@ -506,7 +506,7 @@ KaleidBeat の `#CONDITIONAL` の全分岐を残して解決した譜面（`reso
 ```mermaid
 flowchart LR
   subgraph in["読み込み"]
-    bmsIn[".bms / .bme / .bml / .pms / .bmc / .bmd"]
+    bmsIn[".bms / .bme / .bml / .pms / .mbm / .bmc / .bmd"]
     bmsonIn[".bmson"]
     lrxIn[".lrs"]
     n2sIn[".n2s"]

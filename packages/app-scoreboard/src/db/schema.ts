@@ -160,7 +160,11 @@ export const rivalBlock = sqliteTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     createdAt: timestamps.createdAt,
   },
-  (table) => [primaryKey({ columns: [table.userId, table.blockedUserId] })],
+  (table) => [
+    primaryKey({ columns: [table.userId, table.blockedUserId] }),
+    // Who blocks a player, when the player's account is merged or deleted.
+    index('rival_block_blocked_idx').on(table.blockedUserId),
+  ],
 );
 
 /**
@@ -291,6 +295,8 @@ export const chartFileClaim = sqliteTable(
     // A player's files of a chart, and all their files when the account is merged or signs up.
     index('chart_file_claim_user_idx').on(table.userId, table.chartFingerprint),
     index('chart_file_claim_checked_idx').on(table.registryCheckedAt),
+    // The files of a chart, which every accepted play asks the Registry about.
+    index('chart_file_claim_chart_idx').on(table.chartFingerprint),
   ],
 );
 
@@ -398,7 +404,11 @@ export const scoreReport = sqliteTable(
     resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
     resolvedBy: text('resolved_by'),
   },
-  (t) => [primaryKey({ columns: [t.scoreId, t.reporterId] }), index('open_report_idx').on(t.resolvedAt, t.createdAt)],
+  (t) => [
+    primaryKey({ columns: [t.scoreId, t.reporterId] }),
+    index('open_report_idx').on(t.resolvedAt, t.createdAt),
+    index('score_report_reporter_idx').on(t.reporterId),
+  ],
 );
 
 /** The figures of one score under one ruleset (every play is simulated under each ranked ruleset). */
@@ -619,7 +629,7 @@ export const oidcIdentity = sqliteTable(
       .notNull()
       .references(() => user.id),
   },
-  (table) => [primaryKey({ columns: [table.issuer, table.subject] })],
+  (table) => [primaryKey({ columns: [table.issuer, table.subject] }), index('oidc_identity_user_idx').on(table.userId)],
 );
 
 /**

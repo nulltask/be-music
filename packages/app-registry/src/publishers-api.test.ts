@@ -303,6 +303,83 @@ describe('Teams', () => {
     });
   });
 
+  test('makes an open invitation that the first Account to accept it takes, also one new to the Registry', async () => {
+    const id = await createTeam('opal', 'team-opal');
+    const open = async (key: string, as = 'opal', role = 'editor') =>
+      registry.request(`/v0/teams/${id}/invitations`, { method: 'POST', as, key, json: { role } });
+    const accept = (invitation: Record<string, unknown>, as: string, token = invitation.token) =>
+      registry.request(`/v0/invitations/${invitation.id as string}/accept`, { method: 'POST', as, json: { token } });
+    const invitation = await json(await open('open-1'));
+    expect(invitation).toMatchObject({ role: 'editor', invitee: null, token: expect.any(String) });
+    // Each is for another person, so a second one does not replace the first.
+    const second = await json(await open('open-2'));
+    const listed = async () =>
+      (await json(await registry.request(`/v0/teams/${id}/invitations`, { as: 'opal' }))).items as { id: string }[];
+    expect((await listed()).map((item) => item.id)).toEqual([invitation.id, second.id]);
+
+    expect((await accept(invitation, 'pearl', 'A'.repeat(43))).status).toBe(404);
+    // A member who tries the link does not use it up.
+    expect((await accept(invitation, 'opal')).status).toBe(409);
+    const both = await Promise.all([accept(invitation, 'pearl'), accept(invitation, 'quartz')]);
+    expect(both.filter((response) => response.status === 200)).toHaveLength(1);
+    const members = await json(await registry.request(`/v0/teams/${id}/members`, { as: 'opal' }));
+    expect(members.items).toHaveLength(2);
+    expect((await accept(invitation, 'ruby')).status).toBe(404);
+    expect((await listed()).map((item) => item.id)).toEqual([second.id]);
+  });
+
+  test('revokes a pending invitation, for those who may make it', async () => {
+    const id = await createTeam('sable', 'team-sable');
+    await join(id, 'sable', 'sable-admin', 'admin');
+    await join(id, 'sable', 'sable-editor', 'editor');
+    const open = async (key: string, role: string) =>
+      json(await registry.request(`/v0/teams/${id}/invitations`, { method: 'POST', as: 'sable', key, json: { role } }));
+    const revoke = (invitation: Record<string, unknown>, as: string, team = id) =>
+      registry.request(`/v0/teams/${team}/invitations/${invitation.id as string}`, { method: 'DELETE', as });
+    const admin = await open('revoke-admin', 'admin');
+    const editor = await open('revoke-editor', 'editor');
+    expect((await revoke(editor, 'sable-editor')).status).toBe(403);
+    expect((await revoke(admin, 'sable-admin')).status).toBe(403);
+    const other = await createTeam('sable', 'team-sable-2');
+    expect((await revoke(admin, 'sable', other)).status).toBe(404);
+    expect((await revoke(editor, 'sable-admin')).status).toBe(204);
+    expect((await revoke(editor, 'sable')).status).toBe(409);
+    const refused = await registry.request(`/v0/invitations/${editor.id as string}/accept`, {
+      method: 'POST',
+      as: 'topaz',
+      json: { token: editor.token },
+    });
+    expect(refused.status).toBe(409);
+  });
+
+  test('revokes the open invitations of a member who may no longer make them', async () => {
+    const id = await createTeam('umber', 'team-umber');
+    await join(id, 'umber', 'umber-two', 'owner');
+    const open = async (as: string, key: string, role: string) =>
+      json(await registry.request(`/v0/teams/${id}/invitations`, { method: 'POST', as, key, json: { role } }));
+    const pending = async () =>
+      (
+        (await json(await registry.request(`/v0/teams/${id}/invitations`, { as: 'umber' }))).items as { id: string }[]
+      ).map((item) => item.id);
+    const kept = await open('umber', 'lapse-0', 'admin');
+    await open('umber-two', 'lapse-1', 'admin');
+    const editor = await open('umber-two', 'lapse-2', 'editor');
+    const member = `/v0/teams/${id}/members/umber-two`;
+    // An admin still invites editors, so only the other goes.
+    expect((await registry.request(member, { method: 'PATCH', as: 'umber', json: { role: 'admin' } })).status).toBe(
+      204,
+    );
+    expect(await pending()).toEqual([kept.id, editor.id]);
+    expect((await registry.request(member, { method: 'DELETE', as: 'umber' })).status).toBe(204);
+    expect(await pending()).toEqual([kept.id]);
+    const back = await registry.request(`/v0/invitations/${editor.id as string}/accept`, {
+      method: 'POST',
+      as: 'umber-two',
+      json: { token: editor.token },
+    });
+    expect(back.status).toBe(409);
+  });
+
   test('refuses an expired invitation', async () => {
     const id = await createTeam('heidi', 'team-heidi');
     const ivan = await registry.artistOf('ivan');

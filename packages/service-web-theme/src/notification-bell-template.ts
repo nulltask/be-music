@@ -8,11 +8,9 @@ const BELL_ICON =
 
 /** The signed-in account's notifications on this service. */
 export interface NotificationBell {
-  /** The page of every notification and the push settings. */
+  /** The page of the push settings. */
   href: string;
   unread: number;
-  /** The page is the notifications page itself. */
-  current?: boolean;
 }
 
 /** A count as the bell shows it. */
@@ -20,10 +18,10 @@ export const unreadText = (unread: number): string => (unread > 99 ? '99+' : Str
 
 /**
  * The header's bell with how many notifications are unread. It opens the latest ones in a popover, which
- * `<be-music-notification-list>` of `@be-music/service-notifications/client` fills; the link under them works without
- * that script. On the notifications page itself the bell is a plain link.
+ * `<be-music-notification-list>` of `@be-music/service-notifications/client` fills. The link under them leads to the
+ * push settings.
  */
-export function notificationBellTemplate(locale: Locale, { href, unread, current }: NotificationBell): TemplateResult {
+export function notificationBellTemplate(locale: Locale, { href, unread }: NotificationBell): TemplateResult {
   const name = locale === 'ja' ? '通知' : 'Notifications';
   const count = unreadText(unread);
   const label = unread === 0 ? name : locale === 'ja' ? `${name}（未読 ${count} 件）` : `${name} (${count} unread)`;
@@ -38,18 +36,6 @@ export function notificationBellTemplate(locale: Locale, { href, unread, current
           >`
     }</span
   >`;
-  if (current === true)
-    return html`<a
-      class="btn"
-      data-size="icon-sm"
-      data-variant="ghost"
-      href=${href}
-      data-tooltip=${name}
-      data-side="bottom"
-      aria-label=${label}
-      aria-current="page"
-      >${icon}</a
-    >`;
   return popoverTemplate({
     id: 'notifications-menu',
     label,
@@ -61,7 +47,7 @@ export function notificationBellTemplate(locale: Locale, { href, unread, current
       <be-music-notification-list locale=${locale}></be-music-notification-list>
       <div class="border-t pt-1">
         <a class="hover:bg-muted focus-visible:bg-muted block rounded-md px-2 py-1.5 no-underline" href=${href}
-          >${locale === 'ja' ? 'すべての通知と Push の設定' : 'All notifications and push settings'}</a
+          >${locale === 'ja' ? 'Push 通知の設定' : 'Push notification settings'}</a
         >
       </div>`,
   });

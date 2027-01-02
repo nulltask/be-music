@@ -1,5 +1,11 @@
 # @be-music/player-terminal
 
+## 0.13.0
+
+### Minor Changes
+
+- f7eab72: Find MacBeat `.mbm` charts when the input path is a directory. An `.mbm` file is BMS that uses `#WAVCMD`, which already played in files of the other BMS extensions.
+
 ## 0.12.1
 
 ### Patch Changes

@@ -27,6 +27,10 @@ describe('identifyChartFile', () => {
     expect(identifyChartFile('kick.wav', bytes)).toEqual({ problem: expect.stringContaining('Not a chart file') });
   });
 
+  test('reads a MacBeat .mbm as BMS', () => {
+    expect(identifyChartFile('song.MBM', bytes)).toMatchObject({ identity: { format: 'mbm', title: 'Song' } });
+  });
+
   test('reads KaleidBeat charts, a .bmd with its object IDs in base 62', () => {
     expect(identifyChartFile('song.bmc', bytes)).toMatchObject({ identity: { format: 'bmc', title: 'Song' } });
     const bmd = new TextEncoder().encode('#TITLE Synth\n#WAV0a P0 N60\n#00111:0a');

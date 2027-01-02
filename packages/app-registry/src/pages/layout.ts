@@ -1,4 +1,5 @@
 import { NOTIFICATIONS_PATH } from '@be-music/service-notifications';
+import { TRANSFERS_PATH } from '../notifications/notices.ts';
 import { adminText } from './admin-text.ts';
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
@@ -95,6 +96,12 @@ export const MANIFEST_PATH = '/manifest.webmanifest';
 /** The moderators' page, a 404 for anyone else. */
 export const ADMIN_PATH = '/admin';
 
+/** Where a moderator looks a Publisher up to read its Studio. */
+export const ADMIN_STUDIO_PATH = `${ADMIN_PATH}/studio`;
+
+/** A Publisher's Studio as a moderator reads it. */
+export const moderatedStudioPath = (publisherId: string) => `${ADMIN_STUDIO_PATH}/${publisherId}`;
+
 /** The sections of the public pages' navigation, in order, with the path each one starts at. */
 export const SECTIONS = [
   ['tracks', '/tracks'],
@@ -153,6 +160,7 @@ export type AuthorSection = (typeof AUTHOR_SECTIONS)[number][0];
 export function authorSectionOf(path: string): AuthorSection | 'home' | undefined {
   if (path === STUDIO_PATH) return 'home';
   if (path === STUDIO_TRACKS_PATH || path === `${STUDIO_PATH}/archived` || path.startsWith('/drafts/')) return 'tracks';
+  if (path === TRANSFERS_PATH || path.startsWith(`${TRANSFERS_PATH}/`)) return 'tracks';
   const list = AUTHOR_SECTIONS.find(([, start]) => path === start);
   if (list !== undefined) return list[0];
   const edit = /^\/(packages|courses|tables)\/[^/]+\/(?:edit|preview-embed)$/.exec(path);

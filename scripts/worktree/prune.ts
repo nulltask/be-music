@@ -108,7 +108,7 @@ const REGENERABLE_IGNORED_PATHS: readonly RegExp[] = [
   /\.tsbuildinfo$/,
   /^\.vite-hooks\/_\//,
   /^packages\/app-play\/e2e-(?:report|results)\//,
-  /^packages\/app-registry\/container\/(?:compress-soundfont|render-preview)\.mjs$/,
+  /^packages\/app-registry\/container\/(?:analyze-chart|compress-soundfont|render-preview)\.mjs$/,
   /^tmp\/bench\//,
 ];
 

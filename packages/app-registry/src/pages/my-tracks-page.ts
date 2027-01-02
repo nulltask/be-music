@@ -16,6 +16,9 @@ import { GUIDE_PATH, STUDIO_TRACKS_PATH } from './layout.ts';
 import { listHref, listPagination } from './list-pagination.ts';
 import { draftMoves, myTrackRow, visibilityChanges } from './my-track-rows.ts';
 import { pageText } from './text.ts';
+import type { TransferCounts } from '../transfers/transfers.ts';
+import { NEW_TRANSFER_PATH, transfersLink } from './transfer-pages.ts';
+import { transferText } from './transfer-text.ts';
 
 const NEW_TRACK_DIALOG = 'new-track-dialog';
 
@@ -92,15 +95,20 @@ export interface MyTracksInput {
   /** The registration just archived, whose notice offers to restore it. */
   archivedId?: string;
   showArchive?: boolean;
+  transfers: TransferCounts;
 }
 
-/** The search of the author's tracks, which keeps whether those taken down are shown. */
-function searchForm(locale: Locale, input: MyTracksInput): TemplateResult {
+/** The search of a Publisher's tracks at `action`, which keeps whether those taken down are shown. */
+export function trackSearchForm(
+  locale: Locale,
+  input: Pick<MyTracksInput, 'q' | 'takenDown'>,
+  action: string = STUDIO_TRACKS_PATH,
+): TemplateResult {
   const label = TEXT[locale].search;
   return html`<form
     class="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-2"
     method="get"
-    action=${STUDIO_TRACKS_PATH}
+    action=${action}
     role="search"
   >
     ${input.takenDown ? html`<input type="hidden" name=${TAKEN_DOWN_PARAM} value="1" />` : nothing}
@@ -172,7 +180,7 @@ function selectableList(locale: Locale, input: MyTracksInput, rows: TemplateResu
       ${outcome === undefined ? nothing : outcomeNotice(locale, input, outcome)}
       <div class="hidden flex-wrap items-center gap-2 group-has-[[name=release]:checked]/tracks:flex">
         <span class="me-auto text-sm tabular-nums max-sm:w-full" aria-live="polite" data-selected-count></span>
-        <select class="select max-sm:min-w-0 max-sm:flex-1" name="visibility" aria-label=${t.visibility} required>
+        <select class="select max-sm:w-full" name="visibility" aria-label=${t.visibility} required>
           <option value="">${t.visibility}</option>
           ${RELEASE_VISIBILITIES.map(
             (visibility) =>
@@ -180,6 +188,17 @@ function selectableList(locale: Locale, input: MyTracksInput, rows: TemplateResu
           )}
         </select>
         <button class="btn" type="submit">${actionIcon('Eye')} ${t.change}</button>
+        <button
+          class="btn"
+          data-variant="outline"
+          type="submit"
+          formmethod="get"
+          formaction=${NEW_TRANSFER_PATH}
+          formnovalidate
+          data-transfer-selected
+        >
+          ${actionIcon('Send')} ${transferText(locale).offer}
+        </button>
         <p class="text-destructive w-full text-sm" hidden data-selection-limit>${t.limit(MAX_BULK_RELEASES)}</p>
       </div>
     </div>
@@ -219,6 +238,7 @@ export function myTracksBody(locale: Locale, input: MyTracksInput): TemplateResu
         ${list.total === 0 ? nothing : html`<span class="text-muted-foreground text-sm tabular-nums" data-registration-total>${t.trackTotal(list.total)}</span>`}
       </div>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
+      ${context === undefined ? nothing : html`<div class="mt-2">${transfersLink(locale, input.transfers)}</div>`}
       ${
         input.notice === undefined
           ? nothing
@@ -245,7 +265,7 @@ export function myTracksBody(locale: Locale, input: MyTracksInput): TemplateResu
           })
     }
     <div data-bulk-progress hidden></div>
-    ${searchable ? searchForm(locale, input) : nothing}
+    ${searchable ? trackSearchForm(locale, input) : nothing}
     <div id="registration-list" class="grid gap-4">
       ${list.tracks.some((track) => track.drafts.some(draftMoves)) ? html`<div hidden data-poll hx-get=${input.outcome === undefined ? here : outcomeHref(here, input.outcome)} hx-trigger=${`every ${DRAFT_POLL_SECONDS}s`} hx-target="#registration-list" hx-select="#registration-list" hx-swap=${IN_PLACE_SWAP}></div>` : nothing}
       ${list.tracks.length === 0 ? emptyList(locale, input) : selecting ? selectableList(locale, input, rows) : rows}

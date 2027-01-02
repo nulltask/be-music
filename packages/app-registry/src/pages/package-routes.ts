@@ -26,6 +26,7 @@ import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { packageListBody } from './browse-pages.ts';
 import { listState, packageRowItems, parseList, visitor } from './browse-routes.ts';
+import { transferCounts } from '../transfers/transfers.ts';
 import { browseText } from './browse-text.ts';
 import { STUDIO_PATH } from './layout.ts';
 import { packageEditBody, packagesBody, releaseSuggestion } from './package-pages.ts';
@@ -136,6 +137,13 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
+    const [list, transfers] = await Promise.all([
+      listMyPackages(c, author.actor, {
+        publisherId: frame.context?.current.id,
+        cursor: c.req.query('cursor') || undefined,
+      }),
+      transferCounts(c, author.actor),
+    ]);
     return page(
       c,
       frame,
@@ -143,10 +151,8 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
       packagesBody(frame.locale, {
         issuer: c.env.AUTH_ISSUER,
         context: frame.context,
-        list: await listMyPackages(c, author.actor, {
-          publisherId: frame.context?.current.id,
-          cursor: c.req.query('cursor') || undefined,
-        }),
+        list,
+        transfers,
       }),
     );
   });

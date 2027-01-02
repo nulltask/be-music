@@ -9,6 +9,7 @@ import {
   MAX_JOB_DEFERRALS,
   runJob,
 } from './jobs/runner.ts';
+import { MAX_CHART_BYTES } from './scan/analyze.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
 
 let env: Env;
@@ -91,6 +92,22 @@ describe('scan', () => {
     });
     expect(report.charts[0]).toMatchObject({ title: 'Song', assetRefs: ['song/kick.wav'], resolutionComplete: true });
     expect((await registry.request(`/v0/drafts/${draftId}/scan-report`, { as: 'someone-else' })).status).toBe(404);
+  });
+
+  test('has the Container analyze a chart too large for the Worker', async () => {
+    const large = `${CHART}\n${';'.repeat(MAX_CHART_BYTES)}`;
+    const { draftId } = await committedDraft('scan-lou', { 'a.bms': large, 'b.bms': CHART, 'kick.wav': 'RIFF' });
+    await registry.runBackground();
+    expect(registry.state.largeCharts).toEqual(['a.bms']);
+    expect((await readDraft('scan-lou', draftId)).state).toBe('SCANNED');
+    const { report } = await json(await registry.request(`/v0/drafts/${draftId}/scan-report`, { as: 'scan-lou' }));
+    expect(report.issues).toEqual([]);
+    expect(report.charts).toMatchObject([
+      { path: 'a.bms', sha256: sha256Hex(large), assetRefs: ['kick.wav'] },
+      { path: 'b.bms', assetRefs: ['kick.wav'] },
+    ]);
+    // What a player plays is the same, whichever of the two read the file.
+    expect(report.charts[0].chartFingerprint).toBe(report.charts[1].chartFingerprint);
   });
 
   test('sends a draft with errors to NEEDS_FIX', async () => {

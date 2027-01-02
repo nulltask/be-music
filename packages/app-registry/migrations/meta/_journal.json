@@ -211,6 +211,34 @@
       "when": 1798861338308,
       "tag": "0029_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1798873664409,
+      "tag": "0030_open_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798876439886,
+      "tag": "0031_transfers",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1798877483717,
+      "tag": "0032_query_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1798877752521,
+      "tag": "0033_front_page_counts",
+      "breakpoints": true
     }
   ]
 }

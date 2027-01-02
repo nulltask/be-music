@@ -155,7 +155,7 @@ const TEXT: Record<Locale, GuideText> = {
         lead: 'A team lets several people publish and manage tracks and packages under one name.',
         steps: [
           'Open “Teams” from the account menu and create a team. You become its owner.',
-          'To invite a member, create an invitation link and send it yourself. The Registry shows the link only once.',
+          'To invite a member, create an invitation link and send it yourself. To invite someone who has no account yet, leave the name blank. The Registry shows the link only once.',
           'To register something as the team, first switch the creator in Studio to the team. Only owners and admins can publish; editors can register and edit.',
         ],
       },
@@ -196,6 +196,7 @@ const TEXT: Record<Locale, GuideText> = {
       'Only files that you made or whose rights holders allow redistribution. Ripped BMS is forbidden.',
       'Charts: BMS, BME, BML, PMS, bmson and others',
       'Selection: a ZIP file or a folder. Extract RAR, 7z and LZH files first, then choose the folder.',
+      'Left out: audio, images and videos that no chart uses. Audio files whose names start with “preview” and text files such as a README are uploaded.',
       `Size: up to ${gigabytes(UPLOAD_LIMITS.totalBytes)} per track, and ${megabytes(UPLOAD_LIMITS.fileBytes)} per file or ZIP file`,
       `Number: up to ${UPLOAD_LIMITS.files.toLocaleString('en')} files and ${MAX_CHARTS} charts per track`,
       'Be-Music is in public beta, and unavoidable circumstances may force us to delete registered data. Keep your original files.',
@@ -307,7 +308,7 @@ const TEXT: Record<Locale, GuideText> = {
         lead: 'チームを作ると、複数人で同じ名義の楽曲やパッケージを公開したり、管理したりできます。',
         steps: [
           'アカウントメニューの「チーム」で、チームを作成します。作成した人がオーナーになります。',
-          'メンバーを招待します。招待リンクを作成し、招待する相手に自分で送ってください。リンクは一度しか表示されません。',
+          'メンバーを招待します。招待リンクを作成し、招待する相手に自分で送ってください。アカウントを持っていない人を招待するときは、相手の欄を空欄にします。リンクは一度しか表示されません。',
           'チームの名義で登録するときは、先に Studio でクリエイターをチームに切り替えます。公開できるのは、オーナーと管理者です。登録と編集は、編集者もできます。',
         ],
       },
@@ -348,6 +349,7 @@ const TEXT: Record<Locale, GuideText> = {
       '自分で制作したものか、権利者が再配布を許可しているものに限ります。解析系 BMS は禁止です。',
       '譜面の形式：BMS、BME、BML、PMS、bmson など',
       '選び方：ZIP かフォルダーを選びます。RAR・7z・LZH は、展開してからフォルダーを選んでください。',
+      '除かれるファイル：どの譜面でも使われていない音声・画像・動画は、アップロードされません。名前が preview で始まる音声と、README などのテキストはアップロードされます。',
       `容量：1 曲あたり合計 ${gigabytes(UPLOAD_LIMITS.totalBytes)} まで。ZIP を含め、1 ファイル ${megabytes(UPLOAD_LIMITS.fileBytes)} まで`,
       `数：1 曲あたりファイル ${UPLOAD_LIMITS.files.toLocaleString('ja')} 個、譜面 ${MAX_CHARTS} 個まで`,
       'Be-Music はパブリックベータのため、やむを得ない事情により、登録したデータを削除する場合があります。元のファイルは手元にも保管してください。',

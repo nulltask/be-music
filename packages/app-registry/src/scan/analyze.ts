@@ -1,7 +1,9 @@
-import { chartFormatOf, extensionOf, type ChartFormat } from './chart-format.ts';
+import { chartFormatOf, type ChartFormat } from './chart-format.ts';
 export { chartFormatOf, type ChartFormat } from './chart-format.ts';
-import { isMacOSMetadata } from './macos-metadata.ts';
+import { fileRoleOf, type ScanFileRole } from './file-role.ts';
+export { fileRoleOf, type ScanFileRole } from './file-role.ts';
 import type { addOnAssetLookup, InheritedAssets } from './add-on-assets.ts';
+import { branchAssetCharts } from './branch-headers.ts';
 import { soundFontNoteOf } from './sound-font-notes.ts';
 import {
   collectBmsWAVPlaybackModifiers,
@@ -18,6 +20,7 @@ import {
   resolveChartMIDIFile,
   resolveChartPlayVariant,
   resolveChartVideoFile,
+  resolveReferencedBmsWAVResources,
   type ChartAssetLookup,
 } from '@be-music/chart-model';
 import {
@@ -43,16 +46,17 @@ import { md5HexOfBytes, sha256HexOfBytes } from '@be-music/shared-utils/hash';
  */
 export const SCAN_REPORT_VERSION = 0;
 
-/** A chart file larger than this is not parsed. */
+/** A chart file larger than this is not parsed in a Worker, whose 128 MB its parsed events could fill. */
 export const MAX_CHART_BYTES = 8 * 1024 * 1024;
+
+/** A chart file larger than this is not parsed at all; up to it, the Container analyzes what a Worker does not. */
+export const MAX_LARGE_CHART_BYTES = 32 * 1024 * 1024;
 
 /** Charts per distribution (docs/registry-spec.md section 9.3). */
 export const MAX_CHARTS = 200;
 
 /** The chart bytes one scan reads at most, all charts together: a Worker holds them in memory while it analyzes. */
 export const MAX_SCAN_CHART_BYTES = 48 * 1024 * 1024;
-
-export type ScanFileRole = 'chart' | 'audio' | 'image' | 'video' | 'other';
 
 export interface ScanFileInput {
   path: string;
@@ -177,21 +181,6 @@ export interface ScanReport {
   summary: { files: number; bytes: number; charts: number; errors: number; warnings: number };
 }
 
-const UNSUPPORTED_CHART_EXTENSIONS = new Set(['lrs', 'lrh']);
-const AUDIO_EXTENSIONS = new Set(['wav', 'ogg', 'oga', 'mp3', 'flac', 'opus', 'm4a', 'aac']);
-const IMAGE_EXTENSIONS = new Set(['bmp', 'png', 'jpg', 'jpeg', 'gif', 'webp']);
-const VIDEO_EXTENSIONS = new Set(['mpg', 'mpeg', 'mp4', 'm4v', 'avi', 'mov', 'wmv', 'webm', 'mkv', 'm1v', 'm2v']);
-
-export function fileRoleOf(path: string): ScanFileRole {
-  if (isMacOSMetadata(path)) return 'other';
-  const extension = extensionOf(path);
-  if (chartFormatOf(path) !== undefined || UNSUPPORTED_CHART_EXTENSIONS.has(extension)) return 'chart';
-  if (AUDIO_EXTENSIONS.has(extension)) return 'audio';
-  if (IMAGE_EXTENSIONS.has(extension)) return 'image';
-  if (VIDEO_EXTENSIONS.has(extension)) return 'video';
-  return 'other';
-}
-
 /** A case-insensitive lookup over the draft's paths, as the player's collection resolves a dropped folder. */
 export function caseInsensitiveLookup(paths: Iterable<string>): ChartAssetLookup {
   const byKey = new Map<string, string>();
@@ -239,10 +228,11 @@ function chartFeatures(chart: BeMusicJSON, mode: string): { features: string[]; 
   ) {
     features.push('long-notes');
   }
-  if (Object.keys(chart.resources.bmp).length > 0) {
+  const sources = [chart, ...branchAssetCharts(chart)];
+  if (sources.some((source) => Object.keys(source.resources.bmp).length > 0)) {
     features.push('bga');
     capabilities.push('event-bga');
-  } else if (resolveChartVideoFile(chart) !== undefined) {
+  } else if (sources.some((source) => resolveChartVideoFile(source) !== undefined)) {
     features.push('bga');
   }
   if (mode === '10' || mode === '14' || mode === '48') {
@@ -250,7 +240,11 @@ function chartFeatures(chart: BeMusicJSON, mode: string): { features: string[]; 
     capabilities.push('dp');
   }
   // A sound played at a frequency of its own is pitched against its file's sample rate, which a conversion may change.
-  if ([...collectBmsWAVPlaybackModifiers(chart).values()].some((modifiers) => modifiers.frequencyHz !== undefined)) {
+  if (
+    sources.some((source) =>
+      [...collectBmsWAVPlaybackModifiers(source).values()].some((modifiers) => modifiers.frequencyHz !== undefined),
+    )
+  ) {
     features.push(EXWAV_FREQUENCY_FEATURE);
   }
   return { features, capabilities };
@@ -270,11 +264,41 @@ interface ChartAssets {
   missingMIDIFile?: string;
 }
 
+/** Whether missing sounds are all that keeps charts of the scan from being delivered. */
+export function onlyMissesSounds(report: Pick<ScanReport, 'charts' | 'issues'>): boolean {
+  return (
+    report.charts.some((chart) => !chart.resolutionComplete) &&
+    report.issues.every((issue) => issue.severity !== 'error' || issue.code === 'no-playable-charts')
+  );
+}
+
+/**
+ * The slots whose sound some object of the chart plays, in any branch of its control flow. `sources` holds the chart and
+ * what its branches define (`branchAssetCharts`).
+ */
+export function playedSoundSlots(chart: BeMusicJSON, sources: readonly BeMusicJSON[]): Set<string> {
+  const branchEvents = chart.bms.controlFlow.flatMap((entry) => (entry.kind === 'object' ? entry.events : []));
+  const wav: Record<string, string> = Object.assign({}, ...sources.map((source) => source.resources.wav));
+  const exWAV: Record<string, string> = Object.assign({}, ...sources.map((source) => source.bms.exWAV));
+  return new Set(
+    Object.keys(
+      resolveReferencedBmsWAVResources({
+        ...chart,
+        events: [...chart.events, ...branchEvents],
+        resources: { ...chart.resources, wav },
+        bms: { ...chart.bms, exWAV },
+      }),
+    ),
+  );
+}
+
 /**
  * Resolves a chart's sounds, preview, BGA and header images with the player's rules (`@be-music/chart-model`). The
  * sounds are the ones the player loads: a valid `#EXWAV` names its slot's file instead of the slot's `#WAV`. The preview
  * is the `#PREVIEW` file (bmson `preview_music`); one that resolves to no file is left out, as the player then plays
- * the chart itself.
+ * the chart itself. A sound that resolves to no file is missing only when an object plays it: authors often leave the
+ * definitions of sounds they removed from the chart. The sounds and images that only a `#RANDOM` or `#SWITCH` branch names
+ * count like the others, since any play may draw that branch.
  */
 export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: ChartAssetLookup): ChartAssets {
   const assetRefs = new Set<string>();
@@ -283,7 +307,9 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
   const pathPrefix = chart.bms.pathWAV;
   const audioOptions = pathPrefix === undefined ? {} : { pathPrefix };
   const soundFontNotes = new Set<string>();
-  for (const sample of Object.values(resolveBmsWAVResources(chart))) {
+  const sources = [chart, ...branchAssetCharts(chart)];
+  const playedSlots = playedSoundSlots(chart, sources);
+  for (const [slot, sample] of sources.flatMap((source) => Object.entries(resolveBmsWAVResources(source)))) {
     // A `.bmd` `#WAVxx` that defines a synthesizer sound names no file: the player renders it (`planBMDSynthesis`).
     const definition = chart.bms.bmd === true ? parseBMDSoundDefinition(sample) : undefined;
     if (definition !== undefined) {
@@ -291,21 +317,30 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
       continue;
     }
     const key = resolveChartAudioKey(path, sample, lookup, audioOptions);
-    if (key === undefined) missingAudio.add(sample);
-    else assetRefs.add(key);
+    if (key !== undefined) assetRefs.add(key);
+    else if (playedSlots.has(slot)) missingAudio.add(sample);
   }
   const { preview } = chart.metadata;
   const previewPath = preview ? resolveChartAudioKey(path, preview, lookup, audioOptions) : undefined;
   if (previewPath !== undefined) assetRefs.add(previewPath);
-  const videoFile = resolveChartVideoFile(chart)?.path;
-  for (const image of [...Object.values(chart.resources.bmp), ...(videoFile === undefined ? [] : [videoFile])]) {
+  const bgaFiles = sources.flatMap((source) => {
+    const videoFile = resolveChartVideoFile(source)?.path;
+    return [...Object.values(source.resources.bmp), ...(videoFile === undefined ? [] : [videoFile])];
+  });
+  for (const image of bgaFiles) {
     const resolved = resolveChartBGAKey(path, image, lookup);
     if (resolved === undefined) missingImages.add(image);
     else assetRefs.add(resolved.key);
   }
-  const { stageFile, titleImage, backBMP, banner } = chart.metadata;
+  const { banner } = chart.metadata;
+  const headerImages = sources.flatMap(({ metadata }) => [
+    metadata.stageFile,
+    metadata.titleImage,
+    metadata.backBMP,
+    metadata.banner,
+  ]);
   let bannerPath: string | undefined;
-  for (const image of [stageFile, titleImage, backBMP, banner]) {
+  for (const image of headerImages) {
     if (image === undefined || image.trim() === '') continue;
     const key = resolveChartAssetKey(path, image, lookup) ?? resolveChartBGAKey(path, image, lookup)?.key;
     if (key === undefined) missingImages.add(image);
@@ -337,6 +372,24 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
     ...(soundFont && soundFontPath === undefined ? { missingSoundFont: soundFont } : {}),
     ...(midiFile !== undefined && midiFilePath === undefined ? { missingMIDIFile: midiFile } : {}),
   };
+}
+
+/** What the scan makes of one chart: the chart, unless it cannot be read, and the issues found in it. */
+export interface ChartAnalysis {
+  chart?: ScanChart;
+  issues: ScanIssue[];
+}
+
+/** Analyzes one chart file, its sounds and images resolved with `lookup`. */
+export function analyzeChartFile(
+  file: ScanFileInput,
+  format: ChartFormat,
+  bytes: Uint8Array,
+  lookup: ChartAssetLookup,
+): ChartAnalysis {
+  const issues: ScanIssue[] = [];
+  const chart = analyzeChart(file, format, bytes, lookup, issues);
+  return { ...(chart === undefined ? {} : { chart }), issues };
 }
 
 function analyzeChart(
@@ -447,13 +500,30 @@ export function chartPathsToRead(files: readonly { path: string; size: number }[
 }
 
 /**
- * Analyzes a draft generation's files. `chartBytes` holds the bytes of each chart file (by path); a chart over
- * `MAX_CHART_BYTES`, or one whose bytes the scan did not read (see `chartPathsToRead`), is reported instead of read. A chart's SHA-256 is checked against its bytes.
+ * The chart files the Container analyzes, sorted: those of the first `MAX_CHARTS` the scan does not read itself
+ * (`readable`, from `chartPathsToRead`), each at most `MAX_LARGE_CHART_BYTES`.
+ */
+export function chartPathsForContainer(
+  files: readonly { path: string; size: number }[],
+  readable: ReadonlySet<string>,
+): string[] {
+  const charts = files.filter((file) => fileRoleOf(file.path) === 'chart').sort(byPath);
+  return charts
+    .slice(0, MAX_CHARTS)
+    .filter(({ path, size }) => size <= MAX_LARGE_CHART_BYTES && !readable.has(path) && chartFormatOf(path))
+    .map(({ path }) => path);
+}
+
+/**
+ * Analyzes a draft generation's files. `chartBytes` holds the bytes of each chart file the scan read (by path), and
+ * `analyzed` what the Container made of the others (`chartPathsForContainer`); a chart in neither is reported as too
+ * large. A chart's SHA-256 is checked against its bytes.
  */
 export function analyzeDraftFiles(input: {
   generation: number;
   files: readonly ScanFileInput[];
   chartBytes: ReadonlyMap<string, Uint8Array>;
+  analyzed?: ReadonlyMap<string, ChartAnalysis>;
   baseAssets?: ReturnType<typeof addOnAssetLookup>;
 }): ScanReport {
   const issues: ScanIssue[] = [];
@@ -481,6 +551,16 @@ export function analyzeDraftFiles(input: {
       });
       continue;
     }
+    const analyzed = input.analyzed?.get(file.path);
+    if (analyzed !== undefined) {
+      issues.push(...analyzed.issues);
+      if (analyzed.chart !== undefined) {
+        charts.push(analyzed.chart);
+        // The Container resolved these with a lookup of its own: `baseAssets` notes the main BMS's files it is asked for.
+        for (const path of analyzed.chart.assetRefs) lookup(path);
+      }
+      continue;
+    }
     const bytes = input.chartBytes.get(file.path);
     if (file.size > MAX_CHART_BYTES || bytes === undefined) {
       issues.push({
@@ -489,7 +569,7 @@ export function analyzeDraftFiles(input: {
         path: file.path,
         message:
           file.size > MAX_CHART_BYTES
-            ? `A chart file is at most ${MAX_CHART_BYTES} bytes.`
+            ? `A chart file is at most ${input.analyzed === undefined ? MAX_CHART_BYTES : MAX_LARGE_CHART_BYTES} bytes.`
             : `The chart files together are at most ${MAX_SCAN_CHART_BYTES} bytes.`,
       });
       continue;

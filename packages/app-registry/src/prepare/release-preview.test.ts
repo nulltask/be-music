@@ -14,7 +14,14 @@ type Report = Pick<ScanReport, 'charts' | 'files'>;
 function reportOf(charts: (Partial<ScanChart> & { path: string })[], sizes: Record<string, number> = {}): Report {
   const paths = [...new Set(charts.flatMap((chart) => [chart.path, ...(chart.assetRefs ?? [])]))];
   return {
-    charts: charts.map((chart) => ({ format: 'bms', features: [], assetRefs: [], resolutionComplete: true, ...chart })),
+    charts: charts.map((chart) => ({
+      format: 'bms',
+      features: [],
+      assetRefs: [],
+      missingAudio: [],
+      resolutionComplete: true,
+      ...chart,
+    })),
     files: paths.map((path, index) => ({
       path,
       sha256: (index + 1).toString(16).padStart(64, '0'),
@@ -50,6 +57,14 @@ describe('previewSource', () => {
     expect(pick([partial, fontless, random])).toBe('random.bms');
     expect(pick([partial, fontless])).toBe('fontless.bmd');
     expect(pick([partial])).toBeUndefined();
+  });
+
+  test('takes the delivered chart that misses the fewest sounds', () => {
+    const accepted = (path: string, missingAudio: string[]) => ({ path, missingAudio, ...notes(900) });
+    expect(pick([accepted('two.bms', ['x', 'y']), accepted('whole.bms', []), accepted('one.bms', ['x'])])).toBe(
+      'whole.bms',
+    );
+    expect(pick([accepted('a-two.bms', ['x', 'y']), accepted('one.bms', ['x'])])).toBe('one.bms');
   });
 
   test('lists the sounds and the SoundFont of the chart, and no image or video', () => {

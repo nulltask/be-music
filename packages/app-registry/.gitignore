@@ -5,5 +5,6 @@
 # Local state Wrangler left before the move to the Cloudflare Vite plugin
 .wrangler/
 # Bundled by scripts/build-container.ts
+container/analyze-chart.mjs
 container/compress-soundfont.mjs
 container/render-preview.mjs

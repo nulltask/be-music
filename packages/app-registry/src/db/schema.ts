@@ -76,7 +76,10 @@ export const teamMembers = sqliteTable(
   ],
 );
 
-/** An invitation targets one Account, expires, and is accepted only by that Account with its token. */
+/**
+ * An invitation expires and is accepted once, with its token. It targets one Account, or nobody yet
+ * (`invitee_account_sub` is null): whoever accepts such an open invitation first becomes its invitee.
+ */
 export const teamInvitations = sqliteTable(
   'team_invitations',
   {
@@ -84,7 +87,7 @@ export const teamInvitations = sqliteTable(
     teamId: text('team_id')
       .notNull()
       .references(() => teams.publisherId),
-    inviteeAccountSub: text('invitee_account_sub').notNull(),
+    inviteeAccountSub: text('invitee_account_sub'),
     role: text('role', { enum: TEAM_ROLES }).notNull(),
     tokenHash: text('token_hash').notNull(),
     invitedByAccountSub: text('invited_by_account_sub').notNull(),
@@ -112,7 +115,10 @@ export const idempotencyKeys = sqliteTable(
     resultJSON: text('result_json').notNull(),
     expiresAt: integer('expires_at').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.actorSub, table.operation, table.key] })],
+  (table) => [
+    primaryKey({ columns: [table.actorSub, table.operation, table.key] }),
+    index('idempotency_keys_expiry_idx').on(table.expiresAt),
+  ],
 );
 
 /** Every update leaves one, with the acting Account and, where there is one, the Publisher. */
@@ -155,7 +161,7 @@ export const DRAFT_STATES = [
 export type DraftState = (typeof DRAFT_STATES)[number];
 
 /**
- * A registration in progress under one Publisher, fixed when it is created. `generation` advances with every edit, so
+ * A registration in progress under one Publisher, which only a transfer of its Track changes. `generation` advances with every edit, so
  * a stale job or upload never moves a newer draft on. `distribution_id` stays empty for a new registration until it is
  * first published. `package_id` names the Package of the same Publisher that a draft started from it joins
  * once published (section 3.4).
@@ -189,6 +195,8 @@ export const drafts = sqliteTable(
     index('drafts_creator_idx').on(table.createdByAccountSub, table.createdAt),
     index('drafts_package_idx').on(table.packageId),
     index('drafts_add_on_release_idx').on(table.addOnReleaseId),
+    // The registrations the Cron looks for every minute.
+    index('drafts_state_idx').on(table.state, table.updatedAt),
     check('drafts_state_check', sql`${table.state} in (${inList(DRAFT_STATES)})`),
     check('drafts_generation_check', sql`${table.generation} >= 1`),
   ],
@@ -268,7 +276,11 @@ export const uploadInventory = sqliteTable(
       .references(() => uploadSessions.id),
     expectedSize: integer('expected_size').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.draftId, table.generation, table.path] })],
+  (table) => [
+    primaryKey({ columns: [table.draftId, table.generation, table.path] }),
+    // Deleting an upload session looks for the files that name it.
+    index('upload_inventory_session_idx').on(table.sessionId),
+  ],
 );
 
 /** `permissions` prepares what a published Release needs for a use its publisher allows later. */
@@ -374,6 +386,8 @@ export const tracks = sqliteTable(
   (table) => [
     index('tracks_publisher_idx').on(table.publisherId),
     index('tracks_chartset_idx').on(table.chartsetId),
+    // The public list, newest first.
+    index('tracks_created_idx').on(table.createdAt, table.id),
     check('tracks_add_on_policy_check', sql`${table.addOnPolicy} in (${inList(ADD_ON_POLICIES)})`),
   ],
 );
@@ -397,21 +411,26 @@ export const distributions = sqliteTable(
   (table) => [
     index('distributions_publisher_idx').on(table.publisherId),
     index('distributions_track_idx').on(table.trackId),
+    index('distributions_current_release_idx').on(table.currentReleaseId),
     check('distributions_revision_check', sql`${table.nextRevision} >= 1`),
   ],
 );
 
 /** A logical chart, kept across the revisions of its Distribution. */
-export const charts = sqliteTable('charts', {
-  id: text('id').primaryKey(),
-  trackId: text('track_id')
-    .notNull()
-    .references(() => tracks.id),
-  ownerPublisherId: text('owner_publisher_id')
-    .notNull()
-    .references(() => publishers.id),
-  logicalLabel: text('logical_label').notNull(),
-});
+export const charts = sqliteTable(
+  'charts',
+  {
+    id: text('id').primaryKey(),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => tracks.id),
+    ownerPublisherId: text('owner_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    logicalLabel: text('logical_label').notNull(),
+  },
+  (table) => [index('charts_track_idx').on(table.trackId)],
+);
 
 /** One version of a chart file's bytes, with the hashes it is looked up by. */
 export const chartRevisions = sqliteTable(
@@ -500,6 +519,8 @@ export const releases = sqliteTable(
     index('releases_distribution_state_idx').on(table.distributionId, table.state, table.revision),
     index('idx_releases_state_rights').on(table.state, table.publishedAt, table.id),
     index('releases_listing_idx').on(table.state, table.visibility, table.publishedAt),
+    index('releases_draft_idx').on(table.draftId),
+    index('releases_bemuse_prefix_idx').on(table.bemusePrefix),
     check('releases_state_check', sql`${table.state} in (${inList(RELEASE_STATES)})`),
     check('releases_visibility_check', sql`${table.visibility} in (${inList(RELEASE_VISIBILITIES)})`),
   ],
@@ -732,6 +753,7 @@ export const packageDraftEntries = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.packageId, table.position] }),
     uniqueIndex('package_draft_entries_release_unique').on(table.packageId, table.releaseId),
+    index('package_draft_entries_release_idx').on(table.releaseId),
   ],
 );
 
@@ -765,6 +787,46 @@ export const releasePackageGrants = sqliteTable(
 /** What an Account can subscribe to (section 3.5). */
 export const SUBSCRIPTION_KINDS = ['artist', 'team', 'package', 'track', 'chart'] as const;
 export type SubscriptionKind = (typeof SUBSCRIPTION_KINDS)[number];
+
+export const TRANSFER_KINDS = ['track', 'package'] as const;
+export type TransferKind = (typeof TRANSFER_KINDS)[number];
+
+export const TRANSFER_STATUSES = ['pending', 'accepted', 'declined', 'cancelled'] as const;
+
+/**
+ * An offer to hand a Track or a Package over to another Publisher (section 3.9, ADR 0081). It moves when somebody who
+ * may publish for that Publisher accepts; the row stays as the record of it.
+ */
+export const transfers = sqliteTable(
+  'transfers',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind', { enum: TRANSFER_KINDS }).notNull(),
+    /** The Track's or the Package's ID. */
+    targetId: text('target_id').notNull(),
+    fromPublisherId: text('from_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    toPublisherId: text('to_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    status: text('status', { enum: TRANSFER_STATUSES }).notNull().default('pending'),
+    offeredByAccountSub: text('offered_by_account_sub').notNull(),
+    createdAt: integer('created_at').notNull(),
+    decidedByAccountSub: text('decided_by_account_sub'),
+    decidedAt: integer('decided_at'),
+  },
+  (table) => [
+    // One offer of a work at a time.
+    uniqueIndex('transfers_pending_unique')
+      .on(table.kind, table.targetId)
+      .where(sql`status = 'pending'`),
+    index('transfers_to_idx').on(table.toPublisherId, table.status),
+    index('transfers_from_idx').on(table.fromPublisherId, table.status),
+    check('transfers_kind_check', sql`${table.kind} in (${inList(TRANSFER_KINDS)})`),
+    check('transfers_status_check', sql`${table.status} in (${inList(TRANSFER_STATUSES)})`),
+  ],
+);
 
 /** An Account's subscriptions, synced across its devices; subscribing never copies tracks (section 3.5). */
 export const subscriptions = sqliteTable(
@@ -996,4 +1058,22 @@ export const subscriptionRevisions = sqliteTable(
     revision: integer('revision').notNull(),
   },
   (table) => [primaryKey({ columns: [table.accountSub, table.targetKind, table.targetId] })],
+);
+
+/**
+ * How many of each kind the public lists hold, in one row, as the front page shows them (`src/browse/counts.ts`).
+ * `counted_at` is when they were last counted, or when a count that is still running began.
+ */
+export const registryCounts = sqliteTable(
+  'registry_counts',
+  {
+    id: integer('id').primaryKey(),
+    tracks: integer('tracks').notNull(),
+    packages: integer('packages').notNull(),
+    courses: integer('courses').notNull(),
+    tables: integer('tables').notNull(),
+    artists: integer('artists').notNull(),
+    countedAt: integer('counted_at').notNull(),
+  },
+  (table) => [check('registry_counts_single_row', sql`${table.id} = 1`)],
 );

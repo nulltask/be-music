@@ -1,6 +1,7 @@
 import type { StoredDraftConfig } from './drafts.ts';
 import { isPublishing, type DraftSummary } from './list.ts';
-import type { Actor, AppContext } from '../context.ts';
+import type { AppContext } from '../context.ts';
+import { readerSub, readsStudioOf, type StudioReader } from './access.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import type { DraftState, ReleaseState, ReleaseVisibility } from '../db/schema.ts';
 import { pageInfo, parseListCursor, type ListCursor, type PageInfo } from '../http/list-page.ts';
@@ -38,7 +39,7 @@ export interface MyTrackPage extends PageInfo {
 }
 
 /**
- * The drafts the Account (?1) may author for its Publishers, or for one (?2), without the archived ones; and the tracks
+ * The drafts the Account (?1) may author for its Publishers, or for one (?2), which a moderator (no ?1) names, without the archived ones; and the tracks
  * they make. The drafts of one Distribution are one track; a draft with none yet is a track of its own. A track that has
  * nothing left but Releases that were taken down is left out unless ?3 is 1. ?4 is a JSON list of the tracks to choose
  * from, or null for all.
@@ -46,9 +47,8 @@ export interface MyTrackPage extends PageInfo {
 const MY_TRACKS = `with mine as (
     select d.id, d.created_at, d.state, coalesce(d.distribution_id, d.id) as track_key
     from drafts d join publishers p on p.id = d.publisher_id
-    where p.status = 'active' and d.archived_at is null and (?2 is null or d.publisher_id = ?2) and (
-      exists (select 1 from artists a where a.publisher_id = d.publisher_id and a.account_sub = ?1)
-      or exists (select 1 from team_members m where m.team_id = d.publisher_id and m.account_sub = ?1))
+    where p.status = 'active' and d.archived_at is null and (?2 is null or d.publisher_id = ?2)
+      and ${readsStudioOf('d.publisher_id', '?1', '?2')}
   ), found as (
     select track_key, max(created_at) as created_at, max(state <> 'YANKED') as standing from mine
     where ?4 is null or track_key in (select value from json_each(?4)) group by track_key
@@ -156,7 +156,12 @@ function gatherTracks(rows: readonly TrackDraftRow[]): MyTrack[] {
  * The keys of the tracks whose row has `q` in its title, artist or genre, as JSON for `MY_TRACKS`. A draft keeps its
  * names in its settings, which have no search text of their own, so they are compared here as the public search does.
  */
-async function tracksNamed(db: D1Database, accountSub: string, publisherId: string | null, q: string): Promise<string> {
+async function tracksNamed(
+  db: D1Database,
+  accountSub: string | null,
+  publisherId: string | null,
+  q: string,
+): Promise<string> {
   const { results } = await db
     .prepare(
       `${MY_TRACKS}, named as (
@@ -187,7 +192,7 @@ async function tracksNamed(db: D1Database, accountSub: string, publisherId: stri
  */
 export async function listMyTracks(
   c: AppContext,
-  actor: Actor,
+  reader: StudioReader,
   options: {
     publisherId?: string | undefined;
     cursor?: string | undefined;
@@ -199,8 +204,8 @@ export async function listMyTracks(
   const after = parseListCursor(options.cursor);
   const publisherId = options.publisherId ?? null;
   const q = trackSearchText({ title: options.q ?? '', artist: '' });
-  const keys = q === '' ? null : await tracksNamed(db, actor.sub, publisherId, q);
-  const scope = [actor.sub, publisherId, options.takenDown === true ? 1 : 0, keys] as const;
+  const keys = q === '' ? null : await tracksNamed(db, readerSub(reader), publisherId, q);
+  const scope = [readerSub(reader), publisherId, options.takenDown === true ? 1 : 0, keys] as const;
   const from = [after?.time ?? null, after?.id ?? null] as const;
   const [listed, counted] = (await db.batch([
     db
@@ -221,7 +226,7 @@ export async function listMyTracks(
       .bind(...scope, ...from),
   ])) as [D1Result<TrackDraftRow>, D1Result<{ total: number; skipped: number; taken_down: number }>];
   const tracks = gatherTracks(listed.results);
-  if (tracks.length === 0 && after !== undefined) return listMyTracks(c, actor, { ...options, cursor: undefined });
+  if (tracks.length === 0 && after !== undefined) return listMyTracks(c, reader, { ...options, cursor: undefined });
   const { total, skipped, taken_down: takenDown } = counted.results[0] ?? { total: 0, skipped: 0, taken_down: 0 };
   const previous =
     skipped > TRACKS_PER_PAGE
@@ -265,7 +270,7 @@ export interface TrackOverview {
  */
 export async function trackOverview(
   c: AppContext,
-  actor: Actor,
+  reader: StudioReader,
   publisherId: string,
   limit: number,
 ): Promise<TrackOverview> {
@@ -276,7 +281,7 @@ export async function trackOverview(
       from tracks join mine on mine.track_key = tracks.track_key join drafts d on d.id = mine.id
       group by mine.track_key
     )`;
-  const scope = [actor.sub, publisherId, 0, null] as const;
+  const scope = [readerSub(reader), publisherId, 0, null] as const;
   const [listed, counted] = (await db.batch([
     db
       .prepare(

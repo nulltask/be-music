@@ -21,9 +21,17 @@ import { NextChange, runChange } from '../db/change.ts';
 import { registrationNoticeOf } from '../notifications/notices.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import { blobKey } from '../storage/blob-key.ts';
-import type { DraftConfig } from '../drafts/drafts.ts';
+import type { StoredDraftConfig } from '../drafts/drafts.ts';
 import { queuePrepareAfterScan } from '../prepare/auto.ts';
-import { analyzeDraftFiles, chartPathsToRead, type ScanFileInput, type ScanReport } from './analyze.ts';
+import {
+  analyzeDraftFiles,
+  chartPathsForContainer,
+  chartPathsToRead,
+  type ChartAnalysis,
+  type ScanFileInput,
+  type ScanReport,
+} from './analyze.ts';
+import type { LargeChartRequest } from './large-chart.ts';
 import { fillTrackInformation, inferTrackInformation } from './infer.ts';
 
 /** The R2 key of a scan job's report. */
@@ -104,7 +112,43 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
     }
     read += 1;
   });
-  return { files, chartBytes };
+  const sources = new Map<string, LargeChartRequest['source']>();
+  for (const path of chartPathsForContainer(rows.results, readable)) {
+    const row = rows.results.find((candidate) => candidate.path === path)!;
+    const claimed = row.source === 'blob' && row.sha256 !== null;
+    sources.set(
+      path,
+      claimed ? { bucket: 'artifacts', key: blobKey(row.sha256!) } : { bucket: 'staging', key: row.r2_key },
+    );
+  }
+  return { files, chartBytes, largeCharts: sources };
+}
+
+/**
+ * Has the Container analyze the charts the Worker does not read itself, one at a time. Undefined where no Container is
+ * bound: the scan then reports them as too large.
+ */
+async function analyzeLargeCharts(
+  runner: JobRunner,
+  job: ClaimedJob,
+  input: {
+    files: readonly ScanFileInput[];
+    largeCharts: ReadonlyMap<string, LargeChartRequest['source']>;
+    base?: BMSReleaseManifestV0;
+  },
+): Promise<Map<string, ChartAnalysis> | undefined> {
+  const converter = runner.videoConverter;
+  if (converter?.analyzeChart === undefined) return undefined;
+  const analyzed = new Map<string, ChartAnalysis>();
+  const keepLease = leaseKeeper(runner, job);
+  const paths = input.files.map((file) => file.path);
+  for (const [path, source] of input.largeCharts) {
+    await keepLease();
+    const { size, sha256 } = input.files.find((file) => file.path === path)!;
+    const base = input.base === undefined ? {} : { base: { profiles: input.base.profiles } };
+    analyzed.set(path, await converter.analyzeChart({ chart: { path, size, sha256 }, paths, source, ...base }));
+  }
+  return analyzed;
 }
 
 /** How many times the scan reads the settings again when they changed under its result. */
@@ -122,7 +166,7 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
   let report: ScanReport;
   try {
     const progress = progressReporter(runner, job);
-    const { files, chartBytes } = await readInventory(runner, job, progress);
+    const { files, chartBytes, largeCharts } = await readInventory(runner, job, progress);
     await progress('analyze', 0, 1);
     const draft = await DB.prepare('select add_on_release_id from drafts where id = ?')
       .bind(job.draft_id)
@@ -132,8 +176,20 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
     const object =
       base === null ? null : await runner.env.ARTIFACTS?.get(currentManifestKey({ ...base, id: base.release_id }));
     if (releaseId != null && object == null) throw new PermanentJobError('The main BMS is no longer available.');
-    const baseAssets = object == null ? undefined : addOnAssetLookup(await object.json<BMSReleaseManifestV0>());
-    report = analyzeDraftFiles({ generation: job.generation, files, chartBytes, baseAssets });
+    const baseManifest = object == null ? undefined : await object.json<BMSReleaseManifestV0>();
+    const baseAssets = baseManifest === undefined ? undefined : addOnAssetLookup(baseManifest);
+    const analyzed = await analyzeLargeCharts(runner, job, {
+      files,
+      largeCharts,
+      ...(baseManifest === undefined ? {} : { base: baseManifest }),
+    });
+    report = analyzeDraftFiles({
+      generation: job.generation,
+      files,
+      chartBytes,
+      ...(analyzed === undefined ? {} : { analyzed }),
+      baseAssets,
+    });
   } catch (error) {
     return failJobAttempt(runner, job, error);
   }
@@ -146,15 +202,16 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
   // The author may save the settings while the scan runs, so the update only lands on the settings it read: when they
   // changed meanwhile it reads them again.
   let draft: Row<'drafts', 'config_json' | 'publisher_id'> | null = null;
-  let config: DraftConfig | undefined;
+  let config: StoredDraftConfig | undefined;
   for (let attempt = 0; config === undefined; attempt += 1) {
     draft = await DB.prepare(`select config_json, publisher_id from drafts where id = ?`)
       .bind(job.draft_id)
       .first<Row<'drafts', 'config_json' | 'publisher_id'>>();
     if (draft === null) return 'superseded';
-    const saved = JSON.parse(draft.config_json) as DraftConfig;
+    // The author accepted the missing sounds of the scan before this one.
+    const { missingSoundsAccepted: _accepted, ...saved } = JSON.parse(draft.config_json) as StoredDraftConfig;
     const track = fillTrackInformation(saved.track, inferTrackInformation(report.charts));
-    const next: DraftConfig = track === undefined ? saved : { ...saved, track };
+    const next: StoredDraftConfig = track === undefined ? saved : { ...saved, track };
     const scanned = { id: job.draft_id, generation: job.generation };
     const notice =
       nextState === 'NEEDS_FIX' ? await registrationNoticeOf(DB, scanned, 'needs-fix', finished) : undefined;

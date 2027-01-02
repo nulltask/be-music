@@ -131,16 +131,23 @@ export async function countUnread(DB: D1Database, accountId: string): Promise<nu
   return count ?? 0;
 }
 
-/** Marks what happened up to `through` as read: what the page showed, and not what came since. */
+/**
+ * Marks what happened up to `through` as read: what the bell showed, and not what came since. What was read waits for
+ * no push any more, so the next event of its group is told of by itself, and not together with what was seen.
+ */
 export async function markRead(DB: D1Database, accountId: string, through: number, now: number): Promise<void> {
-  await DB.prepare('update notification set read_at = ? where account_id = ? and read_at is null and created_at <= ?')
+  await DB.prepare(
+    'update notification set read_at = ?, push_after = null where account_id = ? and read_at is null and created_at <= ?',
+  )
     .bind(now, accountId, through)
     .run();
 }
 
 /** Marks one notification of the account as read: the one whose push was clicked. */
 export async function markOneRead(DB: D1Database, accountId: string, id: string, now: number): Promise<void> {
-  await DB.prepare('update notification set read_at = ? where id = ? and account_id = ? and read_at is null')
+  await DB.prepare(
+    'update notification set read_at = ?, push_after = null where id = ? and account_id = ? and read_at is null',
+  )
     .bind(now, id, accountId)
     .run();
 }
