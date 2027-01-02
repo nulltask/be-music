@@ -1097,7 +1097,10 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
         ?data-user-page=${input.kind === 'artist'}
         ?data-team-page=${input.kind === 'team'}
       >
-        <aside aria-labelledby="profile-name" class="min-w-0 border-b pb-6 md:border-r md:border-b-0 md:pr-6 md:pb-0">
+        <aside
+          aria-labelledby="profile-name"
+          class="min-w-0 border-b pb-6 md:sticky md:top-36 md:-m-1 md:max-h-[calc(100dvh-10rem)] md:overflow-x-hidden md:overflow-y-auto md:border-r md:border-b-0 md:p-1 md:pr-6 [&_[data-tooltip]]:before:max-w-full [&_[data-tooltip]]:before:whitespace-normal"
+        >
           ${summary}
         </aside>
         <div data-publications class="grid min-w-0 grid-cols-1 gap-5">${works}</div>
