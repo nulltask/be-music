@@ -119,13 +119,16 @@ flowchart LR
   results for the same text in its order, or a bar saying its search runs, failed or found nothing. A chart is listed
   once, in the first part that has it (`buildLibrarySearchSections`).
 
-The search matches a chart's title, subtitle, artist, genre or file label, a folder's label and a course's name, by the
-search text trimmed and lower-cased. The difficulty filter lists the charts of that difficulty: a chart's `#DIFFICULTY`,
-else the one its names, then its note count, suggest (a chart with none is listed only under `ALL`); the key-mode filter lists the charts of that key mode and the courses of that
-key mode (a course that names none, and a NEW COURSE bar, stay listed). Folder bars are never filtered out. The sorts
-are LR2's (`OFF`, `LEVEL`, `TITLE`, `CLEAR`) and beatoraja's (`ARTIST`, `GENRE`, `BPM`, `NOTES`, `LASTPLAY`); folders
-sort by label, courses keep their order, and the sort is stable. `CLEAR` sorts by title and `LASTPLAY` keeps the
-library's order until records feed the sort.
+The search reads a chart's title, subtitle, artist, sub-artist (`#SUBARTIST` or `#MAKER`, or bmson's `subartists`),
+genre and file label, a folder's label and a course's name. The search text is trimmed, lower-cased and split at its
+spaces, and a bar matches when it holds every word, in any order. A chart's words may be in different fields, so `roop
+colorbar` finds the title `colorbar` by the artist `roop`. The difficulty filter lists the charts of that difficulty: a
+chart's `#DIFFICULTY`, else the one its names, then its note count, suggest (a chart with none is listed only under
+`ALL`); the key-mode filter lists the charts of that key mode and the courses of that key mode (a course that names
+none, and a NEW COURSE bar, stay listed). Folder bars are never filtered out. The sorts are LR2's (`OFF`, `LEVEL`,
+`TITLE`, `CLEAR`) and beatoraja's (`ARTIST`, `GENRE`, `BPM`, `NOTES`, `LASTPLAY`); folders sort by label, courses keep
+their order, and the sort is stable. `CLEAR` sorts by title and `LASTPLAY` keeps the library's order until records feed
+the sort.
 
 The built-in screen adds three sorts that take the Be-Music Scoreboard's records (`SCOREBOARD_SORTS`): `RIVAL_DIFF`,
 `RANK` and `CLEAR_RATE`. The model does not read them: the host gives one folder's order as a number per chart
@@ -198,7 +201,7 @@ family's select screen follows the model now.
 | A chart's key mode                   | bmson `mode_hint`, else the play variant, 24-key folded onto 7 / 14   | The play variant, 24-key modes apart                                     | bmson `mode_hint`, else the play variant, 24-key modes apart (LR2 has no 24-key mode)     |
 | Key-mode filter values               | All, 5, 7, 10, 14, 9 keys                                             | Adds 24 keys and 24 keys double                                          | Both (`KEYS_24`, `KEYS_48`) and the generic bmson key counts                              |
 | Difficulty filter                    | Yes                                                                   | None                                                                     | Yes (LR2)                                                                                 |
-| Fields the search matches            | Title, subtitle, artist, genre, file label; folder label; course name | Title, subtitle, artist, genre                                           | The built-in / LR2 set                                                                    |
+| Fields the search matches            | Title, subtitle, artist, genre, file label; folder label; course name | Title, subtitle, artist, genre                                           | The built-in / LR2 set and the sub-artist                                                 |
 | Search inside a course folder        | Filters the courses by name                                           | Not filtered                                                             | Filters (LR2)                                                                             |
 | Search text                          | Trimmed and lower-cased                                               | Lower-cased                                                              | Trimmed and lower-cased; the text is kept as typed for display                            |
 | Sorts                                | Off, level, title, clear                                              | Default, title, artist, genre, level, BPM, notes, last play              | Both; the built-in screen adds the Scoreboard's                                           |
