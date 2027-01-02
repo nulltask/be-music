@@ -6,8 +6,11 @@ import {
   serviceSwitcherTemplate,
   languageMenuTemplate,
   languageLinksTemplate,
+  brandNameTemplate,
+  notificationBellTemplate,
   resolveAccountIdentity,
 } from '@be-music/service-web-theme/server';
+import { NOTIFICATIONS_PATH } from '@be-music/service-notifications';
 import type { PageContent } from './template.ts';
 import { html, nothing, unsafeHTML } from '@be-music/service-web-theme/server';
 import { serviceFooterTemplate } from '@be-music/service-web-theme/server';
@@ -227,7 +230,7 @@ function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents' | 'url' | 'se
     tooltip: resolveAccountIdentity(identity, locale).tooltip,
     width: 'w-64',
     className: 'relative',
-    trigger: html`${accountIdentityTemplate({ account: identity, locale, variant: 'compact' })}${Icon({ svg: ChevronDown, class: 'text-muted-foreground' })}`,
+    trigger: html`${accountIdentityTemplate({ account: identity, locale, variant: 'compact' })}${Icon({ svg: ChevronDown, class: 'text-muted-foreground max-[359px]:hidden' })}`,
     content: html`
       <div class="border-b px-2 py-2">${accountIdentityTemplate({ account: identity, locale, showAvatar: false })}</div>
       <a
@@ -557,10 +560,8 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
       >
         <div class="mx-auto flex max-w-5xl items-center gap-x-3 px-4 py-2.5 md:gap-x-6">
           <div class="flex shrink-0 items-center gap-1 max-sm:shrink [&>.badge]:order-last max-lg:[&>.badge]:hidden">
-            <a
-              href="/"
-              class="font-semibold tracking-tight whitespace-nowrap max-[420px]:w-min max-[420px]:leading-tight max-[420px]:whitespace-normal"
-              >Be-Music Scoreboard</a
+            <a href="/" class="font-semibold tracking-tight whitespace-nowrap"
+              >${brandNameTemplate('Be-Music Scoreboard')}</a
             ><span class="badge" data-variant="outline">Beta</span>
             ${serviceSwitcherTemplate({ locale: props.meta.locale, hostname: new URL(props.meta.url).hostname, origins: props.meta.services, current: 'scoreboard' })}
           </div>
@@ -577,7 +578,7 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
               ></a
             >
           </nav>
-          <div class="ms-auto flex items-center gap-1 whitespace-nowrap md:gap-2">
+          <div class="ms-auto flex items-center gap-1 whitespace-nowrap max-[359px]:gap-0 md:gap-2">
             ${RulesetMenu({ current: props.meta.ruleset, path: props.meta.path }, t)}<a
               class="btn hidden md:inline-flex"
               data-size="sm"
@@ -587,7 +588,15 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
               data-side="bottom"
               aria-label=${t.nav.help ?? nothing}
               >${EntityIcon({ kind: 'help', size: 'md', class: 'text-current' })}</a
-            >${AccountMenu(props.meta, t)}<a
+            >${
+              props.meta.viewer === null
+                ? null
+                : notificationBellTemplate(props.meta.locale, {
+                    href: NOTIFICATIONS_PATH,
+                    unread: props.meta.viewer.unread,
+                    current: new URL(props.meta.url).pathname === NOTIFICATIONS_PATH,
+                  })
+            }${AccountMenu(props.meta, t)}<a
               class="btn lg:before:hidden"
               data-size="sm"
               href=${props.meta.services?.play ?? playerAppHref(props.meta.url)}

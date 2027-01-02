@@ -3,6 +3,7 @@ import { describeRoute, openAPIRouteHandler, resolver, validator } from 'hono-op
 import { parseReplay, ReplayParseError, serializeReplay } from '@be-music/player-engine/replay';
 import * as v from 'valibot';
 import { loadAccount } from '../accounts.ts';
+import { tellOvertaken } from '../notifications.ts';
 import { AVATAR_MAX_BYTES, putAvatar, removeAvatar } from '../avatars.ts';
 import { CARD_HEIGHT, CARD_MAX_BYTES, CARD_WIDTH, cardURL, putScoreCard } from '../cards.ts';
 import { updateProfile } from '../profiles.ts';
@@ -362,6 +363,7 @@ function mountScoreSubmissionRoute(
         );
       }
       const { status, ...rest } = outcome;
+      if (status === 'accepted') await tellOvertaken(c.env.DB, rest.scoreId, now());
       // After the response, without holding it up: the Registry says whether it knows the chart's file, and a chart seen
       // for the first time is filed under its chartset.
       if (status === 'accepted') {

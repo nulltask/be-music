@@ -438,7 +438,7 @@ export const en = {
     addRival: 'Add as a rival',
     removeRival: 'Remove rival',
     rivalHelp:
-      'A rival’s best play can be your score target and your ghost. Rivals are one-way, and the player is not told.',
+      'A rival’s best play can be your score target and your ghost. Rivals are one-way, and the player gets a notification.',
     block: 'Block',
     unblock: 'Unblock',
     blockHelp: 'A blocked player cannot have you as a rival. They are not told.',
@@ -504,7 +504,7 @@ export const en = {
     yourRivals: 'Your rivals',
     rivalCount: (count: number, limit: number) => `${count} / ${limit}`,
     yourRivalsLead:
-      'Add rivals from player pages or the rankings. You don’t need their approval, and they won’t be notified.',
+      'Add rivals from player pages or the rankings. You don’t need their approval, but they’ll get a notification.',
     guide: 'Managing and using rivals',
     orderTitle: 'Rival order',
     orderHint:

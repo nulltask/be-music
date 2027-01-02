@@ -1,5 +1,6 @@
 import { cloudflareAccountId, d1DatabaseId, serviceHosts, workerPlacement } from '../../scripts/cloudflare/env.ts';
 import { getBuildInfo } from '../../scripts/release/build-info.ts';
+import { HOURLY_CRON, NOTIFICATIONS_CRON } from './src/crons.ts';
 import { bindings, defineConfig, exports, triggers } from 'cf/config';
 
 /**
@@ -40,7 +41,7 @@ export default defineConfig(({ mode }) => {
       // never moved it at this traffic.
       ...(placement ? { placement } : {}),
       // Hourly: ask BMS Search which work new and stale charts belong to (src/chartsets/refresh.ts).
-      triggers: [triggers.scheduled({ schedule: '17 * * * *' })],
+      triggers: [triggers.scheduled({ schedule: HOURLY_CRON }), triggers.scheduled({ schedule: NOTIFICATIONS_CRON })],
       exports: {
         // The Registry asks for the chart fingerprints of Course stages it does not host (src/charts-entrypoint.ts).
         ScoreboardCharts: exports.worker(),

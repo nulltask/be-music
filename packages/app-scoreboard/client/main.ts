@@ -1,6 +1,7 @@
 import { normalizeDisplayName, normalizeHandle } from '@be-music/service-avatar';
 import { parseProfileLinks } from '../src/pages/profile-links.ts';
 import './references.ts';
+import { defineNotificationUI, stopPushForSignOut } from '@be-music/service-notifications/client';
 import {
   defineServiceUI,
   holdControls,
@@ -25,6 +26,7 @@ import { centerSquare, describeAccountError } from './profile.ts';
 import { CARD_HEIGHT, CARD_WIDTH, drawScoreCard } from './score-card.ts';
 
 defineServiceUI();
+defineNotificationUI();
 
 const AVATAR_SIZE = 256;
 /** Messages in the page's language. */
@@ -127,6 +129,8 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
     openAccountDialog('guest-sign-out');
   },
   async 'sign-out'() {
+    // This browser's pushes end with the session, so whoever signs in next does not get them.
+    await stopPushForSignOut();
     const response = await request('/api/auth/sign-out', { method: 'POST' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     await refresh();
