@@ -1,5 +1,5 @@
-// Bundles the conversion Container's Node commands with their dependencies: container/compress-soundfont.ts and
-// container/render-preview.ts, each into the .mjs of its name, which the Dockerfile copies into the image. `prepare`,
+// Bundles the conversion Container's Node commands with their dependencies: container/analyze-chart.ts,
+// container/compress-soundfont.ts and container/render-preview.ts, each into the .mjs of its name, which the Dockerfile copies into the image. `prepare`,
 // `dev` and the deploys run it; on its own:
 //   pnpm --filter @be-music/app-registry run build:container
 import { join, resolve } from 'node:path';
@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 
 const containerDir = resolve(import.meta.dirname, '../container');
 
-for (const name of ['compress-soundfont', 'render-preview']) {
+for (const name of ['analyze-chart', 'compress-soundfont', 'render-preview']) {
   const outfile = join(containerDir, `${name}.mjs`);
   await build({
     entryPoints: [join(containerDir, `${name}.ts`)],

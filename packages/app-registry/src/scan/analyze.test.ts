@@ -6,10 +6,12 @@ import {
   analyzeDraftFiles,
   caseInsensitiveLookup,
   chartFormatOf,
+  chartPathsForContainer,
   chartPathsToRead,
   fileRoleOf,
   MAX_CHART_BYTES,
   MAX_CHARTS,
+  MAX_LARGE_CHART_BYTES,
   MAX_SCAN_CHART_BYTES,
   chartModeOf,
   chartStatsOf,
@@ -547,6 +549,44 @@ describe('chartPathsToRead', () => {
     expect(paths.has('0-huge.bms')).toBe(false);
     expect(paths.size).toBe(count + (MAX_SCAN_CHART_BYTES % MAX_CHART_BYTES === 0 ? 0 : 1));
     expect(paths.has(`${count + 1}.bms`)).toBe(false);
+  });
+
+  test('leaves the charts it does not read to the Container, up to its own limit', () => {
+    const files = [
+      { path: 'a.bms', size: 10 },
+      { path: 'b.bms', size: MAX_CHART_BYTES + 1 },
+      { path: 'c.bms', size: MAX_LARGE_CHART_BYTES },
+      { path: 'd.bms', size: MAX_LARGE_CHART_BYTES + 1 },
+      { path: 'e.lrs', size: MAX_CHART_BYTES + 1 },
+      { path: 'f.wav', size: MAX_CHART_BYTES + 1 },
+    ];
+    expect(chartPathsForContainer(files, chartPathsToRead(files))).toEqual(['b.bms', 'c.bms']);
+  });
+
+  test('takes what the Container made of a chart, and reports one over its limit', () => {
+    const { file, bytes } = chartFile('a.bms', SEVEN_KEY);
+    const [chart] = analyzeDraftFiles({
+      generation: 1,
+      files: [file],
+      chartBytes: new Map([[file.path, bytes]]),
+    }).charts;
+    const issue = { severity: 'warning' as const, code: 'missing-title' as const, path: 'a.bms', message: 'x' };
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files: [file, { path: 'b.bms', size: MAX_LARGE_CHART_BYTES + 1, sha256: 'x' }],
+      chartBytes: new Map(),
+      analyzed: new Map([['a.bms', { chart: chart!, issues: [issue] }]]),
+    });
+    expect(report.charts).toEqual([chart]);
+    expect(report.issues).toEqual([
+      issue,
+      expect.objectContaining({
+        code: 'chart-too-large',
+        path: 'b.bms',
+        message: expect.stringContaining(String(MAX_LARGE_CHART_BYTES)),
+      }),
+      expect.objectContaining({ code: 'no-playable-charts' }),
+    ]);
   });
 
   test('a chart left unread is reported, not analyzed', () => {

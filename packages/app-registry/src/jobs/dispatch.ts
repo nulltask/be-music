@@ -21,12 +21,23 @@ export interface RunnerDependencies {
   videoConverter?: VideoConverter;
 }
 
+/** The given video converter, else the bound Container's, else none. */
+function boundVideoConverter(env: Env, deps: Pick<RunnerDependencies, 'videoConverter'>): VideoConverter | undefined {
+  return (
+    deps.videoConverter ??
+    (env.VIDEO_CONVERTER === undefined ? undefined : containerVideoConverter(env.VIDEO_CONVERTER))
+  );
+}
+
+/** The video converter a request uses, outside a job. */
+export function videoConverterOf(c: AppContext): VideoConverter | undefined {
+  return boundVideoConverter(c.env, c.get('deps'));
+}
+
 /** A job runner over `env`: the given converters, else the bound Containers', else none. */
 export function runnerOf(env: Env, deps: RunnerDependencies): JobRunner {
   const converter = deps.converter ?? (env.CONVERTER === undefined ? undefined : containerConverter(env.CONVERTER));
-  const videoConverter =
-    deps.videoConverter ??
-    (env.VIDEO_CONVERTER === undefined ? undefined : containerVideoConverter(env.VIDEO_CONVERTER));
+  const videoConverter = boundVideoConverter(env, deps);
   const workflow = env.JOB_WORKFLOW;
   const relay = env.BLOB_RELAY === undefined ? undefined : relayedStore(namespaceRelays(env.BLOB_RELAY));
   const runner: JobRunner = {
