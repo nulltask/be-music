@@ -6,7 +6,7 @@ const boxesOf = (form: HTMLFormElement) => [...form.querySelectorAll<HTMLInputEl
 function showSelection(form: HTMLFormElement): void {
   const boxes = boxesOf(form);
   const selected = boxes.filter((box) => box.checked).length;
-  const { all, some } = selectionState(selected, boxes.length, boxes.length);
+  const { all, some } = selectionState(selected, boxes.length);
   const selectAll = form.querySelector<HTMLElement>('[data-select-all]')!;
   const box = selectAll.querySelector('input')!;
   selectAll.hidden = false;

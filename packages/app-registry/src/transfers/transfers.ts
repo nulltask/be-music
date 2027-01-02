@@ -4,7 +4,8 @@ import { newId, type Actor, type AppContext } from '../context.ts';
 import { ChangeRecord, runChange } from '../db/change.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import type { PublisherKind, TransferKind } from '../db/schema.ts';
-import { mayPublishFor, publisherAllows, publishersOf } from '../drafts/access.ts';
+import { mayPublishFor, publisherGate, publishersOf } from '../drafts/access.ts';
+import { TRACKS_PER_PAGE } from '../drafts/tracks.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { transferAnswerNotice, transferOfferNotice } from '../notifications/notices.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
@@ -15,8 +16,11 @@ import type { PublisherView } from '../publishers/publishers.ts';
  * names the work changes its ID, so what linked to it finds it under its new Publisher.
  */
 
-/** Transfers one request may offer or decide: each takes up to about ten queries of the 1,000 a request may make. */
-export const MAX_BULK_TRANSFERS = 50;
+/**
+ * Transfers one request may offer or decide: every track a page of the author's list shows. Each takes at most two of
+ * the 1,000 queries D1 takes from a request, where a batch counts as one.
+ */
+export const MAX_BULK_TRANSFERS = TRACKS_PER_PAGE;
 
 /** Transfers handled at the same time; the rest of a request waits for them. */
 const TRANSFERS_IN_FLIGHT = 5;
@@ -323,13 +327,20 @@ export async function decideTransfers(
   transferIds: readonly string[],
   decision: TransferDecision,
 ): Promise<{ failed: string[] }> {
-  return { failed: await inBulk([...new Set(transferIds)], (id) => decideTransfer(c, actor, id, decision)) };
+  const allowed = publisherGate(c, actor, 'publish');
+  return { failed: await inBulk([...new Set(transferIds)], (id) => decideTransfer(c, actor, id, decision, allowed)) };
 }
 
 const STATUS_OF = { accept: 'accepted', decline: 'declined', cancel: 'cancelled' } as const;
 
 /** Anyone who may not decide an offer gets 404, so its existence never leaks. */
-async function decideTransfer(c: AppContext, actor: Actor, id: string, decision: TransferDecision): Promise<void> {
+async function decideTransfer(
+  c: AppContext,
+  actor: Actor,
+  id: string,
+  decision: TransferDecision,
+  allowed: ReturnType<typeof publisherGate>,
+): Promise<void> {
   const DB = c.env.DB;
   const row = await DB.prepare(
     `select x.*, coalesce(t.title, k.title) as title from transfers x
@@ -344,7 +355,7 @@ async function decideTransfer(c: AppContext, actor: Actor, id: string, decision:
       > & { title: Cell<'tracks', 'title'> | null }
     >();
   const side = decision === 'cancel' ? 'from_publisher_id' : 'to_publisher_id';
-  const publisher = row === null ? undefined : await publisherAllows(c, actor, row[side], 'publish');
+  const publisher = row === null ? undefined : await allowed(row[side]);
   if (row === null || publisher === undefined) throw notFound('The transfer');
   if (row.status !== 'pending') throw new Problem(409, 'conflict', `The transfer was already ${row.status}.`);
   const now = c.get('deps').now();

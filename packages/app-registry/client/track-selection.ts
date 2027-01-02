@@ -1,22 +1,21 @@
 import { messages } from './messages.ts';
 import { followsInPlace } from './navigation-path.ts';
 
-/** How the controls of a selection stand when `selected` of `selectable` tracks are, and one change takes `limit`. */
-export function selectionState(selected: number, selectable: number, limit: number) {
+/** How the box that selects all stands when `selected` of `selectable` rows are. */
+export function selectionState(selected: number, selectable: number) {
   return {
     all: selectable > 0 && selected === selectable,
     some: selected > 0 && selected < selectable,
-    overLimit: selected > limit,
   };
 }
 
 const boxesOf = (form: HTMLFormElement) => [...form.querySelectorAll<HTMLInputElement>('input[name="release"]')];
 
-/** Shows how many tracks are selected, and refuses more than one change takes. */
+/** Shows how many tracks are selected, and whether all are. */
 function showSelection(form: HTMLFormElement): void {
   const boxes = boxesOf(form);
   const selected = boxes.filter((box) => box.checked).length;
-  const { all, some, overLimit } = selectionState(selected, boxes.length, Number(form.dataset.trackSelection));
+  const { all, some } = selectionState(selected, boxes.length);
   const selectAll = form.querySelector<HTMLElement>('[data-select-all]');
   const box = selectAll?.querySelector('input');
   if (selectAll && box) {
@@ -25,8 +24,6 @@ function showSelection(form: HTMLFormElement): void {
     box.indeterminate = some;
   }
   form.querySelector('[data-selected-count]')!.textContent = messages().selectedTracks(selected);
-  form.querySelector<HTMLElement>('[data-selection-limit]')!.hidden = !overLimit;
-  for (const action of form.querySelectorAll<HTMLButtonElement>('[data-selection-action]')) action.disabled = overLimit;
 }
 
 /** The last outcome each form showed; an attribute would not outlive an in-place update. */

@@ -3,7 +3,6 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import { RELEASE_VISIBILITIES, type ReleaseVisibility } from '../db/schema.ts';
 import type { MyTrackPage } from '../drafts/tracks.ts';
 import type { PublisherContext } from '../publishers/context.ts';
-import { MAX_BULK_RELEASES } from '../releases/visibility.ts';
 import { actionIcon } from './action-icon.ts';
 import { ARCHIVED_REGISTRATIONS_PATH, restoreButton } from './archive-controls.ts';
 import { browseText } from './browse-text.ts';
@@ -38,7 +37,6 @@ const TEXT = {
     visibility: 'Visibility',
     change: 'Change visibility to',
     addToPackage: 'Add to package',
-    limit: (n: number) => `You can select up to ${n} tracks at a time.`,
     changed: (n: number, visibility: string) => `${n} ${n === 1 ? 'track is' : 'tracks are'} now ${visibility}.`,
     visibilities: { public: 'public', unlisted: 'unlisted', private: 'private' },
     failed: (titles: string) => `Couldn’t change these tracks: ${titles}. Open each track to check its status.`,
@@ -54,7 +52,6 @@ const TEXT = {
     visibility: '公開範囲',
     change: '公開範囲の変更先',
     addToPackage: 'パッケージに追加',
-    limit: (n: number) => `一度に選択できるのは ${n} 曲までです。`,
     changed: (n: number, visibility: string) => `${n} 曲を「${visibility}」にしました。`,
     visibilities: { public: '公開', unlisted: '限定公開', private: '非公開' },
     failed: (titles: string) => `変更できなかった楽曲：${titles}。各楽曲のページで状態を確認してください。`,
@@ -154,14 +151,7 @@ const ACTION_CLASS = 'btn max-sm:h-auto max-sm:flex-col max-sm:gap-1 max-sm:px-1
 
 /** A button that opens the page at `path` with what is selected. */
 const pageAction = (path: string, icon: TemplateResult, label: string) =>
-  html`<button
-    class=${ACTION_CLASS}
-    data-variant="outline"
-    type="submit"
-    formmethod="get"
-    formaction=${path}
-    data-selection-action
-  >
+  html`<button class=${ACTION_CLASS} data-variant="outline" type="submit" formmethod="get" formaction=${path}>
     ${icon} ${label}
   </button>`;
 
@@ -174,7 +164,6 @@ function visibilityMenu(locale: Locale): TemplateResult {
       type="button"
       popovertarget=${VISIBILITY_MENU}
       style=${`anchor-name:--${VISIBILITY_MENU}`}
-      data-selection-action
     >
       ${actionIcon('Eye')}
       <span>${t.visibility} <span aria-hidden="true">▾</span></span>
@@ -218,9 +207,6 @@ function selectionActions(locale: Locale): TemplateResult {
       ${visibilityMenu(locale)} ${pageAction(ADD_TO_PACKAGE_PATH, actionIcon('Package'), t.addToPackage)}
       ${pageAction(NEW_TRANSFER_PATH, actionIcon('Send'), transferText(locale).offer)}
     </div>
-    <p class="text-destructive w-full text-sm" role="status" hidden data-selection-limit>
-      ${t.limit(MAX_BULK_RELEASES)}
-    </p>
   </div>`;
 }
 
@@ -241,7 +227,7 @@ function selectableList(locale: Locale, input: MyTracksInput, rows: TemplateResu
     hx-target=${IN_PLACE_TARGET}
     hx-select=${IN_PLACE_TARGET}
     hx-swap=${IN_PLACE_SWAP}
-    data-track-selection=${MAX_BULK_RELEASES}
+    data-track-selection
   >
     <button type="submit" formmethod="get" formaction=${STUDIO_TRACKS_PATH} hidden data-default-action></button>
     ${input.q ? html`<input type="hidden" name="q" value=${input.q} />` : nothing}

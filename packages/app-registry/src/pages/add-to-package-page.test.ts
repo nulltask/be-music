@@ -81,8 +81,9 @@ const packagesNamed = (title: string) =>
 describe('a Package of the selected tracks', () => {
   test('is offered beside the other actions of the track list', async () => {
     const html = await (await registry.request('/studio/tracks?lang=en', { as })).text();
-    expect(html).toMatch(/formmethod="get"\s+formaction="\/studio\/packages\/add"\s+data-selection-action/);
-    expect(html.match(/data-selection-action/g)).toHaveLength(3);
+    expect(html).toMatch(/formmethod="get"\s+formaction="\/studio\/packages\/add"/);
+    expect(html).toMatch(/formmethod="get"\s+formaction="\/studio\/transfers\/new"/);
+    expect(html.match(/popovertarget="tracks-visibility"/g)).toHaveLength(1);
     // Without the script, Enter on a checkbox presses the form's first submit button, which must change nothing.
     const form = html.slice(html.indexOf('data-track-selection'));
     expect(/<button[^>]*type="submit"[^>]*>/.exec(form)![0]).toContain('data-default-action');

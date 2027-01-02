@@ -1,11 +1,10 @@
 import { expect, test } from 'vite-plus/test';
 import { selectionState } from './track-selection.ts';
 
-test('tells all from some, and a selection that one change cannot take', () => {
-  expect(selectionState(0, 3, 50)).toEqual({ all: false, some: false, overLimit: false });
-  expect(selectionState(2, 3, 50)).toEqual({ all: false, some: true, overLimit: false });
-  expect(selectionState(3, 3, 50)).toEqual({ all: true, some: false, overLimit: false });
-  expect(selectionState(50, 50, 50).overLimit).toBe(false);
-  expect(selectionState(51, 60, 50).overLimit).toBe(true);
-  expect(selectionState(0, 0, 50).all).toBe(false);
+test('tells all from some, however many are selected', () => {
+  expect(selectionState(0, 3)).toEqual({ all: false, some: false });
+  expect(selectionState(2, 3)).toEqual({ all: false, some: true });
+  expect(selectionState(3, 3)).toEqual({ all: true, some: false });
+  expect(selectionState(200, 200)).toEqual({ all: true, some: false });
+  expect(selectionState(0, 0).all).toBe(false);
 });

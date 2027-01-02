@@ -17,16 +17,15 @@ const navigate = (event: MouseEvent) => {
   event.preventDefault();
 };
 
-function open(limit = 50) {
+function open() {
   opened = [];
-  document.body.innerHTML = `<form data-track-selection="${limit}">
+  document.body.innerHTML = `<form data-track-selection>
     <label data-select-all hidden><input type="checkbox"></label>
     <ol data-compact-list>${row('a')}${row('b')}${row('c', false)}</ol>
     <span data-selected-count></span><button type="reset">Clear</button>
-    <button type="button" popovertarget="menu" data-selection-action>Visibility</button>
+    <button type="button" popovertarget="menu">Visibility</button>
     <div id="menu" popover><button type="submit" name="visibility" value="public">Public</button></div>
-    <button type="submit" formmethod="get" formaction="/studio/packages/add" data-selection-action>Package</button>
-    <p data-selection-limit hidden>Too many</p>
+    <button type="submit" formmethod="get" formaction="/studio/packages/add">Package</button>
   </form>`;
   document.addEventListener('click', navigate);
   mountTrackSelection(document);
@@ -103,15 +102,6 @@ test('the clear button deselects every track and leaves the focus in the list', 
   expect(document.activeElement).toBe(find('[data-select-all] input'));
   click('#row-a [data-row-link]');
   expect(opened).toEqual(['#/drafts/a']);
-});
-
-test('every action is off while more are selected than one takes', () => {
-  open(1);
-  const off = () => [...document.querySelectorAll<HTMLButtonElement>('[data-selection-action]')].map((b) => b.disabled);
-  click('#row-a input');
-  expect([off(), find('[data-selection-limit]').hidden]).toEqual([[false, false], true]);
-  click('#row-b input');
-  expect([off(), find('[data-selection-limit]').hidden]).toEqual([[true, true], false]);
 });
 
 test('choosing a visibility sends it and closes the menu', () => {
