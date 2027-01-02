@@ -14,6 +14,7 @@ import { readJSONBody, SUBMISSION_LIMITS } from '../http/body.ts';
 import { loadMyRank, loadRanking, type RankingFilter } from '../ranking.ts';
 import { refreshChartsetIfUnchecked, type ChartsetLookup } from '../chartsets/refresh.ts';
 import { isOn } from '../http/query.ts';
+import { submittingUserAgent } from '../http/user-agent.ts';
 import { afterResponse } from '../http/after-response.ts';
 import { loadReplayAccess, loadScoreDetail, toScoreResponse } from '../scores/detail.ts';
 import { confirmByRegistry } from '../scores/chart-files.ts';
@@ -356,6 +357,7 @@ function mountScoreSubmissionRoute(
           playDocument: parsedBody.output.playDocument,
           chartDocument: parsedBody.output.chartDocument,
           submittedBy: c.req.header('be-music-client'),
+          userAgent: submittingUserAgent(c.req.raw.headers),
         },
       );
       if (outcome.status === 'rejected') {

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import { ORIGIN, signInAnonymously, startTestBindings } from './test-support/support.ts';
 import {
+  COURSE_USER_AGENT,
   courseBody,
   courseRun,
   submitCourse as postCourse,
@@ -90,7 +91,15 @@ describe('POST /api/v0/course-scores', () => {
       stageChartFingerprints: charts.map((chart) => chart.chartFingerprint),
     });
     const run = await db.query.courseScore.findFirst({ where: eq(courseScore.id, body.courseScoreId) });
-    expect(run).toMatchObject({ playedRuleset: 'lr2', stagesPlayed: 3, verification: 'L5' });
+    expect(run).toMatchObject({
+      playedRuleset: 'lr2',
+      stagesPlayed: 3,
+      verification: 'L5',
+      userAgent: COURSE_USER_AGENT,
+    });
+    const shown = await fetchApp(`/api/v0/course-scores/${body.courseScoreId}`);
+    expect(shown.status).toBe(200);
+    expect(await shown.text()).not.toContain(COURSE_USER_AGENT);
     expect(await env.BLOBS.head(run!.replayKey)).not.toBeNull();
 
     // The same run again answers the stored result; from another account it is a copied replay.

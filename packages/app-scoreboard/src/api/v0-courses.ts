@@ -17,6 +17,7 @@ import { setCourseScoreHidden } from '../courses/visibility.ts';
 import { afterResponse } from '../http/after-response.ts';
 import { readJSONBody, SUBMISSION_LIMITS } from '../http/body.ts';
 import { isOn } from '../http/query.ts';
+import { submittingUserAgent } from '../http/user-agent.ts';
 import { confirmByRegistry } from '../scores/chart-files.ts';
 import { callerOf, isModeratorAccount } from '../moderation/moderators.ts';
 import { replayResponse } from './replay-response.ts';
@@ -153,6 +154,7 @@ function mountCourseSubmissionRoute(v0: Hono<AppEnv>, options: { now: () => numb
           stages: parsedBody.output.stages,
           ...(parsedBody.output.stageCharts !== undefined ? { stageCharts: parsedBody.output.stageCharts } : {}),
           submittedBy: c.req.header('be-music-client'),
+          userAgent: submittingUserAgent(c.req.raw.headers),
         },
       );
       if (outcome.status === 'rejected') {
