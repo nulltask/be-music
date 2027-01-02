@@ -26,6 +26,7 @@ import { Problem } from '../http/problem.ts';
 import { courseListBody } from './browse-pages.ts';
 import { courseRowItems, libraryAddURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
+import { courseCard } from './link-cards.ts';
 import { previewFacts } from './link-preview.ts';
 import { STUDIO_PATH } from './layout.ts';
 import { courseEditBody, coursePublicBody, coursesBody, type CourseEditInput } from './course-pages.ts';
@@ -256,6 +257,7 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
           course.owner.name,
         ]),
         listed: course.visibility === 'public',
+        card: courseCard(course, stages.length)(frame.locale),
       }),
       course.name,
       coursePublicBody(frame.locale, {

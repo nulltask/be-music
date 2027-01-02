@@ -57,6 +57,7 @@ import type { ListState } from './list-pagination.ts';
 import type { PublicEntry, PublicPageInput } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { moderatedStudioPath } from './layout.ts';
+import { packageCard, publisherCard, trackCard, type PageCardOf } from './link-cards.ts';
 import { previewFacts } from './link-preview.ts';
 import type { LibraryStatus } from './library-button.ts';
 import { libraryReasons, libraryTrackIds, type LibraryTarget } from '../library/contains.ts';
@@ -237,7 +238,7 @@ async function modifiedTimes(c: AppContext, releaseIds: readonly string[]) {
   return new Map(results.map((row) => [row.id, row]));
 }
 
-async function catalogEntries(c: AppContext, target: CatalogTarget) {
+export async function catalogEntries(c: AppContext, target: CatalogTarget) {
   const snapshot = await readNativeCatalog({ env: c.env, now: c.get('deps').now }, target);
   return snapshot?.entries ?? [];
 }
@@ -257,13 +258,19 @@ async function publicPage(
   c: AppContext,
   actor: Actor | null,
   input: Omit<PublicPageInput, 'scoreboardOrigin'>,
-  meta: { path: string; listed: boolean; facts: (t: ReturnType<typeof browseText>) => (string | null)[] },
+  meta: {
+    path: string;
+    listed: boolean;
+    facts: (t: ReturnType<typeof browseText>) => (string | null)[];
+    card: PageCardOf;
+  },
 ) {
   const viewed = await frameFor(c, actor);
   const frame = publicFrame(c, viewed, {
     path: meta.path,
     listed: meta.listed,
     description: input.description?.trim() || previewFacts(meta.facts(browseText(viewed.locale))),
+    card: meta.card(viewed.locale),
   });
   return page(
     c,
@@ -451,6 +458,7 @@ async function packagePage(c: AppContext) {
       path: `/packages/${pkg.slug}`,
       listed: pkg.visibility === 'public',
       facts: (t) => [pkg.owner.name, t.packageTracks(entries.length)],
+      card: packageCard(pkg, entries.length),
     },
   );
 }
@@ -523,6 +531,7 @@ async function publisherProfilePage(c: AppContext, kind: 'artist' | 'team') {
         sort === undefined &&
         entries.length + publications.packages.length + publications.courses.length + publications.tables.length > 0,
       facts: (t) => [t.profileTracks(entries.length), t.profilePackages(publications.packageCount)],
+      card: publisherCard({ kind, slug, ...publisher }, entries.length),
     },
   );
 }
@@ -545,6 +554,7 @@ async function publisherTrackPage(c: AppContext, kind: 'artist' | 'team') {
       ...chartSummaryDetails(browseText(viewed.locale), track.releases[0]?.summary),
     ]),
     listed: true,
+    card: trackCard(track)(viewed.locale),
   });
   const fingerprints = [
     ...new Set(track.releases.flatMap((release) => release.charts.map((chart) => chart.chartFingerprint))),

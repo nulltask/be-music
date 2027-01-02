@@ -14,6 +14,7 @@ import { pageText } from './text.ts';
 import { publisherAnchor } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { entityLabel } from './entity-icon.ts';
+import { tableCard } from './link-cards.ts';
 import { previewFacts, type PublicPageMeta } from './link-preview.ts';
 import { contextPublisherField, STUDIO_PATH, STUDIO_TRACKS_PATH, type PageContent } from './layout.ts';
 import { packageText } from './package-text.ts';
@@ -291,6 +292,7 @@ export const tableMeta = (
     table.owner.name,
   ]),
   listed,
+  card: tableCard(table, entries.length)(locale),
 });
 
 /**
