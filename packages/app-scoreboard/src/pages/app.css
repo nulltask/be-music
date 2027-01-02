@@ -3,6 +3,7 @@
 @import 'tailwindcss' source(none);
 @source "./";
 @source "../../client/main.ts";
+@source "../../client/confirm-dialog.ts";
 @source "../../../service-web-theme/src/footer.ts";
 @source "../../../service-web-theme/src/footer-template.ts";
 @source '../../../service-web-theme/src/auth-template.ts';

@@ -1,4 +1,5 @@
 import { LitElement, html, css } from 'lit';
+import { confirmAction } from './confirm-dialog.ts';
 import type { ReferenceScore } from './reference-data.ts';
 
 const labels = {
@@ -6,6 +7,8 @@ const labels = {
     choose: 'Choose file',
     remove: 'Delete local records',
     confirm: 'Delete all reference scores from this browser?',
+    cancel: 'Cancel',
+    clear: 'Delete',
     error: 'Could not read the records. Check browser storage and use an LR2 or beatoraja score database up to 64 MiB.',
     busy: 'Reading…',
     records: 'Reference scores',
@@ -17,6 +20,8 @@ const labels = {
     choose: 'ファイルを選択',
     remove: 'このブラウザの参考記録を削除',
     confirm: 'このブラウザからすべての参考記録を削除しますか？',
+    cancel: 'キャンセル',
+    clear: '削除',
     error:
       '読み込めませんでした。ブラウザの保存設定とファイルを確認してください。LR2 または beatoraja の 64 MiB 以下のスコアデータベースが対象です。',
     busy: '読み込み中…',
@@ -255,8 +260,9 @@ class ReferenceScores extends LitElement {
         !chart && this.rows.length
           ? html`<button
               ?disabled=${this.busy}
-              @click=${() => {
-                if (confirm(t.confirm)) void this.load([], 'clear');
+              @click=${async () => {
+                const confirmed = await confirmAction({ title: t.confirm, cancel: t.cancel, confirm: t.clear });
+                if (confirmed) void this.load([], 'clear');
               }}
             >
               ${t.remove}
