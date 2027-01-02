@@ -7,5 +7,5 @@ export {
   type LinkCardFact,
 } from './card.ts';
 export { createFontPack, type FontPack } from './font-pack.ts';
-export { linkCardResponse, workerCache, type DrawLinkCard } from './response.ts';
+export { linkCardResponse, loadedOnDraw, workerCache, type DrawLinkCard } from './response.ts';
 export type { LinkCardPictures } from './pictures.ts';
