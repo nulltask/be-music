@@ -209,6 +209,57 @@ describe('analyzeDraftFiles', () => {
     ]);
   });
 
+  describe('files that only a control-flow branch names', () => {
+    const analyze = (path: string, lines: string[], assets: string[]) => {
+      const { file, bytes } = chartFile(path, ['#TITLE Song', '#BPM 150', '#WAV01 k.wav', ...lines].join('\n'));
+      const files = [file, ...['k.wav', ...assets].map(asset)];
+      return analyzeDraftFiles({ generation: 1, files, chartBytes: new Map([[path, bytes]]) }).charts[0]!;
+    };
+
+    test('delivers and checks the sounds of every #RANDOM branch', () => {
+      const branches = ['#IF 1', '#WAV02 x.wav', '#00112:02', '#ENDIF', '#IF 2', '#WAV03 gone.wav', '#00112:03'];
+      const chart = analyze('a.bms', ['#RANDOM 2', ...branches, '#ENDIF', '#ENDRANDOM'], ['x.wav']);
+      expect(chart.assetRefs).toEqual(['k.wav', 'x.wav']);
+      expect(chart.missingAudio).toEqual(['gone.wav']);
+      expect(chart.resolutionComplete).toBe(false);
+    });
+
+    test('reads each file that branches give one slot, for an object outside them', () => {
+      const branches = ['#CASE 1', '#WAV02 a.wav', '#SKIP', '#CASE 2', '#EXWAV02 f 22050 b.wav', '#SKIP'];
+      const lines = ['#SWITCH 2', ...branches, '#DEF', '#WAV02 gone.wav', '#ENDSW', '#00111:02'];
+      const chart = analyze('a.bms', lines, ['a.wav', 'b.wav']);
+      expect(chart.assetRefs).toEqual(['k.wav', 'a.wav', 'b.wav']);
+      expect(chart.missingAudio).toEqual(['gone.wav']);
+      expect(chart.features).toContain('exwav-frequency');
+    });
+
+    test('reports no definition that no object plays, or that no play applies', () => {
+      const random = ['#RANDOM 2', '#IF 1', '#WAV02 unused.wav', '#WAV03 old.wav', '#ENDIF', '#ENDRANDOM'];
+      const conditional = ['#CONDITIONAL 1', '#WHEN MISS>=1', '#WAV04 when.wav', '#DEFAULT', '#WAV04 default.wav'];
+      const lines = [...random, '#WAV03 new.wav', ...conditional, '#ENDCONDITIONAL', '#00111:0304'];
+      const chart = analyze('a.bms', lines, ['new.wav', 'default.wav', 'old.wav']);
+      expect(chart.assetRefs).toEqual(['k.wav', 'new.wav', 'default.wav']);
+      expect(chart.missingAudio).toEqual([]);
+      expect(chart.resolutionComplete).toBe(true);
+    });
+
+    test('keeps the case of a #BASE 62 slot', () => {
+      const lines = ['#BASE 62', '#RANDOM 2', '#IF 1', '#WAV0a low.wav', '#WAV0A up.wav', '#00112:0a', '#ENDIF'];
+      const chart = analyze('a.bms', lines, []);
+      expect(chart.missingAudio).toEqual(['low.wav']);
+    });
+
+    test('delivers the images and the video, and reports missing ones', () => {
+      const images = ['#BMP01 bga.png', '#BMP02 gone.png', '#STAGEFILE stage.png', '#MOVIE movie.mp4', '#00104:01'];
+      const lines = ['#RANDOM 2', '#IF 1', ...images, '#ENDIF', '#ENDRANDOM'];
+      const chart = analyze('a.bms', lines, ['bga.png', 'stage.png', 'movie.mp4']);
+      expect(chart.assetRefs).toEqual(['k.wav', 'bga.png', 'movie.mp4', 'stage.png']);
+      expect(chart.missingImages).toEqual(['gone.png']);
+      expect(chart.features).toContain('bga');
+      expect(chart.requiredCapabilities).toContain('event-bga');
+    });
+  });
+
   test('reads a .bmc as BMS and a .bmd in base 62, delivering the SoundFont instead of its synthesizer sounds', () => {
     const bmc = chartFile('song/a.bmc', ['#TITLE Extended', '#BPM 150', '#WAV01 kick.wav', '#00111:01'].join('\n'));
     const bmd = chartFile(

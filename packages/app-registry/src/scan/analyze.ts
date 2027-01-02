@@ -2,6 +2,7 @@ import { chartFormatOf, extensionOf, type ChartFormat } from './chart-format.ts'
 export { chartFormatOf, type ChartFormat } from './chart-format.ts';
 import { isMacOSMetadata } from './macos-metadata.ts';
 import type { addOnAssetLookup, InheritedAssets } from './add-on-assets.ts';
+import { branchAssetCharts } from './branch-headers.ts';
 import { soundFontNoteOf } from './sound-font-notes.ts';
 import {
   collectBmsWAVPlaybackModifiers,
@@ -240,10 +241,11 @@ function chartFeatures(chart: BeMusicJSON, mode: string): { features: string[]; 
   ) {
     features.push('long-notes');
   }
-  if (Object.keys(chart.resources.bmp).length > 0) {
+  const sources = [chart, ...branchAssetCharts(chart)];
+  if (sources.some((source) => Object.keys(source.resources.bmp).length > 0)) {
     features.push('bga');
     capabilities.push('event-bga');
-  } else if (resolveChartVideoFile(chart) !== undefined) {
+  } else if (sources.some((source) => resolveChartVideoFile(source) !== undefined)) {
     features.push('bga');
   }
   if (mode === '10' || mode === '14' || mode === '48') {
@@ -251,7 +253,11 @@ function chartFeatures(chart: BeMusicJSON, mode: string): { features: string[]; 
     capabilities.push('dp');
   }
   // A sound played at a frequency of its own is pitched against its file's sample rate, which a conversion may change.
-  if ([...collectBmsWAVPlaybackModifiers(chart).values()].some((modifiers) => modifiers.frequencyHz !== undefined)) {
+  if (
+    sources.some((source) =>
+      [...collectBmsWAVPlaybackModifiers(source).values()].some((modifiers) => modifiers.frequencyHz !== undefined),
+    )
+  ) {
     features.push(EXWAV_FREQUENCY_FEATURE);
   }
   return { features, capabilities };
@@ -279,11 +285,23 @@ export function onlyMissesSounds(report: Pick<ScanReport, 'charts' | 'issues'>):
   );
 }
 
-/** The slots whose sound some object of the chart plays, in any branch of its control flow. */
-function playedSoundSlots(chart: BeMusicJSON): Set<string> {
+/**
+ * The slots whose sound some object of the chart plays, in any branch of its control flow. `sources` holds the chart and
+ * what its branches define (`branchAssetCharts`).
+ */
+export function playedSoundSlots(chart: BeMusicJSON, sources: readonly BeMusicJSON[]): Set<string> {
   const branchEvents = chart.bms.controlFlow.flatMap((entry) => (entry.kind === 'object' ? entry.events : []));
+  const wav: Record<string, string> = Object.assign({}, ...sources.map((source) => source.resources.wav));
+  const exWAV: Record<string, string> = Object.assign({}, ...sources.map((source) => source.bms.exWAV));
   return new Set(
-    Object.keys(resolveReferencedBmsWAVResources({ ...chart, events: [...chart.events, ...branchEvents] })),
+    Object.keys(
+      resolveReferencedBmsWAVResources({
+        ...chart,
+        events: [...chart.events, ...branchEvents],
+        resources: { ...chart.resources, wav },
+        bms: { ...chart.bms, exWAV },
+      }),
+    ),
   );
 }
 
@@ -292,7 +310,8 @@ function playedSoundSlots(chart: BeMusicJSON): Set<string> {
  * sounds are the ones the player loads: a valid `#EXWAV` names its slot's file instead of the slot's `#WAV`. The preview
  * is the `#PREVIEW` file (bmson `preview_music`); one that resolves to no file is left out, as the player then plays
  * the chart itself. A sound that resolves to no file is missing only when an object plays it: authors often leave the
- * definitions of sounds they removed from the chart.
+ * definitions of sounds they removed from the chart. The sounds and images that only a `#RANDOM` or `#SWITCH` branch names
+ * count like the others, since any play may draw that branch.
  */
 export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: ChartAssetLookup): ChartAssets {
   const assetRefs = new Set<string>();
@@ -301,8 +320,9 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
   const pathPrefix = chart.bms.pathWAV;
   const audioOptions = pathPrefix === undefined ? {} : { pathPrefix };
   const soundFontNotes = new Set<string>();
-  const playedSlots = playedSoundSlots(chart);
-  for (const [slot, sample] of Object.entries(resolveBmsWAVResources(chart))) {
+  const sources = [chart, ...branchAssetCharts(chart)];
+  const playedSlots = playedSoundSlots(chart, sources);
+  for (const [slot, sample] of sources.flatMap((source) => Object.entries(resolveBmsWAVResources(source)))) {
     // A `.bmd` `#WAVxx` that defines a synthesizer sound names no file: the player renders it (`planBMDSynthesis`).
     const definition = chart.bms.bmd === true ? parseBMDSoundDefinition(sample) : undefined;
     if (definition !== undefined) {
@@ -316,15 +336,24 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
   const { preview } = chart.metadata;
   const previewPath = preview ? resolveChartAudioKey(path, preview, lookup, audioOptions) : undefined;
   if (previewPath !== undefined) assetRefs.add(previewPath);
-  const videoFile = resolveChartVideoFile(chart)?.path;
-  for (const image of [...Object.values(chart.resources.bmp), ...(videoFile === undefined ? [] : [videoFile])]) {
+  const bgaFiles = sources.flatMap((source) => {
+    const videoFile = resolveChartVideoFile(source)?.path;
+    return [...Object.values(source.resources.bmp), ...(videoFile === undefined ? [] : [videoFile])];
+  });
+  for (const image of bgaFiles) {
     const resolved = resolveChartBGAKey(path, image, lookup);
     if (resolved === undefined) missingImages.add(image);
     else assetRefs.add(resolved.key);
   }
-  const { stageFile, titleImage, backBMP, banner } = chart.metadata;
+  const { banner } = chart.metadata;
+  const headerImages = sources.flatMap(({ metadata }) => [
+    metadata.stageFile,
+    metadata.titleImage,
+    metadata.backBMP,
+    metadata.banner,
+  ]);
   let bannerPath: string | undefined;
-  for (const image of [stageFile, titleImage, backBMP, banner]) {
+  for (const image of headerImages) {
     if (image === undefined || image.trim() === '') continue;
     const key = resolveChartAssetKey(path, image, lookup) ?? resolveChartBGAKey(path, image, lookup)?.key;
     if (key === undefined) missingImages.add(image);
