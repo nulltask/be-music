@@ -123,6 +123,14 @@ export const release = {
           en: 'The home page loads faster. Published totals may take a few minutes to update.',
           ja: 'トップページの表示を高速化しました。公開件数の反映には数分かかる場合があります。',
         },
+        {
+          en: 'Fixed a push notification that could repeat items you had already read when a new update arrived before delivery.',
+          ja: 'プッシュ通知の送信前に読んだ内容が、その後の新着通知に含まれて再び届く問題を修正しました。',
+        },
+        {
+          en: 'Fixed the track count in registration notifications. Multiple revisions of the same track now count as one track.',
+          ja: '登録結果の通知で、同じ楽曲の複数のリビジョンを別々の楽曲として数えていた問題を修正しました。',
+        },
       ],
     },
     {
@@ -138,8 +146,8 @@ export const release = {
           ja: 'ヘッダーに通知ベルを追加しました。楽曲の登録結果、チームへの招待、モデレーターの判断を90日間確認できます。',
         },
         {
-          en: 'Choose which notifications to receive by Web Push.',
-          ja: 'ブラウザーのプッシュ通知に対応しました。受け取りたい通知の種類を選べます。',
+          en: 'Added Web Push. Enabling it in your browser also saves the notification types you selected.',
+          ja: 'ブラウザーのプッシュ通知に対応しました。有効にすると、その時点で選んだ通知の種類も保存されます。',
         },
         {
           en: 'Track updates inherit the current visibility and public package permissions.',
