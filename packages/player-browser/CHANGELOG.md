@@ -1,5 +1,14 @@
 # @be-music/player-browser
 
+## 0.27.1
+
+### Patch Changes
+
+- 1c0a2de: Keep the groups of a folder that is read whole in their sorted order as more of it arrives, with the cursor on the same bar, instead of adding new groups at the end.
+  
+  Give song titles more room in the Synesthesia selection list: the note count sits closer to its `NOTES` unit, the note count, length and BPM columns sit closer together, and the `BPM` unit is drawn as small as `NOTES`.
+- Updated dependencies: `@be-music/player-scene-model@0.15.0`, `@be-music/player-ui@0.13.1`, `@be-music/player-skin-sdk@0.21.1`, `@be-music/skin-beatoraja@0.10.2`, `@be-music/skin-lr2@0.9.2`
+
 ## 0.27.0
 
 ### Minor Changes

@@ -1,5 +1,12 @@
 # @be-music/player-ui
 
+## 0.13.1
+
+### Patch Changes
+
+- df29411: Name the icon of the Registry's category Be-Music Registry, as the select screen does.
+- Updated dependencies: `@be-music/player-skin-sdk@0.21.1`
+
 ## 0.13.0
 
 ### Minor Changes

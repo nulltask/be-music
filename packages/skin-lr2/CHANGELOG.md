@@ -1,5 +1,11 @@
 # @be-music/skin-lr2
 
+## 0.9.2
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-scene-model@0.15.0`
+
 ## 0.9.1
 
 ### Patch Changes
