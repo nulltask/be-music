@@ -198,6 +198,9 @@
                     { "option": "practiceCarriedLongNotes", "kind": "toggle", "hidden": true, "default": true },
                     { "option": "practiceGauge", "kind": "select", "default": "NORMAL" },
                     { "option": "practiceGaugeCategory", "kind": "select", "hidden": true, "default": "MODE" },
+                    { "option": "practiceTempoEnabled", "kind": "toggle", "default": false },
+                    { "option": "practiceTempoPercent", "kind": "slider", "default": 0 },
+                    { "option": "practiceTempoPitchMode", "kind": "select", "default": "pitch" },
                     {
                       "folder": "tempo",
                       "title": "Tempo",

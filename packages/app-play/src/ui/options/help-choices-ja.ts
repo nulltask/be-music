@@ -244,6 +244,10 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['LEVEL 2', '間隔を狭め、足すノーツが増えます。LEVEL 1 もオブジェクトが 1,000 個以上ならこの動作です。'],
       ['LEVEL 3', '間隔が最も狭く、足すノーツが最も多くなります。密度の高い譜面では下のレベルもこの動作です。'],
     ],
+    'Practice pitch': [
+      ['Pitch follows tempo (LR2)', '音を速く、または遅く再生します。ピッチはテンポに合わせて変わります (既定)。'],
+      ['Keep pitch', '音を読み込むときに時間方向に伸縮し、ピッチを保ちます。'],
+    ],
     'GAUGE TYPE': PRACTICE_GAUGES,
     'GAUGE CATEGORY': [
       ['Play mode', '譜面のプレイモードのゲージの表を使います。'],

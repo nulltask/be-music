@@ -271,6 +271,12 @@ export const OPTIONS_HELP_JA = html`
           <em class="help-menu-when">PRACTICE がオンのときに表示 (DX Mode のルールでは表示しません)。</em> 練習で使う
           TOTAL (ゲージの増え方)。0 なら譜面の値。
         </dd>
+        <dt>Change the practice tempo</dt>
+        <dd>練習のテンポの変更を有効にします。練習だけに使います。ほかのプレイのテンポは Tempo で設定します。</dd>
+        <dt>Practice tempo (%)</dt>
+        <dd>練習を何 % 速く、または遅く再生するか。ピッチがテンポに従う設定なら、練習中にも変えられます。</dd>
+        <dt>Practice pitch</dt>
+        <dd>練習のピッチをテンポに合わせて変える (LR2 と同じ) か、保つか。</dd>
         <dt>EXTRA depth (beatoraja)</dt>
         <dd>beatoraja の EXTRA。1 行あたり何個の BGM のキー音をノーツにするか。0 でオフ。</dd>
         <dt>EXTRA scratch (beatoraja)</dt>
@@ -513,7 +519,7 @@ export const OPTIONS_HELP_JA = html`
       <h4 class="help-menu-folder-title">Tempo</h4>
       <dl class="help-menu-items">
         <dt>Enabled</dt>
-        <dd>再生速度の変更を有効にします。</dd>
+        <dd>再生速度の変更を有効にします。練習では、代わりに練習のテンポを使います。</dd>
         <dt>Tempo (%)</dt>
         <dd>譜面を何 % 速く、または遅く再生するか。ピッチがテンポに従う設定なら、プレイ中にも変えられます。</dd>
         <dt>Pitch</dt>

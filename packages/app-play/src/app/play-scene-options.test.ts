@@ -80,6 +80,9 @@ function gui(changes: Partial<PlaySceneGUIState> = {}): PlaySceneGUIState {
     tempoPercent: -10,
     tempoPitchMode: 'pitch',
     tempoStretchAlgorithm: 'wsola',
+    practiceTempoEnabled: true,
+    practiceTempoPercent: -30,
+    practiceTempoPitchMode: 'keep-pitch',
     judgeRuleset: 'lr2',
     autoPauseOnBlur: false,
     hiSpeed: 2.5,
@@ -266,6 +269,19 @@ describe('resolvePlaySceneOptions: a single play', () => {
     expect(offsetOf({ loudnessNormalization: true, loudnessOffsetDb: 6 })).toBe(6);
     expect(offsetOf({ loudnessNormalization: true, loudnessOffsetDb: 0 })).toBeUndefined();
     expect(offsetOf({ loudnessNormalization: false, loudnessOffsetDb: 6 })).toBeUndefined();
+  });
+
+  test('a practice play takes its own tempo and pitch, and no other play takes them', () => {
+    const practice = resolvePlaySceneOptions(input({ play: { kind: 'practice', autoPlay: false } }));
+    expect(practice.tempo).toBe(0.7);
+    expect(practice.settings).toMatchObject({ tempo: 0.7, tempoPitchMode: 'keep-pitch' });
+    for (const play of [{ kind: 'single' }, { kind: 'auto' }] as const) {
+      const regular = resolvePlaySceneOptions(input({ play }));
+      expect(regular.settings).toMatchObject({ tempo: 0.9, tempoPitchMode: 'pitch' });
+    }
+    // Off, a practice plays at the chart's own tempo whatever the Tempo folder says.
+    const guiState = gui({ practiceTempoEnabled: false });
+    expect(resolvePlaySceneOptions(input({ guiState, play: { kind: 'practice', autoPlay: false } })).tempo).toBe(1);
   });
 
   test('bypasses the stored percentage when disabled but preserves replay tempo', () => {

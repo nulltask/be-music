@@ -5,9 +5,11 @@ import {
   DEFAULT_PLAY_TEMPO_SETTINGS,
   describePlayingStatus,
   describeTempo,
+  liveTempoOf,
   parseStoredPlayTempoSettings,
   tempoFromPercent,
   tempoPercentFromTempo,
+  tempoSettingsFor,
 } from './play-tempo-settings.ts';
 
 describe('tempo percent', () => {
@@ -58,6 +60,39 @@ describe('stored settings', () => {
       ),
     ).toMatchObject({ tempoEnabled: false, tempoPercent: 25, tempoStretchAlgorithm: 'signalsmith' });
     expect(parseStoredPlayTempoSettings(JSON.stringify({ tempoEnabled: 'true' })).tempoEnabled).toBe(false);
+  });
+});
+
+describe('practice tempo', () => {
+  const settings = {
+    tempoEnabled: true,
+    tempoPercent: 10,
+    tempoPitchMode: 'pitch' as const,
+    practiceTempoEnabled: true,
+    practiceTempoPercent: -20,
+    practiceTempoPitchMode: 'pitch' as const,
+  };
+
+  test('a practice play reads its own tempo, any other play the Tempo folder', () => {
+    expect(tempoSettingsFor({ ...settings, practiceTempoPitchMode: 'keep-pitch' }, true)).toEqual({
+      tempoEnabled: true,
+      tempoPercent: -20,
+      tempoPitchMode: 'keep-pitch',
+    });
+    expect(tempoSettingsFor({ ...settings, practiceTempoPitchMode: 'keep-pitch' }, false)).toEqual({
+      tempoEnabled: true,
+      tempoPercent: 10,
+      tempoPitchMode: 'pitch',
+    });
+  });
+
+  test('each play is changed live by its own slider, and a replay by neither', () => {
+    expect(liveTempoOf(settings, { replay: false, practice: false, tempo: 1.1 })).toBe('play');
+    expect(liveTempoOf(settings, { replay: false, practice: true, tempo: 0.8 })).toBe('practice');
+    expect(liveTempoOf({ ...settings, practiceTempoEnabled: false }, { replay: false, practice: true, tempo: 1 })).toBe(
+      false,
+    );
+    expect(liveTempoOf(settings, { replay: true, practice: false, tempo: 1.1 })).toBe(false);
   });
 });
 

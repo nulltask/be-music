@@ -249,6 +249,9 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
       tempoPercent: 0,
       tempoPitchMode: 'pitch',
       tempoStretchAlgorithm: 'wsola',
+      practiceTempoEnabled: true,
+      practiceTempoPercent: -20,
+      practiceTempoPitchMode: 'pitch',
       judgeRuleset: 'lr2',
       autoPauseOnBlur: false,
       hiSpeed: 3,
@@ -568,7 +571,7 @@ describe('PlayRoute.playChart: a chart played at once', () => {
     expect(h.deps.familyKits.resolvePlayKit).toHaveBeenCalledWith(chartEntry('a'), {});
     expect(h.deps.setPlayStatus).toHaveBeenCalledWith('Playing: a');
     // Pitch follows tempo at the slider's tempo: the tempo slider stays live during the play.
-    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith(true);
+    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith('play');
     expect(play.kit).toEqual({ family: 'built-in' });
     expect(play.options).toMatchObject({
       chart: chartEntry('a'),
@@ -588,6 +591,14 @@ describe('PlayRoute.playChart: a chart played at once', () => {
     expect(play.start.mock.invocationCallOrder[0]).toBeGreaterThan(
       vi.mocked(startAutomaticRecording).mock.invocationCallOrder.at(-1)!,
     );
+  });
+
+  test('a practice plays at its own tempo, says so and keeps its own slider live', async () => {
+    const h = await harness();
+    const play = await playing(h, chartEntry('a'), { practice: true });
+    expect(play.options.settings.tempo).toBe(0.8);
+    expect(h.deps.setPlayStatus).toHaveBeenCalledWith(describePlayingStatus('a', { tempoPercent: -20 }));
+    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith('practice');
   });
 
   test('a replay plays at its recorded tempo and says so, and hashes no chart', async () => {

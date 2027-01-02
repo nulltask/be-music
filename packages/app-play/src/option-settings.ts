@@ -52,7 +52,7 @@ import {
   type PlayerStorage,
   type StorageKey,
 } from './player-storage.ts';
-import { parseStoredPlayTempoSettings, type PlayTempoSettings } from './play-tempo-settings.ts';
+import { clampTempoPercent, parseStoredPlayTempoSettings, type PlayTempoSettings } from './play-tempo-settings.ts';
 import {
   parseRecordingFormatKey,
   parseRecordingQuality,
@@ -203,6 +203,9 @@ export interface OptionSettings {
   practiceRestBefore: number;
   practiceRestAfter: number;
   practiceCarriedLongNotes: boolean;
+  practiceTempoEnabled: boolean;
+  practiceTempoPercent: number;
+  practiceTempoPitchMode: PlayTempoSettings['tempoPitchMode'];
   customJudgeKeyPerfectGreat: number;
   customJudgeKeyGreat: number;
   customJudgeKeyGood: number;
@@ -534,6 +537,7 @@ function pickControlAndDisplaySettings(raw: RawOptionSettings, settings: Partial
   assign(settings, 'playInSilentMode', booleanOf(raw.playInSilentMode));
   assign(settings, 'muted', booleanOf(raw.muted));
   assign(settings, 'tempoEnabled', booleanOf(raw.tempoEnabled));
+  assign(settings, 'practiceTempoEnabled', booleanOf(raw.practiceTempoEnabled));
   assign(settings, 'bgaUseWebCodecs', booleanOf(raw.bgaUseWebCodecs));
   // `judgedNoteDisplay` (Judged notes: keep until its time, or hide on judge) was removed: a stored value is ignored; a
   // judged note always stays until its time, as in LR2 and beatoraja.
@@ -580,6 +584,7 @@ function pickControlAndDisplaySettings(raw: RawOptionSettings, settings: Partial
   assign(settings, 'playLayout', oneOf(raw.playLayout, PLAY_LAYOUTS));
   assign(settings, 'renderer', oneOf(raw.renderer, RENDERERS));
   assign(settings, 'tempoPitchMode', oneOf(raw.tempoPitchMode, ['pitch', 'keep-pitch'] as const));
+  assign(settings, 'practiceTempoPitchMode', oneOf(raw.practiceTempoPitchMode, ['pitch', 'keep-pitch'] as const));
   assign(settings, 'tempoStretchAlgorithm', oneOf(raw.tempoStretchAlgorithm, ['wsola', 'signalsmith'] as const));
   assign(settings, 'masterVolume', percentOf(raw.masterVolume));
   assign(settings, 'keyVolume', percentOf(raw.keyVolume));
@@ -593,6 +598,8 @@ function pickStructuredSettings(raw: RawOptionSettings, settings: Partial<Option
       JSON.stringify({ tempoPercent: raw.tempoPercent }),
     ).tempoPercent;
   }
+  if (typeof raw.practiceTempoPercent === 'number' && Number.isFinite(raw.practiceTempoPercent))
+    settings.practiceTempoPercent = clampTempoPercent(raw.practiceTempoPercent);
   if (typeof raw.hiSpeed === 'number')
     assign(
       settings,
@@ -861,6 +868,9 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('practiceRestBefore');
   assignState('practiceRestAfter');
   assignState('practiceCarriedLongNotes');
+  assignState('practiceTempoEnabled');
+  assignState('practiceTempoPercent');
+  assignState('practiceTempoPitchMode');
   assignState('customJudgeKeyPerfectGreat');
   assignState('customJudgeKeyGreat');
   assignState('customJudgeKeyGood');
@@ -943,6 +953,23 @@ export interface OptionSettingsExtras {
   favorites?: BrowseFavorites;
   workerCount: number;
   updatedAt?: number;
+}
+
+/** PRACTICE's settings on the live Options dialog, its own tempo included. */
+function capturePracticeSettings(state: PlayerGUIState): Partial<OptionSettings> {
+  return {
+    practiceGauge: state.practiceGauge,
+    practiceGaugeCategory: state.practiceGaugeCategory,
+    practiceStartGauge: state.practiceStartGauge,
+    practiceJudgeRank: state.practiceJudgeRank,
+    practiceTotal: state.practiceTotal,
+    practiceRestBefore: state.practiceRestBefore,
+    practiceRestAfter: state.practiceRestAfter,
+    practiceCarriedLongNotes: state.practiceCarriedLongNotes,
+    practiceTempoEnabled: state.practiceTempoEnabled,
+    practiceTempoPercent: state.practiceTempoPercent,
+    practiceTempoPitchMode: state.practiceTempoPitchMode,
+  };
 }
 
 /** The live Options dialog, plus the settings kept beside it, as one document. */
@@ -1054,14 +1081,7 @@ export function captureOptionSettings(state: PlayerGUIState, extras: OptionSetti
     longNoteMode: state.longNoteMode,
     customJudge: state.customJudge,
     practice: state.practice,
-    practiceGauge: state.practiceGauge,
-    practiceGaugeCategory: state.practiceGaugeCategory,
-    practiceStartGauge: state.practiceStartGauge,
-    practiceJudgeRank: state.practiceJudgeRank,
-    practiceTotal: state.practiceTotal,
-    practiceRestBefore: state.practiceRestBefore,
-    practiceRestAfter: state.practiceRestAfter,
-    practiceCarriedLongNotes: state.practiceCarriedLongNotes,
+    ...capturePracticeSettings(state),
     customJudgeKeyPerfectGreat: state.customJudgeKeyPerfectGreat,
     customJudgeKeyGreat: state.customJudgeKeyGreat,
     customJudgeKeyGood: state.customJudgeKeyGood,

@@ -196,6 +196,9 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
       tempoEnabled: true,
       tempoPercent: 0,
       tempoPitchMode: 'pitch' as const,
+      practiceTempoEnabled: false,
+      practiceTempoPercent: 0,
+      practiceTempoPitchMode: 'pitch' as const,
     },
     audio: {} as AudioService,
     practiceSkipped: vi.fn(() => false),
@@ -349,7 +352,7 @@ describe('DecideRoute: a chart’s built-in decide screen', () => {
       h.deps.setPlayStatus.mock.invocationCallOrder[0]!,
     );
     // Pitch follows tempo at the slider's tempo: the tempo slider stays live during the play.
-    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith(true);
+    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith('play');
     // Automatic recording starts with the play.
     expect(startAutomaticRecording).toHaveBeenLastCalledWith(h.recording);
     expect(play.start.mock.invocationCallOrder[0]).toBeGreaterThan(

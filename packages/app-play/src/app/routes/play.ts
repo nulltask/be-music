@@ -44,7 +44,12 @@ import { withoutUndefined } from '@be-music/shared-utils/core';
 import { sanitizeFilenameStem } from '../../player-utils.ts';
 import { resolvePlayLayoutMode, type DeviceProfile } from '../../device-profile.ts';
 import { Latest } from '../../latest.ts';
-import { allowsLiveTempo, describePlayingStatus, tempoPercentFromTempo } from '../../play-tempo-settings.ts';
+import {
+  describePlayingStatus,
+  liveTempoOf,
+  tempoPercentFromTempo,
+  type LiveTempo,
+} from '../../play-tempo-settings.ts';
 import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import type { CourseRunService } from '../../services/courses.ts';
@@ -184,7 +189,7 @@ export interface PlayRouteDeps {
   /** Shows a status about the play, which the select screen replaces when it comes back. */
   readonly setPlayStatus: (text: string) => void;
   /** Latches the options a play takes for it, and disables their controls. */
-  readonly lockReplayOptionsForPlay: (liveTempo?: boolean) => void;
+  readonly lockReplayOptionsForPlay: (liveTempo?: LiveTempo) => void;
   /** Re-enables the options a play latched. */
   readonly unlockReplayOptions: () => void;
   /** Tells why a Registry chart did not load; Try again is offered with `retry`, for a failure that may pass. */
@@ -865,22 +870,20 @@ export class PlayRoute {
       ...start,
       ...(chartHashes !== undefined ? { chartHashes } : {}),
     });
-    // A replay plays at its recorded tempo, unless the Replay / ghost options keep the viewer's own.
-    const tempoPercent =
-      replay !== undefined
-        ? tempoPercentFromTempo(view.getTempo())
-        : this.guiState.tempoEnabled
-          ? this.guiState.tempoPercent
-          : 0;
     this.setPlayStatus(
       describePlayingStatus(chartEntry.title, {
         ...playingFamily(view),
-        tempoPercent,
+        // The tempo it was made with: a replay's recorded one, PRACTICE's own, or the Tempo folder's.
+        tempoPercent: tempoPercentFromTempo(view.getTempo()),
         replay: replay !== undefined,
       }),
     );
     this.lockReplayOptionsForPlay(
-      allowsLiveTempo(this.guiState, { replay: replay !== undefined, tempo: view.getTempo() }),
+      liveTempoOf(this.guiState, {
+        replay: replay !== undefined,
+        practice: this.latches.get(view)?.lastPlay.play.kind === 'practice',
+        tempo: view.getTempo(),
+      }),
     );
     // No splash covers the load window here: the play shows first, so `prepare` draws the playfield in its loading
     // state while the chart's audio decodes, then the play starts.

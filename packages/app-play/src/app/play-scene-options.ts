@@ -20,7 +20,7 @@ import {
 } from '@be-music/player-scene-model';
 import { withoutUndefined, type NoneLeftOut } from '@be-music/shared-utils/core';
 import type { ActiveCourse } from '../course-flow.ts';
-import { tempoFromPercent } from '../play-tempo-settings.ts';
+import { tempoFromPercent, tempoSettingsFor } from '../play-tempo-settings.ts';
 import type { PlayerGUIState } from '../types.ts';
 import { isAutoPlay, replayOf, type Play } from './play-kind.ts';
 
@@ -46,6 +46,9 @@ export type PlaySceneGUIState = Pick<
   | 'tempoPercent'
   | 'tempoPitchMode'
   | 'tempoStretchAlgorithm'
+  | 'practiceTempoEnabled'
+  | 'practiceTempoPercent'
+  | 'practiceTempoPitchMode'
   | 'judgeRuleset'
   | 'autoPauseOnBlur'
   | 'hiSpeed'
@@ -193,6 +196,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
   const { guiState, play } = input;
   const { courseStage, nonstop } = play;
   const replay = replayOf(play);
+  const ownTempo = tempoSettingsFor(guiState, play.kind === 'practice');
   const courseDefinition = nonstop?.course.definition ?? courseStage?.definition;
   const scenePlayOptions =
     courseDefinition === undefined
@@ -220,7 +224,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     tempo:
       replay !== undefined && guiState.replayView.tempo
         ? (replay.play.tempo ?? 1)
-        : tempoFromPercent(guiState.tempoEnabled ? guiState.tempoPercent : 0),
+        : tempoFromPercent(ownTempo.tempoEnabled ? ownTempo.tempoPercent : 0),
   };
   const lanes =
     input.activeCourse !== undefined && courseStage !== undefined
@@ -318,7 +322,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     // A replay plays at the tempo its log recorded (the scene reads it from `replay`); the pitch setting applies to
     // the song tempo and NONSTOP FIT stages alike.
     tempo,
-    tempoPitchMode: guiState.tempoPitchMode,
+    tempoPitchMode: ownTempo.tempoPitchMode,
     tempoStretchAlgorithm: guiState.tempoStretchAlgorithm,
     judgeRuleset: replay === undefined ? guiState.judgeRuleset : undefined,
     chartSHA256: input.chartHashes?.sha256,

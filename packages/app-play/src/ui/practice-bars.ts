@@ -50,7 +50,7 @@ export type PracticeSettings = Pick<
   | 'practiceCarriedLongNotes'
 >;
 
-/** How a tempo change sounds, as the Options dialog's Tempo page lists it. */
+/** How a tempo change sounds, as the Options dialog lists it. */
 const PITCH_MODES: readonly (readonly [string, PracticeTempo['pitchMode']])[] = [
   ['Pitch follows tempo (LR2)', 'pitch'],
   ['Keep pitch', 'keep-pitch'],
@@ -82,15 +82,15 @@ export interface PracticeBarsDialogDeps {
   /** Sets play options as the Options dialog does: kept, saved and shown on its controls. */
   readonly setPlayOptions: (changes: Partial<PlayOptions>) => void;
   /**
-   * The play tempo as the Options dialog's Tempo page has it: whether it is on, the percent off the chart's own, how a
-   * tempo change sounds, and the stretcher keep pitch uses.
+   * PRACTICE's own tempo, which a regular play does not use: whether it is on, the percent off the chart's own, how a
+   * tempo change sounds, and the stretcher keep pitch uses (the Tempo folder's, shared with every play).
    */
   readonly tempo: () => PracticeTempo;
-  /** Sets the play tempo as the Options dialog's Tempo page does: kept, saved and shown on its controls. */
+  /** Sets PRACTICE's own tempo: kept, saved and shown on the Options dialog's Practice page. */
   readonly setTempo: (changes: Partial<Pick<PracticeTempo, 'enabled' | 'percent' | 'pitchMode'>>) => void;
 }
 
-/** The play tempo the picker shows and sets ({@link PracticeBarsDialogDeps.tempo}). */
+/** The practice tempo the picker shows and sets ({@link PracticeBarsDialogDeps.tempo}). */
 export interface PracticeTempo {
   /** Whether the tempo changes the play (the Options dialog's Tempo → Enabled). */
   readonly enabled: boolean;
