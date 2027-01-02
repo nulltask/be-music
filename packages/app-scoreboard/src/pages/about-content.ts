@@ -55,7 +55,7 @@ const en: AboutContent = {
     },
     {
       title: 'One play, three rulesets',
-      text: 'Plays are scored under LR2, beatoraja and DX Mode rules. You can compare scores under the same rules, regardless of which ruleset you played with.',
+      text: 'Your settings determine which of the LR2, beatoraja and DX Mode rulesets can score your play. You can compare scores under the same rules, regardless of which ruleset you played with.',
       more: 'rulesets',
       link: 'About the rulesets',
     },
@@ -99,13 +99,14 @@ const en: AboutContent = {
       title: 'How scoring works',
       children: html`<h3 class="text-foreground font-semibold">Scoring from replays</h3>
         <p>
-          After each play, the app sends the server a replay containing the notes in the chart and the timing of your
-          keystrokes. The server runs the replay through the Be-Music engine to calculate your score.
+          If you enable score submission in Be-Music Play, the app sends the server a replay containing the notes in the
+          chart and the timing of your keystrokes. The server runs the replay through the Be-Music engine to calculate
+          your score.
         </p>
         <h3 id="rulesets" class="text-foreground scroll-mt-6 pt-2 font-semibold">Three rulesets</h3>
         <p>
-          The server scores each play using the judgment windows, gauge behavior and clear lamp criteria of LR2,
-          beatoraja and DX Mode.
+          For each supported ruleset, the server applies the judgment windows, gauge behavior and clear lamp criteria of
+          LR2, beatoraja and DX Mode.
         </p>
         <p>
           Your play record shows which ruleset you used. Switch rulesets in the header to see how the same play scores
@@ -171,8 +172,8 @@ const en: AboutContent = {
         </p>
         <h3 class="text-foreground pt-2 font-semibold">How guest plays appear in rankings</h3>
         <p>
-          Turn on “Include guests” to see guest plays in the rankings. Once you add a sign-in method, your previous
-          plays also appear in the standard rankings.
+          Turn on “Include guests” to see guest plays in the rankings. Once you add a passkey or link an account,
+          eligible past plays also appear in the standard rankings.
         </p>`,
     })}${Section({
       id: 'checks',
@@ -260,7 +261,7 @@ const ja: AboutContent = {
     },
     {
       title: '1回のプレイを3つの判定ルールで採点',
-      text: 'LR2・beatoraja・DX Mode のそれぞれの判定ルールで採点します。プレイ時の判定ルールにかかわらず、同じ基準でスコアを比較できます。',
+      text: 'LR2・beatoraja・DX Mode のうち、プレイ時の設定に対応するルールで採点します。プレイ時の判定ルールにかかわらず、同じ基準でスコアを比較できます。',
       more: 'rulesets',
       link: '判定ルールについて',
     },
@@ -304,7 +305,8 @@ const ja: AboutContent = {
       title: '採点のしくみ',
       children: html`<h3 class="text-foreground font-semibold">リプレイからスコアを計算</h3>
         <p>
-          プレイ終了後、譜面のノーツやキー入力のタイミングを記録したリプレイがサーバーに送信されます。サーバーは
+          Be-Music Play
+          でスコア送信を有効にすると、プレイ終了後に譜面のノーツやキー入力のタイミングを記録したリプレイがサーバーに送信されます。サーバーは
           Be-Music エンジンでリプレイを再生し、スコアを計算します。
         </p>
         <h3 id="rulesets" class="text-foreground scroll-mt-6 pt-2 font-semibold">3つの判定ルール</h3>
@@ -367,7 +369,7 @@ const ja: AboutContent = {
         </p>
         <h3 class="text-foreground pt-2 font-semibold">ランキングへの掲載</h3>
         <p>
-          ゲストのプレイ記録は、ランキングで「ゲストを含める」をオンにすると表示されます。ログイン方法を追加すると、これまでの記録も通常のランキングに反映されます。
+          ゲストのプレイ記録は、ランキングで「ゲストを含める」をオンにすると表示されます。パスキーの登録や外部アカウントとの連携後は、過去の記録も掲載条件を満たせば通常のランキングに表示されます。
         </p>`,
     })}${Section({
       id: 'checks',

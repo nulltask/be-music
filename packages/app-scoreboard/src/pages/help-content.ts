@@ -530,12 +530,12 @@ const en: HelpContent = {
       id: 'rules',
       t: t,
       children: html`<p>
-          Scoreboard scores plays under three rulesets — LR2, beatoraja and DX Mode. Differences in judgment windows,
-          gauges and clear lamps can give the same play different results.
+          Scoreboard scores each play under up to three rulesets — LR2, beatoraja and DX Mode. Differences in judgment
+          windows, gauges and clear lamps can give the same play different results.
         </p>
         <p>
-          Switch rulesets in the header to compare scores and rankings. Scoreboard remembers your choice for future
-          visits.
+          Switch rulesets in the header to compare scores and rankings. On a phone, open the header menu to find the
+          ruleset selector. Scoreboard remembers your choice.
         </p>
         ${UnscoredGauges('en')}
         ${Terms({
@@ -733,11 +733,11 @@ const ja: HelpContent = {
       id: 'rules',
       t: t,
       children: html`<p>
-          1回のプレイを LR2・beatoraja・DX Mode
-          の3つの判定ルールで採点します。判定幅やゲージ、クリアランプの仕様が異なるため、同じプレイでも結果が変わることがあります。
+          LR2・beatoraja・DX Mode
+          のうち、プレイ時の設定に対応するルールで採点します。判定幅やゲージ、クリアランプの仕様が異なるため、同じプレイでも結果が変わることがあります。
         </p>
         <p>
-          ヘッダーから判定ルールを切り替えると、それぞれのスコアやランキングを比較できます。選択した判定ルールは次回以降も引き継がれます。
+          ヘッダーで判定ルールを切り替えると、スコアやランキングを比較できます。スマートフォンでは、ヘッダーのメニューから切り替えられます。選んだルールは次回も使われます。
         </p>
         ${UnscoredGauges('ja')}
         ${Terms({
