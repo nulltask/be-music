@@ -90,7 +90,13 @@ export interface DownloadChoice {
  * The download button of a list row that offers more than one file: a menu of them, named by its tooltip. `id` is
  * unique on the page; it also names the menu's anchor.
  */
-function downloadMenu(t: BrowseText, id: string, choices: readonly DownloadChoice[], tracks = false): TemplateResult {
+function downloadMenu(
+  t: BrowseText,
+  id: string,
+  choices: readonly DownloadChoice[],
+  tracks = false,
+  collected?: PackageDownloads,
+): TemplateResult {
   return popoverTemplate({
     id,
     label: tracks ? t.chooseTrack : t.downloadFormat,
@@ -101,7 +107,22 @@ function downloadMenu(t: BrowseText, id: string, choices: readonly DownloadChoic
     width: tracks ? 'w-80 max-w-[calc(100vw-2rem)]' : 'w-64',
     className: 'relative inline-flex',
     trigger: actionIcon('Download'),
-    content: html`${tracks ? html`<p class="px-2 py-1.5 text-left text-sm font-semibold">${t.downloadTracks}</p>` : nothing}
+    content: html`${
+        collected === undefined || collected.tracks < 2
+          ? nothing
+          : html`<div class="mb-1 border-b pb-1">
+              <a
+                class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5 font-medium"
+                href=${collected.original.url}
+                download
+                data-package-archive
+                ><span class="min-w-0 flex-1 text-left text-sm">${t.downloadAll(collected.tracks)}</span
+                ><span class="whitespace-nowrap text-xs text-muted-foreground"
+                  >ZIP · ${formatBytes(collected.original.size)}</span
+                >${actionIcon('Download')}</a
+              >
+            </div>`
+      }${tracks ? html`<p class="px-2 py-1.5 text-left text-sm font-semibold">${t.downloadTracks}</p>` : nothing}
       <ul class="grid max-h-[50vh] overflow-y-auto" data-download-menu>
         ${choices.map(
           (choice) =>
@@ -416,8 +437,19 @@ export function tracksBody(locale: Locale, input: PagedList & { items: TrackRowI
   });
 }
 
+/** The ZIPs that hold all the tracks of a Package anyone may download. */
+export interface PackageDownloads {
+  /** How many tracks they hold. */
+  tracks: number;
+  original: { url: string; size: number };
+  /** The compact version of each track that has one, where any does. */
+  compact?: { url: string; size: number };
+}
+
 /** What a Package's row in the list offers besides its page. */
 export interface PackageRowActions {
+  /** The ZIP of all its tracks. */
+  collected?: PackageDownloads | undefined;
   /** Each listed Release's ZIP, where its rights allow a download. */
   downloads: DownloadChoice[];
   /** Be-Music Play's confirmation that adds the Package to the library. */
@@ -468,7 +500,9 @@ export function packageRow(
       ${owner} ${edition === null ? nothing : packageDate(locale, edition)}
     </div>`,
     end: html`${
-      pkg.downloads.length === 0 ? nothing : downloadMenu(t, `download-package-${pkg.id}`, pkg.downloads, true)
+      pkg.downloads.length === 0
+        ? nothing
+        : downloadMenu(t, `download-package-${pkg.id}`, pkg.downloads, true, pkg.collected)
     }${addButton(t.addPackage, pkg.addURL, t.addToLibrary)}`,
   });
 }
@@ -713,6 +747,8 @@ export interface PublicPageInput {
   library: LibraryStatus;
   catalogURL: string;
   bemuseURL?: string;
+  /** The ZIPs of all the tracks of a Package. */
+  collected?: PackageDownloads | undefined;
   /** A Package's Be-Music Play embed listing every entry, shown on the page and offered as embed code. */
   embedURL?: string;
   entries: PublicEntry[];
@@ -799,25 +835,59 @@ function collectionCatalogs(locale: Locale, input: PublicPageInput) {
   </details>`;
 }
 
-function collectionLibrary(locale: Locale, library: LibraryStatus, kind: 'creator' | 'package') {
+/** The button of a Package's page that downloads all its tracks at once: a choice of formats where it has two. */
+function packageDownload(t: BrowseText, { tracks, original, compact }: PackageDownloads) {
+  const label = html`${actionIcon('Download')} ${t.downloadAll(tracks)}`;
+  if (compact === undefined) {
+    return html`<a class="btn max-sm:w-full" data-variant="outline" href=${original.url} download data-package-archive
+      >${label} (${formatBytes(original.size)})</a
+    >`;
+  }
+  return popoverTemplate({
+    id: 'package-download',
+    label: t.downloadFormat,
+    buttonVariant: 'outline',
+    className: 'relative max-sm:w-full [&>button]:h-9 max-sm:[&>button]:w-full',
+    trigger: html`${label} ${actionIcon('ChevronDown')}`,
+    width: 'w-72 max-w-[calc(100vw-2rem)]',
+    content: html`<ul class="grid" data-download-menu>
+      ${archiveChoice(t, original, 'original')}${archiveChoice(t, compact, 'compact')}
+    </ul>`,
+  });
+}
+
+function collectionLibrary(
+  locale: Locale,
+  library: LibraryStatus,
+  kind: 'creator' | 'package',
+  download?: { collected: PackageDownloads; listed: number },
+) {
   const creator = kind === 'creator';
   const t = packageText(locale);
   const browse = browseText(locale);
   const added = library.reasons.length > 0;
+  const add = html`<a
+    class=${creator ? 'btn w-full h-auto min-h-10 whitespace-normal' : 'btn w-fit max-sm:w-full'}
+    href=${library.addURL}
+    data-variant=${added ? 'secondary' : nothing}
+    data-library=${added ? 'in' : 'add'}
+    data-tooltip=${added ? t.added : creator ? t.creatorTooltip : browse.addPackage}
+    data-side="bottom"
+  >
+    ${actionIcon(added ? 'Check' : 'Plus')} ${added ? t.added : t.addAll}
+  </a>`;
   return html`<div class="grid gap-2 py-2">
-    <a
-      class=${creator ? 'btn w-full h-auto min-h-10 whitespace-normal' : 'btn w-fit max-sm:w-full'}
-      href=${library.addURL}
-      data-variant=${added ? 'secondary' : nothing}
-      data-library=${added ? 'in' : 'add'}
-      data-tooltip=${added ? t.added : creator ? t.creatorTooltip : browse.addPackage}
-      data-side="bottom"
-    >
-      ${actionIcon(added ? 'Check' : 'Plus')} ${added ? t.added : t.addAll}
-    </a>
+    ${download === undefined ? add : html`<div class="flex flex-wrap items-center gap-2">${add}${packageDownload(browse, download.collected)}</div>`}
     <p class="text-muted-foreground text-sm">
       ${added ? (creator ? t.creatorAddedLead : t.addedLead) : creator ? t.creatorAddLead : t.addLead}
     </p>
+    ${
+      download === undefined || download.collected.tracks >= download.listed
+        ? nothing
+        : html`<p class="text-muted-foreground text-sm" data-package-archive-partial>
+            ${browse.downloadPartial(download.collected.tracks, download.listed)}
+          </p>`
+    }
   </div>`;
 }
 
@@ -970,7 +1040,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
     }
     ${
       pkg
-        ? html`${collectionLibrary(locale, input.library, 'package')}${collectionCatalogs(locale, input)}`
+        ? html`${collectionLibrary(locale, input.library, 'package', input.collected && { collected: input.collected, listed: input.entries.length })}${collectionCatalogs(locale, input)}`
         : html` <p class="flex flex-wrap items-center gap-3">
               ${profile ? nothing : libraryButton(locale, input.library)}
               <a
@@ -1197,6 +1267,27 @@ ${embedCode(src, t.previewTitle(title))}</textarea>
   </section>`;
 }
 
+/** One format of a download menu: its name, size and what it holds. */
+function archiveChoice(t: BrowseText, archive: { url: string; size: number }, format: 'original' | 'compact') {
+  const original = format === 'original';
+  return html`<li>
+    <a
+      class="hover:bg-muted grid gap-1 rounded-md p-2 text-sm"
+      href=${archive.url}
+      download
+      ?data-original-archive=${original}
+      ?data-compact-archive=${!original}
+    >
+      <span class="flex flex-wrap justify-between gap-1 font-medium"
+        >${original ? t.originalLabel : t.compactLabel}<span class="text-muted-foreground text-xs"
+          >${formatBytes(archive.size)}</span
+        ></span
+      >
+      <span class="text-muted-foreground text-xs">${original ? t.originalDescription : t.compactDescription}</span>
+    </a>
+  </li>`;
+}
+
 function trackDownload(t: BrowseText, release: PublicTrack['releases'][number]) {
   const { originalArchive: original, compactArchive: compact } = release;
   if (original && compact) {
@@ -1208,27 +1299,7 @@ function trackDownload(t: BrowseText, release: PublicTrack['releases'][number]) 
       trigger: html`${actionIcon('Download')} ${t.download} ${actionIcon('ChevronDown')}`,
       width: 'w-72 max-w-[calc(100vw-2rem)]',
       content: html`<ul class="grid" data-download-menu>
-        ${[original, compact].map(
-          (archive) =>
-            html`<li>
-              <a
-                class="hover:bg-muted grid gap-1 rounded-md p-2 text-sm"
-                href=${archive.url}
-                download
-                ?data-original-archive=${archive === original}
-                ?data-compact-archive=${archive === compact}
-              >
-                <span class="flex flex-wrap justify-between gap-1 font-medium"
-                  >${archive === original ? t.originalLabel : t.compactLabel}<span class="text-muted-foreground text-xs"
-                    >${formatBytes(archive.size)}</span
-                  ></span
-                >
-                <span class="text-muted-foreground text-xs"
-                  >${archive === original ? t.originalDescription : t.compactDescription}</span
-                >
-              </a>
-            </li>`,
-        )}
+        ${archiveChoice(t, original, 'original')}${archiveChoice(t, compact, 'compact')}
       </ul>`,
     });
   }

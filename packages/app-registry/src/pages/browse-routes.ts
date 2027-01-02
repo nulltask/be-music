@@ -17,8 +17,10 @@ import {
   trackPath,
 } from '../browse/browse.ts';
 import { readNativeCatalog, type CatalogTarget } from '../catalogs/build.ts';
+import { contentOriginOf } from '../releases/publish.ts';
 import { proxyUploadedReleases, releaseArchives } from '../releases/read.ts';
 import { loadPackageBySlug, loadPublisherBySlug, packageListedReleases } from '../packages/listing.ts';
+import { packageTrackArchives } from '../packages/archive.ts';
 import { searchPackages, type PackageView } from '../packages/packages.ts';
 import { searchCourses, type CourseView } from '../courses/courses.ts';
 import { searchTables } from '../tables/tables.ts';
@@ -45,6 +47,7 @@ import {
   trackBody,
   tracksBody,
   type LibraryStatus,
+  type PackageDownloads,
   type PackageRowActions,
   type TrackRowItem,
 } from './browse-pages.ts';
@@ -111,10 +114,11 @@ export async function packageRowItems(
   c: AppContext,
   packages: readonly PackageView[],
 ): Promise<(PackageView & PackageRowActions)[]> {
-  const listed = await packageListedReleases(
-    c,
-    packages.map((pkg) => pkg.id),
-  );
+  const packageIds = packages.map((pkg) => pkg.id);
+  const [listed, collected] = await Promise.all([
+    packageListedReleases(c, packageIds),
+    packageDownloads(c, packageIds),
+  ]);
   const archives = await releaseArchives(
     c,
     [...listed.values()].flat().map((release) => release.releaseId),
@@ -123,6 +127,7 @@ export async function packageRowItems(
     ...pkg,
     addURL: libraryAddURL(c, 'package', pkg.id),
     tracks: listed.get(pkg.id)?.length ?? 0,
+    collected: collected.get(pkg.id),
     downloads: (listed.get(pkg.id) ?? []).flatMap((release) => {
       const { originalArchive, compactArchive } = archives.get(release.releaseId) ?? {};
       const archive = originalArchive ?? compactArchive;
@@ -131,6 +136,30 @@ export async function packageRowItems(
         : [{ label: release.title, size: formatBytes(archive.size), href: archive.url }];
     }),
   }));
+}
+
+/** The ZIPs of all the tracks of each Package that has one anyone may download (section 4.4). */
+async function packageDownloads(c: AppContext, packageIds: readonly string[]): Promise<Map<string, PackageDownloads>> {
+  const base = `${contentOriginOf(c.env)}/releases/packages`;
+  const total = (sizes: number[]) => sizes.reduce((sum, size) => sum + size, 0);
+  const found = await packageTrackArchives(c.env.DB, packageIds);
+  return new Map(
+    [...found].map(([id, tracks]) => [
+      id,
+      {
+        tracks: tracks.length,
+        original: { url: `${base}/${id}/original.zip`, size: total(tracks.map((track) => track.original.size)) },
+        ...(tracks.some((track) => track.compact !== undefined)
+          ? {
+              compact: {
+                url: `${base}/${id}/compact.zip`,
+                size: total(tracks.map((track) => (track.compact ?? track.original).size)),
+              },
+            }
+          : {}),
+      },
+    ]),
+  );
 }
 
 /** Courses with the link that follows each one. */
@@ -348,7 +377,11 @@ async function packagePage(c: AppContext) {
         )
       : undefined;
   const releaseIds = entries.map((entry) => entry.releaseId);
-  const [archives, proxies] = await Promise.all([releaseArchives(c, releaseIds), proxyUploadedReleases(c, releaseIds)]);
+  const [archives, proxies, collected] = await Promise.all([
+    releaseArchives(c, releaseIds),
+    proxyUploadedReleases(c, releaseIds),
+    packageDownloads(c, [pkg.id]),
+  ]);
   const owners = new Map(
     (
       await c.env.DB.prepare(
@@ -371,6 +404,7 @@ async function packagePage(c: AppContext) {
       library,
       catalogURL: pkg.catalogURL!,
       bemuseURL: pkg.bemuseURL!,
+      collected: collected.get(pkg.id),
       ...(entries.length === 0 ? {} : { embedURL: embedCatalogURL(c, pkg.catalogURL!) }),
       entries: entries.map((entry): PublicEntry => ({
         trackId: entry.trackId,

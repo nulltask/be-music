@@ -7,7 +7,9 @@ export const formatBytes = (bytes: number) =>
     ? `${bytes} B`
     : bytes < 1024 * 1024
       ? `${(bytes / 1024).toFixed(1)} KiB`
-      : `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+      : bytes < 1024 ** 3
+        ? `${(bytes / 1024 ** 2).toFixed(1)} MiB`
+        : `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
 
 const intlLocale = (locale: Locale) => (locale === 'ja' ? 'ja-JP' : 'en-GB');
 

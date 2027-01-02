@@ -13,6 +13,7 @@ import {
   originalArchiveParts,
   originalArchiveSize,
   type ArchiveEntryWithCRC,
+  type ArchivePart,
 } from './original-archive.ts';
 import type { StoredBlobReader } from './stored-blobs.ts';
 
@@ -190,11 +191,33 @@ export function archiveStream(
   range?: { offset: number; length: number },
 ): ReadableStream<Uint8Array> {
   const parts = [...originalArchiveParts(index.entries, range)];
+  const length = parts.reduce((sum, part) => sum + ('bytes' in part ? part.bytes.length : part.length), 0);
+  return fixedLengthStream(archivePartChunks(bucket, blobKey, index.entries, parts), length);
+}
+
+/** A stream of `chunks`, `length` bytes in all, which a response sends with that `Content-Length`. */
+export function fixedLengthStream(chunks: AsyncIterator<Uint8Array>, length: number): ReadableStream<Uint8Array> {
+  const FixedLengthStream = (globalThis as { FixedLengthStream?: FixedLengthStreamConstructor }).FixedLengthStream;
+  if (FixedLengthStream === undefined) return streamOf(chunks);
+  const fixed = new FixedLengthStream(length);
+  void streamOf(chunks)
+    .pipeTo(fixed.writable)
+    .catch(() => undefined);
+  return fixed.readable;
+}
+
+/** The bytes of `parts` of an archive of `entries`, its files read from their blobs as {@link archiveStream} says. */
+export async function* archivePartChunks(
+  bucket: R2Bucket,
+  blobKey: (sha256: string) => string,
+  entries: readonly ArchiveIndexEntry[],
+  parts: readonly ArchivePart[],
+): AsyncGenerator<Uint8Array> {
   const reads: BlobRead[] = [];
   const readOf = new Map<number, number>();
   for (const [at, part] of parts.entries()) {
     if ('bytes' in part || part.length === 0) continue;
-    const entry = index.entries[part.entry]!;
+    const entry = entries[part.entry]!;
     readOf.set(at, reads.length);
     reads.push({
       sha256: entry.sha256,
@@ -213,21 +236,11 @@ export function archiveStream(
     },
     R2_CONCURRENCY,
   );
-  const chunks = (async function* () {
-    for (const [at, part] of parts.entries()) {
-      if ('bytes' in part) yield part.bytes;
-      // An empty file has no bytes to ask R2 for.
-      else if (part.length > 0) yield* read(readOf.get(at)!);
-    }
-  })();
-  const length = parts.reduce((sum, part) => sum + ('bytes' in part ? part.bytes.length : part.length), 0);
-  const FixedLengthStream = (globalThis as { FixedLengthStream?: FixedLengthStreamConstructor }).FixedLengthStream;
-  if (FixedLengthStream === undefined) return streamOf(chunks);
-  const fixed = new FixedLengthStream(length);
-  void streamOf(chunks)
-    .pipeTo(fixed.writable)
-    .catch(() => undefined);
-  return fixed.readable;
+  for (const [at, part] of parts.entries()) {
+    if ('bytes' in part) yield part.bytes;
+    // An empty file has no bytes to ask R2 for.
+    else if (part.length > 0) yield* read(readOf.get(at)!);
+  }
 }
 
 /**

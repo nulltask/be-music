@@ -42,12 +42,18 @@ const ZIP32_ENTRY_LIMIT = 0xffff;
 const LOCAL_HEADER_BYTES = 30;
 const CENTRAL_HEADER_BYTES = 46;
 const END_OF_CENTRAL_DIRECTORY_BYTES = 22;
+/** The ZIP64 end of central directory record and its locator, which stand before the classic end record. */
+const ZIP64_END_BYTES = 56 + 20;
+/** The ZIP64 extra field of a central header whose entry starts past a 32-bit offset: the offset alone. */
+const ZIP64_OFFSET_EXTRA_BYTES = 12;
 /** Stored (no compression). */
 const METHOD_STORED = 0;
 /** Bit 11: the names are UTF-8. */
 const FLAG_UTF8 = 0x0800;
 /** Version 2.0, the version a stored entry needs. */
 const VERSION = 20;
+/** Version 4.5, the version ZIP64 needs. */
+const VERSION_ZIP64 = 45;
 /** 1980-01-01 00:00, the earliest DOS date: the date of an entry whose file has none. */
 const UNDATED = { date: (0 << 9) | (1 << 5) | 1, time: 0 };
 
@@ -118,13 +124,16 @@ function localHeader(entry: ArchiveEntryWithCRC, name: Uint8Array): Uint8Array {
   return bytes;
 }
 
+/** The central header of an entry whose local header is at `offset`, in a ZIP64 extra field when 32 bits cannot hold it. */
 function centralHeader(entry: ArchiveEntryWithCRC, name: Uint8Array, offset: number): Uint8Array {
   const dating = datingOf(entry);
-  const bytes = new Uint8Array(CENTRAL_HEADER_BYTES + name.length + dating.extra.length);
+  const zip64 = offset >= ZIP32_LIMIT;
+  const extraBytes = dating.extra.length + (zip64 ? ZIP64_OFFSET_EXTRA_BYTES : 0);
+  const bytes = new Uint8Array(CENTRAL_HEADER_BYTES + name.length + extraBytes);
   const view = new DataView(bytes.buffer);
   view.setUint32(0, 0x02014b50, true);
-  view.setUint16(4, VERSION, true);
-  view.setUint16(6, VERSION, true);
+  view.setUint16(4, zip64 ? VERSION_ZIP64 : VERSION, true);
+  view.setUint16(6, zip64 ? VERSION_ZIP64 : VERSION, true);
   view.setUint16(8, FLAG_UTF8, true);
   view.setUint16(10, METHOD_STORED, true);
   view.setUint16(12, dating.time, true);
@@ -133,11 +142,17 @@ function centralHeader(entry: ArchiveEntryWithCRC, name: Uint8Array, offset: num
   view.setUint32(20, entry.size, true);
   view.setUint32(24, entry.size, true);
   view.setUint16(28, name.length, true);
-  view.setUint16(30, dating.extra.length, true);
+  view.setUint16(30, extraBytes, true);
   // Comment, disk number, internal and external attributes stay zero.
-  view.setUint32(42, offset, true);
+  view.setUint32(42, zip64 ? 0xffffffff : offset, true);
   bytes.set(name, CENTRAL_HEADER_BYTES);
   bytes.set(dating.extra, CENTRAL_HEADER_BYTES + name.length);
+  if (zip64) {
+    const extra = CENTRAL_HEADER_BYTES + name.length + dating.extra.length;
+    view.setUint16(extra, 1, true);
+    view.setUint16(extra + 2, 8, true);
+    view.setBigUint64(extra + 4, BigInt(offset), true);
+  }
   return bytes;
 }
 
@@ -150,6 +165,91 @@ function endOfCentralDirectory(count: number, size: number, offset: number): Uin
   view.setUint32(12, size, true);
   view.setUint32(16, offset, true);
   return bytes;
+}
+
+/** Where the central directory of an archive is and how many entries it lists. */
+export interface CentralDirectory {
+  count: number;
+  size: number;
+  offset: number;
+}
+
+const needsZIP64 = ({ count, size, offset }: CentralDirectory) =>
+  count >= ZIP32_ENTRY_LIMIT || size >= ZIP32_LIMIT || offset >= ZIP32_LIMIT;
+
+/** How long {@link archiveEnd} is. */
+export const archiveEndSize = (directory: CentralDirectory): number =>
+  END_OF_CENTRAL_DIRECTORY_BYTES + (needsZIP64(directory) ? ZIP64_END_BYTES : 0);
+
+/** What follows the central directory of an archive of any size: the end record, after ZIP64's where it needs them. */
+export function archiveEnd(directory: CentralDirectory): Uint8Array {
+  const { count, size, offset } = directory;
+  if (!needsZIP64(directory)) return endOfCentralDirectory(count, size, offset);
+  const bytes = new Uint8Array(archiveEndSize(directory));
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x06064b50, true);
+  // The size of this record after this field.
+  view.setBigUint64(4, 44n, true);
+  view.setUint16(12, VERSION_ZIP64, true);
+  view.setUint16(14, VERSION_ZIP64, true);
+  view.setBigUint64(24, BigInt(count), true);
+  view.setBigUint64(32, BigInt(count), true);
+  view.setBigUint64(40, BigInt(size), true);
+  view.setBigUint64(48, BigInt(offset), true);
+  // The locator: where the record above starts, and that the archive is one disk.
+  view.setUint32(56, 0x07064b50, true);
+  view.setBigUint64(64, BigInt(offset + size), true);
+  view.setUint32(72, 1, true);
+  const classic = endOfCentralDirectory(
+    Math.min(count, ZIP32_ENTRY_LIMIT),
+    Math.min(size, ZIP32_LIMIT),
+    Math.min(offset, ZIP32_LIMIT),
+  );
+  bytes.set(classic, ZIP64_END_BYTES);
+  return bytes;
+}
+
+/** How long the local headers and files of `entries` are, and their central headers, from `offset` in an archive. */
+export function entriesSize(entries: readonly ArchiveEntry[], offset: number): { local: number; central: number } {
+  let local = 0;
+  let central = 0;
+  for (const entry of entries) {
+    const named = encoder.encode(entry.path).length + datingOf(entry).extra.length;
+    central += CENTRAL_HEADER_BYTES + named + (offset + local >= ZIP32_LIMIT ? ZIP64_OFFSET_EXTRA_BYTES : 0);
+    local += LOCAL_HEADER_BYTES + named + entry.size;
+  }
+  return { local, central };
+}
+
+/** The central headers of `entries`, whose local headers start at `offset` in the archive, as one piece. */
+export function centralHeaders(entries: readonly ArchiveEntryWithCRC[], offset: number): Uint8Array {
+  const bytes = new Uint8Array(entriesSize(entries, offset).central);
+  let at = 0;
+  let start = offset;
+  for (const entry of entries) {
+    const name = encoder.encode(entry.path);
+    const header = centralHeader(entry, name, start);
+    bytes.set(header, at);
+    at += header.length;
+    start += LOCAL_HEADER_BYTES + name.length + datingOf(entry).extra.length + entry.size;
+  }
+  return bytes;
+}
+
+/** The pieces of the local headers and files of `entries` between the bytes `from` and `to`, counted from the first. */
+export function* localParts(entries: readonly ArchiveEntryWithCRC[], from: number, to: number): Generator<ArchivePart> {
+  let offset = 0;
+  for (const [index, entry] of entries.entries()) {
+    if (offset >= to) return;
+    const header = localHeader(entry, encoder.encode(entry.path));
+    const headerPart = header.subarray(Math.max(0, from - offset), Math.max(0, to - offset));
+    if (headerPart.length > 0) yield { bytes: headerPart };
+    offset += header.length;
+    const start = Math.max(from, offset);
+    const end = Math.min(to, offset + entry.size);
+    if (start < end) yield { entry: index, offset: start - offset, length: end - start };
+    offset += entry.size;
+  }
 }
 
 /**

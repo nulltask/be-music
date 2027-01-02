@@ -82,7 +82,9 @@ export default defineConfig(({ mode }) => {
       // A preparation runs as one invocation (a Workflow step) and reads, stores and converts every file of the
       // package, so a package of a thousand files makes several thousand R2, D1 and converter calls; the default
       // subrequest limit stopped one midway. Paid plans allow up to 10 million.
-      limits: { subrequests: 1_000_000 },
+      // The ZIP of a Package of many gigabytes passes through one invocation too, which the default 30 seconds of CPU
+      // time could cut short; five minutes is the most a request may have.
+      limits: { subrequests: 1_000_000, cpuMs: 300_000 },
       // Next to D1, as the Scoreboard: an API call makes several queries (`WORKER_PLACEMENT_REGION`).
       ...(placement ? { placement } : {}),
       exports: {

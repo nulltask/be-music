@@ -1,8 +1,9 @@
 import { validateBMSLibraryCatalog } from '@be-music/registry-schema';
+import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from './env.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
-import { createTestRegistry, startTestBindings } from './test-support/support.ts';
+import { createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
 
 let env: Env;
 let dispose: () => Promise<void>;
@@ -433,5 +434,90 @@ describe('chart subscriptions', () => {
     expect((await registry.request(`/v0/me/subscriptions/chart/${b}`, { method: 'PUT', as: 'chsub-cat' })).status).toBe(
       404,
     );
+  });
+});
+
+describe('the ZIP of a Package', () => {
+  const DOWNLOAD = { ...WEB_ONLY, originalDownload: true };
+  const unzipped = async (response: Response) =>
+    Object.fromEntries(
+      Object.entries(unzipSync(new Uint8Array(await response.arrayBuffer()))).map(([path, bytes]) => [
+        path,
+        new TextDecoder().decode(bytes),
+      ]),
+    );
+
+  test('holds the tracks that allow downloads, resumes, and follows takedowns', async () => {
+    const files = (title: string) => ({ 'song/a.bms': TEST_CHART.replace('Song', title), 'song/kick.wav': 'RIFF' });
+    const one = await published('zip-ann', 'One', { rights: DOWNLOAD, files: files('One') });
+    const closed = await published('zip-ann', 'Closed', { files: files('Closed') });
+    const two = await published('zip-ann', 'Two?', {
+      rights: { ...DOWNLOAD, derivatives: true },
+      files: { ...files('Two'), 'song/kick.wav': wavText(202) },
+    });
+    const pkg = await createPackage('zip-ann', 'zip-pack');
+    const url = `/releases/packages/${pkg.id}/original.zip`;
+    expect((await registry.request(url)).status).toBe(404);
+    await editDraft('zip-ann', pkg.id, 1, {
+      entries: [{ releaseId: two.id }, { releaseId: closed.id }, { releaseId: one.id }],
+    });
+    expect((await publishEdition('zip-ann', pkg.id, 2)).status).toBe(201);
+
+    const response = await registry.request(url);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-disposition')).toContain('filename="zip-pack title.zip"');
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
+    const etag = response.headers.get('etag')!;
+    const bytes = new Uint8Array(await response.clone().arrayBuffer());
+    expect(response.headers.get('content-length')).toBe(String(bytes.length));
+    expect(await unzipped(response)).toEqual({
+      '[zip-ann] Two_/a.bms': TEST_CHART.replace('Song', 'Two'),
+      '[zip-ann] Two_/kick.wav': wavText(202),
+      '[zip-ann] One/a.bms': TEST_CHART.replace('Song', 'One'),
+      '[zip-ann] One/kick.wav': 'RIFF',
+    });
+    // The compact version takes the converted files of the one track that has them.
+    const compact = await registry.request(`/releases/packages/${pkg.id}/compact.zip`);
+    expect(compact.headers.get('content-disposition')).toContain('(compact).zip');
+    expect(Object.keys(await unzipped(compact))).toEqual([
+      '[zip-ann] Two_/a.bms',
+      '[zip-ann] Two_/kick.ogg',
+      '[zip-ann] One/a.bms',
+      '[zip-ann] One/kick.wav',
+    ]);
+    expect((await registry.request(`/releases/packages/${pkg.id}/other.zip`)).status).toBe(404);
+
+    // Inside a header: Miniflare cannot read part of a file this way, which archive.test.ts covers.
+    const resume = (ifRange: string) => registry.request(url, { headers: { range: 'bytes=10-', 'if-range': ifRange } });
+    const rest = await resume(etag);
+    expect(rest.status).toBe(206);
+    expect(new Uint8Array(await rest.arrayBuffer())).toEqual(bytes.subarray(10));
+
+    const page = await (await registry.request('/packages/zip-pack')).text();
+    expect(page).toContain(url);
+    expect(page).toContain('data-package-archive-partial');
+    const list = await (await registry.request('/packages?q=zip-pack')).text();
+    expect(list).toContain('data-package-archive');
+
+    // A track taken down leaves the ZIP at once, and a download begun before starts over.
+    const yanked = await registry.request(`/v0/releases/${two.id}/yank`, {
+      method: 'POST',
+      as: 'zip-ann',
+      key: key(),
+      json: { reason: 'test' },
+    });
+    expect(yanked.status).toBeLessThan(300);
+    const restarted = await resume(etag);
+    expect(restarted.status).toBe(200);
+    expect(Object.keys(await unzipped(restarted))).toEqual(['[zip-ann] One/a.bms', '[zip-ann] One/kick.wav']);
+  });
+
+  test('of a private Package is not served', async () => {
+    const own = await published('zip-ben', 'Mine', { rights: DOWNLOAD });
+    const pkg = await createPackage('zip-ben', 'zip-private', { visibility: 'private' });
+    await editDraft('zip-ben', pkg.id, 1, { entries: [{ releaseId: own.id }] });
+    expect((await publishEdition('zip-ben', pkg.id, 2)).status).toBe(201);
+    const response = await registry.request(`/releases/packages/${pkg.id}/original.zip`, { as: 'zip-ben' });
+    expect(response.status).toBe(404);
   });
 });
