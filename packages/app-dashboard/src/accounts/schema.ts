@@ -71,7 +71,11 @@ export const verification = sqliteTable(
     expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
     ...timestamps,
   },
-  (table) => [index('verification_identifier_idx').on(table.identifier)],
+  (table) => [
+    index('verification_identifier_idx').on(table.identifier),
+    // Better Auth deletes the expired rows as it looks one up.
+    index('verification_expiry_idx').on(table.expiresAt),
+  ],
 );
 
 export const passkey = sqliteTable(
@@ -219,10 +223,15 @@ export const jwks = sqliteTable('jwks', {
   crv: text('crv'),
 });
 
-export const identityLink = sqliteTable('identity_link', {
-  fromUserId: text('from_user_id').primaryKey(),
-  toUserId: text('to_user_id').notNull(),
-});
+export const identityLink = sqliteTable(
+  'identity_link',
+  {
+    fromUserId: text('from_user_id').primaryKey(),
+    toUserId: text('to_user_id').notNull(),
+  },
+  // The guests an account took in, which every sign-in to a service reads.
+  (table) => [index('identity_link_to_user_idx').on(table.toUserId)],
+);
 
 export const profile = sqliteTable('profile', {
   userId: text('user_id')
