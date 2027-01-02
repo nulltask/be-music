@@ -12,10 +12,12 @@ class FakeControl implements LockableControl {
 function menuControls() {
   const autoPlay = new FakeControl();
   const tempo = new FakeControl();
+  const practiceTempo = new FakeControl();
   const controls = {
     replaySave: new FakeControl(),
-    playOptions: [autoPlay, tempo],
+    playOptions: [autoPlay, tempo, practiceTempo],
     tempo,
+    practiceTempo,
     skinSystem: new FakeControl(),
     lr2Theme: undefined as FakeControl | undefined,
     builtInSkin: new FakeControl(),
@@ -24,6 +26,7 @@ function menuControls() {
     replaySave: controls.replaySave,
     playOptions: controls.playOptions,
     tempo: controls.tempo,
+    practiceTempo: controls.practiceTempo,
     skin: [controls.skinSystem, controls.lr2Theme, controls.builtInSkin],
   });
   return { controls, autoPlay, read };
@@ -49,17 +52,29 @@ describe('PlayLock', () => {
     const { controls, autoPlay, read } = menuControls();
     const lock = new PlayLock(read);
 
-    lock.lock(true);
+    lock.lock('play');
 
     expect(controls.tempo.enabled).toBe(true);
+    expect(controls.practiceTempo.enabled).toBe(false);
     expect(autoPlay.enabled).toBe(false);
-    expect(lock.liveTempoPlay).toBe(true);
+    expect(lock.liveTempoPlay).toBe('play');
+  });
+
+  it('keeps the practice tempo slider instead for a PRACTICE play', () => {
+    const { controls, read } = menuControls();
+    const lock = new PlayLock(read);
+
+    lock.lock('practice');
+
+    expect(controls.practiceTempo.enabled).toBe(true);
+    expect(controls.tempo.enabled).toBe(false);
+    expect(lock.liveTempoPlay).toBe('practice');
   });
 
   it('enables everything again once the play is over', () => {
     const { controls, autoPlay, read } = menuControls();
     const lock = new PlayLock(read);
-    lock.lock(true);
+    lock.lock('play');
 
     lock.unlock();
 
@@ -86,9 +101,15 @@ describe('PlayLock', () => {
   });
 
   it('skips the controls not made yet', () => {
-    const lock = new PlayLock(() => ({ replaySave: undefined, playOptions: [], tempo: undefined, skin: [undefined] }));
+    const lock = new PlayLock(() => ({
+      replaySave: undefined,
+      playOptions: [],
+      tempo: undefined,
+      practiceTempo: undefined,
+      skin: [undefined],
+    }));
 
-    expect(() => lock.lock(true)).not.toThrow();
+    expect(() => lock.lock('play')).not.toThrow();
     expect(() => lock.unlock()).not.toThrow();
   });
 });

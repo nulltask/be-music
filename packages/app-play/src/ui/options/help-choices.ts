@@ -272,6 +272,10 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['LEVEL 2', 'A narrower gap, so more added notes; LEVEL 1 plays as this from 1,000 objects.'],
       ['LEVEL 3', 'The narrowest gap, so the most added notes; the lower levels play as this on a dense chart.'],
     ],
+    'Practice pitch': [
+      ['Pitch follows tempo (LR2)', 'Plays the samples faster or slower, so the pitch moves with the tempo (default).'],
+      ['Keep pitch', 'Stretches the samples in time as they load and keeps their pitch.'],
+    ],
     'GAUGE TYPE': PRACTICE_GAUGES,
     'GAUGE CATEGORY': [
       ['Play mode', "Uses the gauge table of the chart's play mode."],

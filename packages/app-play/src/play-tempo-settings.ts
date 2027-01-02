@@ -24,6 +24,38 @@ export interface PlayTempoSettings {
   tempoStretchAlgorithm: 'signalsmith' | 'wsola';
 }
 
+/**
+ * The tempo a PRACTICE play runs at, apart from the one every other play does, as beatoraja keeps its practice FREQUENCY:
+ * a tempo set to practise a passage would else slow the next regular play, which then keeps no record. The stretcher is
+ * {@link PlayTempoSettings}'s for both.
+ */
+export interface PracticeTempoSettings {
+  /** As {@link PlayTempoSettings.tempoEnabled}. */
+  practiceTempoEnabled: boolean;
+  /** As {@link PlayTempoSettings.tempoPercent}. */
+  practiceTempoPercent: number;
+  /** As {@link PlayTempoSettings.tempoPitchMode}. */
+  practiceTempoPitchMode: PlayTempoSettings['tempoPitchMode'];
+}
+
+/** The tempo settings a play reads: PRACTICE's own for a practice play, the Tempo folder's for any other. */
+export function tempoSettingsFor(
+  settings: Pick<PlayTempoSettings, 'tempoEnabled' | 'tempoPercent' | 'tempoPitchMode'> & PracticeTempoSettings,
+  practice: boolean,
+): Pick<PlayTempoSettings, 'tempoEnabled' | 'tempoPercent' | 'tempoPitchMode'> {
+  return practice
+    ? {
+        tempoEnabled: settings.practiceTempoEnabled,
+        tempoPercent: settings.practiceTempoPercent,
+        tempoPitchMode: settings.practiceTempoPitchMode,
+      }
+    : {
+        tempoEnabled: settings.tempoEnabled,
+        tempoPercent: settings.tempoPercent,
+        tempoPitchMode: settings.tempoPitchMode,
+      };
+}
+
 export const DEFAULT_PLAY_TEMPO_SETTINGS: Readonly<PlayTempoSettings> = {
   tempoEnabled: optionDefault('tempoEnabled'),
   tempoPercent: optionDefault('tempoPercent'),
@@ -62,6 +94,21 @@ export function allowsLiveTempo(
     !play.replay &&
     play.tempo === tempoFromPercent(settings.tempoPercent)
   );
+}
+
+/**
+ * The slider that changes a running play's tempo live ({@link allowsLiveTempo}): the Tempo folder's (`play`), PRACTICE's
+ * own (`practice`), or neither.
+ */
+export type LiveTempo = 'play' | 'practice' | false;
+
+/** Which slider changes the tempo of `play` live. */
+export function liveTempoOf(
+  settings: Parameters<typeof tempoSettingsFor>[0],
+  play: { replay: boolean; practice: boolean; tempo: number },
+): LiveTempo {
+  if (!allowsLiveTempo(tempoSettingsFor(settings, play.practice), play)) return false;
+  return play.practice ? 'practice' : 'play';
 }
 
 /** The tempo for a status line (`tempo -20%`, `tempo +5%`), or `undefined` at the chart's own tempo. */

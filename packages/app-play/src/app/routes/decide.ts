@@ -28,7 +28,13 @@ import {
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import { sanitizeFilenameStem } from '../../player-utils.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
-import { allowsLiveTempo, describePlayingStatus } from '../../play-tempo-settings.ts';
+import {
+  describePlayingStatus,
+  liveTempoOf,
+  tempoPercentFromTempo,
+  type LiveTempo,
+  type PracticeTempoSettings,
+} from '../../play-tempo-settings.ts';
 import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
 import type { LibraryService } from '../../services/library.ts';
 import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
@@ -117,10 +123,10 @@ export interface DecideRouteDeps {
   readonly beatoraja: Pick<BeatorajaThemeService, 'beatorajaThemeBGM'>;
   /** The play options in force, which the screen shows. */
   readonly playOptions: Pick<PlayOptionsService, 'current'>;
-  /** The Options dialog's auto play, and the tempo the status line shows. */
+  /** The Options dialog's auto play, and the tempos, whose slider may change the play live. */
   readonly guiState: Pick<
     PlayerGUIState,
-    'autoPlay' | 'judgeRuleset' | 'tempoEnabled' | 'tempoPercent' | 'tempoPitchMode'
+    'autoPlay' | 'judgeRuleset' | 'tempoEnabled' | 'tempoPercent' | 'tempoPitchMode' | keyof PracticeTempoSettings
   >;
   /** What the player and the library have on a chart, which the screens of a classic skin show. */
   readonly chartFacts: (chartEntry: LibraryChart) => SceneChartFacts;
@@ -142,7 +148,7 @@ export interface DecideRouteDeps {
   /** Shows a status about the play, which the select screen replaces when it comes back. */
   readonly setPlayStatus: (text: string) => void;
   /** Latches the options a play takes for it, and disables their controls. */
-  readonly lockReplayOptionsForPlay: (liveTempo?: boolean) => void;
+  readonly lockReplayOptionsForPlay: (liveTempo?: LiveTempo) => void;
   /** Tells why a Registry chart did not load; Try again is offered with `retry`, for a failure that may pass. */
   readonly showChartLoadFailure: (failure: ReleaseLoadFailure, retry?: () => void) => void;
   readonly showSelect: (navigation: PlayerNavigation) => Promise<void>;
@@ -521,11 +527,12 @@ export class DecideRoute {
     this.setPlayStatus(
       describePlayingStatus(chartEntry.title, {
         ...playingFamily(view),
-        tempoPercent: this.guiState.tempoEnabled ? this.guiState.tempoPercent : 0,
+        tempoPercent: tempoPercentFromTempo(view.getTempo()),
         replay,
       }),
     );
-    this.lockReplayOptionsForPlay(allowsLiveTempo(this.guiState, { replay, tempo: view.getTempo() }));
+    const practice = lastPlay?.play.kind === 'practice';
+    this.lockReplayOptionsForPlay(liveTempoOf(this.guiState, { replay, practice, tempo: view.getTempo() }));
     startAutomaticRecording(this.recordingDeps());
     view.start();
     this.beatorajaSkinOptions.refreshBeatorajaPlaySkinOptions();

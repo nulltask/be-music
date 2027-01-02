@@ -7,7 +7,7 @@ import type { AudioOutputBuffer, OutputLatencyCompensation } from '@be-music/pla
 import type { ReplayPlaybackOptions } from '@be-music/player-engine/replay';
 import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { BrowseSort, DifficultyFilter, KeysFilter, HSFix, PlayOptions } from '@be-music/player-scene-model';
-import type { PlayTempoSettings } from './play-tempo-settings.ts';
+import type { PlayTempoSettings, PracticeTempoSettings } from './play-tempo-settings.ts';
 import type { SceneNavigation, SceneRouter } from './app/scene-router.ts';
 import type { ReplayAutoSaveRule } from './services/replay-slots.ts';
 import type { ScoreboardSubmitRule } from './scoreboard-submit-rule.ts';
@@ -76,7 +76,7 @@ export type SkinFamilySceneKind = 'select' | 'decide' | 'gameplay' | 'result';
  * `controller.refresh()` and the dialog reflects the new value. Function members are bound to the host so `this` keeps
  * its meaning when a button invokes them.
  */
-export interface PlayerGUIState extends PlayTempoSettings {
+export interface PlayerGUIState extends PlayTempoSettings, PracticeTempoSettings {
   autoPlay: boolean;
   /** Id of the Be-Music Skin the default (no-theme) family renders with. Persisted in `localStorage`. */
   builtInSkin: string;

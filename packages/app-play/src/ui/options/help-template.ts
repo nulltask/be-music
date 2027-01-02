@@ -298,6 +298,12 @@ export const OPTIONS_HELP_TEMPLATE = html`
             <em class="help-menu-when">Shown with PRACTICE on, except under DX Mode rules.</em> The TOTAL to practise
             with, which sets how fast the gauge rises; 0 keeps the chart's.
           </dd>
+          <dt>Change the practice tempo</dt>
+          <dd>Turns the practice tempo on. Only a practice play uses it; the Tempo folder sets every other play's.</dd>
+          <dt>Practice tempo (%)</dt>
+          <dd>How much faster or slower a practice plays. With the pitch following the tempo it changes live.</dd>
+          <dt>Practice pitch</dt>
+          <dd>Whether the pitch of a practice follows its tempo (as in LR2) or stays.</dd>
           <dt>EXTRA depth (beatoraja)</dt>
           <dd>beatoraja EXTRA: how many background keysounds per row become notes. 0 turns it off.</dd>
           <dt>EXTRA scratch (beatoraja)</dt>
@@ -540,7 +546,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
         <h4 class="help-menu-folder-title">Tempo</h4>
         <dl class="help-menu-items">
           <dt>Enabled</dt>
-          <dd>Turns the play tempo on.</dd>
+          <dd>Turns the play tempo on. A practice play uses the practice tempo instead.</dd>
           <dt>Tempo (%)</dt>
           <dd>How much faster or slower the chart plays. With the pitch following the tempo it changes live.</dd>
           <dt>Pitch</dt>

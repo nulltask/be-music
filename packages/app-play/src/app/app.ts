@@ -111,6 +111,7 @@ import { FamilyKits } from './family-kits.ts';
 import { isAutoPlay, replayOf } from './play-kind.ts';
 import { controlSettingsOf } from '../control-keys.ts';
 import { showExitMenu } from '../ui/exit-menu.ts';
+import type { LiveTempo } from '../play-tempo-settings.ts';
 import { PracticeBarsDialog } from '../ui/practice-bars.ts';
 import type { OptionSettings } from '../option-settings.ts';
 import { SkinSettingsStore } from '../skin-settings.ts';
@@ -709,16 +710,16 @@ export class PlayApp {
             this.optionsDialog.refreshPlayOptionControllers();
           },
           tempo: () => ({
-            enabled: this.guiState.tempoEnabled,
-            percent: this.guiState.tempoPercent,
-            pitchMode: this.guiState.tempoPitchMode,
+            enabled: this.guiState.practiceTempoEnabled,
+            percent: this.guiState.practiceTempoPercent,
+            pitchMode: this.guiState.practiceTempoPitchMode,
             stretchAlgorithm: this.guiState.tempoStretchAlgorithm,
           }),
-          // As the Options dialog's Tempo page, its Enabled switch included; kept and saved.
+          // PRACTICE's own tempo, apart from the Tempo folder's, so it does not reach a regular play; kept and saved.
           setTempo: ({ enabled, percent, pitchMode }) => {
-            if (enabled !== undefined) this.guiState.tempoEnabled = enabled;
-            if (percent !== undefined) this.guiState.tempoPercent = percent;
-            if (pitchMode !== undefined) this.guiState.tempoPitchMode = pitchMode;
+            if (enabled !== undefined) this.guiState.practiceTempoEnabled = enabled;
+            if (percent !== undefined) this.guiState.practiceTempoPercent = percent;
+            if (pitchMode !== undefined) this.guiState.practiceTempoPitchMode = pitchMode;
             this.optionsDialog.scheduleSettingsSave();
             this.optionsDialog.refreshPlayOptionControllers();
           },
@@ -1408,7 +1409,7 @@ export class PlayApp {
    * are rejected by keeping the controls disabled until {@link unlockReplayOptions} runs (result mounted or back
    * at select). The Options dialog disables its skin controls with them (`OptionsDialog.lockForPlay`).
    */
-  private lockReplayOptionsForPlay(liveTempo = false): void {
+  private lockReplayOptionsForPlay(liveTempo: LiveTempo = false): void {
     this.library.pauseBackgroundRefresh();
     this.replayAutoSave.latch(this.guiState.autoSaveReplay);
     this.scoreboard.lockForPlay();

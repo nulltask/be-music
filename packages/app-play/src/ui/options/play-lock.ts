@@ -2,6 +2,8 @@
 // the skin controls, which would make the select screen again and end it. A play whose tempo changes live keeps the
 // tempo slider. It works on the controls it is handed, so it is tested against the native disabled-state contract.
 
+import type { LiveTempo } from '../../play-tempo-settings.ts';
+
 /** Native bindings and buttons expose the same disabled-state contract. */
 export interface LockableControl {
   disabled: boolean;
@@ -15,6 +17,8 @@ export interface PlayLockControls {
   readonly playOptions: readonly LockableControl[];
   /** "Tempo (%)": one of the play options, which a play whose tempo changes live keeps enabled. */
   readonly tempo: LockableControl | undefined;
+  /** "Practice tempo (%)", the same for a PRACTICE play. */
+  readonly practiceTempo: LockableControl | undefined;
   /**
    * LR2 theme, Built-in skin, Skin effects and the Add skin buttons. Skin system is not here: during a play it swaps
    * the drawing family and keeps the chart. One not made yet is `undefined`.
@@ -25,7 +29,7 @@ export interface PlayLockControls {
 /** Whether a play runs, and the Options dialog controls it disables meanwhile. */
 export class PlayLock {
   private skinLocked = false;
-  private liveTempo = false;
+  private liveTempo: LiveTempo = false;
   private readonly controls: () => PlayLockControls;
 
   /** `controls` is read each time the lock changes. */
@@ -38,25 +42,27 @@ export class PlayLock {
     return this.skinLocked;
   }
 
-  /** Whether the running play takes the tempo slider live (`allowsLiveTempo` at its start). */
-  public get liveTempoPlay(): boolean {
+  /** The tempo slider the running play takes live (`liveTempoOf` at its start), if any. */
+  public get liveTempoPlay(): LiveTempo {
     return this.liveTempo;
   }
 
   /**
    * Disables the options a play latches as it starts, and the skin controls with them, until {@link unlock}. With
-   * `liveTempo`, the tempo slider stays enabled.
+   * `liveTempo`, the play's tempo slider stays enabled.
    */
-  public lock(liveTempo = false): void {
+  public lock(liveTempo: LiveTempo = false): void {
     const controls = this.controls();
     if (controls.replaySave) controls.replaySave.disabled = true;
     for (const controller of controls.playOptions) {
       controller.disabled = true;
     }
     this.setSkinControlsLocked(controls, true);
-    // The tempo slider changes this play's tempo live (`allowsLiveTempo`).
+    // The tempo slider changes this play's tempo live (`liveTempoOf`).
     this.liveTempo = liveTempo;
-    if (liveTempo && controls.tempo) controls.tempo.disabled = false;
+    const slider =
+      liveTempo === 'practice' ? controls.practiceTempo : liveTempo === 'play' ? controls.tempo : undefined;
+    if (slider) slider.disabled = false;
   }
 
   /** Re-enables the replay option controllers, and the skin controls, once no play is in flight. */

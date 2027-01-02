@@ -95,7 +95,8 @@ import { OptionHelp } from './help.ts';
 import { OptionSearch } from './search.ts';
 import { buildKeyConfigFolder } from './keys.ts';
 import { relabelOptions } from './labels.ts';
-import { buildTempoFolder } from './tempo.ts';
+import type { LiveTempo } from '../../play-tempo-settings.ts';
+import { buildPracticeTempoRows, buildTempoFolder } from './tempo.ts';
 import { onPlayerLangChange, playerLang, playerText } from '../../player-copy.ts';
 import { describeRecordConsequence } from '../../services/record-consequence.ts';
 import type { SceneSettingOption } from '../../services/scene-settings.ts';
@@ -423,6 +424,8 @@ export class OptionsDialog {
   private ghostBar: GhostBarFacts | undefined;
   /** The "Tempo (%)" slider — left enabled during a play whose tempo can change live (`allowsLiveTempo`). */
   public tempoController: PaneBinding | undefined;
+  /** The "Practice tempo (%)" slider — the same for a PRACTICE play. */
+  public practiceTempoController: PaneBinding | undefined;
   /** Rows created for the active Be-Music Skin's settings. */
   public readonly skinSettingRows: OptionRow[] = [];
   /** Native list whose options follow loaded theme families without replacing its event handlers. */
@@ -441,6 +444,7 @@ export class OptionsDialog {
     replaySave: this.replaySaveController,
     playOptions: this.playOptionControllers,
     tempo: this.tempoController,
+    practiceTempo: this.practiceTempoController,
     skin: [this.lr2ThemeController, ...this.skinControllers],
   }));
   /** Read-only multiline monitor, refreshed immediately when the app posts status. */
@@ -451,6 +455,7 @@ export class OptionsDialog {
   private readonly buildReplayViewFolder = buildReplayViewFolder;
   private readonly buildKeyConfigFolder = buildKeyConfigFolder;
   private readonly buildTempoFolder = buildTempoFolder;
+  private readonly buildPracticeTempoRows = buildPracticeTempoRows;
   private readonly buildCourseFolder = buildCourseFolder;
   private readonly buildAudioFolder = buildAudioFolder;
   private readonly buildSkinFolder = buildSkinFolder;
@@ -639,6 +644,7 @@ export class OptionsDialog {
     this.buildCourseFolder();
     this.buildCaptureFolder();
     this.buildPlayOptionsFolder();
+    this.buildPracticeTempoRows();
     this.buildTempoFolder();
     this.buildReplayViewFolder();
     this.buildKeyConfigFolder();
@@ -793,9 +799,9 @@ export class OptionsDialog {
   /**
    * Disables the options a play latches as it starts, so mid-song changes are rejected until {@link unlockAfterPlay}
    * runs (result mounted or back at select), and the skin controls with them ({@link playLock}). With `liveTempo`, the
-   * tempo slider stays enabled and changes the play's tempo live.
+   * play's tempo slider stays enabled and changes its tempo live.
    */
-  public lockForPlay(liveTempo = false): void {
+  public lockForPlay(liveTempo: LiveTempo = false): void {
     this.playLock.lock(liveTempo);
   }
   /** Re-enables the replay option controllers, and the skin controls, once no play is in flight. */
