@@ -94,13 +94,17 @@ export interface MyTracksInput {
   showArchive?: boolean;
 }
 
-/** The search of the author's tracks, which keeps whether those taken down are shown. */
-function searchForm(locale: Locale, input: MyTracksInput): TemplateResult {
+/** The search of a Publisher's tracks at `action`, which keeps whether those taken down are shown. */
+export function trackSearchForm(
+  locale: Locale,
+  input: Pick<MyTracksInput, 'q' | 'takenDown'>,
+  action: string = STUDIO_TRACKS_PATH,
+): TemplateResult {
   const label = TEXT[locale].search;
   return html`<form
     class="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-2"
     method="get"
-    action=${STUDIO_TRACKS_PATH}
+    action=${action}
     role="search"
   >
     ${input.takenDown ? html`<input type="hidden" name=${TAKEN_DOWN_PARAM} value="1" />` : nothing}
@@ -245,7 +249,7 @@ export function myTracksBody(locale: Locale, input: MyTracksInput): TemplateResu
           })
     }
     <div data-bulk-progress hidden></div>
-    ${searchable ? searchForm(locale, input) : nothing}
+    ${searchable ? trackSearchForm(locale, input) : nothing}
     <div id="registration-list" class="grid gap-4">
       ${list.tracks.some((track) => track.drafts.some(draftMoves)) ? html`<div hidden data-poll hx-get=${input.outcome === undefined ? here : outcomeHref(here, input.outcome)} hx-trigger=${`every ${DRAFT_POLL_SECONDS}s`} hx-target="#registration-list" hx-select="#registration-list" hx-swap=${IN_PLACE_SWAP}></div>` : nothing}
       ${list.tracks.length === 0 ? emptyList(locale, input) : selecting ? selectableList(locale, input, rows) : rows}

@@ -78,6 +78,11 @@ const en = {
     submit: 'Dismiss report',
     busy: 'Dismissing…',
   },
+  studio: {
+    heading: 'Creators’ Studio',
+    lead: 'Look up a Creator to read their drafts and private works. Nothing can be changed there.',
+    open: 'Open Studio',
+  },
   intake: {
     heading: 'Uploads',
     open: 'Open',
@@ -199,6 +204,11 @@ const ja: AdminText = {
     unchanged: '楽曲の公開状態は変わりません。',
     submit: '却下する',
     busy: '却下しています…',
+  },
+  studio: {
+    heading: 'クリエイターの Studio',
+    lead: 'クリエイターを検索して、下書きや非公開の作品を閲覧できます。変更はできません。',
+    open: 'Studio を開く',
   },
   intake: {
     heading: 'アップロードの受け付け',

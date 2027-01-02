@@ -83,7 +83,7 @@ function waitingStatus(message: string | TemplateResult, muted = false) {
   </p>`;
 }
 
-const section = (id: string, title: string, body: TemplateResult | typeof nothing) =>
+export const section = (id: string, title: string, body: TemplateResult | typeof nothing) =>
   html`<section class="card" data-size="sm" aria-labelledby=${`${id}-heading`} id=${id}>
     <header><h2 id=${`${id}-heading`}>${title}</h2></header>
     <section class="grid grid-cols-1 gap-4">${body}</section>
@@ -1102,7 +1102,7 @@ function prepareSection(t: PageText, input: DraftPageInput) {
   );
 }
 
-function releaseSummary(t: PageText, locale: Locale, release: ReleaseView) {
+export function releaseSummary(t: PageText, locale: Locale, release: ReleaseView) {
   const removed = release.state === 'yanked';
   const message = removed
     ? release.yankedAt === null
@@ -1296,8 +1296,10 @@ function changesSection(locale: Locale, input: DraftPageInput, problems: FilePro
 }
 
 /** What a draft's page calls it, as the author's lists do: by the title set or published, never by a single chart's. */
-export const draftPageName = (t: PageText, { draft, publishedTitle }: DraftPageInput): string =>
-  draftName(t, { state: draft.state, title: draft.config.track?.title || publishedTitle });
+export const draftPageName = (
+  t: PageText,
+  { draft, publishedTitle }: Pick<DraftPageInput, 'draft' | 'publishedTitle'>,
+): string => draftName(t, { state: draft.state, title: draft.config.track?.title || publishedTitle });
 
 /** One draft: its files and upload, the scan's results, its information, its rights and its preparation (section 3.1). */
 export function draftBody(locale: Locale, input: DraftPageInput): PageContent {

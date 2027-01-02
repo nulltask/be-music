@@ -1,7 +1,7 @@
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import { searchTextCondition } from '../browse/search-text.ts';
 import type { Actor, AppContext } from '../context.ts';
-import { publisherAllows } from '../drafts/access.ts';
+import { publisherAllows, readerSub, readsStudioOf, type StudioReader } from '../drafts/access.ts';
 import { pageInfo, parseListCursor, type ListCursor, type PageInfo } from '../http/list-page.ts';
 import { notFound } from '../http/problem.ts';
 import { trackSearchText } from '../releases/stamp.ts';
@@ -23,12 +23,11 @@ export interface MyPackagePage extends PageInfo {
   packages: MyPackage[];
 }
 
-/** The Packages of the Publishers the Account (?1) may author for, or of one (?2). */
+/** The Packages of the Publishers the Account (?1) may author for, or of one (?2), which a moderator (no ?1) names. */
 const MY_PACKAGES = `with mine as (
     select c.id, c.created_at, c.updated_at from packages c join publishers p on p.id = c.owner_publisher_id
-    where p.status = 'active' and (?2 is null or c.owner_publisher_id = ?2) and (
-      exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
-      or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id and m.account_sub = ?1))
+    where p.status = 'active' and (?2 is null or c.owner_publisher_id = ?2)
+      and ${readsStudioOf('c.owner_publisher_id', '?1', '?2')}
   )`;
 
 /** The Packages of the CTE `page`, and how many tracks each has. */
@@ -50,12 +49,12 @@ function myPackages(
 /** The last changed of all the Publisher's Packages, at most `limit`, and how many it has (Studio's overview). */
 export async function packageOverview(
   c: AppContext,
-  actor: Actor,
+  reader: StudioReader,
   publisherId: string,
   limit: number,
 ): Promise<{ total: number; recent: MyPackage[] }> {
   const db = c.env.DB;
-  const scope = [actor.sub, publisherId] as const;
+  const scope = [readerSub(reader), publisherId] as const;
   const page = `${MY_PACKAGES}, page as (select * from mine order by updated_at desc, id desc limit ?3)`;
   const [listed, entries, counted] = (await db.batch([
     db.prepare(`${page} ${PAGE_ROWS} order by c.updated_at desc, c.id desc`).bind(...scope, limit),
@@ -74,12 +73,12 @@ export async function packageOverview(
  */
 export async function listMyPackages(
   c: AppContext,
-  actor: Actor,
+  reader: StudioReader,
   options: { publisherId?: string | undefined; cursor?: string | undefined } = {},
 ): Promise<MyPackagePage> {
   const db = c.env.DB;
   const after = parseListCursor(options.cursor);
-  const scope = [actor.sub, options.publisherId ?? null] as const;
+  const scope = [readerSub(reader), options.publisherId ?? null] as const;
   const from = [after?.time ?? null, after?.id ?? null] as const;
   const page = `${MY_PACKAGES}, page as (
       select * from mine where ?3 is null or (created_at, id) < (?3, ?4)
@@ -97,7 +96,7 @@ export async function listMyPackages(
       .bind(...scope, ...from),
   ])) as [D1Result<PackageRow>, D1Result<{ id: string; tracks: number }>, D1Result<{ total: number; skipped: number }>];
   const rows = listed.results;
-  if (rows.length === 0 && after !== undefined) return listMyPackages(c, actor, { publisherId: options.publisherId });
+  if (rows.length === 0 && after !== undefined) return listMyPackages(c, reader, { publisherId: options.publisherId });
   const { total, skipped } = counted.results[0] ?? { total: 0, skipped: 0 };
   const previous =
     skipped > PACKAGES_PER_PAGE

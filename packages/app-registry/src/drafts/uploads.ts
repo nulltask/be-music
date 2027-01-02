@@ -252,6 +252,11 @@ export async function loadUploadSession(c: AppContext, actor: Actor, sessionId: 
 
 export async function listDraftUploads(c: AppContext, actor: Actor, draftId: string): Promise<UploadSessionView[]> {
   await loadDraftFor(c, actor, draftId);
+  return uploadsOfDraft(c, draftId);
+}
+
+/** The draft's uploads, after the caller has authorized reading it. */
+export async function uploadsOfDraft(c: AppContext, draftId: string): Promise<UploadSessionView[]> {
   const sessions = await c
     .get('db')
     .select()

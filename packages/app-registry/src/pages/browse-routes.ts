@@ -37,6 +37,7 @@ import { publisherAllows } from '../drafts/access.ts';
 import { termsVersionOf } from '../drafts/rights-model.ts';
 import { Problem } from '../http/problem.ts';
 import { createAddOnReviewPreview } from '../prepare/preview.ts';
+import { isModerator } from '../moderation/moderation.ts';
 import { loadPublicArtist } from '../publishers/artists.ts';
 import { scoreboardOrigin } from '../http/scoreboard-origin.ts';
 import { agreedChartset, scoreboardChartSummaries, scoreboardChartsets } from '../scoreboard/lookups.ts';
@@ -54,6 +55,7 @@ import {
 import type { ListState } from './list-pagination.ts';
 import type { PublicEntry, PublicPageInput } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
+import { moderatedStudioPath } from './layout.ts';
 import { previewFacts } from './link-preview.ts';
 import { libraryReasons, libraryTrackIds, type LibraryTarget } from '../library/contains.ts';
 import {
@@ -464,6 +466,7 @@ async function publisherProfilePage(c: AppContext, kind: 'artist' | 'team') {
       id: publisher.id,
       name: publisher.name,
       slug,
+      ...(isModerator(c.env, actor) ? { moderatedStudio: moderatedStudioPath(publisher.id) } : {}),
       publications,
       ...(teams === undefined ? {} : { teams: teams.results }),
       ...(artist === undefined ? {} : { description: artist.bio, links: artist.links }),

@@ -54,6 +54,24 @@ export const mayPublishFor = (publisherId: string, accountSub: string) =>
       or exists (select 1 from team_members m where m.team_id = p.id and m.account_sub = ${accountSub}
                  and m.role in (${TEAM_ROLES_FOR.publish.map((role) => `'${role}'`).join(', ')}))))`;
 
+/**
+ * Who reads a Publisher's works as Studio lists them: an Account that may author for it, or a moderator, who may read
+ * every Publisher's and change none. The caller checks that a moderator is one (`requireModerator`).
+ */
+export type StudioReader = Actor | 'moderator';
+
+/** What `readsStudioOf` takes as its Account: none for a moderator. */
+export const readerSub = (reader: StudioReader): string | null => (reader === 'moderator' ? null : reader.sub);
+
+/**
+ * The SQL condition that the reader may see the works of `publisherId`, where `accountSub` is its `readerSub`. Without
+ * an Account it holds only for the one Publisher `only` names, so no list ever spans the Publishers of others.
+ */
+export const readsStudioOf = (publisherId: string, accountSub: string, only: string) =>
+  `((${accountSub} is null and ${publisherId} = ${only})
+    or exists (select 1 from artists a where a.publisher_id = ${publisherId} and a.account_sub = ${accountSub})
+    or exists (select 1 from team_members m where m.team_id = ${publisherId} and m.account_sub = ${accountSub}))`;
+
 /** Like `publisherAllows`, answering 404 for a Publisher that does not exist and 403 for one the actor cannot use. */
 export async function requirePublisher(c: AppContext, actor: Actor, publisherId: string, action: DraftAction) {
   const publisher = await publisherAllows(c, actor, publisherId, action);
