@@ -1,5 +1,16 @@
 # @be-music/app-scoreboard
 
+## 0.12.0
+
+### Minor Changes
+
+- bdba9ff: The notifications page is now the page of the push settings. The list under the header bell loads older notifications as you scroll it, and opens on that page too. The Japanese notifications address other players politely.
+
+### Patch Changes
+
+- 1b70a27: Keep accepting a play, listing a player's events and merging accounts fast as the Scoreboard grows. They read every claimed chart file, event, sign-in identity, report or block; they now find their rows through indexes.
+- Updated dependencies: `@be-music/registry-schema@0.3.0`, `@be-music/service-notifications@0.2.0`, `@be-music/service-web-theme@0.11.0`
+
 ## 0.11.0
 
 ### Minor Changes

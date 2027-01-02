@@ -1,5 +1,11 @@
 # @be-music/player-browser
 
+## 0.27.0
+
+### Minor Changes
+
+- bdc5c99: Load MacBeat `.mbm` charts from folders, archives and dropped files. An `.mbm` file is BMS that uses `#WAVCMD`, which already played in files of the other BMS extensions.
+
 ## 0.26.3
 
 ### Patch Changes

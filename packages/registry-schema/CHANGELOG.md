@@ -1,5 +1,12 @@
 # @be-music/registry-schema
 
+## 0.3.0
+
+### Minor Changes
+
+- 9daa57e: Accept `mbm`, the format of MacBeat charts, as a chart format in the release manifest.
+- 19928ff: Add the optional `missingSoundCount` to a manifest's charts: how many sounds the chart plays that its publisher released it without.
+
 ## 0.2.0
 
 ### Minor Changes
