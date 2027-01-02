@@ -194,6 +194,9 @@ describe('matchChartDocumentOutcome', () => {
       ['#00111:01', '#00117:0101', ...branch(['#00221:01'], ['#00212:01'])],
       'FP/song.bms',
     ],
+    ['PMS 16 in a branch', ['#00122:01', ...branch(['#00216:01'], ['#00218:01'])], 'song.pms'],
+    ['PMS 22 in both', ['#00122:01', '#00119:01', ...branch(['#00222:01'], ['#00212:01'])], 'song.pms'],
+    ['PMS 22 in a branch, no 16-19', ['#00111:01', ...branch(['#00222:01'], ['#00212:01'])], 'song.pms'],
     ['17 without a pedal path', ['#00111:01', ...branch(['#00217:01'], ['#00212:01'])], 'song.bms'],
   ])('composes the lanes of every outcome: %s', (_, lines, chartPath) => {
     const json = parseBMS(['#PLAYER 1', '#BPM 150', ...lines].join('\n'));
@@ -221,6 +224,24 @@ describe('matchChartDocumentOutcome', () => {
           chart.play(() => value),
         ),
       ).toBe('undecidable');
+  });
+
+  test('leaves a PMS chart undecided whose 16-19 move in one branch only', () => {
+    const json = parseBMS(['#BPM 150', '#00116:01', ...branch(['#00222:01'], ['#00212:01'])].join('\n'));
+    const chartPath = 'song.pms';
+    const document = createChartFingerprintDocument(json, { chartPath });
+    for (const [value, lane] of [
+      [0, '24'],
+      [0.9, '16'],
+    ] as const) {
+      const resolved = resolveBMSControlFlowWithDraws(
+        json,
+        drawRandomOutcomes(json, () => value),
+      );
+      const play = createPlayFingerprintDocument(resolved, { chartPath });
+      expect(play.notes.map((note) => note.lane)).toContain(lane);
+      expect(matchChartDocumentOutcome(document, play)).toBe('undecidable');
+    }
   });
 
   test('names a foot pedal only for a chart some outcome of which can have one', () => {

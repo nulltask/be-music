@@ -80,6 +80,7 @@ Details: [BMS implementation specification](./bms-spec.md) and [compatibility no
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------- |
 | Mines and invisible notes count, with visible and long notes, for the 2P side and the 6th and 7th keys. They are no sign of a 9 KEY or 24 KEY chart.                                                      | As beatoraja. LR2 counts invisible notes but not mines.                                 | Chooses | [`play-variant.ts`][play-variant] `resolveChartPlayVariant` |
 | The lanes in use win over the file extension: a `.bme` chart without the 6th and 7th keys is 5 or 10 KEY. Without `.pms`, `22`–`25` without the rest of the 2P side, or `17` under `#PLAYER 3`, is 9 KEY. | `.bme` as beatoraja. LR2 and beatoraja take 9 KEY from `.pms` only.                     | Differs | [`play-variant.ts`][play-variant]                           |
+| In a `.pms` chart that uses `22`–`25`, objects on `18`, `19`, `16` and `17` play on keys 6 to 9, the keys of the BME-type layout.                                                                         | As LR2. beatoraja drops them.                                                           | Chooses | [`pms-lanes.ts`][pms-lanes] `unifyPMSLanes`                 |
 | Channels `1A`–`1Z` / `2A`–`2Z` select 24 KEY, or 48 KEY when a 2P lane is used. `1P` / `1Q` (and `2P` / `2Q`) are the wheel.                                                                              | LR2 and beatoraja play no keyboard mode from BMS. The wheel spelling is Be-Music's own. | Extends | [`play-modes.ts`][play-modes]                               |
 | FREE ZONE: under 5, 7, 10 and 14 KEY, an object on `17` / `27` gets a one-beat tail and is not judged.                                                                                                    | beatoraja drops it. LR2 treats `17` as a key.                                           | Extends | [`resolved-notes.ts`][resolved-notes]                       |
 | A bmson `beat-*` or `popn-*` hint picks the `x` table but does not fix the mode; the lanes in use still decide it.                                                                                        | beatoraja trusts the hint.                                                              | Differs | [`play-variant.ts`][play-variant]                           |
@@ -271,6 +272,7 @@ Details: [LR2 skin notes](./lr2-skin.md), [beatoraja skin notes](./beatoraja-ski
 [resolved-notes]: ../packages/chart-model/src/resolved-notes.ts
 [beats]: ../packages/chart-model/src/beats.ts
 [play-variant]: ../packages/chart-model/src/play-variant.ts
+[pms-lanes]: ../packages/chart-model/src/pms-lanes.ts
 [play-modes]: ../packages/chart-model/src/play-modes.ts
 [lane-pairs]: ../packages/chart-model/src/lane-pairs.ts
 [long-notes]: ../packages/chart-model/src/long-notes.ts

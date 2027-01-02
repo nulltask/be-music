@@ -1,4 +1,5 @@
 import { conditionalReversalPaths } from './conditional-reversals.ts';
+import { unifyPMSLanes } from './pms-lanes.ts';
 import { normalizeQwilightKeyboard } from './resolved-chart.ts';
 /**
  * Be-Music Fingerprint (`bmfp0`) — identifies a chart by what the player plays and sees in the lanes rather than by its
@@ -63,7 +64,7 @@ export function createPlayFingerprintDocument(
   options: BeMusicFingerprintOptions,
 ): BeMusicPlayFingerprintDocument {
   return withEventTimes(() => {
-    const played = normalizeQwilightKeyboard(json);
+    const played = unifyPMSLanes(normalizeQwilightKeyboard(json), options.chartPath);
     const items = flattenItems(computeChartItems(played, bucketEvents(played.events)));
     const document = assemblePlayDocument(items, resolveLaneModeSource(options.chartPath, played));
     const paths = conditionalReversalPaths(json);

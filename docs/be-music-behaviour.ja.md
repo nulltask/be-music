@@ -80,6 +80,7 @@ flowchart TD
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---- | ----------------------------------------------------------- |
 | 2P 側と 6・7 鍵の判定では、可視ノートとロングノートに加えて地雷と不可視ノートも数える。9 KEY と 24 KEY の手がかりには使わない。                                                                           | beatoraja と同じ。LR2 は不可視ノートを数え、地雷は数えない。                       | 選択 | [`play-variant.ts`][play-variant] `resolveChartPlayVariant` |
 | 拡張子よりも、使っているレーンを優先する。6・7 鍵のない `.bme` は 5 KEY または 10 KEY。`.pms` でなくても、2P 側のほかのチャンネルなしで `22`〜`25` を使う譜面と、`#PLAYER 3` で `17` を使う譜面は 9 KEY。 | `.bme` は beatoraja と同じ。LR2 と beatoraja は `.pms` のときだけ 9 KEY にする。   | 相違 | [`play-variant.ts`][play-variant]                           |
+| `22`〜`25` を使う `.pms` の譜面では、`18`、`19`、`16`、`17` のオブジェクトを、BME 型の配置と同じキー 6〜9 で演奏する。                                                                                    | LR2 と同じ。beatoraja は捨てる。                                                   | 選択 | [`pms-lanes.ts`][pms-lanes] `unifyPMSLanes`                 |
 | チャネル `1A`–`1Z` / `2A`–`2Z` があれば 24 KEY、2P 側のレーンも使っていれば 48 KEY。`1P` / `1Q`（と `2P` / `2Q`）はホイール。                                                                             | LR2 も beatoraja も BMS の鍵盤モードを演奏しない。ホイールの綴りは Be-Music 独自。 | 拡張 | [`play-modes.ts`][play-modes]                               |
 | FREE ZONE：5・7・10・14 KEY では、`17` / `27` のオブジェクトは 1 拍の長さを持ち、判定しない。                                                                                                             | beatoraja は捨てる。LR2 は `17` を鍵盤として扱う。                                 | 拡張 | [`resolved-notes.ts`][resolved-notes]                       |
 | bmson の `beat-*` と `popn-*` のヒントは `x` の対応表を選ぶだけで、モードは決めない。モードは使っているレーンで決まる。                                                                                   | beatoraja はヒントを信用する。                                                     | 相違 | [`play-variant.ts`][play-variant]                           |
@@ -271,6 +272,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 [resolved-notes]: ../packages/chart-model/src/resolved-notes.ts
 [beats]: ../packages/chart-model/src/beats.ts
 [play-variant]: ../packages/chart-model/src/play-variant.ts
+[pms-lanes]: ../packages/chart-model/src/pms-lanes.ts
 [play-modes]: ../packages/chart-model/src/play-modes.ts
 [lane-pairs]: ../packages/chart-model/src/lane-pairs.ts
 [long-notes]: ../packages/chart-model/src/long-notes.ts
