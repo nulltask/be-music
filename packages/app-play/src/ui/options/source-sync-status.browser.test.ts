@@ -1,6 +1,7 @@
 import '../../styles.css';
 import { nothing, render } from 'lit';
 import { expect, test, vi } from 'vite-plus/test';
+import { bemuseServerList } from '../../bemuse-server.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import { playerLang, setPlayerLang } from '../../player-copy.ts';
 import { mountBemuseServerManager } from './bemuse-servers.ts';
@@ -21,6 +22,8 @@ test.each(['en', 'ja'] as const)(
     });
     try {
       setPlayerLang(lang);
+      const longLabel = 'example.org/' + 'long-path'.repeat(5);
+      vi.spyOn(bemuseServerList, 'current').mockReturnValue([`https://${longLabel}/index.json`]);
       const saveSettings = vi.fn();
       mountBemuseServerManager(root, {
         library: { loadBemuseServers: vi.fn() },
@@ -29,7 +32,7 @@ test.each(['en', 'ja'] as const)(
       });
       const row = root.querySelector('li')!;
       const label = row.querySelector('span')!;
-      label.textContent = 'example.org/' + 'long-path'.repeat(5);
+      expect(label.textContent).toBe(longLabel);
       const action = row.querySelector('button')!;
       const toggle = row.querySelector<HTMLInputElement>('input[type=checkbox]')!;
       expect(toggle.checked).toBe(false);
