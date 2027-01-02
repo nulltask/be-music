@@ -36,7 +36,15 @@ To stop account sync, Registry search and catalog updates, enable **Local only o
 
 ### Discovery and folder filters
 
-**Be-Music Registry** comes first on the built-in select screen. It lists public packages and new releases, and groups the releases by level, title, artist, genre, BPM and publication year. Opening one of these views loads the remaining releases, so its groups are complete once **Loading…** is gone. Releases without a genre are listed under Unknown.
+**Be-Music Registry** comes first on the built-in select screen. It lists new releases, public packages and events, and these views of the releases:
+
+- **Not played yet** lists the charts without a record on this browser.
+- **Daily picks** lists up to 10 charts for each key mode, each from a different release. The picks change every day and stay within the levels set for Your Level.
+- **Most played** lists the charts with the most players on the Scoreboard under the selected ruleset.
+- **By level**, **By genre**, **By BPM**, **By artist**, **By creator** and **By title** group the releases. A creator is the artist or team that published the release on the Registry.
+- **By year made** uses the year the chart files were last changed (UTC), and **Registry publication year** the year of publication.
+
+Opening one of these views loads the remaining releases, so its groups are complete once **Loading…** is gone. Releases without a genre or a date are listed under Unknown.
 
 Set the lower and upper limits for Your Level in Options → Library → Catalogs. Leave them blank to group charts under **By level** instead. **Registry publication year** groups releases by their UTC publication year on Registry and puts missing dates under Unknown. Events shows designated public packages. Open the package list to load more events. Refresh returns both lists to their first page.
 

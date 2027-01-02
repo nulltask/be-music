@@ -122,6 +122,7 @@ const newest: NewestPage = {
   ],
   publicationYears: { [uuid(2)]: 2026 },
   genres: { [uuid(2)]: 'TRANCE' },
+  filesModifiedAt: { [uuid(2)]: '2008-05-01T12:30:12.000Z' },
   snapshotId: 'f'.repeat(32),
   nextCursor: '1.next',
 };
@@ -192,7 +193,7 @@ const READERS: Record<string, (route: string) => Promise<void>> = {
   },
   '/v0/discover/new': async (route) => {
     expect(await readNewestPage(REGISTRY, undefined, { fetch: answering(route, newest) })).toEqual({
-      items: [{ issuer: REGISTRY, entry: newest.entries[0], publicationYear: 2026, genre: 'TRANCE' }],
+      items: [{ issuer: REGISTRY, entry: newest.entries[0], publicationYear: 2026, genre: 'TRANCE', madeYear: 2008 }],
       snapshotId: newest.snapshotId,
       nextCursor: newest.nextCursor,
     });

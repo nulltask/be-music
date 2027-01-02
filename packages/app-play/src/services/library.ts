@@ -113,6 +113,7 @@ import { describeCutShortCourses } from './cut-short-courses.ts';
 import { LibraryRefresh } from './library-refresh.ts';
 import type { LibraryLoadOrigin, LibraryServiceOptions } from './library-options.ts';
 import { RivalCharts } from './rival-charts.ts';
+import { PopularCharts } from './registry-popular.ts';
 import { UnachievedCharts } from './unachieved-charts.ts';
 
 const dropLog = logger('drop');
@@ -142,7 +143,7 @@ export class LibraryService {
   private readonly catalogCharts = new RegistryCatalogCharts();
   public readonly levelEdits = storedChartLevelEdits();
   public readonly membership = new LibraryMembership(() => this.relistCourseFolders());
-  public readonly explore = new RegistryExplore(this.catalogCharts, () => this.relistCourseFolders());
+  public readonly explore: RegistryExplore;
   public readonly kept = new RegistryKeptCharts(this.catalogCharts, () => this.relistCourseFolders());
   /** The charts the player and their Scoreboard rivals are compared on, a folder per rival. */
   public readonly rivals: RivalCharts;
@@ -250,6 +251,7 @@ export class LibraryService {
       charts: () => this.collection.charts,
     });
     this.unachieved = new UnachievedCharts(lists);
+    this.explore = new RegistryExplore(this.catalogCharts, lists.relist, { popular: new PopularCharts(lists) });
     this.bemuseSongs = new BemuseSongExtrasRegistry(options.bemuseReplayGain);
     this.selectView = options.selectView;
     this.showing = options.showing;
