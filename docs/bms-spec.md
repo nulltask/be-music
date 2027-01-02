@@ -397,8 +397,8 @@ Header and object interpretation follows the support tables above and this docum
 ## Handling of event location
 
 - `data` splits by two characters, `00` is empty event
-- `data` is truncated at the first whitespace character; everything after it is ignored
-- Characters outside the object ID alphabet are skipped without taking a slot, and a trailing odd character is dropped
+- Whitespace and any text after the data take slots too
+- A character outside the object ID alphabet reads as `0`, and a trailing odd character is dropped
 - Position is kept as `position: [numerator, denominator]`
 - `denominator = number of tokens`
 - `numerator = zero-based token index`
