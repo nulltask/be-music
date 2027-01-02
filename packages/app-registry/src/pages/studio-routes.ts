@@ -25,8 +25,8 @@ export function mountStudioPages(pages: Hono<AppEnv>): void {
     const [tracks, packages, courses, tables, transfers] = await Promise.all([
       trackOverview(c, author.actor, publisherId, STUDIO_ROWS),
       packageOverview(c, author.actor, publisherId, STUDIO_ROWS),
-      frame.showCoursesAndTables ? listMyCourses(c, author.actor, publisherId) : [],
-      frame.showCoursesAndTables ? listMyTables(c, author.actor, publisherId) : [],
+      frame.showCoursesAndTables ? listMyCourses(c, author.actor, { publisherId }).then((list) => list.courses) : [],
+      frame.showCoursesAndTables ? listMyTables(c, author.actor, { publisherId }).then((list) => list.tables) : [],
       transferCounts(c, author.actor),
     ]);
     return page(

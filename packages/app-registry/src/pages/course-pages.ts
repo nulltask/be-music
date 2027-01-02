@@ -18,6 +18,7 @@ import { browseText } from './browse-text.ts';
 import { entityLabel } from './entity-icon.ts';
 import { contextPublisherField, STUDIO_PATH, STUDIO_TRACKS_PATH, type PageContent } from './layout.ts';
 import { packageText } from './package-text.ts';
+import { allTakenDown, takenDownLink } from './taken-down.ts';
 import { takeDownControl } from './take-down.ts';
 import { visibilityControl } from './visibility-control.ts';
 import { courseText } from './course-text.ts';
@@ -45,7 +46,13 @@ const options = <T extends string>(values: readonly T[], labels: Record<T, strin
 /** The Account's Courses and a form to start one (docs/registry-spec.md section 3.7). */
 export function coursesBody(
   locale: Locale,
-  input: { issuer?: string | undefined; context: PublisherContext | undefined; courses: CourseView[] },
+  input: {
+    issuer?: string | undefined;
+    context: PublisherContext | undefined;
+    list: { courses: CourseView[]; takenDown: number };
+    /** Whether those that were taken down are listed, too. */
+    takenDown?: boolean;
+  },
 ): TemplateResult {
   const t = courseText(locale);
   const shared = packageText(locale);
@@ -75,13 +82,16 @@ export function coursesBody(
           })
     }
     ${
-      input.courses.length === 0
-        ? html`<p class="text-muted-foreground">${t.none}</p>`
+      input.list.courses.length === 0
+        ? input.list.takenDown > 0
+          ? allTakenDown(locale, 'courses')
+          : html`<p class="text-muted-foreground">${t.none}</p>`
         : compactList(
             browseText(locale).mine.courses,
-            input.courses.map((course) => myCourseRow(locale, course, input.issuer, input.context?.current.id)),
+            input.list.courses.map((course) => myCourseRow(locale, course, input.issuer, input.context?.current.id)),
           )
-    }`;
+    }
+    ${takenDownLink(locale, 'courses', { count: input.list.takenDown, shown: input.takenDown })}`;
 }
 
 export interface CourseEditInput {

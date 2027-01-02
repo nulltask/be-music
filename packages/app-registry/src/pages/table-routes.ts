@@ -29,6 +29,7 @@ import { libraryAddURL, listState, parseList, visitor } from './browse-routes.ts
 import { browseText } from './browse-text.ts';
 import { STUDIO_PATH } from './layout.ts';
 import { tableEditBody, tableMeta, tablePublicBody, tablesBody, type TableEditInput } from './table-pages.ts';
+import { TAKEN_DOWN_PARAM } from './taken-down.ts';
 import { tableText } from './table-text.ts';
 import {
   authorOrSignIn,
@@ -139,6 +140,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
+    const takenDown = c.req.query(TAKEN_DOWN_PARAM) === '1';
     return page(
       c,
       frame,
@@ -146,7 +148,8 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
       tablesBody(frame.locale, {
         issuer: c.env.AUTH_ISSUER,
         context: frame.context,
-        tables: await listMyTables(c, author.actor, frame.context?.current.id),
+        list: await listMyTables(c, author.actor, { publisherId: frame.context?.current.id, takenDown }),
+        takenDown,
       }),
     );
   });

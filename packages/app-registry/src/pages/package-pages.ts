@@ -37,6 +37,7 @@ import { takeDownControl } from './take-down.ts';
 import { visibilityControl } from './visibility-control.ts';
 import { pageText } from './text.ts';
 import type { TransferCounts } from '../transfers/transfers.ts';
+import { allTakenDown, takenDownLink, takenDownParams } from './taken-down.ts';
 import { transferLink, transfersLink } from './transfer-pages.ts';
 import { transferText } from './transfer-text.ts';
 
@@ -68,12 +69,14 @@ export function packagesBody(
     issuer?: string | undefined;
     context: PublisherContext | undefined;
     list: MyPackagePage;
+    /** Whether those that were taken down are listed, too. */
+    takenDown?: boolean;
     transfers: TransferCounts;
   },
 ): TemplateResult {
   const t = packageText(locale);
   const { list } = input;
-  const empty = list.packages.length === 0;
+  const empty = list.packages.length === 0 && list.takenDown === 0;
   const opener: DialogOpener = { icon: 'Plus', label: t.newPackage };
   return html`<div class="grid gap-2">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -113,12 +116,15 @@ export function packagesBody(
             <p class="text-muted-foreground text-sm">${t.noneLead}</p>
             ${input.context === undefined ? nothing : html`<div class="mt-3">${dialogOpener(NEW_PACKAGE_DIALOG, opener)}</div>`}
           </div>`
-        : compactList(
-            browseText(locale).mine.packages,
-            list.packages.map((pkg) => myPackageRow(locale, pkg, input.issuer, input.context?.current.id)),
-          )
+        : list.packages.length === 0
+          ? allTakenDown(locale, 'packages')
+          : compactList(
+              browseText(locale).mine.packages,
+              list.packages.map((pkg) => myPackageRow(locale, pkg, input.issuer, input.context?.current.id)),
+            )
     }
-    ${listPagination(browseText(locale), list, '/studio/packages')}`;
+    ${listPagination(browseText(locale), { ...list, more: takenDownParams(input.takenDown) }, '/studio/packages')}
+    ${takenDownLink(locale, 'packages', { count: list.takenDown, shown: input.takenDown })}`;
 }
 
 export interface PackageEditInput {
