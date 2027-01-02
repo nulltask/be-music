@@ -1,7 +1,7 @@
 import type { CatalogEntry } from '@be-music/registry-schema';
 import { serviceOrigins } from '@be-music/service-web-theme';
 import { summarizeCharts, type ChartSummary } from './chart-summary.ts';
-import { searchTextCondition, searchTotal } from './search-text.ts';
+import { trackSearchCondition, searchTotal } from './search-text.ts';
 import * as v from 'valibot';
 import { DELIVERED_CHART, LISTED_RELEASE } from '../catalogs/build.ts';
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
@@ -11,7 +11,6 @@ import type { PublisherKind } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { DEFAULT_PAGE_SIZE } from '../publishers/publishers.ts';
 import { releaseManifestURL, type ReleaseView } from '../releases/publish.ts';
-import { trackSearchText } from '../releases/stamp.ts';
 import { filesModifiedAtOf } from '../releases/files-modified.ts';
 import { releaseArchives } from '../releases/read.ts';
 import { afterCursor, orderTerms, TRACK_SORTS, trackOrder } from './track-sort.ts';
@@ -309,8 +308,8 @@ const publisherOf = (row: TrackRow): PublisherLink => ({
 });
 
 /**
- * Public tracks, newest first by when the track was created, as `GET /v0/tracks` finds them: `q` matches part of the
- * title, artist or genre after the stored normalization, and the cursor is the last item's creation time and track ID.
+ * Public tracks, newest first by when the track was created, as `GET /v0/tracks` finds them: every word of `q` is
+ * part of the title, artist, genre, a chart's subtitle or the Publisher's name, and the cursor is the last item's creation time and track ID.
  * `sort` orders them by when their files last changed instead (`TRACK_SORTS`), with a cursor of that time and Release ID.
  */
 export async function browseTracks(
@@ -333,14 +332,13 @@ export async function browseTracks(
     'not exists (select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null)',
   ];
   const params: (string | number)[] = [];
-  const normalized = q === undefined ? '' : trackSearchText({ title: q, artist: '' });
-  if (normalized !== '') {
-    const search = searchTextCondition('t', 'tracks_search', normalized);
+  const search = q === undefined ? undefined : trackSearchCondition(q);
+  if (search !== undefined) {
     conditions.push(search.sql);
-    params.push(search.param);
+    params.push(...search.params);
   }
   // A search reads the few tracks it finds and sorts them, whatever the order.
-  const tables = sort === undefined || normalized !== '' ? TRACK_TABLES : RELEASE_TABLES;
+  const tables = sort === undefined || search !== undefined ? TRACK_TABLES : RELEASE_TABLES;
   const matches = `select ${TRACK_COLUMNS}, ${order.key} as sort_key, ${order.id} as sort_id
     from ${tables} where ${conditions.join(' and ')}`;
   const pageParams = [...params];

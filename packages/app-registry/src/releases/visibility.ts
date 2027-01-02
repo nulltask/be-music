@@ -12,7 +12,7 @@ import { TRACKS_PER_PAGE } from '../drafts/tracks.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { readStoredManifest } from '../prepare/stored-manifest.ts';
 import { releaseView, type ReleaseView } from './publish.ts';
-import { trackNameStatements } from './track-names.ts';
+import { trackNamesOf, trackNameStatements } from './track-names.ts';
 
 /**
  * Changes who reaches a published Release (docs/registry-spec.md section 3.3): public, unlisted, or private to its
@@ -131,5 +131,5 @@ async function manifestNames(c: AppContext, manifestKey: string) {
   const object = await c.env.ARTIFACTS?.get(manifestKey);
   if (object === null || object === undefined)
     throw new Problem(409, 'artifact-missing', 'The manifest is not stored.');
-  return (await readStoredManifest(object)).track;
+  return trackNamesOf(await readStoredManifest(object));
 }

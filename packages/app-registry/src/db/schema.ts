@@ -371,7 +371,7 @@ export const tracks = sqliteTable(
     title: text('title').notNull(),
     artist: text('artist').notNull(),
     genre: text('genre'),
-    /** Title, artist and genre, NFKC and lower-cased, for the partial-match search (section 8). */
+    /** Title, artist, genre and the charts' subtitles, NFKC and lower-cased, for the partial-match search (section 8). */
     searchText: text('search_text').notNull(),
     addOnPolicy: text('add_on_policy', { enum: ADD_ON_POLICIES }).notNull().default('closed'),
     /**

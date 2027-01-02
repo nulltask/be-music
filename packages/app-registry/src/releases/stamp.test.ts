@@ -82,6 +82,11 @@ describe('releaseBlobsOf', () => {
 });
 
 describe('trackSearchText', () => {
+  test("adds the charts' subtitles, each once", () => {
+    const subtitles = ['[ANOTHER]', '[HYPER]', '[ANOTHER]'];
+    expect(trackSearchText({ title: 'Song', artist: 'Ann', subtitles })).toBe('song ann [another] [hyper]');
+  });
+
   test('normalizes width, case and spaces', () => {
     expect(trackSearchText({ title: 'Ｓｏｎｇ  Ｏｎｅ', artist: 'ANN', genre: 'Tech\tno' })).toBe(
       'song one ann tech no',

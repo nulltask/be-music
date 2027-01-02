@@ -44,7 +44,7 @@ import { holdsOn, requireNoHold } from './holds.ts';
 import { releaseManifestKey, releaseManifestPath } from './manifest-path.ts';
 import { releaseBlobsOf, stampReleaseManifest, trackSearchText } from './stamp.ts';
 import { releaseBlobRows, releaseChartRows } from './release-rows.ts';
-import { trackNameStatements } from './track-names.ts';
+import { trackNamesOf, trackNameStatements, type TrackNames } from './track-names.ts';
 
 export const publishSchema = v.strictObject({ visibility: v.picklist(RELEASE_VISIBILITIES) });
 
@@ -372,7 +372,7 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
       trackId,
       distributionId,
       publisherId,
-      track: manifest.track,
+      track: trackNamesOf(manifest),
       now,
     }),
   );
@@ -430,7 +430,7 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
       `update drafts set state = 'PUBLISHED', distribution_id = ?2, updated_at = ?3 where id = ?4 and ${released}`,
     ).bind(releaseId, distributionId, now, draftId),
     // A new Distribution's track was created with these names.
-    ...(newDistribution ? [] : trackNameStatements(c, { releaseId, trackId }, manifest.track)),
+    ...(newDistribution ? [] : trackNameStatements(c, { releaseId, trackId }, trackNamesOf(manifest))),
     ...joinPackageStatements(c, actor, draftId, releaseId),
     ...packageGrantStatements(c, draft.configJSON, actor.sub, releaseId, visibility),
     outboxStatement(
@@ -509,7 +509,7 @@ function trackAndDistributionStatements(
     trackId: string;
     distributionId: string;
     publisherId: string;
-    track: { title: string; artist: string; genre?: string | undefined };
+    track: TrackNames;
     now: number;
   },
 ): D1PreparedStatement[] {

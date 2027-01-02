@@ -205,7 +205,7 @@ export async function loadPublishedCourse(c: AppContext, courseId: string) {
 }
 
 /**
- * A page of public, published Courses whose slug or name contains `q`, newest first (IDs are UUID v7); `fingerprint` finds the Courses
+ * A page of public, published Courses whose slug and name hold every word of `q`, newest first (IDs are UUID v7); `fingerprint` finds the Courses
  * whose latest revision has that course fingerprint, as the Scoreboard ranks them.
  */
 export async function searchCourses(
@@ -220,7 +220,7 @@ export async function searchCourses(
   if (normalized !== '') {
     const search = searchTextCondition('c', 'courses_search', normalized);
     conditions.push(search.sql);
-    params.push(search.param);
+    params.push(...search.params);
   }
   if (query.fingerprint !== undefined) {
     conditions.push('r.course_fingerprint = ?');

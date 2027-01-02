@@ -152,9 +152,14 @@ export function releaseBlobsOf(manifest: BMSReleaseManifestV0, ownOnly = false):
   return [...blobs.values()];
 }
 
-/** Title, artist and genre as the track search matches them: NFKC, lower case, one space between words. */
-export function trackSearchText(track: { title: string; artist: string; genre?: string | undefined }): string {
-  return [track.title, track.artist, track.genre ?? '']
+/** Title, artist, genre and the charts' subtitles, each once, as the track search matches them: NFKC, lower case, one space between words. */
+export function trackSearchText(track: {
+  readonly title: string;
+  readonly artist: string;
+  readonly genre?: string | undefined;
+  readonly subtitles?: readonly string[] | undefined;
+}): string {
+  return [track.title, track.artist, track.genre ?? '', ...new Set(track.subtitles)]
     .join(' ')
     .normalize('NFKC')
     .toLowerCase()

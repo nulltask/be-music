@@ -548,3 +548,74 @@ describe('0034_release_files_modified', () => {
     ]);
   });
 });
+
+describe('0035_track_search_subtitles', () => {
+  let mf: Miniflare;
+  let db: D1Database;
+
+  beforeAll(async () => {
+    mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: 'export default {}',
+        compatibilityDate: '2026-10-01',
+        d1Databases: ['DB'],
+      }),
+    );
+    db = (await mf.getD1Database('DB')) as unknown as D1Database;
+    const files = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql')).sort();
+    for (const file of files.filter((name) => name < '0035')) await applyMigration(db, file);
+  });
+
+  afterAll(async () => {
+    await mf.dispose();
+  });
+
+  test("adds the subtitles of each track's latest charts to its search text, but not an add-on's", async () => {
+    // Every Release is of the track `t`; `old` is an earlier revision and `add` an add-on.
+    const releases = [
+      { id: 'old', distribution: 'main', addOn: 'null', subtitles: ['[BEGINNER]'] },
+      { id: 'new', distribution: 'main', addOn: 'null', subtitles: ['[ANOTHER]', '[ANOTHER]', ' ', null, '-夜-'] },
+      { id: 'add', distribution: 'extra', addOn: "'new'", subtitles: ['[INSANE]'] },
+    ];
+    await db.batch(
+      [
+        `insert into publishers (id, kind, slug, display_name, created_at, updated_at)
+           values ('p', 'artist', 'ann', 'Ann', 1, 1)`,
+        ...['t', 'bare'].map(
+          (id) => `insert into tracks (id, publisher_id, title, artist, search_text, created_at)
+             values ('${id}', 'p', 'T', 'A', '${id} a', 1)`,
+        ),
+        ...['main', 'extra'].map(
+          (id) => `insert into distributions (id, track_id, publisher_id, next_revision, created_at)
+             values ('${id}', 't', 'p', 2, 1)`,
+        ),
+        ...releases.flatMap(({ id, distribution, addOn, subtitles }, revision) => [
+          `insert into drafts (id, publisher_id, distribution_id, add_on_release_id, created_by_account_sub, state, config_json, created_at, updated_at)
+             values ('D-${id}', 'p', '${distribution}', ${addOn}, 'ann', 'PUBLISHED', '{}', 1, 1)`,
+          `insert into releases (id, distribution_id, draft_id, revision, manifest_key, manifest_digest, visibility, rights_json, published_at)
+             values ('${id}', '${distribution}', 'D-${id}', ${revision + 1}, 'm', 'm', 'public', '{}', 1)`,
+          ...subtitles.flatMap((subtitle, n) => [
+            `insert into charts (id, track_id, owner_publisher_id, logical_label) values ('c-${id}-${n}', 't', 'p', 'a')`,
+            `insert into chart_revisions (id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json)
+               values ('cr-${id}-${n}', 'c-${id}-${n}', 's-${id}-${n}', 'm', 'f', 'bms', '${JSON.stringify(subtitle === null ? {} : { subtitle })}')`,
+            `insert into release_charts (release_id, chart_revision_id, source_path)
+               values ('${id}', 'cr-${id}-${n}', '${n}.bms')`,
+          ]),
+        ]),
+        `update distributions set current_release_id = case id when 'main' then 'new' else 'add' end`,
+      ].map((statement) => db.prepare(statement)),
+    );
+
+    await applyMigration(db, '0035_track_search_subtitles.sql');
+
+    const texts = await db.prepare('select search_text from tracks order by id').all<{ search_text: string }>();
+    const [bare, track] = texts.results.map((row) => row.search_text);
+    expect(bare).toBe('bare a');
+    expect(track!.split(' ').sort()).toEqual(['-夜-', '[another]', 'a', 't']);
+    const found = await db
+      .prepare(`select id from tracks_search where tracks_search match 'search_text : "another"'`)
+      .all();
+    expect(found.results).toEqual([{ id: 't' }]);
+  });
+});
