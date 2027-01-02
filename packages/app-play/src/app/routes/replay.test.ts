@@ -186,6 +186,26 @@ describe('ReplayRoute', () => {
     expect(await h.route.findRecordedChart(fingerprinted)).toBe(h.charts[0]);
   });
 
+  test('a linked course replay finds each stage by its hashes, then as a linked replay does', async () => {
+    const h = harness();
+    const chartFingerprint = computeChartFingerprint(h.charts[0]!.chart, { chartPath: 'a.bms' });
+    const log = {
+      course: { name: 'Dan', kind: 'grade', constraints: [], trophies: [] },
+      stages: [
+        { played: false, sha256: 'sha-b' },
+        { played: false, sha256: 'other' },
+        { played: true, replay: { chart: { sha256: 'edited', title: 'a', chartFingerprint } } },
+        { played: true, replay: { chart: { sha256: 'gone', title: 'Twin' } } },
+      ],
+    } as unknown as BeMusicCourseReplay;
+    expect(await h.route.findRecordedStageCharts(log, new Map([[1, 'sha-c']]))).toEqual([
+      h.charts[1],
+      h.charts[2],
+      h.charts[0],
+      undefined,
+    ]);
+  });
+
   test('the chart is found by its file hash first, then by its fingerprint, then by title and artist', async () => {
     const h = harness();
     // The hash wins over a title that names another chart.

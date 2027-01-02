@@ -19,11 +19,17 @@ import { hasPlayLink, parsePlayLink, withoutPlayLink, type PlayLink } from '../p
 import { createReleaseLinkDialog, showLoadFailure } from '../release-link-dialog.ts';
 import type { ReleaseLoadFailure } from '../services/release-load-failure.ts';
 import {
+  CourseReplayLink,
+  fetchCourseRunReplay,
   fetchScoreReplay,
   findRegistryChartRelease,
+  parseCourseReplayLink,
   parseReplayLink,
   ReplayLink,
   withoutReplayLink,
+  type CourseReplayLinkState,
+  type ReplayLinkDeps,
+  type ReplayLinkState,
 } from '../services/replay-link.ts';
 import { parseLibraryAddURL, type LibraryAddRequest } from '../services/registry-library.ts';
 import { courseTableList } from '../course-table-import.ts';
@@ -282,8 +288,8 @@ export class PlayApp {
   private readonly resultRoute: ResultRoute;
   /** A replay played back from a file (`app/routes/replay.ts`). */
   private readonly replayRoute: ReplayRoute;
-  /** The replay a `?replay=` link asked for, until it plays or the player turns it down. */
-  private replayLink: ReplayLink | undefined;
+  /** The replay a `?replay=` or `?course-replay=` link asked for, until it plays or the player turns it down. */
+  private replayLink: ReplayLink | CourseReplayLink | undefined;
   /** Where the select screen was, for its next showing to come back to (the select route's). */
   private get lastSelectNavigation(): BrowseSnapshot | undefined {
     return this.selectRoute.lastSelectNavigation;
@@ -1171,10 +1177,14 @@ export class PlayApp {
     // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
     const libraryAdd = parseLibraryAddURL(window.location.href);
     if (libraryAdd !== undefined) void initialSelectReady.then(() => this.openLibraryAdd(libraryAdd));
-    // A replay link from a Scoreboard score page (`?replay=<score ID>`).
+    // A replay link from a Scoreboard score page (`?replay=<score ID>`) or course run page (`?course-replay=<run ID>`).
     const linkedScore = parseReplayLink(window.location.href);
-    if (linkedScore !== undefined) {
-      void initialSelectReady.then(() => this.openReplayLink(linkedScore));
+    const linkedRun = parseCourseReplayLink(window.location.href);
+    if (linkedScore !== undefined || linkedRun !== undefined) {
+      void initialSelectReady.then(() => {
+        if (linkedScore !== undefined) this.openReplayLink(linkedScore);
+        else if (linkedRun !== undefined) this.openCourseReplayLink(linkedRun);
+      });
       // The sources read in the background relist without showing the select screen again.
       void libraryLoaded.then(() => this.replayLink?.recheck());
     }
@@ -1264,29 +1274,58 @@ export class PlayApp {
 
   /** Offers the replay of a Scoreboard play, on its chart from the library or the Registry. */
   private openReplayLink(scoreId: string): void {
+    this.openLinkedReplay<ReplayLinkState>(
+      (shared) =>
+        new ReplayLink({
+          ...shared,
+          fetchReplay: () => fetchScoreReplay(scoreId),
+          findChart: (replay, sha256) => this.replayRoute.findRecordedChart(replay, sha256),
+        }),
+      ({ replay, chart }) => this.replayRoute.startReplayOnChart(this.router.begin(), replay, chart),
+    );
+  }
+
+  /** Offers the replay of a Scoreboard course run, once every stage's chart is in the library or on the Registry. */
+  private openCourseReplayLink(runId: string): void {
+    this.openLinkedReplay<CourseReplayLinkState>(
+      (shared) =>
+        new CourseReplayLink({
+          ...shared,
+          fetchReplay: () => fetchCourseRunReplay(runId),
+          findStageCharts: (replay, released) => this.replayRoute.findRecordedStageCharts(replay, released),
+        }),
+      ({ replay, charts }) => this.replayRoute.startCourseReplayOnCharts(this.router.begin(), replay, charts),
+    );
+  }
+
+  private openLinkedReplay<TState extends ReplayLinkState | CourseReplayLinkState>(
+    create: (
+      shared: Pick<ReplayLinkDeps, 'findRelease' | 'loadRelease'> & { onChange: (state: TState) => void },
+    ) => NonNullable<PlayApp['replayLink']> & { readonly state: TState },
+    watch: (state: Extract<TState, { kind: 'ready' }>) => Promise<void>,
+  ): void {
     const leaveLink = () => {
+      link.cancel();
       this.replayLink = undefined;
       history.replaceState(history.state, '', withoutReplayLink(window.location.href));
     };
-    const dialog = createReplayLinkDialog({
-      watch: ({ replay, chart }) => {
-        leaveLink();
-        void this.replayRoute.startReplayOnChart(this.router.begin(), replay, chart);
-      },
-      closed: (state) => {
-        // A link whose chart is missing waits for the player to load it; any other closed dialog turns the link down.
-        if (state.kind !== 'missing') leaveLink();
-      },
-    });
-    const link = new ReplayLink({
-      fetchReplay: () => fetchScoreReplay(scoreId),
-      findChart: (replay, sha256) => this.replayRoute.findRecordedChart(replay, sha256),
+    const link = create({
       findRelease: (chart) => findRegistryChartRelease(chart, registryOrigin(window.location.hostname)),
       loadRelease: async (manifestURL) => {
         await this.library.loadRegistryRelease(manifestURL);
       },
       onChange: (state) => {
         if (this.replayLink === link) dialog.show(state);
+      },
+    });
+    const dialog = createReplayLinkDialog<TState>(link.state, {
+      watch: (state) => {
+        leaveLink();
+        void watch(state);
+      },
+      closed: (state) => {
+        // A link whose chart is missing waits for the player to load it; any other closed dialog turns the link down.
+        if (state.kind !== 'missing') leaveLink();
       },
     });
     this.replayLink = link;

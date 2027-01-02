@@ -294,8 +294,8 @@ const TYPED: Record<string, Record<string, Record<string, true>>> = {
   },
 };
 
-/** Not JSON: a replay file, which `parseReplay` checks. */
-const REPLAY = 'GET /scores/{id}/replay';
+/** Not JSON: replay files, which `parseReplay` and `parseCourseReplay` check. */
+const REPLAYS = ['GET /scores/{id}/replay', 'GET /course-scores/{id}/replay'];
 
 function fieldsAt(schema: Schema, path: string): string[] {
   const found = path === '' ? schema : path.split('.').reduce(fieldAt, schema);
@@ -336,7 +336,7 @@ describe('the Scoreboard’s answers, by its OpenAPI document', () => {
         asked.add(path!.replaceAll(/\$\{[^}]*\}/g, '{}'));
       }
     }
-    const covered = [...Object.keys(READERS), ...Object.keys(TYPED), REPLAY].map((route) =>
+    const covered = [...Object.keys(READERS), ...Object.keys(TYPED), ...REPLAYS].map((route) =>
       route.split(' ')[1]!.replaceAll(/\{\w+\}/g, '{}'),
     );
     expect([...asked].sort()).toEqual([...new Set(covered)].sort());

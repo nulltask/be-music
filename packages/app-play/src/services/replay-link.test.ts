@@ -1,12 +1,16 @@
-import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
+import { type BeMusicCourseReplay, type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import {
+  CourseReplayLink,
+  fetchCourseRunReplay,
   fetchScoreReplay,
   findRegistryChartRelease,
+  parseCourseReplayLink,
   parseReplayLink,
   ReplayLink,
   withoutReplayLink,
+  type CourseReplayLinkDeps,
   type ReplayLinkDeps,
 } from './replay-link.ts';
 
@@ -33,6 +37,17 @@ describe('replay link URLs', () => {
     expect(parseReplayLink('https://play.be-music.app/?replay=../me')).toBeUndefined();
   });
 
+  test('reads a course run ID; a score in the same link wins', () => {
+    expect(parseCourseReplayLink(`https://play.be-music.app/?course-replay=${ID}`)).toBe(ID);
+    expect(parseReplayLink(`https://play.be-music.app/?course-replay=${ID}`)).toBeUndefined();
+    expect(parseCourseReplayLink('https://play.be-music.app/?course-replay=https://evil.example/a')).toBeUndefined();
+    const both = `https://play.be-music.app/?course-replay=run&replay=${ID}`;
+    expect(parseReplayLink(both)).toBe(ID);
+    expect(parseCourseReplayLink(both)).toBeUndefined();
+    expect(parseCourseReplayLink('https://play.be-music.app/?course-replay=run&replay=../me')).toBe('run');
+    expect(withoutReplayLink(both)).toBe('/');
+  });
+
   test('takes only the replay out of the address', () => {
     expect(withoutReplayLink(`https://play.be-music.app/?renderer=webgl&replay=${ID}#x`)).toBe('/?renderer=webgl#x');
     expect(withoutReplayLink(`https://play.be-music.app/?replay=${ID}`)).toBe('/');
@@ -55,6 +70,20 @@ describe('fetchScoreReplay', () => {
     const offline = async () => Promise.reject(new TypeError('offline'));
     expect(await fetchScoreReplay(ID, offline)).toEqual({ failure: 'unavailable' });
     expect(await fetchScoreReplay(ID, async () => new Response('{"no":"replay"}'))).toEqual({ failure: 'unreadable' });
+  });
+});
+
+test('a course run replay is read from its own route, with the same failures', async () => {
+  const doFetch = vi.fn(async () => new Response('{}', { status: 404 }));
+  expect(await fetchCourseRunReplay(ID, doFetch)).toEqual({ failure: 'not-found' });
+  expect(doFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/v0/course-scores/${ID}/replay`), {
+    credentials: 'same-origin',
+  });
+  expect(await fetchCourseRunReplay(ID, async () => new Response('', { status: 503 }))).toEqual({
+    failure: 'unavailable',
+  });
+  expect(await fetchCourseRunReplay(ID, async () => new Response('{"no":"replay"}'))).toEqual({
+    failure: 'unreadable',
   });
 });
 
@@ -148,5 +177,94 @@ describe('ReplayLink', () => {
     await link.load();
     expect(link.state).toEqual({ kind: 'failed', failure: 'not-found' });
     expect(deps.findChart).not.toHaveBeenCalled();
+  });
+});
+
+describe('CourseReplayLink', () => {
+  const stage = (sha256: string) => ({ played: false, sha256 });
+  const course = (...hashes: string[]) =>
+    ({ course: { name: 'Dan', kind: 'grade' }, stages: hashes.map(stage) }) as unknown as BeMusicCourseReplay;
+  const chartOf = (sha256: string) => ({ id: sha256, title: sha256 }) as LibraryChart;
+
+  /** A link over a library that holds the charts of `owned`; a loaded release adds the charts `releases` gives it. */
+  function harness(log: BeMusicCourseReplay, owned: string[], releases: Record<string, string> = {}) {
+    const library = new Set(owned);
+    const hashes = log.stages!.map((entry) => (entry as { sha256: string }).sha256);
+    const deps = {
+      fetchReplay: vi.fn<CourseReplayLinkDeps['fetchReplay']>(async () => ({ replay: log })),
+      findStageCharts: vi.fn<CourseReplayLinkDeps['findStageCharts']>(async (_log, released) =>
+        hashes.map((hash, index) => {
+          const held = [hash, released.get(index)].find((key) => key !== undefined && library.has(key));
+          return held === undefined ? undefined : chartOf(held);
+        }),
+      ),
+      findRelease: vi.fn<CourseReplayLinkDeps['findRelease']>(async ({ sha256 }) => {
+        const manifestURL = releases[sha256!];
+        return manifestURL === undefined ? undefined : { manifestURL, sha256: `${sha256}-released` };
+      }),
+      loadRelease: vi.fn<CourseReplayLinkDeps['loadRelease']>(async (manifestURL) => {
+        for (const [hash, url] of Object.entries(releases)) if (url === manifestURL) library.add(`${hash}-released`);
+      }),
+      onChange: vi.fn<CourseReplayLinkDeps['onChange']>(),
+    };
+    return { link: new CourseReplayLink(deps), deps, library };
+  }
+
+  test('is ready without asking the Registry when every stage is in the library, one chart twice', async () => {
+    const log = course('a', 'b', 'a');
+    const { link, deps } = harness(log, ['a', 'b']);
+    await link.load();
+    expect(link.state).toEqual({ kind: 'ready', replay: log, charts: [chartOf('a'), chartOf('b'), chartOf('a')] });
+    expect(deps.findRelease).not.toHaveBeenCalled();
+  });
+
+  test('loads each release of the missing stages once, one after another, and counts them', async () => {
+    const log = course('a', 'b', 'c', 'b');
+    const { link, deps } = harness(log, ['a'], { b: 'm1', c: 'm2' });
+    await link.load();
+    expect(deps.loadRelease.mock.calls).toEqual([['m1'], ['m2']]);
+    expect(deps.onChange.mock.calls.map(([state]) => state)).toEqual([
+      { kind: 'loading', progress: { loaded: 0, total: 2 } },
+      { kind: 'loading', progress: { loaded: 1, total: 2 } },
+      expect.objectContaining({ kind: 'ready' }),
+    ]);
+  });
+
+  test('names the stages found nowhere, and is ready once the library has them all', async () => {
+    const log = course('a', 'b', 'c');
+    const { link, deps, library } = harness(log, [], { a: 'm1' });
+    await link.load();
+    expect(link.state).toMatchObject({ kind: 'missing', stages: [{ index: 1 }, { index: 2 }] });
+    deps.onChange.mockClear();
+    await link.recheck();
+    expect(deps.onChange).not.toHaveBeenCalled();
+    library.add('b');
+    await link.recheck();
+    expect(link.state).toMatchObject({ kind: 'missing', stages: [{ index: 2 }] });
+    library.add('c');
+    await link.recheck();
+    expect(link.state.kind).toBe('ready');
+  });
+
+  test('a NONSTOP run asks for its stages too', async () => {
+    const log = {
+      course: { name: 'Mix', kind: 'nonstop' },
+      nonstop: {
+        replay: { ...replay, chart: { ...replay.chart, notes: [] }, inputs: [] },
+        stages: ['a', 'b'].map((sha256) => ({ chart: { title: sha256.toUpperCase(), sha256 } })),
+      },
+    } as unknown as BeMusicCourseReplay;
+    const { deps } = harness(course('a', 'b'), ['a']);
+    const link = new CourseReplayLink({ ...deps, fetchReplay: async () => ({ replay: log }) });
+    await link.load();
+    expect(link.state).toMatchObject({ kind: 'missing', stages: [{ index: 1, title: 'B' }] });
+  });
+
+  test('a link turned down loads no further release', async () => {
+    const { link, deps } = harness(course('a', 'b'), [], { a: 'm1', b: 'm2' });
+    deps.loadRelease.mockImplementationOnce(async () => link.cancel());
+    await link.load();
+    expect(deps.loadRelease).toHaveBeenCalledTimes(1);
+    expect(link.state.kind).toBe('loading');
   });
 });

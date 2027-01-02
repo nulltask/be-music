@@ -1,26 +1,34 @@
 import { html, nothing, render } from 'lit';
+import { describeCourseReplayStage } from './course-flow.ts';
 import { playerText } from './player-copy.ts';
-import type { ReplayLinkState } from './services/replay-link.ts';
+import type { CourseReplayLinkState, ReplayLinkState } from './services/replay-link.ts';
 
-export interface ReplayLinkDialogActions {
+type LinkState = ReplayLinkState | CourseReplayLinkState;
+
+export interface ReplayLinkDialogActions<TState extends LinkState> {
   /** Plays the replay. It runs in the button's click, the gesture a browser asks for before it lets a page sound. */
-  watch(state: Extract<ReplayLinkState, { kind: 'ready' }>): void;
+  watch(state: Extract<TState, { kind: 'ready' }>): void;
   /** The player closed the dialog without watching, in `state`. */
-  closed(state: ReplayLinkState): void;
+  closed(state: TState): void;
 }
 
-export interface ReplayLinkDialog {
+export interface ReplayLinkDialog<TState extends LinkState> {
   /** Draws `state`, opening the dialog again when the player had closed it. */
-  show(state: ReplayLinkState): void;
+  show(state: TState): void;
 }
 
-/** The dialog a `?replay=` link opens: it names the replay's chart, and its button starts the replay. */
-export function createReplayLinkDialog(actions: ReplayLinkDialogActions): ReplayLinkDialog {
+/**
+ * The dialog a `?replay=` or `?course-replay=` link opens in `state`: it names the replay's chart or course, and its
+ * button starts the replay.
+ */
+export function createReplayLinkDialog<TState extends LinkState>(
+  state: TState,
+  actions: ReplayLinkDialogActions<TState>,
+): ReplayLinkDialog<TState> {
   const dialog = document.createElement('dialog');
   dialog.className = 'dialog library-add-dialog';
   dialog.id = 'replay-link';
   dialog.setAttribute('aria-labelledby', 'replay-link-heading');
-  let state: ReplayLinkState = { kind: 'loading' };
 
   const hide = () => {
     dialog.close();
@@ -33,18 +41,36 @@ export function createReplayLinkDialog(actions: ReplayLinkDialogActions): Replay
   const watch = () => {
     if (state.kind !== 'ready') return;
     hide();
-    actions.watch(state);
+    actions.watch(state as Extract<TState, { kind: 'ready' }>);
   };
 
   function body() {
     const t = playerText().replay.link;
-    if (state.kind === 'loading') return html`<p role="status">${t.loading}</p>`;
-    if (state.kind === 'failed') return html`<p role="alert">${t.failures[state.failure]}</p>`;
-    const { title, artist } = state.replay.chart;
+    // The union itself, which narrows by `kind` where the type parameter does not.
+    const shown: LinkState = state;
+    if (shown.kind === 'loading') {
+      const { progress } = shown;
+      return html`<p role="status">
+        ${progress === undefined ? t.loading : t.loadingReleases(progress.loaded + 1, progress.total)}
+      </p>`;
+    }
+    if (shown.kind === 'failed') return html`<p role="alert">${t.failures[shown.failure]}</p>`;
+    if ('course' in shown.replay) {
+      return html`<p class="font-semibold break-words">${shown.replay.course.name}</p>
+        ${
+          'stages' in shown
+            ? html`<ul class="text-sm break-words">
+                  ${shown.stages.map((stage) => html`<li>${describeCourseReplayStage(stage)}</li>`)}
+                </ul>
+                <p role="status" class="text-muted-foreground text-sm">${t.missingStages}</p>`
+            : nothing
+        }`;
+    }
+    const { title, artist } = shown.replay.chart;
     return html`<p class="font-semibold break-words">${title || playerText().replay.untitledChart}</p>
       ${artist ? html`<p class="text-sm break-words">${artist}</p>` : nothing}
       ${
-        state.kind === 'missing'
+        shown.kind === 'missing'
           ? html`<p role="status" class="text-muted-foreground text-sm">${t.missing}</p>`
           : nothing
       }`;
