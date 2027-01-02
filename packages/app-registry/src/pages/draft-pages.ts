@@ -29,7 +29,7 @@ import { formatDate, formatRecent, withValue } from './format.ts';
 import { termsVersionLabel } from './terms-pages.ts';
 import { openView, shareView } from './share-view.ts';
 import { informationFields } from './information-fields.ts';
-import { registrationDialog } from './create-registration-dialog.ts';
+import { registrationDialog, type DialogOpener } from './create-registration-dialog.ts';
 import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel } from './entity-icon.ts';
 import { draftRing, earlierRevisionsView, stateBadge } from './my-track-rows.ts';
@@ -88,13 +88,20 @@ const section = (id: string, title: string, body: TemplateResult | typeof nothin
     <section class="grid grid-cols-1 gap-4">${body}</section>
   </section>`;
 
-/** The dialog that uploads BMS files as new registrations, with the button that opens it. `lead` comes before the rest. */
+/** What the button that opens an upload dialog titled `title` shows. */
+export const uploadOpener = (title: string): DialogOpener => ({ icon: 'Upload', label: title });
+
+/**
+ * The dialog that uploads BMS files as new registrations, with the button that opens it unless `opener` is null. `lead`
+ * comes before the rest.
+ */
 export function uploadDialog(
   locale: Locale,
   input: {
     id: string;
     title: string;
     variant?: 'outline';
+    opener?: null | undefined;
     lead?: string;
     target: Omit<NewUploadTarget, 'locale'>;
   },
@@ -104,7 +111,7 @@ export function uploadDialog(
   return registrationDialog(locale, {
     id,
     title,
-    opener: { icon: 'Upload', label: title, ...(variant === undefined ? {} : { variant }) },
+    opener: input.opener === null ? null : { ...uploadOpener(title), ...(variant === undefined ? {} : { variant }) },
     body: html`<div
       class="grid h-full content-start gap-3 has-[[data-batch-list]]:grid-rows-[minmax(0,1fr)] has-[[data-batch-list]]:[&>[data-upload-note]]:hidden has-[[data-bulk-form]:not([hidden])]:grid-rows-[minmax(0,1fr)] has-[[data-bulk-form]:not([hidden])]:[&>[data-upload-note]]:hidden"
     >

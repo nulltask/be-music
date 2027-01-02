@@ -9,12 +9,15 @@ import { ARCHIVED_REGISTRATIONS_PATH, restoreButton } from './archive-controls.t
 import { browseText } from './browse-text.ts';
 import { compactList } from './compact-list.ts';
 import { draftName } from './draft-name.ts';
-import { DRAFT_POLL_SECONDS, uploadDialog } from './draft-pages.ts';
+import { dialogOpener } from './create-registration-dialog.ts';
+import { DRAFT_POLL_SECONDS, uploadDialog, uploadOpener } from './draft-pages.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { GUIDE_PATH, STUDIO_TRACKS_PATH } from './layout.ts';
 import { listHref, listPagination } from './list-pagination.ts';
 import { draftMoves, myTrackRow, visibilityChanges } from './my-track-rows.ts';
 import { pageText } from './text.ts';
+
+const NEW_TRACK_DIALOG = 'new-track-dialog';
 
 /** Where the form of the selected tracks posts. */
 export const TRACKS_VISIBILITY_PATH = `${STUDIO_TRACKS_PATH}/visibility`;
@@ -191,6 +194,7 @@ function emptyList(locale: Locale, input: MyTracksInput): TemplateResult {
   return html`<div class="grid justify-items-center gap-1 py-8 text-center" data-empty-registrations>
     <p class="font-semibold">${t.noDrafts}</p>
     <p class="text-muted-foreground text-sm">${t.noDraftsLead}</p>
+    ${input.context === undefined ? nothing : html`<div class="my-3">${dialogOpener(NEW_TRACK_DIALOG, uploadOpener(t.newTrack))}</div>`}
     <p class="text-sm"><a class="underline underline-offset-4" href=${GUIDE_PATH}>${t.guide}</a></p>
   </div>`;
 }
@@ -233,8 +237,10 @@ export function myTracksBody(locale: Locale, input: MyTracksInput): TemplateResu
       context === undefined
         ? nothing
         : uploadDialog(locale, {
-            id: 'new-track-dialog',
+            id: NEW_TRACK_DIALOG,
             title: t.newTrack,
+            // With nothing registered, the button stands in the middle of the page (`emptyList`).
+            opener: searchable ? undefined : null,
             target: { publisherId: context.current.id, termsVersion: input.termsVersion, mayPublish },
           })
     }

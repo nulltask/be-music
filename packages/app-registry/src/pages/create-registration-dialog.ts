@@ -4,7 +4,7 @@ import { dialogCloseTemplate, html, nothing, type TemplateResult } from '@be-mus
 import { publisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
-interface DialogOpener {
+export interface DialogOpener {
   icon: 'Plus' | 'Upload';
   label: string;
   variant?: 'outline';
@@ -98,7 +98,8 @@ export function createRegistrationDialog(
     title: string;
     action: string;
     fields: TemplateResult;
-    opener?: { icon: 'Plus' | 'Upload'; label: string };
+    /** As in `registrationDialog`. */
+    opener?: DialogOpener | null;
   },
 ): TemplateResult {
   const { id, title, action, fields, opener } = input;
