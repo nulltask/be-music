@@ -29,7 +29,7 @@
 
 ## Web プレイヤー（`@be-music/app-play`）
 
-Options → Library & records → Bemuse music servers でサーバー URL を登録する。プレイヤーが一覧を変えるまでは、Bemuse の公式サーバー `music4.bemuse.ninja/server` だけが入っている（`DEFAULT_BEMUSE_SERVER_URLS`）。一覧から外したときは「既定のサーバーを追加」で登録し直せる。以前の版ではほかに 4 つのサーバー（`FORMER_DEFAULT_BEMUSE_SERVER_URLS`）が最初から入っていて、以前の版が保存した一覧にあるサーバーは、プレイヤーが外すまで残る。URL は `localStorage`（`be-music.bemuse-server-urls`）に保存し、Options の設定（`bemuseServerURLs`）としてプレイヤーの他のブラウザにも同期し、プレイヤーを開くたびに読み込む。サーバー URL は Bemuse が `?server=` を解決するのと同じ規則で index に解決する（`bemuseServerIndexURL`）。
+Options → Library & records → Bemuse music servers でサーバー URL を登録する。一覧は最初は空である。以前の版では Bemuse の公式サーバー `music4.bemuse.ninja/server` を含む最大 5 つのサーバー（`FORMER_DEFAULT_BEMUSE_SERVER_URLS`）が最初から入っていて、以前の版が保存した一覧にあるサーバーは、プレイヤーが外すまで残る。URL は `localStorage`（`be-music.bemuse-server-urls`）に保存し、Options の設定（`bemuseServerURLs`）としてプレイヤーの他のブラウザにも同期し、プレイヤーを開くたびに読み込む。サーバー URL は Bemuse が `?server=` を解決するのと同じ規則で index に解決する（`bemuseServerIndexURL`）。
 
 公開 HTTPS URL を使用し、認証情報や秘密のクエリパラメーターを含めないでください。Be-Music Play は直接取得やプロキシ経由の取得に先立ち、サーバーと参照先の URL を確認します。以前の一覧にある対象外の URL は読み飛ばします。サーバーの一覧と素材のメタデータは、それぞれ 4 MiB まで、リクエストのタイムアウトは 15 秒です。
 

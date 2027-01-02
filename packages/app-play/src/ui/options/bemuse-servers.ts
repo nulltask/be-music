@@ -3,12 +3,7 @@ import { recordSourceAddition } from '../../services/source-additions.ts';
 // button, and a field that adds one. A server added here loads at once; every registered server loads again each time
 // the player opens (`LibraryService.autoLoad`).
 import { html, render } from 'lit';
-import {
-  DEFAULT_BEMUSE_SERVER_URLS,
-  bemuseServerIndexURL,
-  bemuseServerLabel,
-  bemuseServerList,
-} from '../../bemuse-server.ts';
+import { bemuseServerIndexURL, bemuseServerLabel, bemuseServerList } from '../../bemuse-server.ts';
 import { playerText } from '../../player-copy.ts';
 import type { LibraryService } from '../../services/library.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
@@ -52,17 +47,6 @@ export function mountBemuseServerManager(
     saveSettings();
     update();
     void library.loadBemuseServers([indexURL]);
-  };
-  /** Registers the default servers the list lacks (removed, or added to the defaults later) and loads them. */
-  const restoreDefaults = () => {
-    const listed = bemuseServerList.current();
-    const missing = DEFAULT_BEMUSE_SERVER_URLS.filter((url) => !listed.includes(url));
-    if (missing.length === 0) return;
-    bemuseServerList.change((servers) => [...servers, ...missing]);
-    for (const url of missing) recordSourceAddition(url, Date.now());
-    saveSettings();
-    update();
-    void library.loadBemuseServers(missing);
   };
   const remove = (indexURL: string) => {
     bemuseServerList.change((servers) => servers.filter((url) => url !== indexURL));
@@ -113,13 +97,6 @@ export function mountBemuseServerManager(
             />
             <button type="submit" class="btn">${localized('addBemuseServer')}</button>
           </form>
-          ${
-            DEFAULT_BEMUSE_SERVER_URLS.some((url) => !servers.includes(url))
-              ? html`<button type="button" class="btn" @click=${restoreDefaults}>
-                  ${localized('restoreBemuseServers')}
-                </button>`
-              : null
-          }
         </section>
       `,
       root,
