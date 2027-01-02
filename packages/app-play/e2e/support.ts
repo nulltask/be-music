@@ -622,8 +622,8 @@ function folderParents(state: TestHookState, label: string): readonly (readonly 
   return [local, bemuse, courses, []];
 }
 
-/** The first bar at the root of the built-in select screen's list. */
-export const BUILT_IN_ROOT_TOP = 'Be-Music Registry';
+/** The first bar at the root of the built-in select screen's list, where a spec mocks no Registry to list before it. */
+export const BUILT_IN_ROOT_TOP = 'Library';
 
 /**
  * Launch options for specs that time key presses against the chart clock. A CI runner has no GPU: left to fall back,
