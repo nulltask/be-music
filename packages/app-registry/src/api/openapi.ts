@@ -209,6 +209,8 @@ export function registryOpenAPI(origin: string) {
               properties: {
                 issuer: text,
                 entries: array({ $ref: `${origin}${CATALOG_JSON_SCHEMA_PATH}#/properties/entries/items` }),
+                publicationYears: { type: 'object', additionalProperties: { type: 'integer' } },
+                filesModifiedYears: { type: 'object', additionalProperties: { type: 'integer' } },
                 nextCursor: { type: ['string', 'null'] },
               },
             }),
