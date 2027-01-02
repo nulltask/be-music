@@ -2,7 +2,14 @@ import { artistAvatarURL } from '../browse/browse.ts';
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
 import { listPagination } from './list-pagination.ts';
-import { ownWorkState, updatedDetail, visibilityBadge, wrappedTitle } from './studio-row.ts';
+import {
+  AUTHOR_LINKS,
+  ownWorkState,
+  type StudioLinks,
+  updatedDetail,
+  visibilityBadge,
+  wrappedTitle,
+} from './studio-row.ts';
 import { compactList, compactRow, numberedTitle } from './compact-list.ts';
 import {
   createRegistrationDialog,
@@ -605,13 +612,14 @@ export function myPackageRow(
   pkg: MyPackage,
   issuer: string | undefined,
   publisherId?: string,
+  links: StudioLinks = AUTHOR_LINKS,
 ): TemplateResult {
   const t = packageText(locale);
   const published = pkg.state === 'published';
   return compactRow({
     title: wrappedTitle('package', pkg.title),
     wrapTitle: true,
-    href: `/packages/${pkg.id}/edit`,
+    href: links.package(pkg.id),
     titleHint: pkg.title,
     details: [
       pkg.owner.id === publisherId ? null : publisherLabel(pkg.owner, issuer),

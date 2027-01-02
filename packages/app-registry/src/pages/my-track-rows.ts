@@ -9,7 +9,7 @@ import { actionIcon } from './action-icon.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { formatRecent } from './format.ts';
 import { publisherLabel } from './publisher-label.ts';
-import { updatedDetail, visibilityBadge, wrappedTitle } from './studio-row.ts';
+import { AUTHOR_LINKS, type StudioLinks, updatedDetail, visibilityBadge, wrappedTitle } from './studio-row.ts';
 import { pageText, type PageText } from './text.ts';
 import { WAITING_RING_CLASS } from './waiting-status.ts';
 
@@ -77,7 +77,7 @@ function selectBox(t: PageText, track: MyTrack, title: string): TemplateResult {
  * A track's row in its author's lists: its latest revision and who can play it, or the registration in progress, then
  * a line for each update in progress. The row opens the registration page and the line opens the update's.
  * `publisherId` leaves that Publisher's name out of its own list. `selecting` puts a checkbox before each track whose
- * visibility can change, and keeps its place in the other rows.
+ * visibility can change, and keeps its place in the other rows. `links` says where the rows lead.
  */
 export function myTrackRow(
   locale: Locale,
@@ -85,6 +85,7 @@ export function myTrackRow(
   issuer: string | undefined,
   publisherId?: string,
   selecting = false,
+  links: StudioLinks = AUTHOR_LINKS,
 ): TemplateResult {
   const t = pageText(locale);
   const { latest } = track;
@@ -94,7 +95,7 @@ export function myTrackRow(
   return compactRow({
     ...(selecting ? { avatar: selectBox(t, track, title) } : {}),
     title: wrappedTitle('track', title),
-    href: `/drafts/${draft.id}`,
+    href: links.draft(draft.id),
     titleHint: title,
     wrapTitle: true,
     details: [
@@ -117,7 +118,7 @@ export function myTrackRow(
             (update) =>
               html`<a
                 class=${`flex w-fit max-w-full items-center gap-1.5 py-1 underline-offset-4 hover:underline${selecting ? ' ms-7' : ''}`}
-                href=${`/drafts/${update.id}`}
+                href=${links.draft(update.id)}
                 data-update-draft
                 ><span
                   class=${`inline-flex shrink-0 [&_svg]:size-3.5! ${draftStopped(update.state) ? 'text-destructive' : 'text-muted-foreground'}`}
@@ -134,6 +135,7 @@ export function myTrackRow(
 export function earlierRevisionsView(
   locale: Locale,
   revisions: readonly EarlierRevision[] | undefined,
+  links: StudioLinks = AUTHOR_LINKS,
 ): TemplateResult | typeof nothing {
   if (revisions === undefined || revisions.length === 0) return nothing;
   const t = pageText(locale);
@@ -145,7 +147,7 @@ export function earlierRevisionsView(
         revisions.map((revision) =>
           compactRow({
             title: t.publish.revision(revision.revision),
-            href: `/drafts/${revision.draftId}`,
+            href: links.draft(revision.draftId),
             details: [formatRecent(revision.publishedAt, locale)],
             end: revision.state === 'yanked' ? stateBadge(t, 'YANKED') : visibilityBadge(locale, revision.visibility),
           }),

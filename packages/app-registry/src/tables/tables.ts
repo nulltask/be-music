@@ -9,7 +9,7 @@ import { resolveChartHashes } from '../courses/resolve.ts';
 import { tableHeaderCourse, type PublishedCourseDefinition } from '../courses/definition.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import { TABLE_VISIBILITIES, type TableState, type TableVisibility } from '../db/schema.ts';
-import { publisherAllows, requirePublisher } from '../drafts/access.ts';
+import { publisherAllows, readerSub, readsStudioOf, requirePublisher, type StudioReader } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
 import { searchableSlug, teamSlugSchema } from '../publishers/teams.ts';
 import { DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
@@ -632,16 +632,13 @@ export async function loadServedTable(c: AppContext, slug: string) {
  * The Account's tables (the Publishers it may author for), newest first, for the author pages; only those of
  * `publisherId` when given.
  */
-export async function listMyTables(c: AppContext, actor: Actor, publisherId?: string): Promise<TableView[]> {
+export async function listMyTables(c: AppContext, reader: StudioReader, publisherId?: string): Promise<TableView[]> {
   const rows = await c.env.DB.prepare(
-    `${TABLE_SELECT} where p.status = 'active' and (
-       exists (select 1 from artists a where a.publisher_id = t.owner_publisher_id and a.account_sub = ?1)
-       or exists (select 1 from team_members m where m.team_id = t.owner_publisher_id
-         and m.account_sub = ?1))
+    `${TABLE_SELECT} where p.status = 'active' and ${readsStudioOf('t.owner_publisher_id', '?1', '?2')}
        and (?2 is null or t.owner_publisher_id = ?2)
      order by t.created_at desc, t.id desc limit 200`,
   )
-    .bind(actor.sub, publisherId ?? null)
+    .bind(readerSub(reader), publisherId ?? null)
     .all<TableRow>();
   return rows.results.map((row) => tableView(c, row));
 }

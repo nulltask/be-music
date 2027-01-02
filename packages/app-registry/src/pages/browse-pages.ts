@@ -27,6 +27,7 @@ import type { PackageView } from '../packages/packages.ts';
 import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
 import { formatBytes, formatRecent } from './format.ts';
+import { moderatedStudioLink } from './publisher-search.ts';
 import { browseText, type BrowseText } from './browse-text.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
 import type { PageContent } from './layout.ts';
@@ -725,6 +726,8 @@ export interface PublicPageInput {
   /** The Scoreboard's origin with its trailing slash (`scoreboardOrigin`), for the chart statistics link. */
   scoreboardOrigin: string;
   slug?: string;
+  /** The Publisher's Studio as a moderator reads it; only for a moderator. */
+  moderatedStudio?: string;
   /** What a Publisher publishes besides its tracks. */
   publications?: {
     packageCount: number;
@@ -1048,6 +1051,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
                 href=${scoreboardCreatorURL(input.scoreboardOrigin, input.kind as 'artist' | 'team', input.id)}
                 >${actionIcon('ChartColumn')} ${browse.playStats} ${actionIcon('ExternalLink')}</a
               >
+              ${moderatedStudioLink(locale, input.moderatedStudio)}
             </p>
             ${collectionCatalogs(locale, input)}
             ${profile ? nothing : html`<p class="text-muted-foreground text-sm">${t.libraryLead} ${browse.tryLead}</p>`}`

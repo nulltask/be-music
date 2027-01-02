@@ -150,6 +150,11 @@ export async function loadScanReport(
   draftId: string,
 ): Promise<{ job: JobView; report: ScanReport }> {
   await loadDraftFor(c, actor, draftId);
+  return scanReportOf(c, draftId);
+}
+
+/** As `loadScanReport`, after the caller has authorized reading the draft. */
+export async function scanReportOf(c: AppContext, draftId: string): Promise<{ job: JobView; report: ScanReport }> {
   // Committing new files always queues a newer scan, and editing the settings keeps the files: the latest scan
   // describes the current files whatever the generation, but only once it succeeded.
   const [job] = await c

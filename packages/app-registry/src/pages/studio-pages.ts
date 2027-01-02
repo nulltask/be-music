@@ -13,6 +13,7 @@ import { CREATE_ITEMS } from './layout.ts';
 import { myTrackRow } from './my-track-rows.ts';
 import { myPackageRow } from './package-pages.ts';
 import { myTableRow } from './table-pages.ts';
+import { AUTHOR_LINKS, type StudioLinks } from './studio-row.ts';
 import { pageText } from './text.ts';
 
 type Kind = (typeof CREATE_ITEMS)[number][0];
@@ -83,11 +84,13 @@ export const STUDIO_ROWS = 5;
 export interface StudioInput {
   showCoursesAndTables?: boolean | undefined;
   issuer?: string | undefined;
-  context: PublisherContext;
+  context: { current: Pick<PublisherContext['current'], 'id'> };
   tracks: TrackOverview;
   packages: { total: number; recent: MyPackage[] };
   courses: CourseView[];
   tables: TableView[];
+  /** Set where a moderator reads another's Studio: its rows lead to read-only pages, and nothing offers to create. */
+  moderated?: StudioLinks;
 }
 
 const itemOf = (kind: Kind) => CREATE_ITEMS.find(([name]) => name === kind)!;
@@ -134,19 +137,27 @@ function studioSection(input: {
 /** A kind's last changed works, or the way to its first one. */
 function recentSection(
   locale: Locale,
-  input: { kind: Kind; total: number; totalLabel: string; rows: readonly TemplateResult[] },
+  input: {
+    kind: Kind;
+    total: number;
+    totalLabel: string;
+    rows: readonly TemplateResult[];
+    moderated: StudioLinks | undefined;
+  },
 ): TemplateResult {
   const t = TEXT[locale];
-  const { kind, total, rows } = input;
+  const { kind, total, rows, moderated } = input;
   return studioSection({
     id: kind,
     heading: t.recent[kind],
-    ...(total === 0 ? {} : { total: input.totalLabel, link: { href: itemOf(kind)[1], label: t.seeAll } }),
+    ...(total === 0
+      ? {}
+      : { total: input.totalLabel, link: { href: (moderated ?? AUTHOR_LINKS).list(kind), label: t.seeAll } }),
     content:
       total === 0
         ? html`<div class="flex flex-wrap items-center justify-between gap-2 text-sm">
             <p class="text-muted-foreground">${t.none[kind]}</p>
-            ${createLink(locale, kind)}
+            ${moderated === undefined ? createLink(locale, kind) : nothing}
           </div>`
         : rows.length === 0
           ? html`<p class="text-muted-foreground text-sm">${t.noOtherTracks}</p>`
@@ -159,6 +170,7 @@ function attentionSection(
   locale: Locale,
   tracks: TrackOverview,
   rowsOf: (tracks: TrackOverview['stopped']) => TemplateResult[],
+  links: StudioLinks,
 ) {
   if (tracks.stoppedTotal === 0) return nothing;
   const t = TEXT[locale];
@@ -173,7 +185,7 @@ function attentionSection(
       more <= 0
         ? nothing
         : html`<p class="text-sm">
-            <a href=${itemOf('tracks')[1]} data-studio-more>${t.more(more)} <span aria-hidden="true">→</span></a>
+            <a href=${links.list('tracks')} data-studio-more>${t.more(more)} <span aria-hidden="true">→</span></a>
           </p>`
     }`,
   });
@@ -187,52 +199,62 @@ function attentionSection(
 export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
   const t = TEXT[locale];
   const { tracks, packages, issuer } = input;
+  const links = input.moderated ?? AUTHOR_LINKS;
   const courses = input.showCoursesAndTables ? input.courses : [];
   const tables = input.showCoursesAndTables ? input.tables : [];
   const { id } = input.context.current;
-  const rowsOf = (list: TrackOverview['recent']) => list.map((track) => myTrackRow(locale, track, issuer, id));
+  const rowsOf = (list: TrackOverview['recent']) =>
+    list.map((track) => myTrackRow(locale, track, issuer, id, false, links));
   const latest = <T extends { updatedAt: string }>(items: readonly T[]) =>
     [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, STUDIO_ROWS);
   const empty = tracks.total + packages.total + courses.length + tables.length === 0;
-  return html`<div class="grid gap-2" data-studio>
-      <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).nav.studio}</h1>
-      <p class="text-muted-foreground text-sm">${t.lead}</p>
-    </div>
-    ${
-      empty
-        ? html`<div class="grid justify-items-center gap-1 py-8 text-center" data-studio-empty>
-            <p class="font-semibold">${t.first}</p>
-            <p class="text-muted-foreground text-sm">${t.firstLead}</p>
-            <div class="mt-3">${createLink(locale, 'tracks', true)}</div>
-          </div>`
-        : html`${attentionSection(locale, tracks, rowsOf)}
-          ${recentSection(locale, {
-            kind: 'tracks',
-            total: tracks.total,
-            totalLabel: pageText(locale).trackTotal(tracks.total),
-            rows: rowsOf(tracks.recent),
-          })}
-          ${recentSection(locale, {
-            kind: 'packages',
-            total: packages.total,
-            totalLabel: browseText(locale).packageTotal(packages.total, false),
-            rows: packages.recent.map((pkg) => myPackageRow(locale, pkg, issuer, id)),
-          })}
-          ${
-            input.showCoursesAndTables
-              ? html`${recentSection(locale, {
-                  kind: 'courses',
-                  total: courses.length,
-                  totalLabel: t.total(courses.length),
-                  rows: latest(courses).map((course) => myCourseRow(locale, course, issuer, id)),
-                })}
-                ${recentSection(locale, {
-                  kind: 'tables',
-                  total: tables.length,
-                  totalLabel: t.total(tables.length),
-                  rows: latest(tables).map((table) => myTableRow(locale, table, issuer, id)),
-                })}`
-              : nothing
-          }`
-    }`;
+  return html`${
+    input.moderated === undefined
+      ? html`<div class="grid gap-2" data-studio>
+          <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).nav.studio}</h1>
+          <p class="text-muted-foreground text-sm">${t.lead}</p>
+        </div>`
+      : nothing
+  }
+  ${
+    empty && input.moderated === undefined
+      ? html`<div class="grid justify-items-center gap-1 py-8 text-center" data-studio-empty>
+          <p class="font-semibold">${t.first}</p>
+          <p class="text-muted-foreground text-sm">${t.firstLead}</p>
+          <div class="mt-3">${createLink(locale, 'tracks', true)}</div>
+        </div>`
+      : html`${attentionSection(locale, tracks, rowsOf, links)}
+        ${recentSection(locale, {
+          kind: 'tracks',
+          moderated: input.moderated,
+          total: tracks.total,
+          totalLabel: pageText(locale).trackTotal(tracks.total),
+          rows: rowsOf(tracks.recent),
+        })}
+        ${recentSection(locale, {
+          kind: 'packages',
+          moderated: input.moderated,
+          total: packages.total,
+          totalLabel: browseText(locale).packageTotal(packages.total, false),
+          rows: packages.recent.map((pkg) => myPackageRow(locale, pkg, issuer, id, links)),
+        })}
+        ${
+          input.showCoursesAndTables
+            ? html`${recentSection(locale, {
+                kind: 'courses',
+                moderated: input.moderated,
+                total: courses.length,
+                totalLabel: t.total(courses.length),
+                rows: latest(courses).map((course) => myCourseRow(locale, course, issuer, id, links)),
+              })}
+              ${recentSection(locale, {
+                kind: 'tables',
+                moderated: input.moderated,
+                total: tables.length,
+                totalLabel: t.total(tables.length),
+                rows: latest(tables).map((table) => myTableRow(locale, table, issuer, id, links)),
+              })}`
+            : nothing
+        }`
+  }`;
 }

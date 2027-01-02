@@ -48,8 +48,9 @@ const PAGE_LABELS = {
 } as const;
 type PagedPath = keyof typeof PAGE_LABELS;
 
-/** The buttons that move between a list's pages, and where this one is; nothing for a list of one page. */
-export function listPagination(t: BrowseText, input: PagedList, path: PagedPath) {
+/** The buttons that move between a list's pages, and where this one is; nothing for a list of one page. `href` is the list's own
+ * path where it differs from `path`, which names it. */
+export function listPagination(t: BrowseText, input: PagedList, path: PagedPath, href: string = path) {
   if (input.pages <= 1 && !input.paged) return nothing;
   const button = (
     label: string,
@@ -68,7 +69,7 @@ export function listPagination(t: BrowseText, input: PagedList, path: PagedPath)
           class="btn"
           data-size="sm"
           data-variant="outline"
-          href=${listHref(path, input.q, cursor, input.more)}
+          href=${listHref(href, input.q, cursor, input.more)}
           rel=${next ? 'next' : first ? 'first' : 'prev'}
           >${content}</a
         >`;

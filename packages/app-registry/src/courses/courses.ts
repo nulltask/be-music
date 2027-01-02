@@ -6,7 +6,7 @@ import { toStatement } from '../d1.ts';
 import { runChange } from '../db/change.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import { COURSE_KINDS, COURSE_VISIBILITIES, type CourseKindName, type CourseState } from '../db/schema.ts';
-import { publisherAllows, requirePublisher } from '../drafts/access.ts';
+import { publisherAllows, readerSub, readsStudioOf, requirePublisher, type StudioReader } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { searchableSlug, teamSlugSchema } from '../publishers/teams.ts';
 import { DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
@@ -461,16 +461,13 @@ export async function changeCourseVisibility(
  * The Courses of the Publishers the actor belongs to, newest first, for the author pages; only those of `publisherId`
  * when given.
  */
-export async function listMyCourses(c: AppContext, actor: Actor, publisherId?: string): Promise<CourseView[]> {
+export async function listMyCourses(c: AppContext, reader: StudioReader, publisherId?: string): Promise<CourseView[]> {
   const rows = await c.env.DB.prepare(
-    `${COURSE_SELECT} where p.status = 'active' and (
-       exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
-       or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id
-         and m.account_sub = ?1))
+    `${COURSE_SELECT} where p.status = 'active' and ${readsStudioOf('c.owner_publisher_id', '?1', '?2')}
        and (?2 is null or c.owner_publisher_id = ?2)
      order by c.created_at desc, c.id desc limit 200`,
   )
-    .bind(actor.sub, publisherId ?? null)
+    .bind(readerSub(reader), publisherId ?? null)
     .all<CourseRow>();
   return rows.results.map(courseView);
 }

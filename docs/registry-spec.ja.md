@@ -1383,7 +1383,7 @@ flowchart TD
 
 ## 10. セキュリティ・権利・モデレーション
 
-- ロールは §3.4 のアーティスト所有者、チーム owner/admin/editor、サービスのモデレーター（`MODERATOR_SUBS`）に従う。公開・停止・編集権限は既存認可と統合し、IDORを防止。管理者の特権操作には監査を残す。モデレーター用のページと API は、サインインの有無にかかわらず、モデレーター以外には存在しないルートと同じ 404 を返す。
+- ロールは §3.4 のアーティスト所有者、チーム owner/admin/editor、サービスのモデレーター（`MODERATOR_SUBS`）に従う。公開・停止・編集権限は既存認可と統合し、IDORを防止。管理者の特権操作には監査を残す。モデレーター用のページと API は、サインインの有無にかかわらず、モデレーター以外には存在しないルートと同じ 404 を返す。モデレーターは `/admin/studio` から、有効な Publisher の Studio を閲覧できる。対象は楽曲、パッケージ、コース、難易度表で、下書きと非公開の作品を含み、登録ごとに権利の申告、スキャン結果、ファイル一覧、プレビューも見られる。これらのページからは何も変更できず、作者用のページと API は、メンバーでないモデレーターをこれまでどおり拒否する。
 - ZIP Slip、symlink/hardlink、ZIP bomb、重複パス、巨大メタデータ、整数overflow、破損ファイルを拒否。アーカイブはブラウザが展開し、Registryはアップロードされたすべてのファイルとパスを検査する。素材のデコードは隔離Container、非root、timeout、CPU/メモリ/ディスク制限付き。FFmpegはshell文字列連結ではなく引数配列で起動、ネットワークプロトコル・外部プレイリストを制限する。FFmpeg は GPL のコンポーネント（libx264 等）を含めてビルドしてよい。nonfree（再配布できないもの。`--enable-nonfree` が必要な libfdk-aac 等）は含めない。FFmpeg はサーバで実行するだけでバイナリを配布しないが、Container image を公開レジストリで配布する場合は GPL に従い対応するソースを入手できるようにする。リポジトリの Dockerfile はビルド手順であり、GPL のバイナリを含めない。Dockerfile は使うビルド済みバイナリ（リリース名、バージョン、種類）を指定し、アーカイブを固定した SHA-256 と照合する。変換ごとに、使ったビルドを manifest の `toolchain` に記録する。これでビルドを特定できるため、`./configure` の引数は別に記録しない。引数は `ffmpeg -version` で確認できる。
 - Registry は任意外部URLをサーバで取得しない。Player の既存 `/__url-load-proxy` は対象外（§6.4）。Registry に将来proxyを実装する場合はSSRF対策、DNS再解決、redirect先再検査、内部/予約IP拒否、サイズ・時間制限が必須。
 - README、title、artist、画像・メディアは信頼しない。MarkdownをsanitizeしHTML/scriptを禁止。SVG/HTMLを生の公開インライン資産として配信しない。`X-Content-Type-Options: nosniff` と適切なCSPを設定。ユーザー素材はサブドメイン `usercontent.be-music.app`（`USER_CONTENT_ORIGIN`）に置く。[サービスと環境](./services.ja.md) §4 は別の登録ドメインを求めていたため、[ADR 0048](./adr/0048-user-content-subdomain.ja.md) で次の条件に改める。

@@ -3,6 +3,7 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import { actionIcon } from './action-icon.ts';
 import { entityIcon, type EntityKind } from './entity-icon.ts';
 import { formatRecent } from './format.ts';
+import { CREATE_ITEMS, moderatedStudioPath } from './layout.ts';
 import { packageText } from './package-text.ts';
 import { publisherLabel } from './publisher-label.ts';
 
@@ -12,6 +13,40 @@ export interface OwnWork {
   visibility: 'public' | 'unlisted' | 'private';
   state: 'draft' | 'published' | 'yanked';
   updatedAt: string;
+}
+
+/** Where Studio's rows and lists lead: none for a work with no page the reader may open. */
+export interface StudioLinks {
+  list: (kind: (typeof CREATE_ITEMS)[number][0]) => string;
+  draft: (id: string) => string;
+  package: (id: string) => string;
+  course: (course: LinkedWork) => string | undefined;
+  table: (table: LinkedWork) => string | undefined;
+}
+
+type LinkedWork = Pick<OwnWork, 'visibility' | 'state'> & { id: string; slug: string };
+
+/** The author's own pages. */
+export const AUTHOR_LINKS: StudioLinks = {
+  list: (kind) => CREATE_ITEMS.find(([name]) => name === kind)![1],
+  draft: (id) => `/drafts/${id}`,
+  package: (id) => `/packages/${id}/edit`,
+  course: ({ id }) => `/courses/${id}/edit`,
+  table: ({ id }) => `/tables/${id}/edit`,
+};
+
+/** A moderator's read-only pages of Publisher `publisherId`; a Course or a table opens its public page, if any. */
+export function moderatorLinks(publisherId: string): StudioLinks {
+  const base = moderatedStudioPath(publisherId);
+  const publicPage = (path: string, work: LinkedWork) =>
+    work.state === 'published' && work.visibility !== 'private' ? `${path}/${work.slug}` : undefined;
+  return {
+    list: (kind) => `${base}/${kind}`,
+    draft: (id) => `${base}/drafts/${id}`,
+    package: (id) => `${base}/packages/${id}`,
+    course: (course) => publicPage('/courses', course),
+    table: (table) => publicPage('/difficulty-tables', table),
+  };
 }
 
 /**

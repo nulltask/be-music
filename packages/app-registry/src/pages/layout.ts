@@ -95,6 +95,12 @@ export const MANIFEST_PATH = '/manifest.webmanifest';
 /** The moderators' page, a 404 for anyone else. */
 export const ADMIN_PATH = '/admin';
 
+/** Where a moderator looks a Publisher up to read its Studio. */
+export const ADMIN_STUDIO_PATH = `${ADMIN_PATH}/studio`;
+
+/** A Publisher's Studio as a moderator reads it. */
+export const moderatedStudioPath = (publisherId: string) => `${ADMIN_STUDIO_PATH}/${publisherId}`;
+
 /** The sections of the public pages' navigation, in order, with the path each one starts at. */
 export const SECTIONS = [
   ['tracks', '/tracks'],
