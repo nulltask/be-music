@@ -1,0 +1,79 @@
+/* What a page shows while it waits for a server (activity.ts). Plain CSS, so Play, the Scoreboard and this package's
+   theme can each import it. */
+@layer components {
+  .be-music-activity {
+    position: fixed;
+    inset: 0 0 auto;
+    inline-size: 100%;
+    max-inline-size: none;
+    block-size: 3px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: color-mix(in oklab, var(--foreground, currentColor) 15%, transparent);
+    pointer-events: none;
+  }
+  .be-music-activity::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inline-size: 40%;
+    background: var(--foreground, currentColor);
+    animation: be-music-activity-slide 1.2s ease-in-out infinite;
+  }
+
+  /* The button keeps its size and its accessible name; only its content gives way to the spinner. */
+  .btn[data-pending] {
+    position: relative;
+    color: transparent;
+    transition: none;
+  }
+  .btn[data-pending] > * {
+    visibility: hidden;
+  }
+  .btn[data-pending]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: auto;
+    border: 2px solid var(--foreground);
+    border-block-start-color: transparent;
+    border-radius: 50%;
+    opacity: 1;
+    translate: none;
+    background: none;
+    animation: be-music-activity-turn 750ms linear infinite;
+  }
+  .btn[data-pending]:not([data-variant])::after {
+    border-color: var(--primary-foreground);
+    border-block-start-color: transparent;
+  }
+
+  @keyframes be-music-activity-slide {
+    from {
+      inset-inline-start: -40%;
+    }
+    to {
+      inset-inline-start: 100%;
+    }
+  }
+  @keyframes be-music-activity-turn {
+    to {
+      rotate: 1turn;
+    }
+  }
+
+  /* A still bar and ring for viewers who ask for less motion. */
+  @media (prefers-reduced-motion: reduce) {
+    .be-music-activity::before {
+      inline-size: 100%;
+      animation: none;
+    }
+    .btn[data-pending]::after {
+      animation: none;
+    }
+  }
+}

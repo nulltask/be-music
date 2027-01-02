@@ -8,6 +8,7 @@
 /* Only the Basecoat components the pages use: scripts/build-css.ts writes this file. */
 @import './basecoat.generated.css';
 @import './skeleton.css';
+@import './activity.css';
 @import './tooltip.css';
 @import './link.css';
 @import './disclosure.css';
