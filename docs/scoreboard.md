@@ -48,7 +48,7 @@ See [Services](./services.md) for the architecture and authentication data flow.
 The official deployment uses **Workers Paid**. Self-hosted installations must still check the limits of their chosen plan and runtime.
 
 - **Re-simulation** remains inline. Measure gunzip, `parseReplay` and `rejudgeReplay` under the three rulesets on the regression corpus when changing verification behavior. A play that ends where its gauge empties costs the most: for each ruleset but the played one, `rejudgeReplay` simulates the played ruleset again to find that point.
-- **Share cards are currently drawn in the browser** and uploaded to R2 (section 11). This describes the current implementation, not a requirement imposed by the official plan.
+- **The share cards of plays and course runs are currently drawn in the browser** and uploaded to R2 (section 11). This describes the current implementation, not a requirement imposed by the official plan.
 
 ## 3. Authentication and accounts
 
@@ -617,6 +617,8 @@ Cards show title, artist, level, lamp, score, judgments, rank, ruleset, player a
 
 Client-generated images are not used for score verification. Course runs also have browser-generated cards (`client/course-card.ts`), uploaded through `PUT /api/v0/course-scores/{id}/card` and served at `/course-scores/{id}/card`. The right panel lists stage titles, score rates and clear/fail/unreached states instead of a playfield. It has five rows: a course with more stages shows four, and the fifth row says how many more there are. The heading shows course kind, stages reached and trophy.
 
+The pages of charts, courses, players, chartsets and events have cards too, at the page's path with `/card` after it. The Worker draws them when a link preview asks (`src/pages/link-cards.ts`, [ADR 0082](./adr/0082-link-preview-cards.md)). A player's card shows their avatar, and an event's the avatar of who runs it. A chart's card, and the card of its chartset, show the `#STAGEFILE` and `#BANNER` when the Registry publishes the chart. A chart that is not listed has no player count.
+
 ## 12. Moderation
 
 Owners can hide their scores and course runs. Signed-in viewers can report another player's visible score or course run, or the player, once each, with a reason of up to 500 characters.
@@ -635,6 +637,7 @@ Set the Scoreboard secret `MODERATOR_SUBS` to comma-separated Accounts subject I
 - Moderators can open what moderation hid, its public replay included, but neither what a player hid themselves nor a private replay.
 - A hidden profile keeps its contents in `profile.withheld`, and changes from Accounts go there. A play hidden by a suspension is marked `withheld`. Both put the effect into the columns every query already reads, so a new query needs no check of its own.
 - A guest's suspension moves to the account the guest is merged into. A suspended player can still start over with a new account.
+- The web player tells a suspended player why a play was not submitted. It keeps the play for up to 30 days and submits it if the suspension is lifted.
 
 Input anomaly detection remains unimplemented.
 

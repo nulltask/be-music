@@ -38,6 +38,7 @@ test('Discover filters by configured level and lists event and year folders with
   expect((await open('Your Level')).cursor?.bar?.title).toBe(SECOND.title);
   expect((await open('Registry publication year', '2026')).cursor?.bar?.title).toBe(FIRST.title);
   expect((await open('By title', 'M')).cursor?.bar?.kind).toBe('chart');
+  expect((await open('Year made', '2008')).cursor?.bar?.title).toBe(FIRST.title);
   await open('Events', PACKAGE_NAME);
   await player.waitFor((state) => state.cursor?.bar?.title === FIRST.title, 'event package');
   expect(registry.fileReads()).toBe(0);

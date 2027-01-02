@@ -1,6 +1,7 @@
 import {
   bindingFingerprints,
   type RegistryChartEntry,
+  type RegistryChartPictures,
   type RegistryChartTrack,
   type RegistryCourseLink,
   type RegistryPublishedTable,
@@ -13,6 +14,7 @@ import {
   type ListedRow,
 } from '../catalogs/build.ts';
 import type { Env } from '../env.ts';
+import { releasePictures } from '../releases/release-pictures.ts';
 import { issuerOf } from '../prepare/run.ts';
 import type { Cell, Row } from '../db/rows.ts';
 
@@ -102,6 +104,27 @@ export async function chartEntries(
     if (entry.charts?.length === 1) found[row.chart_fingerprint] = { issuer, entry };
   }
   return found;
+}
+
+/**
+ * The pictures the newest public Release that delivers a chart shows for it, for the chart's card on the Scoreboard.
+ * None for a chart the Registry does not list.
+ */
+export async function chartPictures(
+  env: Pick<Env, 'DB' | 'ARTIFACTS'>,
+  fingerprint: unknown,
+): Promise<RegistryChartPictures> {
+  const [asked] = bindingFingerprints([fingerprint]);
+  if (asked === undefined) return {};
+  const release = await env.DB.prepare(
+    `select r.id from chart_revisions cr join release_charts rc on rc.chart_revision_id = cr.id
+       join releases r on r.id = rc.release_id join distributions d on d.id = r.distribution_id
+       join tracks t on t.id = d.track_id join publishers p on p.id = d.publisher_id
+     where cr.chart_fingerprint = ? and ${LISTED_RELEASE} order by r.published_at desc, r.id desc limit 1`,
+  )
+    .bind(asked)
+    .first<Row<'releases', 'id'>>();
+  return release === null ? {} : releasePictures(env, release.id, asked);
 }
 
 /** The published, public Courses of active Publishers whose current revision has the course fingerprint. */

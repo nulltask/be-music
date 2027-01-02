@@ -4,6 +4,7 @@ import { summarizeCharts, type ChartSummary } from './chart-summary.ts';
 import { searchTextCondition, searchTotal } from './search-text.ts';
 import * as v from 'valibot';
 import { DELIVERED_CHART, LISTED_RELEASE } from '../catalogs/build.ts';
+import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import type { AppContext } from '../context.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import type { PublisherKind } from '../db/schema.ts';
@@ -493,6 +494,63 @@ export function metadataLabel(value: unknown): string | null {
   return null;
 }
 
+/** The span of the tempos charts give, such as `150` or `75–150`; `null` when none gives one. */
+function tempoLabel(charts: readonly Record<string, unknown>[]): string | null {
+  const tempos = charts
+    .flatMap(({ bpm }) => {
+      if (typeof bpm !== 'object' || bpm === null) return [bpm];
+      const { min, max } = bpm as { min?: unknown; max?: unknown };
+      return [min, max];
+    })
+    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0);
+  return tempos.length === 0 ? null : metadataLabel({ min: Math.min(...tempos), max: Math.max(...tempos) });
+}
+
+/** What the picture of a link to a track or one of its Releases says. */
+export interface TrackFigures {
+  title: string;
+  artist: string;
+  genre: string | null;
+  publisher: { name: string };
+  summary: ChartSummary | undefined;
+  bpm: string | null;
+}
+
+/**
+ * A Release whose link works, as Be-Music Play opens one (`?release=`): public or unlisted, and neither taken down nor
+ * held; 404 otherwise.
+ */
+export async function loadSharedRelease(c: AppContext, releaseId: string): Promise<TrackFigures> {
+  const rows = await c.env.DB.prepare(
+    `select t.title, t.artist, t.genre, p.display_name as publisher_name, cr.metadata_json
+     from releases r join distributions d on d.id = r.distribution_id join tracks t on t.id = d.track_id
+       join publishers p on p.id = d.publisher_id left join release_charts rc on rc.release_id = r.id
+       left join chart_revisions cr on cr.id = rc.chart_revision_id
+     where r.id = ? and r.state = 'published' and r.held_at is null and r.visibility <> 'private'
+       and p.status = 'active' and ${addOnSourceAvailable('r')}`,
+  )
+    .bind(releaseId)
+    .all<
+      Row<'tracks', 'title' | 'artist' | 'genre'> & {
+        publisher_name: Cell<'publishers', 'display_name'>;
+        metadata_json: Cell<'chart_revisions', 'metadata_json'> | null;
+      }
+    >();
+  const [first] = rows.results;
+  if (first === undefined) throw notFound('The release');
+  const charts = rows.results.flatMap((row) =>
+    row.metadata_json === null ? [] : [JSON.parse(row.metadata_json) as Record<string, unknown>],
+  );
+  return {
+    title: first.title,
+    artist: first.artist,
+    genre: first.genre,
+    publisher: { name: first.publisher_name },
+    summary: summarizeCharts(charts),
+    bpm: tempoLabel(charts),
+  };
+}
+
 /** A public track with its charts (section 3.5); 404 when nothing of it is listed or its Publisher is suspended. */
 export async function loadPublicTrack(c: AppContext, trackId: string): Promise<PublicTrack> {
   const rows = await c.env.DB.prepare(
@@ -525,18 +583,11 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
   const archiveOf = (releaseId: string) => archives.get(releaseId) ?? {};
   const chartsOf = (releaseId: string) => {
     const sources: Record<string, unknown>[] = [];
-    const tempos: number[] = [];
     const entries: TrackChart[] = charts.results
       .filter((chart) => chart.release_id === releaseId)
       .map((chart) => {
         const metadata = JSON.parse(chart.metadata_json) as Record<string, unknown>;
         sources.push(metadata);
-        const bpm = metadata.bpm;
-        const range =
-          typeof bpm === 'object' && bpm !== null ? (bpm as { min?: unknown; max?: unknown }) : { min: bpm, max: bpm };
-        for (const value of [range.min, range.max]) {
-          if (typeof value === 'number' && Number.isFinite(value) && value > 0) tempos.push(value);
-        }
         return {
           chartId: chart.chart_id,
           md5: chart.md5,
@@ -555,7 +606,7 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
     return {
       charts: entries,
       summary: summarizeCharts(sources),
-      bpm: tempos.length ? metadataLabel({ min: Math.min(...tempos), max: Math.max(...tempos) }) : null,
+      bpm: tempoLabel(sources),
     };
   };
   return {

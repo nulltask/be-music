@@ -28,8 +28,11 @@ type Fetch = typeof fetch;
 export interface OfferedEntry {
   issuer: string;
   entry: CatalogEntry;
+  /** The year it was published on the Registry. */
   publicationYear?: number;
   genre?: string;
+  /** The year its chart files last changed, which is when the work was made; unset where the Registry does not know. */
+  productionYear?: number;
 }
 
 /** Public trials stay separate from subscriptions even when several views share a row. */
@@ -146,12 +149,16 @@ export function packagesPage(body: unknown, pageURL: string): ListPage<OfferedPa
   return { items, ...pagePosition(page) };
 }
 
+const validYear = (year: unknown): number | undefined =>
+  typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999 ? year : undefined;
+
 /** A `GET /v0/discover/new` page, validated, with its URLs resolved against `pageURL`. */
 export function newestPage(body: unknown, pageURL: string): ListPage<OfferedEntry> {
   const page = body as {
     issuer?: unknown;
     publicationYears?: Record<string, unknown>;
     genres?: Record<string, unknown>;
+    filesModifiedYears?: Record<string, unknown>;
     entries?: unknown;
     snapshotId?: unknown;
     nextCursor?: unknown;
@@ -161,14 +168,14 @@ export function newestPage(body: unknown, pageURL: string): ListPage<OfferedEntr
   const result = validateCatalogEntries(page.entries);
   if (!result.ok) throw new Error(`The newest releases are invalid: ${result.issues[0]?.message ?? 'invalid'}`);
   const items = result.entries.map((entry) => {
-    const year = page.publicationYears?.[entry.releaseId];
+    const publicationYear = validYear(page.publicationYears?.[entry.releaseId]);
+    const productionYear = validYear(page.filesModifiedYears?.[entry.releaseId]);
     const genre = page.genres?.[entry.releaseId];
     return {
       issuer,
       entry: absoluteCatalogEntry(entry, pageURL),
-      ...(typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999
-        ? { publicationYear: year }
-        : {}),
+      ...(publicationYear === undefined ? {} : { publicationYear }),
+      ...(productionYear === undefined ? {} : { productionYear }),
       ...(typeof genre === 'string' && genre.trim() !== '' ? { genre } : {}),
     };
   });
@@ -212,9 +219,36 @@ function validRange(value: unknown): value is LevelRange {
   return Array.isArray(value) && value.length === 2 && value.every(Number.isFinite) && value[0] <= value[1];
 }
 
+/** `charts` in a folder a year, newest first, those of no known year last. */
+function yearFolder(
+  label: string,
+  charts: readonly LibraryChart[],
+  yearOf: (chart: LibraryChart) => number | undefined,
+): LibraryFolder {
+  const groups = new Map<number, LibraryChart[]>();
+  for (const chart of charts) {
+    const year = yearOf(chart) ?? 0;
+    const group = groups.get(year) ?? [];
+    group.push(chart);
+    groups.set(year, group);
+  }
+  return {
+    label,
+    charts: [],
+    ordered: true,
+    folders: [...groups]
+      .sort(([a], [b]) => b - a)
+      .map(([year, charts]) => ({
+        label: year ? String(year) : playerText().selectCategories.unknownYear,
+        charts,
+        ordered: true,
+      })),
+  };
+}
+
 /**
  * The views of the newest releases read so far: by level (or the player's range), title, artist, genre and BPM as the
- * library is grouped, the event Packages, and by publication year. While a view or a group in it is open, the pages
+ * library is grouped, the event Packages, and by the years of publication and making. While a view or a group in it is open, the pages
  * left are read (`more`, `LibraryFolder.readWhole`), so that no group lacks a release the Registry lists.
  */
 function discoveryFolders(
@@ -226,19 +260,17 @@ function discoveryFolders(
 ): LibraryFolder[] {
   const labels = playerText().selectCategories;
   const folders: LibraryFolder[] = [];
-  const years = new Map<string, number>();
-  const genres = new Map<string, string>();
+  const offers = new Map<string, OfferedEntry>();
   const readOn = (view: LibraryFolder): LibraryFolder => ({
     ...view,
     ...more,
     ...(view.folders ? { folders: view.folders.map((group) => ({ ...group, ...more })) } : {}),
   });
 
-  for (const { issuer, entry, publicationYear, genre } of releases) {
+  for (const release of releases) {
+    const { issuer, entry } = release;
     for (const chart of entry.charts ?? []) {
-      const id = registryChartRowId(issuer, entry.releaseId, chart.chartId);
-      if (publicationYear !== undefined) years.set(id, publicationYear);
-      if (genre !== undefined) genres.set(id, genre);
+      offers.set(registryChartRowId(issuer, entry.releaseId, chart.chartId), release);
     }
   }
   if (range) {
@@ -270,25 +302,12 @@ function discoveryFolders(
     );
   }
   if (charts.length)
-    folders.push(...chartGroupFolders(charts, labels, ({ id, genre }) => genres.get(id) ?? genre).map(readOn));
+    folders.push(...chartGroupFolders(charts, labels, ({ id, genre }) => offers.get(id)?.genre ?? genre).map(readOn));
   if (events.length) folders.push({ label: labels.events, charts: [], folders: events });
-  const groups = new Map<number, LibraryChart[]>();
-  for (const chart of charts) {
-    const year = years.get(chart.id) ?? 0;
-    const group = groups.get(year) ?? [];
-    group.push(chart);
-    groups.set(year, group);
-  }
-  if (groups.size)
+  if (charts.length)
     folders.push(
-      readOn({
-        label: labels.byYear,
-        charts: [],
-        ordered: true,
-        folders: [...groups]
-          .sort(([a], [b]) => b - a)
-          .map(([year, charts]) => ({ label: year ? String(year) : labels.unknownYear, charts, ordered: true })),
-      }),
+      readOn(yearFolder(labels.byYear, charts, ({ id }) => offers.get(id)?.publicationYear)),
+      readOn(yearFolder(labels.byProductionYear, charts, ({ id }) => offers.get(id)?.productionYear)),
     );
   return folders;
 }

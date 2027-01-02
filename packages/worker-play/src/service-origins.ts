@@ -15,13 +15,17 @@ export interface ServiceOriginBindings {
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' };
 
-function originOf(value: string): string | undefined {
+/** The origin of a URL, or `undefined` for anything else. */
+export function originOf(value: string): string | undefined {
   try {
     return new URL(value).origin;
   } catch {
     return undefined;
   }
 }
+
+/** `value` as the text of a quoted attribute. */
+export const escapeAttribute = (value: string): string => value.replace(/[&"<>]/g, (c) => ESCAPES[c] ?? c);
 
 /**
  * The `<meta>` element that tells the player page its sibling services (`@be-music/app-play/service-origins`). The
@@ -35,5 +39,5 @@ export function serviceOriginsMetaHTML(env: ServiceOriginBindings): string {
     scoreboard: originOf(env.API_AUDIENCE),
     ...(env.REGISTRY_ORIGIN === undefined ? {} : { registry: originOf(env.REGISTRY_ORIGIN) }),
   });
-  return `<meta name="${SERVICE_ORIGINS_META_NAME}" content="${content.replace(/[&"<>]/g, (c) => ESCAPES[c] ?? c)}">`;
+  return `<meta name="${SERVICE_ORIGINS_META_NAME}" content="${escapeAttribute(content)}">`;
 }

@@ -28,6 +28,7 @@ import {
   soundFontBucketKey,
   SOUND_FONT_PREFIX,
 } from './bucket-files.ts';
+import { linkPreviewMetaHTML } from './link-preview.ts';
 import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
 import { isScoreboardPath, librarySessionError } from './scoreboard-paths.ts';
@@ -106,11 +107,14 @@ async function withEnvironmentTitle(pathname: string, response: Response, env: E
 
 /**
  * `response` with the sibling services' origins in its `<head>` when it is a page (`service-origins.ts`), so the
- * player links the Scoreboard and the Dashboard this deployment configures.
+ * player links the Scoreboard and the Dashboard this deployment configures, and with what link previews show
+ * (`link-preview.ts`).
  */
-function withServiceOrigins(response: Response, env: Env): Response {
+function withServiceOrigins(request: Request, response: Response, env: Env): Response {
   if (!response.ok || response.headers.get('content-type')?.startsWith('text/html') !== true) return response;
-  const meta = serviceOriginsMetaHTML(env);
+  // The embed is shown inside other pages, and nobody shares its address.
+  const preview = new URL(request.url).pathname.startsWith('/embed/') ? '' : linkPreviewMetaHTML(request.url, env);
+  const meta = serviceOriginsMetaHTML(env) + preview;
   return new HTMLRewriter()
     .on('head', {
       element(element) {
@@ -192,7 +196,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   // service worker and the web app manifest get their own headers (`pwa-assets.ts`), and the page and the manifest the
   // title of this deployment (`@be-music/app-play/app-title`).
   const asset = await withEnvironmentTitle(pathname, await serveStaticFile(request, env.ASSETS), env);
-  return withPWAAssetHeaders(pathname, withServiceOrigins(asset, env));
+  return withPWAAssetHeaders(pathname, withServiceOrigins(request, asset, env));
 }
 
 export default {

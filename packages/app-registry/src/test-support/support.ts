@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { LinkCard, LinkCardPictures } from '@be-music/service-link-preview';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { createApp } from '../app.ts';
 import type { AccountProfile, Actor } from '../context.ts';
@@ -53,6 +54,8 @@ export function createTestRegistry(env: Env, options: { now?: () => number } = {
     videoProbes: [] as { inputExtension: string; input: string }[],
     /** The charts the Container analyzed, by path. */
     largeCharts: [] as string[],
+    /** Every link-preview picture drawn. */
+    cards: [] as { card: LinkCard; pictures: LinkCardPictures }[],
   };
   const app = createApp({
     // A second a call, so every time read is later than the last; a measurement passes the real clock.
@@ -124,6 +127,11 @@ export function createTestRegistry(env: Env, options: { now?: () => number } = {
     // Work after the response waits for `runBackground`, so a test sees the state before it and then after it.
     runInBackground: (_c, task) => {
       state.background.push(task);
+    },
+    // Stands in for the drawing, which the card package tests: what a card shows is what a page's test reads.
+    drawLinkCard: async (card, pictures = {}) => {
+      state.cards.push({ card, pictures });
+      return Uint8Array.of(0x89, 0x50, 0x4e, 0x47);
     },
     fetchProfile: async (_env, sub) => {
       const profile = profiles.get(sub);

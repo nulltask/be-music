@@ -1,6 +1,7 @@
 import type {
   ChartHash,
   RegistryChartEntry,
+  RegistryChartPictures,
   RegistryChartStatsPage,
   RegistryChartTrack,
   RegistryCourseLink,
@@ -14,6 +15,7 @@ import type { Env } from '../env.ts';
 import { catalogStatsPage } from './chart-stats.ts';
 import {
   chartEntries,
+  chartPictures,
   chartTracks,
   coursesByFingerprint,
   publishedTables,
@@ -60,6 +62,10 @@ export class RegistryLibrary extends WorkerEntrypoint<Env> implements RegistryLi
 
   async chartEntries(fingerprints: string[]): Promise<Record<string, RegistryChartEntry>> {
     return chartEntries(this.context(), fingerprints);
+  }
+
+  async chartPictures(fingerprint: string): Promise<RegistryChartPictures> {
+    return chartPictures(this.env, fingerprint);
   }
 
   async chartFiles(hashes: ChartHash[]): Promise<Record<string, string[]>> {
