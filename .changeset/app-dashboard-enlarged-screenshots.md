@@ -1,5 +1,7 @@
 ---
-'@be-music/app-dashboard': patch
+'@be-music/app-dashboard': minor
 ---
 
-The enlarged screenshots on the top page stand on a darker backdrop without a border or rounded corners, and close with a plain white cross. Buttons at their sides and the left and right arrow keys move between the screenshots of the same service. The icon on a small screenshot appears only on hover or keyboard focus.
+Browse enlarged screenshots of the same service with the side buttons or arrow keys. Screenshots open against a darker backdrop with a white close button. Thumbnail icons appear on hover or keyboard focus.
+
+Account settings start with the avatar, handle and display name. Profile links to Scoreboard and Registry settings, and “Open with this account” uses the Dashboard’s service cards. A progress bar shows page loads and buttons show a spinner during actions.
