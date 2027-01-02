@@ -223,6 +223,7 @@ export async function mockRegistry(
               issuer: REGISTRY,
               entries: [catalogEntry],
               publicationYears: { [RELEASE_ID]: 2026 },
+              filesModifiedYears: { [RELEASE_ID]: 2008 },
             },
             '/v0/discover/packages': { items: [{ ...offeredPackage, event: true }] },
           }
