@@ -1,7 +1,7 @@
 import { afterCursor, orderTerms, TRACK_SORTS, trackOrder } from '../browse/track-sort.ts';
 import { filesModifiedAtOf } from './files-modified.ts';
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
-import { searchTextCondition } from '../browse/search-text.ts';
+import { trackSearchCondition } from '../browse/search-text.ts';
 import type { BlobDescriptor } from '@be-music/registry-schema';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { LISTED_RELEASE, listedRelease } from '../catalogs/build.ts';
@@ -16,7 +16,7 @@ import { ARCHIVE_ALLOWED } from './archive-rights.ts';
 import { etagMatches, PUBLIC_MAX_AGE_SECONDS } from './delivery.ts';
 import { releaseManifestKey } from './manifest-path.ts';
 import { contentOriginOf, releaseManifestURL, releaseView } from './publish.ts';
-import { releaseContentPath, trackSearchText } from './stamp.ts';
+import { releaseContentPath } from './stamp.ts';
 
 async function sourceAvailable(c: AppContext, releaseId: string): Promise<boolean> {
   return (
@@ -308,11 +308,10 @@ export async function searchTracks(c: AppContext, query: Readonly<Record<string,
     'not exists (select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null)',
   ];
   const params: (string | number)[] = [];
-  const normalized = q === undefined ? '' : trackSearchText({ title: q, artist: '' });
-  if (normalized !== '') {
-    const search = searchTextCondition('t', 'tracks_search', normalized);
+  const search = q === undefined ? undefined : trackSearchCondition(q);
+  if (search !== undefined) {
     conditions.push(search.sql);
-    params.push(search.param);
+    params.push(...search.params);
   }
   if (cursor !== undefined) {
     const [time, id] = cursor.split('.') as [string, string];

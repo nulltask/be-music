@@ -4,6 +4,7 @@ import type { AppContext } from '../context.ts';
 import { readerSub, readsStudioOf, type StudioReader } from './access.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import type { DraftState, ReleaseState, ReleaseVisibility } from '../db/schema.ts';
+import { searchTerms } from '../browse/search-text.ts';
 import { pageInfo, parseListCursor, type ListCursor, type PageInfo } from '../http/list-page.ts';
 import { trackSearchText } from '../releases/stamp.ts';
 
@@ -153,7 +154,7 @@ function gatherTracks(rows: readonly TrackDraftRow[]): MyTrack[] {
 }
 
 /**
- * The keys of the tracks whose row has `q` in its title, artist or genre, as JSON for `MY_TRACKS`. A draft keeps its
+ * The keys of the tracks whose title, artist, genre and subtitles hold every word of `q`, as JSON for `MY_TRACKS`. A draft keeps its
  * names in its settings, which have no search text of their own, so they are compared here as the public search does.
  */
 async function tracksNamed(
@@ -165,21 +166,31 @@ async function tracksNamed(
   const { results } = await db
     .prepare(
       `${MY_TRACKS}, named as (
-         select mine.id, mine.track_key, row_number() over (
+         select mine.id, mine.track_key, r.id as release_id, row_number() over (
            partition by mine.track_key order by r.revision desc, d.updated_at desc, d.id desc) as place
          from mine join drafts d on d.id = mine.id left join releases r on r.draft_id = mine.id
        )
        select named.track_key, json_extract(d.config_json, '$.track') as track,
-         t.title as published_title, t.artist as published_artist, t.genre as published_genre
+         t.title as published_title, t.artist as published_artist, t.genre as published_genre,
+         (select json_group_array(json_extract(cr.metadata_json, '$.subtitle'))
+          from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
+          where rc.release_id = named.release_id and json_extract(cr.metadata_json, '$.subtitle') is not null) as subtitles
        from named join drafts d on d.id = named.id
          left join distributions ds on ds.id = d.distribution_id left join main.tracks t on t.id = ds.track_id
        where named.place = 1`,
     )
     .bind(accountSub, publisherId, 1, null)
-    .all<PublishedNames & { track_key: string; track: string | null }>();
+    .all<PublishedNames & { track_key: string; track: string | null; subtitles: string }>();
+  const terms = searchTerms(q);
   const matches = results.filter((row) => {
     const names = namesOf(row.track === null ? undefined : (JSON.parse(row.track) as StoredDraftConfig['track']), row);
-    return trackSearchText({ artist: '', ...names, title: names.title ?? '' }).includes(q);
+    const text = trackSearchText({
+      artist: '',
+      ...names,
+      title: names.title ?? '',
+      subtitles: JSON.parse(row.subtitles) as string[],
+    });
+    return terms.every((term) => text.includes(term));
   });
   return JSON.stringify(matches.map((row) => row.track_key));
 }
@@ -187,7 +198,7 @@ async function tracksNamed(
 /**
  * The tracks the Account may author, one entry each whatever its revisions, the one with the newest draft first: the
  * page that `cursor` starts, or the first one. A cursor that nothing follows any more, as after the last track of the
- * last page was deleted, leads to the first page. `q` is looked for in the title, artist and genre. Tracks that were
+ * last page was deleted, leads to the first page. `q` is looked for in the title, artist, genre and the published charts' subtitles. Tracks that were
  * taken down are left out unless `takenDown` asks for them.
  */
 export async function listMyTracks(

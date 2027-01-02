@@ -1,4 +1,5 @@
 import { outboxStatement } from '../catalogs/events.ts';
+import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import type { RegistryData } from '../context.ts';
 import { trackSearchText } from './stamp.ts';
 
@@ -7,6 +8,14 @@ export interface TrackNames {
   readonly title: string;
   readonly artist: string;
   readonly genre?: string | undefined;
+  /** The subtitles of its charts, which only the search reads. */
+  readonly subtitles: readonly string[];
+}
+
+/** The names a Release's manifest gives its Track. */
+export function trackNamesOf(manifest: Pick<BMSReleaseManifestV0, 'track' | 'charts'>): TrackNames {
+  const { title, artist, genre } = manifest.track;
+  return { title, artist, genre, subtitles: manifest.charts.flatMap(({ subtitle }) => subtitle ?? []) };
 }
 
 /**

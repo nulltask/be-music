@@ -1,3 +1,4 @@
+import { resolveBMSSubartist } from '@be-music/chart-model';
 import {
   parseCourseChartFilter,
   selectCourseCharts,
@@ -63,32 +64,42 @@ export function browseSearchError(text: string): string | undefined {
 }
 
 /**
- * Whether a bar matches a lower-cased search query ({@link normalizeSearchQuery}); every bar matches an empty one. A
- * chart matches when its title, subtitle, artist, genre or file label contains the query (authors put difficulty hints
- * such as `[7K HARD]` in file names), a folder on its label, a course on its name.
+ * Whether a bar matches a lower-cased search query ({@link normalizeSearchQuery}); every bar matches an empty one. The
+ * query is split at its spaces, and a bar matches when it holds every word, in any order. A chart's words may be in
+ * different fields, so `roop colorbar` finds the title `colorbar` by the artist `roop`: its title, subtitle, artist,
+ * sub-artist, genre and file label are searched (authors put difficulty hints such as `[7K HARD]` in file names). A folder is
+ * searched on its label, a course on its name.
  */
 export function matchesSearchQuery(entry: LibraryEntry, lowerQuery: string): boolean {
   if (lowerQuery.length === 0) return true;
-  if (entry.kind === 'folder') {
-    return entry.folder.label.toLowerCase().includes(lowerQuery);
-  }
-  if (entry.kind === 'course') {
-    return entry.course.definition.name.toLowerCase().includes(lowerQuery);
-  }
-  const chart = entry.chart;
-  const haystacks: Array<string | undefined> = [
-    chart.title,
-    chart.subtitle,
-    chart.artist,
-    chart.genre,
-    chart.fileLabel,
-  ];
-  for (const value of haystacks) {
-    if (typeof value === 'string' && value.toLowerCase().includes(lowerQuery)) {
-      return true;
-    }
-  }
-  return false;
+  const text = searchedText(entry).toLowerCase();
+  return lowerQuery.split(/\s+/u).every((word) => text.includes(word));
+}
+
+/**
+ * How a text search chooses among the bars of `lists`: when one of them holds the whole query in one field, the bars
+ * that do; else those that hold its words ({@link matchesSearchQuery}). So `Fixture A` lists that title alone, not
+ * every `Fixture` with an `a` somewhere, and `roop colorbar` still finds the title by its artist.
+ */
+export function textSearchMatcher(
+  lowerQuery: string,
+  ...lists: readonly (readonly LibraryEntry[])[]
+): (entry: LibraryEntry) => boolean {
+  const byWords = (entry: LibraryEntry) => matchesSearchQuery(entry, lowerQuery);
+  if (!/\s/u.test(lowerQuery)) return byWords;
+  const byPhrase = (entry: LibraryEntry) => searchedText(entry).toLowerCase().includes(lowerQuery);
+  return lists.some((entries) => entries.some(byPhrase)) ? byPhrase : byWords;
+}
+
+/** The text a search reads of a bar. Fields are on lines of their own, so no word matches across two of them. */
+function searchedText(entry: LibraryEntry): string {
+  if (entry.kind === 'folder') return entry.folder.label;
+  if (entry.kind === 'course') return entry.course.definition.name;
+  const { title, subtitle, artist, genre, fileLabel, chart } = entry.chart;
+  // As the skins show the sub-artist: a bmson chart's list, else `#SUBARTIST` / `#MAKER`.
+  const listed = chart.bmson.info.subartists ?? [];
+  const subartists = listed.length > 0 ? listed : [resolveBMSSubartist(chart)];
+  return [title, subtitle, artist, ...subartists, genre, fileLabel].join('\n');
 }
 
 /**

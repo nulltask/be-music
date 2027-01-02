@@ -212,7 +212,7 @@ export async function loadTable(c: AppContext, actor: Actor | null, tableId: str
   return tableView(c, row);
 }
 
-/** A page of public, published tables whose slug or name contains `q`, newest first (IDs are UUID v7). */
+/** A page of public, published tables whose slug and name hold every word of `q`, newest first (IDs are UUID v7). */
 export async function searchTables(
   c: AppContext,
   query: SearchQuery & { ownerPublisherId?: string },
@@ -225,7 +225,7 @@ export async function searchTables(
   if (normalized !== '') {
     const search = searchTextCondition('t', 'difficulty_tables_search', normalized);
     conditions.push(search.sql);
-    params.push(search.param);
+    params.push(...search.params);
   }
   if (query.ownerPublisherId !== undefined) {
     conditions.push('t.owner_publisher_id = ?');

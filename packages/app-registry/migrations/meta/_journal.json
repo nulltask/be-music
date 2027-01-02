@@ -246,6 +246,13 @@
       "when": 1798880836318,
       "tag": "0034_release_files_modified",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1798901073503,
+      "tag": "0035_track_search_subtitles",
+      "breakpoints": true
     }
   ]
 }
