@@ -61,6 +61,10 @@ export const release = {
           en: 'Improved performance when submitting plays, listing events and merging accounts.',
           ja: 'プレイ記録の送信、イベント一覧の表示、アカウントの統合を高速化しました。',
         },
+        {
+          en: 'Fixed a push notification that could repeat items you had already read when a new update arrived before delivery.',
+          ja: 'プッシュ通知の送信前に読んだ内容が、その後の新着通知に含まれて再び届く問題を修正しました。',
+        },
       ],
     },
     {
@@ -72,8 +76,8 @@ export const release = {
           ja: 'ライバル通知を追加しました。ライバルにスコアを抜かれたときや、誰かにライバル登録されたときにヘッダーのベルから確認できます。',
         },
         {
-          en: 'Read notifications for 90 days and choose which ones to receive by Web Push.',
-          ja: 'ブラウザーのプッシュ通知に対応しました。受け取りたい通知の種類を選べます。通知の保存期間は90日間です。',
+          en: 'Added Web Push. Enabling it in your browser also saves the notification types you selected. Notifications remain available for 90 days.',
+          ja: 'ブラウザーのプッシュ通知に対応しました。有効にすると、その時点で選んだ通知の種類も保存されます。通知の保存期間は90日間です。',
         },
         {
           en: 'Confirm event deletion and reference score resets on the page.',
@@ -124,6 +128,10 @@ export const release = {
         {
           en: 'Clarified when rankings may reset during the public beta.',
           ja: 'パブリックベータ期間中にランキングがリセットされる場合について説明を追加しました。',
+        },
+        {
+          en: 'Fixed timing windows that were too wide when Scoreboard rejudged replays of some #DEFEXRANK charts under beatoraja rules.',
+          ja: 'リプレイをbeatorajaルールで再判定した際に、#DEFEXRANKを指定した一部の譜面で判定幅が広くなる問題を修正しました。',
         },
       ],
     },

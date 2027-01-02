@@ -57,6 +57,10 @@ export const release = {
           en: 'If a suspension prevents submission, the result screen explains why and when Play will retry.',
           ja: 'アカウントの利用停止でスコアを送信できなかった場合に、理由と再送についてリザルト画面で案内するようにしました。',
         },
+        {
+          en: 'Fixed the order of groups on the select screen as more charts loaded. New groups now appear in their sorted position, and the cursor stays on the selected item.',
+          ja: '選曲画面で譜面を追加読み込みしたときに、新しいグループが一覧の末尾に並ぶ問題を修正しました。並び順が変わっても選択中の項目にカーソルが残ります。',
+        },
       ],
     },
     {
