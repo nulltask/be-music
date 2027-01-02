@@ -59,7 +59,7 @@ describe('#CNOBJ, #HCNOBJ and #HLNOBJ', () => {
   });
 
   test('an #LNOBJ end with a line order still ends its note under a note that has none, which it replaces', () => {
-    const json = chart([event(1, '11', '01'), event(2, '11', '02'), event(2, '11', '03', 4), event(2, '11', 'ZZ', 5)], {
+    const json = chart([event(1, '11', '01'), event(2, '11', '02'), event(2, '11', 'ZZ', 5)], {
       lnObjs: ['ZZ'],
     });
     expect(resolveChart(json).notes.map(({ kind, beat, endBeat }) => [kind, beat, endBeat])).toEqual([['ln', 4, 8]]);
@@ -105,13 +105,18 @@ describe('#CNOBJ, #HCNOBJ and #HLNOBJ', () => {
     }
   });
 
-  test('an object stacked on a #LNOBJ end keeps the plain line-order rule', () => {
+  test('an #LNOBJ end of a later line leaves the object it is stacked on a note', () => {
+    const json = chart([event(1, '11', '01', 0), event(2, '11', '05', 1), event(2, '11', 'ZZ', 2)], { lnObjs: ['ZZ'] });
+    expect(resolveChart(json).notes.map(({ kind, sampleKey }) => [kind, sampleKey])).toEqual([
+      ['tap', '01'],
+      ['tap', '05'],
+    ]);
+  });
+
+  test('an object stacked on an #LNOBJ end of an earlier line is under the long note', () => {
     const json = chart([event(1, '11', '01', 0), event(2, '11', 'ZZ', 1), event(2, '11', '05', 2)], { lnObjs: ['ZZ'] });
     const resolved = resolveChart(json);
-    expect(resolved.notes.map((note) => [note.kind, note.beat])).toEqual([
-      ['tap', 4],
-      ['tap', 8],
-    ]);
+    expect(resolved.notes.map((note) => [note.kind, note.beat])).toEqual([['ln', 4]]);
   });
 
   test('a chart without them resolves as before', () => {

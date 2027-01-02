@@ -194,6 +194,17 @@ describe('matchChartDocumentOutcome', () => {
       ['#00111:01', '#00117:0101', ...branch(['#00221:01'], ['#00212:01'])],
       'FP/song.bms',
     ],
+    [
+      'an #LNOBJ beside a note',
+      ['#LNOBJ ZZ', '#00111:01', '#00211:01', ...branch(['#00211:ZZ', '#00311:ZZ'], ['#00311:ZZ'])],
+      'song.bms',
+    ],
+    [
+      'a note beside an #LNOBJ',
+      ['#LNOBJ ZZ', '#00111:01', '#00211:ZZ', ...branch(['#00211:01'], ['#00311:ZZ'])],
+      'song.bms',
+    ],
+    ['a #BPMxx that is no number', ['#00108:01', '#00211:01', ...branch(['#BPM01 fast'], ['#BPM01 240'])], 'song.bms'],
     ['PMS 16 in a branch', ['#00122:01', ...branch(['#00216:01'], ['#00218:01'])], 'song.pms'],
     ['PMS 22 in both', ['#00122:01', '#00119:01', ...branch(['#00222:01'], ['#00212:01'])], 'song.pms'],
     ['PMS 22 in a branch, no 16-19', ['#00111:01', ...branch(['#00222:01'], ['#00212:01'])], 'song.pms'],

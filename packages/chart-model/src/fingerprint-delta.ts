@@ -455,14 +455,16 @@ function applyFingerprintHeader(
       }
       return;
     }
+    if (directive === 'BPM') {
+      // As the parser does: LR2 reads 0 where there is no number.
+      json.resources.bpm[key] = Number.isFinite(numeric) ? numeric : 0;
+      touched.add('tl:bpm');
+      return;
+    }
     if (!Number.isFinite(numeric)) {
       return;
     }
     switch (directive) {
-      case 'BPM':
-        json.resources.bpm[key] = numeric;
-        touched.add('tl:bpm');
-        return;
       case 'STOP': {
         const units = Math.max(-0x80000000, Math.min(0x7fffffff, Number.parseInt(value, 10) || 0));
         if (units <= 0 && (json.resources.stop[key] ?? 0) > 0) return;

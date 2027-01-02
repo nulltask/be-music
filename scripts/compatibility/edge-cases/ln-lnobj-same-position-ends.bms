@@ -1,0 +1,13 @@
+#PLAYER 1
+#TITLE Two #LNOBJ ends at one position and another end
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#LNOBJ ZZ
+#00111:01
+#00211:ZZ
+#00211:ZZ
+#00311:ZZ
+#00718:01
+#00811:01

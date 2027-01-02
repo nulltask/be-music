@@ -272,7 +272,7 @@ A lane holds at most one note per position, as in beatoraja, whose timeline keep
 When several notes start on the same lane and position (two BMS object lines writing the same cell, a tap on the start of a `#mmm51-69` / `#LNOBJ` long note, or layered bmson notes with the same `x` and `y`), only one is judged:
 
 - In BMS, a `5x` / `6x` long note wins over a tap, as in beatoraja, which replaces a tap with the long note that starts on it.
-- Otherwise, for BMS, the object from the later line of the file wins, as in beatoraja; LR2's choice is not known. The replacement comes before `#LNOBJ` objects are paired. A chart saved as JSON before line order was recorded keeps the earlier rule, the lowest object ID.
+- Otherwise, for BMS, the object from the later line of the file wins, as in beatoraja; LR2's choice is not known. An `#LNOBJ` object replaces no note, as in LR2 and beatoraja: where its line comes after the note's, the note stays a tap and the one before it gets no end; where it comes before, it ends the note before, and the note there is under that long note, as in LR2. A chart saved as JSON before line order was recorded keeps the earlier rule, the lowest object ID.
 - For bmson, the first sound channel's note wins, whatever its length. This is the note beatoraja judges.
 
 The other notes are not judged, drawn, or counted in `summary.total`. For BMS, an object that a later line replaced is dropped with its keysound; the keysound of a tap under a long note plays at its own time as background audio, unless it uses the kept note's `#WAVxx`.

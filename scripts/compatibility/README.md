@@ -55,6 +55,7 @@ These are deliberate against beatoraja:
 | Any kind by an object line without a colon | LR2 takes any character there; beatoraja reads the line from its `#` on and makes notes of the measure and channel |
 | `mode` `POPN_9K`                           | 9 KEY is also detected from `22`–`25` without the rest of the 2P side, and from `17` under `#PLAYER 3`             |
 | `mode` `BEAT_7K` against `BEAT_5K`         | The lanes of a bmson chart decide, not `beat-7k`                                                                   |
+| `note-extra` in a `.pms` chart             | Objects on `16`–`19` play on keys 6 to 9, as in LR2; beatoraja drops them                                          |
 | Anything by a command it does not read     | `#STP`, `#LNTYPE 2` and the 24 / 48 KEY channels, for example                                                      |
 
 beatoraja keeps whole microseconds and cuts each STOP to one. Times may therefore differ by 2 µs, and by 1 µs more for each STOP of the chart.
@@ -67,13 +68,9 @@ These are deliberate against LR2:
 | `mode` `POPN_9K`                                  | 9 KEY is also detected without `.pms`, as above                                                                               |
 | Notes between `#RANDOM` and the first `#IF`       | LR2 skips them. They are read here, as in beatoraja. Nested blocks, `#ELSE` and `#SWITCH` are read too                        |
 | `note-time` in a chart without `#BPM`             | It plays at 130. LR2 does not scroll                                                                                          |
+| `note-time` after a BPM of 0                      | The tempo before stays. LR2 never reaches the notes after it                                                                  |
 | Notes of a line longer than 102,399 bytes         | LR2 reads no more of a line at once                                                                                           |
 | Anything by a command it does not read            | `#STP`, `#LNTYPE 2` and `#EXBPMxx`, for example                                                                               |
-
-Two differences that the charts of `edge-cases/` show are open:
-
-- **A note and an `#LNOBJ` end at one position of a lane.** LR2 and beatoraja both keep a note there and make no long note of the note before, whichever line comes first. Be-Music keeps the object of the later line, so an `#LNOBJ` end there makes a long note.
-- **A `#BPMxx` that is no number.** LR2 reads 0 and beatoraja ignores the definition. Be-Music takes the slot as undefined, which reverses the scroll at 1 BPM.
 
 LR2 keeps the place of an object in its measure in single precision. Times may therefore differ by 100 µs and positions by 0.001 beats.
 

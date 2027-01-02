@@ -8,6 +8,8 @@ import {
 import { resolveBMSLongNotes, resolveLNOBJLongNotes, type BeatResolver, type ChartPlayVariant } from './index.ts';
 import { compareLineOrders } from './beats.ts';
 import { classifyExtensionChannel } from './extension-channels.ts';
+import { selectLaneNote } from './lane-pairs.ts';
+import { createLaneRoleReader } from './long-notes.ts';
 import {
   DEFAULT_LONG_NOTE_MODE,
   isLongNoteMode,
@@ -287,7 +289,7 @@ function resolveMutableJudgedNotes(
   }
 
   const bmsLongNoteMode = resolveBMSLongNoteMode(json);
-  const normalObjects = json.sourceFormat === 'bms' ? selectBMSNormalObjects(notes) : notes;
+  const normalObjects = json.sourceFormat === 'bms' ? selectBMSNormalObjects(json, notes) : notes;
   const withLNOBJ = applyLNOBJLongNotes(context, normalObjects, bmsLongNoteMode);
   appendLNTypeLongNotes(context, withLNOBJ, bmsLongNoteMode);
   withLNOBJ.sort(compareNotes);
@@ -929,23 +931,28 @@ function compareNotes(left: MutableNote, right: MutableNote): number {
   return compareSampleKeys(left.event.value, right.event.value);
 }
 
-/** Apply normal-channel replacement before pairing LNOBJ. Older IR without line order keeps its legacy behavior. */
-function selectBMSNormalObjects(notes: MutableNote[]): MutableNote[] {
+/**
+ * Keeps one normal-channel object at each place of a lane, see {@link selectLaneNote}. Older IR without line order keeps
+ * its legacy behavior.
+ */
+function selectBMSNormalObjects(json: BeMusicJSON, notes: MutableNote[]): MutableNote[] {
   if (!notes.some((note) => note.event.bmsLineOrder !== undefined)) return notes;
+  const readRole = createLaneRoleReader(json);
   const selected: MutableNote[] = [];
-  let index = 0;
-  while (index < notes.length) {
-    const start = index;
-    const first = notes[index++]!;
-    let winner = first;
-    while (index < notes.length) {
-      const candidate = notes[index]!;
-      if (candidate.beat !== first.beat || candidate.channel !== first.channel) break;
-      if (compareLineOrders(candidate.event, winner.event, candidate.channel) > 0) winner = candidate;
-      index += 1;
+  for (let from = 0, to = 0; from < notes.length; from = to) {
+    const first = notes[from]!;
+    to = from + 1;
+    while (to < notes.length && notes[to]!.beat === first.beat && notes[to]!.channel === first.channel) to += 1;
+    if (to - from === 1) {
+      selected.push(first);
+      continue;
     }
-    if (winner.event.bmsLineOrder !== undefined) selected.push(winner);
-    else for (let at = start; at < index; at += 1) selected.push(notes[at]!);
+    const place = notes.slice(from, to);
+    const winner = selectLaneNote(
+      place.map((note) => ({ at: note.beat, role: readRole(note.event), order: note.event.bmsLineOrder, note })),
+    );
+    if (winner !== undefined) selected.push(winner.note);
+    else selected.push(...place);
   }
   return selected;
 }
