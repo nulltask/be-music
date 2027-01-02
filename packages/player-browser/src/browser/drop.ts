@@ -10,8 +10,8 @@ export interface SplitDroppedSongAndThemeFilesResult<TFile extends BrowserDropFi
   chartFiles: TFile[];
 }
 
-// `.bmc` and `.bmd` are KaleidBeat's: BMS with its extension commands, and BMS whose sounds a synthesizer makes.
-const CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.bmc', '.bmd', '.bmson', '.n2s', '.lrs']);
+// `.mbm` is MacBeat's: BMS that uses `#WAVCMD`. `.bmc` and `.bmd` are KaleidBeat's: BMS with its extension commands, and BMS whose sounds a synthesizer makes.
+const CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.mbm', '.bmc', '.bmd', '.bmson', '.n2s', '.lrs']);
 
 export function isChartFilePath(path: string): boolean {
   return CHART_EXTENSIONS.has(extensionOf(path));
