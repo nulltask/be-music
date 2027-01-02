@@ -197,6 +197,51 @@ test("draws round keys in the buttons' colours under the 9 KEY lanes, and square
   }
 });
 
+test('keeps every 48 KEY label and value whole and clear of the others', async () => {
+  const side = (prefix: string) => Array.from('123456789ABCDEFGHIJKLMNOPQ', (lane) => `${prefix}${lane}`);
+  const counts = { perfect: 1150, great: 2300, good: 1234, bad: 1234, poor: 1234, fast: 1150, slow: 1150 };
+  const { hud, root } = await mount(
+    frame(cabinetStage, {
+      layout: resolveGameplayLayout({ laneChannels: [...side('1'), ...side('2')], playVariant: '48' }, cabinetStage),
+      bpm: 150,
+      runtime: { ...counts, playVariant: '48', minBPM: 75, maxBPM: 1250, tempo: 1.25 },
+    }),
+    true,
+  );
+  hud.style.width = '1280px';
+  hud.style.height = '720px';
+  for (const part of ['judge', 'bpm', 'tempo']) {
+    const panel = root.querySelector(`[part=${part}]`)!;
+    const bounds = panel.getBoundingClientRect();
+    const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+    const texts: { text: string; rect: DOMRect }[] = [];
+    while (walker.nextNode()) {
+      const text = walker.currentNode.textContent!.trim();
+      if (!text) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      // One box: the text stands on one line.
+      expect(range.getClientRects(), text).toHaveLength(1);
+      const { scrollWidth, clientWidth } = walker.currentNode.parentElement!;
+      if (clientWidth > 0) expect(scrollWidth, text).toBeLessThanOrEqual(clientWidth);
+      texts.push({ text, rect: range.getBoundingClientRect() });
+    }
+    expect(texts.length).toBeGreaterThan(1);
+    for (const [index, { text, rect }] of texts.entries()) {
+      expect(rect.left, text).toBeGreaterThanOrEqual(bounds.left);
+      expect(rect.right, text).toBeLessThanOrEqual(bounds.right);
+      for (const other of texts.slice(index + 1)) {
+        const clear =
+          rect.right <= other.rect.left ||
+          other.rect.right <= rect.left ||
+          rect.bottom <= other.rect.top + 1 ||
+          other.rect.bottom <= rect.top + 1;
+        expect(clear, `${text} / ${other.text}`).toBe(true);
+      }
+    }
+  }
+});
+
 test('keeps the column on a tall stage even as a cabinet', async () => {
   const { root } = await mount(frame(tallStage), true);
   expect(root.querySelector('.hud-heading')).not.toBeNull();

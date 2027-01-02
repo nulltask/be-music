@@ -24,6 +24,9 @@ const RANK_LINES = [
   ['A', 6 / 9],
 ] as const;
 
+/** A tempo panel narrower than this has no room for the value beside the label, so it goes under it. */
+const STACKED_TEMPO_WIDTH = 100;
+
 /** What the cabinet arrangement draws from, besides the frame. */
 export interface GameplayCabinetInput {
   readonly frame: BeMusicDOMGameplayFrame;
@@ -172,7 +175,12 @@ export function renderGameplayCabinet({
         <span><span class="eyebrow">MAX</span>${Math.round(r.maxBPM ?? f.bpm ?? 0)}</span>
       </div>
     </div>
-    <div class="cab panel tempo" part="tempo" style=${place(cabinet.tempo)}>
+    <div
+      class="cab panel tempo"
+      part="tempo"
+      ?data-stacked=${cabinet.tempo.w < STACKED_TEMPO_WIDTH}
+      style=${place(cabinet.tempo)}
+    >
       <span class="eyebrow">Tempo</span><strong>${tempo === 1 ? 'OFF' : `x${tempo.toFixed(2)}`}</strong>
     </div>
     ${

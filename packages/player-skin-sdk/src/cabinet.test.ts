@@ -98,6 +98,61 @@ describe('resolveCabinetLayout', () => {
     expect(cabinet.players.h).toBeGreaterThanOrEqual(52);
   });
 
+  // 24 keys and the wheel a side.
+  const side = (prefix: string) => Array.from('123456789ABCDEFGHIJKLMNOPQ', (lane) => `${prefix}${lane}`);
+
+  it('stacks the 48 KEY panels, whose column is too narrow for them side by side', () => {
+    const keyboard = resolveGameplayLayout(
+      { laneChannels: [...side('1'), ...side('2')], playVariant: '48' },
+      cabinetStage,
+    );
+    const { graph, play, stage, players, bga, judge, bpm, tempo } = resolveCabinetLayout(keyboard);
+    expect(graph).toBeUndefined();
+    expect(players.w).toBeLessThan(240);
+    // The judgement panel takes the column's width, the BPM and the tempo share the row under it.
+    expect(judge).toMatchObject({ x: players.x, w: players.w });
+    expect(judge.w).toBeGreaterThanOrEqual(190);
+    expect(judge.h).toBeGreaterThanOrEqual(92);
+    expect(bpm.x).toBe(players.x);
+    expect(bpm.w).toBeGreaterThanOrEqual(112);
+    expect(tempo).toMatchObject({ y: bpm.y, h: bpm.h });
+    expect(tempo.x - bpm.x - bpm.w).toBeCloseTo(8);
+    expect(tempo.x + tempo.w).toBeCloseTo(players.x + players.w);
+    expect(tempo.w).toBeGreaterThanOrEqual(68);
+    const column = [stage, players, bga, judge, bpm];
+    for (const [index, panel] of column.entries()) {
+      expect(inside(panel, cabinetStage)).toBe(true);
+      expect(overlaps(panel, play)).toBe(false);
+      if (index > 0) expect(panel.y - column[index - 1]!.y - column[index - 1]!.h).toBeCloseTo(8);
+    }
+    expect(bpm.y + bpm.h).toBe(464);
+    expect(keyboard.bga).toEqual(bga);
+    expect(bga.w).toBeCloseTo(players.w);
+  });
+
+  it('keeps the judgement panel beside the BPM and the tempo in a column of 240 px and up', () => {
+    const layouts = [
+      layout,
+      resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, narrowCabinetStage),
+      resolveGameplayLayout({ laneChannels: side('1'), playVariant: '24' }, cabinetStage),
+      ...Object.values(PLAY_MODE_LAYOUTS)
+        .filter(({ variant }) => variant.startsWith('generic-'))
+        .map(({ variant, lanes }) =>
+          resolveGameplayLayout(
+            { laneChannels: lanes.map(({ channel }) => channel), playVariant: variant },
+            cabinetStage,
+          ),
+        ),
+    ];
+    for (const each of layouts) {
+      const { players, judge, bpm, tempo } = resolveCabinetLayout(each);
+      expect(players.w).toBeGreaterThanOrEqual(240);
+      expect(judge).toMatchObject({ x: players.x, y: 360, h: 104 });
+      expect(bpm).toMatchObject({ x: judge.x + judge.w + 8, y: 360, h: 64 });
+      expect(tempo).toMatchObject({ x: bpm.x, y: 432, w: bpm.w, h: 32 });
+    }
+  });
+
   it('hides a BGA that would be a postage stamp', () => {
     expect(resolveCabinetBGARect(720).w).toBe(0);
   });

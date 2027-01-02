@@ -458,7 +458,8 @@ export const cabinetStyles: CSSResult = css`
     align-items: center;
     justify-content: space-between;
   }
-  .cabinet[data-two-player] .tempo {
+  .cabinet[data-two-player] .tempo,
+  .tempo[data-stacked] {
     flex-direction: column;
     justify-content: center;
     gap: calc(var(--px) * 4);

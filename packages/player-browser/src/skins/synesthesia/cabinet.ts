@@ -684,12 +684,14 @@ function drawBPM(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): void {
 /** The play tempo where a cabinet shows its effector: `OFF` at the chart's own speed. */
 function drawTempo(draw: CabinetDraw, rect: BeMusicRect, tempo: number): void {
   frame(draw, rect);
+  // A narrow panel sets the value under the label, the pair in the middle of its height.
   const stacked = rect.w < 100;
+  const top = rect.y + (rect.h - 26) / 2;
   addHUDText(
     draw.layer,
     'TEMPO',
     stacked ? rect.x + rect.w / 2 : rect.x + 10,
-    stacked ? rect.y + 5 : rect.y + rect.h / 2 - 4,
+    stacked ? top : rect.y + rect.h / 2 - 4,
     { ...labelStyle(), anchorX: stacked ? 0.5 : 0 },
     draw.pool,
   );
@@ -697,7 +699,7 @@ function drawTempo(draw: CabinetDraw, rect: BeMusicRect, tempo: number): void {
     draw.layer,
     tempo === 1 ? 'OFF' : `x${tempo.toFixed(2)}`,
     stacked ? rect.x + rect.w / 2 : rect.x + rect.w - 10,
-    stacked ? rect.y + 20 : rect.y + rect.h / 2 - 6,
+    stacked ? top + 15 : rect.y + rect.h / 2 - 6,
     { ...displayStyle(11, tempo === 1 ? SYN_WHITE : SYN_AMBER), anchorX: stacked ? 0.5 : 1 },
     draw.pool,
   );
