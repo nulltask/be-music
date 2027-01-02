@@ -47,6 +47,10 @@ describe('chart', () => {
   test('parseBPMFrom03Token decodes hexadecimal BPM tokens', () => {
     expect(parseBPMFrom03Token('7F')).toBe(127);
     expect(parseBPMFrom03Token('GG')).toBe(0);
+    expect(parseBPMFrom03Token('7f')).toBe(127);
+    // A character that is no hexadecimal digit counts as 0, as in LR2.
+    expect(parseBPMFrom03Token('1G')).toBe(16);
+    expect(parseBPMFrom03Token('G1')).toBe(1);
   });
 
   test('getMeasureBeats returns the beat count for a measure length multiplier', () => {

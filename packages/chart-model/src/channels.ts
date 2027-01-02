@@ -18,13 +18,12 @@ const PACKED_CHANNEL_99 = 0x3939;
 const PACKED_CHANNEL_SC = 0x5343;
 const PACKED_CHANNEL_SP = 0x5350;
 
+/** The BPM of a channel `03` object. A character that is no hexadecimal digit counts as 0, as in LR2: `1G` is BPM 16. */
 export function parseBPMFrom03Token(value: string): number {
   if (value.length === 2) {
-    const high = parseHexDigitFast(value.charCodeAt(0));
-    const low = parseHexDigitFast(value.charCodeAt(1));
-    if (high >= 0 && low >= 0) {
-      return (high << 4) + low;
-    }
+    const high = Math.max(parseHexDigitFast(value.charCodeAt(0)), 0);
+    const low = Math.max(parseHexDigitFast(value.charCodeAt(1)), 0);
+    return (high << 4) + low;
   }
   const parsed = Number.parseInt(value, 16);
   return Number.isFinite(parsed) ? parsed : 0;
