@@ -341,7 +341,7 @@ A FREE ZONE placed by KaleidBeat's `SF`–`SI` objects is different: it looks th
 The lane mode comes from one rule shared by every host: `resolveChartPlayVariant` in `@be-music/chart-model`, run over the
 branched score's events, `bms.player`, the bmson `mode_hint`, and the chart extension (`PlayerOptions.laneModeExtension`).
 A bmson `keyboard-24k` / `keyboard-24k-double` hint selects `24 KEY SP` / `48 KEY DP` outright, so a keyboard chart that
-only uses its first nine keys is not read as 7 / 9 KEY, and `generic-Nkeys` selects `N KEY GENERIC`; every other hint
+only uses its first nine keys is not read as 5 / 7 KEY, and `generic-Nkeys` selects `N KEY GENERIC`; every other hint
 leaves the decision to the lanes. A key mode the chart itself declares (`bms.keyMode`, an LRX lane type) comes before the
 lanes too. A host that already knows the variant can declare it with `PlayerOptions.playVariant`. Lane usage counts the `1x` / `2x` lane channels and
 the `5x` / `6x` `#LNTYPE` long-note channels; mines and invisible objects count for the 2P side and the 6 / 7 key columns only. The detection order is listed in

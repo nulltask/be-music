@@ -192,7 +192,16 @@ describe('a long note let go just before a tempo change', () => {
     // From 1 s to 3 s, let go at 1.95 s. Within the 200 ms that beatoraja gives to press a 9 KEY lane again, the branch
     // moves the tail to 2.12 s, near enough to the release for a GOOD.
     const keys = ['12', '13', '14', '15', '16', '17', '18', '19'].map((channel) => `#004${channel}:01`);
-    const charge = [mode, '#BPM01 2000', '#LNTYPE 1', '#00151:01', '#00351:01', ...lines.slice(3), ...keys];
+    const charge = [
+      '#PLAYER 3',
+      mode,
+      '#BPM01 2000',
+      '#LNTYPE 1',
+      '#00151:01',
+      '#00351:01',
+      ...lines.slice(3),
+      ...keys,
+    ];
     const early = tap(1000, '11', 950);
     const again = { never: [], shortly: tap(2050, '11', 30), untilTheTail: tap(2050, '11', 950) };
     for (const ruleset of RULESETS) {

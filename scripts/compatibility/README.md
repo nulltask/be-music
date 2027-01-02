@@ -29,7 +29,7 @@ A difference is not automatically a bug. Look for the behavior in the [compatibi
 | `note-time` after a negative BPM           | LR2's reverse scroll                                                                                               |
 | `note-extra` by an `#LNOBJ` or an LN       | An end without a start, and a start without an end, are ordinary notes, as in LR2                                  |
 | Any kind by an object line without a colon | LR2 takes any character there; beatoraja reads the line from its `#` on and makes notes of the measure and channel |
-| `mode` `POPN_9K`                           | 9 KEY is also detected from the channels                                                                           |
+| `mode` `POPN_9K`                           | 9 KEY is also detected from `22`–`25` without the rest of the 2P side, and from `17` under `#PLAYER 3`             |
 | `mode` `BEAT_7K` against `BEAT_5K`         | The lanes of a bmson chart decide, not `beat-7k`                                                                   |
 | Anything by a command it does not read     | `#STP`, `#LNTYPE 2` and the 24 / 48 KEY channels, for example                                                      |
 

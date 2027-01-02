@@ -29,7 +29,7 @@ BEATORAJA_CLASSPATH=path/to/jbms-parser.jar:path/to/beatoraja.jar pnpm run compa
 | 負の BPM の後の `note-time`          | LR2 の逆走                                                                                              |
 | `#LNOBJ` や LN による `note-extra`   | LR2 と同じく、始点のない終端と終端のない始点は通常ノートになる                                          |
 | コロンのないオブジェクト行によるもの | LR2 はどの文字でも区切りとみなす。beatoraja は行を `#` から読み、小節番号とチャンネル番号をノートにする |
-| `mode` が `POPN_9K`                  | 9 KEY はチャンネルからも検出する                                                                        |
+| `mode` が `POPN_9K`                  | 2P 側のほかのチャンネルなしで `22`〜`25` を使う譜面と、`#PLAYER 3` で `17` を使う譜面も 9 KEY にする    |
 | `mode` が `BEAT_7K` と `BEAT_5K`     | bmson の譜面は `beat-7k` ではなく、使っているレーンで決まる                                             |
 | beatoraja が読まない命令によるもの   | `#STP`、`#LNTYPE 2`、24 / 48 KEY のチャンネルなど                                                       |
 

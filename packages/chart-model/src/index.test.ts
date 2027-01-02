@@ -638,12 +638,12 @@ describe('chart', () => {
     expect(resolveChartPlayVariant(chart('main.bme', ['11', '12', '13', '14', '15', '22', '23', '24', '25']))).toBe(
       '9',
     );
-    // BME POPN-9 — full 1P keyboard (`11..19`) authored as `#PLAYER 1`. Before the content-based rule the
-    // chart classified as `'7'` (saw `18`/`19`, didn't see `2X`) and the engine's 7-key SP bindings dropped
-    // the POPN-9 `f/v/g/b` on `16/17/18/19`.
-    expect(resolveChartPlayVariant(chart('main.bme', ['11', '12', '13', '14', '15', '16', '17', '18', '19']))).toBe(
-      '9',
-    );
+    // Every one of `11..19` is 7 KEY with a FREE ZONE, as in LR2 and beatoraja. The BME-type 9 KEY layout needs the
+    // `.pms` extension or `#PLAYER 3`.
+    const nineColumns = ['11', '12', '13', '14', '15', '16', '17', '18', '19'];
+    expect(resolveChartPlayVariant(chart('main.bme', nineColumns))).toBe('7');
+    expect(resolveChartPlayVariant(chart('main.pms', nineColumns))).toBe('9');
+    expect(resolveChartPlayVariant(chart('main.bme', nineColumns, 3))).toBe('9');
     // PMS-STD hybrid with 1P scratch — non-standard but uses POPN-specific `22..25`. Routes to `'9'`
     // because `22..25` is the discriminator; the 1P-side scratch presence doesn't override it.
     expect(
@@ -752,8 +752,7 @@ describe('chart', () => {
     expect(resolveChartPlayVariant(chart('main.bme', ['11', '1O']))).toBe('24');
     // Any 2P channel alongside the extended bank → `'48'`.
     expect(resolveChartPlayVariant(chart('main.bme', ['11', '1A', '21', '2A']))).toBe('48');
-    // Extended lanes win over the BME POPN-9 rule: a 24-key chart fills all nine classic 1P columns too,
-    // which rule 3 would otherwise claim for `'9'`.
+    // Extended lanes win over the 7 KEY reading of a chart that fills the classic 1P columns too.
     expect(
       resolveChartPlayVariant(chart('main.bme', ['11', '12', '13', '14', '15', '16', '17', '18', '19', '1A'])),
     ).toBe('24');
@@ -780,7 +779,7 @@ describe('chart', () => {
       bmson: { info: { modeHint } },
     });
 
-    // A keyboard-24k chart that only touches x ≤ 9 lands on `11..19` alone, which the lane rules read as 9 KEY / 7 KEY.
+    // A keyboard-24k chart that only touches x ≤ 9 lands on `11..19` alone, which the lane rules read as 7 KEY.
     expect(resolveChartPlayVariant(bmson('keyboard-24k', ['11', '12', '13', '14', '15', '16', '17', '18', '19']))).toBe(
       '24',
     );
@@ -789,7 +788,7 @@ describe('chart', () => {
     expect(resolveChartPlayVariant(bmson('keyboard-24k-double', ['11', '18']))).toBe('48');
     expect(resolveChartPlayVariant(bmson('keyboard-24k-double', []))).toBe('48');
     // Other hints are not authoritative: the lanes decide.
-    expect(resolveChartPlayVariant(bmson('beat-7k', ['11', '12', '13', '14', '15', '16', '17', '18', '19']))).toBe('9');
+    expect(resolveChartPlayVariant(bmson('beat-7k', ['11', '12', '13', '14', '15', '16', '17', '18', '19']))).toBe('7');
     expect(resolveChartPlayVariant(bmson('keyboard-48k', ['11', '18']))).toBe('7');
     expect(resolveChartPlayVariant(bmson('constructor', ['11']))).toBe('5');
     expect(resolveChartPlayVariant(bmson(undefined, ['11', '1A']))).toBe('24');

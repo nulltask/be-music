@@ -341,7 +341,7 @@ KaleidBeat の `SF`〜`SI` のオブジェクトが置く FREE ZONE は扱いが
 レーンモードは、すべての host が共有するひとつのルール `@be-music/chart-model` の `resolveChartPlayVariant` で決めます。
 入力は分岐後の譜面のイベント、`bms.player`、bmson の `mode_hint`、譜面の拡張子 (`PlayerOptions.laneModeExtension`) です。
 bmson の `keyboard-24k` / `keyboard-24k-double` は `24 KEY SP` / `48 KEY DP` をそのまま選ぶため、最初の 9 鍵しか使わない
-キーボード譜面も 7 / 9 KEY とは判定しません。`generic-Nkeys` は `N KEY GENERIC` を選び、ほかの hint はレーンによる判定に
+キーボード譜面も 5 / 7 KEY とは判定しません。`generic-Nkeys` は `N KEY GENERIC` を選び、ほかの hint はレーンによる判定に
 任せます。譜面自身が宣言する鍵モード（`bms.keyMode` と LRX のレーン種別）も、レーンより先に見ます。variant をすでに
 知っている host は `PlayerOptions.playVariant` で明示できます。レーン使用は `1x` / `2x` のレーンチャンネルと `5x` / `6x` の
 `#LNTYPE` ロングノートチャンネルで数えます。地雷と不可視オブジェは、2P 側と 6 / 7 鍵の列の判定でだけ数えます。判定順は

@@ -230,6 +230,10 @@ describe('matchChartDocumentOutcome', () => {
     };
     const plain = branch(['#00212:01'], ['#00213:01']);
     expect(lanes('FP/song.bms', '#00111:01', ...plain)).toEqual({ extension: null, player3: false });
+    // Every one of `11..19` is still 7 KEY, so `17` is the pedal; `#PLAYER 3` makes it a 9 KEY lane.
+    const nineColumns = Array.from('123456789', (code) => `#0011${code}:01`);
+    expect(lanes('FP/song.bms', ...nineColumns, ...plain)).toMatchObject({ footPedal: ['17'] });
+    expect(lanes('FP/song.bms', '#PLAYER 3', ...nineColumns, ...plain)).not.toHaveProperty('footPedal');
     expect(lanes('FP/song.bms', '#00111:01', '#00117:01', '#00121:01', ...plain)).toEqual({
       extension: null,
       player3: false,

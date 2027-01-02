@@ -156,8 +156,8 @@ describe('layoutChartScore', () => {
     const std = parse(['#00111:01', '#00122:01', '#00125:01']);
     expect(std.layoutId).toBe('9-pms');
     expect(std.lanes.map((lane) => lane.button)).toEqual(buttons);
-    // A chart on every one of `11..19` is the BME type.
-    const bme = parse(Array.from('123456789', (code) => `#0011${code}:01`));
+    // `#PLAYER 3` with notes on `17` is the BME type.
+    const bme = parse(['#PLAYER 3', ...Array.from('123456789', (code) => `#0011${code}:01`)]);
     expect(bme.layoutId).toBe('9-bme');
     expect(bme.lanes.map((lane) => lane.button)).toEqual(buttons);
     for (const lines of [

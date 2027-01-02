@@ -208,11 +208,12 @@ describe('KaleidBeat FREE ZONE channels', () => {
   });
 
   test('a chart whose 17 is a key column has no FREE ZONE', () => {
-    // 11..19 used: POPN-9.
+    // `#PLAYER 3` with notes on `17`: POPN-9.
     const json = chart([
       ...['11', '12', '13', '14', '15', '18', '19', '16', '17'].map((channel) => event(0, channel)),
       event(1, 'SF'),
     ]);
+    json.bms.player = 3;
     expect(zones(json)).toEqual([]);
     expect(resolveChart(json).notes).toHaveLength(9);
   });
