@@ -64,7 +64,7 @@ export interface NewestPage {
 }
 
 /** The UTC year of each row's time, by Release ID, for the rows that have one. */
-const yearsOf = <T extends { release_id: string }>(rows: readonly T[], timeOf: (row: T) => number | null) =>
+const yearsOf = <T extends Pick<ListedRow, 'release_id'>>(rows: readonly T[], timeOf: (row: T) => number | null) =>
   Object.fromEntries(
     rows.flatMap((row) => {
       const time = timeOf(row);
