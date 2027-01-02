@@ -267,6 +267,13 @@
       "when": 1798859449741,
       "tag": "0038_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1798876820982,
+      "tag": "0039_query_indexes",
+      "breakpoints": true
     }
   ]
 }

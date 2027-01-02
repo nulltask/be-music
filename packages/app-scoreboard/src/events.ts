@@ -1,5 +1,5 @@
 import { percentDecoded } from '@be-music/service-web-theme';
-import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import { countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
@@ -283,10 +283,9 @@ export async function listEventsOf(db: Database, userId: string): Promise<EventS
     .from(event)
     .innerJoin(profile, eq(profile.userId, event.ownerUserId))
     .where(
-      or(
-        eq(event.ownerUserId, userId),
-        sql`exists (select 1 from event_entry e where e.event_id = ${event.id} and e.user_id = ${userId})`,
-      ),
+      // Names the player's few events, so the list does not ask of every event whether the player joined it.
+      sql`${event.id} in (select id from event where owner_user_id = ${userId}
+        union all select event_id from event_entry where user_id = ${userId})`,
     )
     .orderBy(desc(event.endsAt), asc(event.id));
   return rows.map(toSummary);
