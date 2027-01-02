@@ -186,6 +186,44 @@ describe('createWebInputRuntime', () => {
     }
   });
 
+  test('a digital turntable axis presses the scratch once per spin', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', new EventTarget());
+    let axis = 0;
+    vi.stubGlobal('navigator', {
+      getGamepads: () => [
+        {
+          id: 'Controller INF&BMS',
+          index: 0,
+          mapping: '',
+          buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })),
+          axes: [axis, 0],
+        },
+      ],
+    });
+    const inputSignals = createPlayerInputSignalBus();
+    const runtime = createWebInputRuntime({
+      inputSignals,
+      inputTokenToChannels: new Map([['shift-left', ['16']]]),
+      target: makeMockTarget().target,
+    });
+    try {
+      runtime.start();
+      axis = 1;
+      vi.advanceTimersByTime(120);
+      axis = 0;
+      vi.advanceTimersByTime(120);
+      expect(inputSignals.drainCommands()).toMatchObject([
+        { kind: 'lane-input', source: { direction: 'up' } },
+        { kind: 'kitty-state', pressTokens: ['shift-left'], source: { direction: 'up' } },
+        { kind: 'kitty-state', releaseTokens: ['shift-left'], source: { direction: 'up' } },
+      ]);
+    } finally {
+      runtime.stop();
+      vi.useRealTimers();
+    }
+  });
+
   test('lets both scratch triggers go when they come up in one sample', () => {
     vi.useFakeTimers();
     vi.stubGlobal('window', new EventTarget());

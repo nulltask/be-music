@@ -1,5 +1,11 @@
 # @be-music/app-registry
 
+## 0.5.0
+
+### Minor Changes
+
+- 8b2cffd: Moderators can give a user their own daily registration limit, or none, on the Moderation page or with `/v0/admin/draft-quotas`, so that someone who registers the tracks of several artists in bulk is not stopped partway with "You’ve reached the daily registration limit". Everyone else keeps the standard limit of 100.
+
 ## 0.4.0
 
 ### Minor Changes

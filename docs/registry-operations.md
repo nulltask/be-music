@@ -132,7 +132,7 @@ Production opened with its intake paused. Resume it only once the terms and the 
 | Reports                           | 5 a minute per Account or address                                                  | `REPORT_LIMITER`                                                                 |
 | Searches and chart resolution     | 120 a minute per Account or address                                                | `SEARCH_LIMITER`                                                                 |
 | New drafts                        | 30 a minute per Account                                                            | `DRAFT_LIMITER`                                                                  |
-| New drafts                        | 100 a day per Account                                                              | `DRAFT_QUOTA` in `src/drafts/drafts.ts`                                          |
+| New drafts                        | 100 a day per Account, or its own limit (§5.4)                                     | `DRAFT_QUOTA` in `src/drafts/quotas.ts`                                          |
 | Job retries                       | 10 a minute per Account                                                            | `RETRY_LIMITER`                                                                  |
 | Preparations at a time            | 4 in all and 2 per Publisher, retries included                                     | `PREPARES_IN_TOTAL`, `PREPARES_PER_PUBLISHER` in `cloudflare.config.ts`          |
 | Files, sizes and charts per draft | spec §9.3                                                                          | `UPLOAD_LIMITS`, `src/scan/analyze.ts`                                           |
@@ -231,6 +231,15 @@ await recomputeFingerprints('courses');
 The Registry keeps no file of a chart identified only for Courses and tables, so it cannot compute that fingerprint. The migration that comes with the change marks such charts as outdated, and no lookup finds them until someone chooses the file again on the edit page of a Course or a table. Then repeat step 2.
 
 The intake can stay open, and stopping halfway does no harm: every page is complete in itself, and running it again skips what is done. A draft scanned before the deploy still carries the old fingerprints when it is published, so repeat the steps once such drafts are out.
+
+### 5.4 Giving an Account its own daily limit
+
+Someone who registers many tracks at once, such as an agent for several artists, can have another daily limit or none. It applies from their next draft, with no deploy.
+
+- **Admin page**: "Moderation" in the account menu (`/admin`) → Registration limits → "Set a user’s limit…" → choose the user, and a number or "No limit". "Change…" on a listed user edits the limit or returns the user to the standard one.
+- **API**: as a moderator, `PUT /v0/admin/draft-quotas/:accountSub` with `{"limit": 500}`, or `{"limit": null}` for no limit. `DELETE` returns the Account to the default, and `GET /v0/admin/draft-quotas` lists the Accounts with their own limit and the drafts each started in the last 24 hours.
+
+The limits are in the `draft_quotas` table; an Account without a row has `DRAFT_QUOTA`. Changes are audited (`draft-quota.set`, `draft-quota.reset`). The other limits in the table above, such as 30 new drafts a minute, still apply to an Account with no daily limit.
 
 ## 6. Incidents
 

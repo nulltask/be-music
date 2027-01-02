@@ -1,6 +1,7 @@
 import { renderHTML } from '@be-music/service-web-theme/server';
 import { describe, expect, test } from 'vite-plus/test';
 import type { QueuedReport } from '../moderation/moderation.ts';
+import type { DraftQuotaView } from '../drafts/quotas.ts';
 import { adminBody, dismissEffect, type AdminPageInput } from './admin-pages.ts';
 
 const release = {
@@ -30,7 +31,57 @@ const report = (change: Partial<QueuedReport> = {}): QueuedReport => ({
   ...change,
 });
 const read = (input: Partial<AdminPageInput> = {}) =>
-  renderHTML(adminBody('en', { queue: { reports: [report()], open: 1 }, intake: { paused: false }, ...input }));
+  renderHTML(
+    adminBody('en', { queue: { reports: [report()], open: 1 }, intake: { paused: false }, quotas: [], ...input }),
+  );
+
+const quota = (change: Partial<DraftQuotaView> = {}): DraftQuotaView => ({
+  accountSub: 'sub-few',
+  artist: { slug: 'few', displayName: 'FEW' },
+  limit: 1500,
+  started: 12,
+  updatedAt: '2026-12-07T00:00:00.000Z',
+  updatedBySub: 'mod',
+  ...change,
+});
+
+describe('registration limits', () => {
+  /** One dialog of the page, by its ID. */
+  const dialog = (page: string, id: string) => new RegExp(`<dialog[^>]*id="${id}"[^]*?</dialog>`).exec(page)![0];
+  const chosen = (form: string) =>
+    [...form.matchAll(/<input[^>]*type="radio"[^>]*>/g)]
+      .filter(([input]) => /\schecked/.test(input))
+      .map(([input]) => /value="(\w+)"/.exec(input)![1]);
+
+  test('lists each limit with what was started, or that there is none', () => {
+    expect(read()).toContain('No user has a limit of their own.');
+    const page = read({ quotas: [quota(), quota({ accountSub: 'sub-gone', artist: null, limit: null })] });
+    expect(page).toContain('1,500 in 24 hours');
+    expect(page).toContain('12 started in the last 24 hours');
+    expect(page).toContain('FEW (@few)');
+    expect(chosen(dialog(page, 'quota-sub-few'))).toEqual(['limit']);
+    expect(dialog(page, 'quota-sub-few')).toContain('value="1500"');
+    // An Account without an Artist is named by its ID.
+    expect(dialog(page, 'quota-sub-gone')).toContain('sub-gone');
+    expect(chosen(dialog(page, 'quota-sub-gone'))).toEqual(['unlimited']);
+  });
+
+  test('offers the standard limit only to those who have another', () => {
+    const page = read({ quotas: [quota()] });
+    expect(dialog(page, 'quota-sub-few')).toContain('value="default"');
+    expect(dialog(page, 'quota-dialog')).not.toContain('value="default"');
+  });
+
+  test('opens the refused form again with what was typed', () => {
+    const typed = { artist: 'nobody', mode: 'limit', limit: '0' } as const;
+    const unknown = read({ quotas: [quota()], quotaError: { reason: 'unknown', ...typed } });
+    expect(dialog(unknown, 'quota-dialog')).toMatch(/data-open-on-load[^]*value="nobody"[^]*No user has this username/);
+    expect(dialog(unknown, 'quota-sub-few')).not.toContain('data-open-on-load');
+    const number = read({ quotas: [quota()], quotaError: { reason: 'limit', accountSub: 'sub-few', ...typed } });
+    expect(dialog(number, 'quota-sub-few')).toMatch(/data-open-on-load[^]*value="0"[^]*from 1 to 100,000/);
+    expect(dialog(number, 'quota-dialog')).not.toContain('data-open-on-load');
+  });
+});
 
 describe('dismissEffect', () => {
   const held = { ...release, held: true };

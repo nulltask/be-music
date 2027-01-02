@@ -563,7 +563,8 @@ judge core, a replay and the replay simulator all key a scratch hold by the same
   ([Replays, Input sources](./replay.md#input-sources)); judging never reads it. A turntable that turned back between two
   polls presses its new direction before it lets the old one go, so the lane stays down through the turn.
 
-  For USB arcade controllers, select the INFINITAS HID mode (including on compatible GAMO2/DJDAO PHOENIXWAN firmware).
+  For USB arcade controllers, select the INFINITAS HID mode (including on compatible GAMO2/DJDAO PHOENIXWAN firmware)
+  or a beatoraja mode that keeps its button layout.
   The browser must expose the controller through Gamepad API. Be-Music recognizes the INFINITAS VID/PID
   (`1ccf:8048`, also used by [arcin-infinitas](https://github.com/kinetic-flow/arcin-infinitas)) and the KONAMI
   Entry Model VID/PID (`1ccf:1018`) in `Gamepad.id`. It also recognizes product names for PHOENIXWAN
@@ -571,6 +572,9 @@ judge core, a replay and the replay simulator all key a scratch hold by the same
   The name-based matches assume the INFINITAS layout and are pending hardware verification. The first seven buttons
   play keys 1–7, and the X axis is quantized to 256 positions and treated as a wrapping turntable encoder. Two ticks start or reverse the
   scratch, and 100 ms without a qualifying movement releases it. These thresholds are Be-Music policy.
+  A controller's beatoraja mode can report a digital X axis instead: an end of the axis while the disc spins and the
+  centre once it stops. Be-Music recognizes it by a jump between the centre and an end within one sample, and then holds
+  the direction the axis points to, as beatoraja does with its analog scratch off. There is no option to set.
   See the [GAMO2 firmware guide](https://www.gamo2.com/en/firmware/) and
   [SnekBox's HID report definitions](https://github.com/dinsfire64/snekbox_firmware/blob/main/handlers/infinitas.h).
 
