@@ -103,6 +103,9 @@ export function courseBody(
   });
 }
 
+/** The `User-Agent` {@link submitCourse} sends. */
+export const COURSE_USER_AGENT = 'Mozilla/5.0 (Course Test)';
+
 /** Posts a course run body to `POST /api/v0/course-scores`. */
 export function submitCourse(
   fetchApp: (path: string, init?: RequestInit) => Promise<Response>,
@@ -114,6 +117,7 @@ export function submitCourse(
     headers: {
       'content-type': 'application/json',
       'content-encoding': 'gzip',
+      'user-agent': COURSE_USER_AGENT,
       ...(cookie !== undefined ? { cookie } : {}),
     },
     body,

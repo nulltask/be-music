@@ -88,6 +88,10 @@ it. Every submission also carries a `Be-Music-Client` header (`be-music-web/0.5.
 naming the software that sends it. Both are self-reported: they serve compatibility checks and bug triage, never
 trust. The service does not enforce a minimum client version.
 
+The `score` and `course_score` tables also store the submission's `User-Agent` header in `user_agent`, cut to 512
+characters, to tell browsers and operating systems apart in bug triage. It is self-reported too, and neither the API
+nor the pages show it. It is null for a submission without the header and for plays stored before the column existed.
+
 ### 5.2 Sequence
 
 The [package README flowchart](../packages/app-scoreboard/README.md) shows the processing order: authentication and rate limits, input validation, duplicate detection, fingerprint verification, simulation under three rulesets, then R2 and D1 storage.
