@@ -22,7 +22,7 @@ test('Discover filters by configured level and lists event and year folders with
 }) => {
   const registry = await mockRegistry(page, { eventAndYear: true });
   await player.open({ 'be-music.lang': 'en' });
-  await player.waitFor((state) => state.cursor?.bar?.title === 'Packages', 'public offers');
+  await player.waitFor((state) => state.cursor?.bar?.title === 'New', 'public offers');
   await page.locator('[data-service-header="settings"]').click();
   const dialog = page.locator('#options-modal');
   await dialog.getByRole('tab', { name: 'Library', exact: true }).click();
@@ -34,10 +34,13 @@ test('Discover filters by configured level and lists event and year folders with
   await dialog.getByRole('spinbutton', { name: 'Maximum level', exact: true }).fill('15');
   await dialog.getByRole('button', { name: 'Apply range' }).click();
   await dialog.locator('#options-modal-close').click();
-  const open = async (...path: string[]) => player.openPath(['Discover the Registry', ...path], true);
+  const open = async (...path: string[]) => player.openPath(['Be-Music Registry', ...path], true);
   expect((await open('Your Level')).cursor?.bar?.title).toBe(SECOND.title);
   expect((await open('Registry publication year', '2026')).cursor?.bar?.title).toBe(FIRST.title);
-  expect((await open('Year made', '2008')).cursor?.bar?.title).toBe(FIRST.title);
+  expect((await open('By title', 'M')).cursor?.bar?.kind).toBe('chart');
+  expect((await open('Daily picks')).cursor?.bar?.title).toBe(SECOND.title);
+  expect((await open('By creator')).cursor?.bar?.kind).toBe('folder');
+  expect((await open('By year made', '2008')).cursor?.bar?.title).toBe(FIRST.title);
   await open('Events', PACKAGE_NAME);
   await player.waitFor((state) => state.cursor?.bar?.title === FIRST.title, 'event package');
   expect(registry.fileReads()).toBe(0);
@@ -195,7 +198,7 @@ test(
       (state) => state.cursor?.bar?.title === FIRST.title,
       "the Package's first chart",
     );
-    expect(opened.cursor?.folderPath).toEqual(['Discover the Registry', 'Packages', PACKAGE_NAME]);
+    expect(opened.cursor?.folderPath).toEqual(['Be-Music Registry', 'Packages', PACKAGE_NAME]);
     // Listing a Package reads its catalog, not its charts.
     expect(registry.fileReads()).toBe(0);
   },

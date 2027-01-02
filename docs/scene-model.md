@@ -59,8 +59,12 @@ list (`LibraryEntry`). A `Library` is the charts plus the course folders; the br
   these charts (`LibraryCategorySources.near`). Last comes the host's folder of the library's charts nobody achieved
   (`LibraryCategorySources.unachieved`). The limits are Be-Music's own. Rivals, Difficulty tables and Courses
   list the host's folders as given (`LibraryCategorySources`), and so does Added from, which holds the Packages, the Creators,
-  and the Folders and servers. The root lists Library, Favorites, Recent, Challenges, Rivals, Level, Difficulty tables,
-  Courses, Records, Added from and Discover the Registry in that order, each only when it lists something, Library always.
+  and the Folders and servers. The root lists Be-Music Registry, Library, Favorites, Recent, Challenges, Rivals, Level,
+  Difficulty tables, Courses, Records and Added from in that order, each only when it lists something, Library always.
+  Be-Music Registry lists its newest releases, those of their charts without a record (Not played yet), the host's views
+  of them, the public Packages and the events. The web player's views (`services/registry-views.ts`) are the day's
+  picks, Most played, and the releases by level, genre, BPM, artist, creator, title, year made and year of publication;
+  those by title, artist, genre and BPM are grouped as Library is (`chartGroupFolders`). Such a view is read whole while it is open (`LibraryFolder.readWhole`), not only as the cursor nears its end.
 - **Availability.** A chart's `availability` says whether one that is not a file at hand can be played: `online`, a chart
   of the library read from a server as it is played; `trial`, a Registry chart tried; `candidates`, a difficulty
   table's chart several Registry releases deliver; `looking`, one the Registry is being asked for; `unresolved`, one

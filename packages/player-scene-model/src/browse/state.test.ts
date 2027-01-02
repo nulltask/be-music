@@ -591,6 +591,15 @@ describe('a folder read in parts', () => {
     expect(browseWantsMore(library, run(library, top, { type: 'jump', index: 5 }), 3)).toBeUndefined();
   });
 
+  test('asks for the rest of a folder read whole wherever the cursor is, one part at a time', () => {
+    const library = libraryOf(15, { readWhole: true });
+    expect(browseWantsMore(library, opened(library))).toBe('newest');
+    const reading = libraryOf(15, { readWhole: true, loading: { label: 'Loading…' } });
+    expect(browseWantsMore(reading, opened(reading))).toBeUndefined();
+    const done = libraryOf(15, { readWhole: true, moreId: undefined });
+    expect(browseWantsMore(done, opened(done))).toBeUndefined();
+  });
+
   test('asks for nothing while a part is read, when there is no more, or while searching the whole library', () => {
     const reading = libraryOf(2, { loading: { label: 'Loading…' } });
     expect(browseWantsMore(reading, opened(reading))).toBeUndefined();

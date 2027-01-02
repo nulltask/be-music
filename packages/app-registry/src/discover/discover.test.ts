@@ -23,8 +23,17 @@ afterAll(async () => {
 
 const json = async (response: Response) => (await response.json()) as Record<string, any>;
 
-async function published(as: string, title: string, visibility = 'public', dates: Record<string, string> = {}) {
-  const draft = await steps.readyDraft(as, { rights: WEB_ONLY, config: { track: { title, artist: as } }, dates });
+async function published(
+  as: string,
+  title: string,
+  visibility = 'public',
+  { dates = {}, genre }: { dates?: Record<string, string>; genre?: string } = {},
+) {
+  const draft = await steps.readyDraft(as, {
+    rights: WEB_ONLY,
+    config: { track: { title, artist: as, ...(genre === undefined ? {} : { genre }) } },
+    dates,
+  });
   const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
     method: 'POST',
     as,
@@ -39,9 +48,11 @@ async function published(as: string, title: string, visibility = 'public', dates
 
 describe('discover', () => {
   test('lists the newest public releases as catalog entries, page by page', async () => {
-    const first = await published('disc-ann', 'Disc First', 'public', { 'song/a.bms': '2008-05-01T21:30:12+09:00' });
+    const first = await published('disc-ann', 'Disc First', 'public', {
+      dates: { 'song/a.bms': '2008-05-01T21:30:12+09:00' },
+    });
     await published('disc-ann', 'Disc Hidden', 'unlisted');
-    const second = await published('disc-ben', 'Disc Second');
+    const second = await published('disc-ben', 'Disc Second', 'public', { genre: 'TRANCE' });
 
     const response = await registry.request('/v0/discover/new?limit=1');
     expect(response.status).toBe(200);
@@ -54,6 +65,7 @@ describe('discover', () => {
     expect(page.entries[0].charts.length).toBeGreaterThan(0);
     expect(Object.keys(page.publicationYears)).toEqual([second.id]);
     expect(page.publicationYears[second.id]).toBe(new Date(Number(page.nextCursor.split('.')[0])).getUTCFullYear());
+    expect(page.genres).toEqual({ [second.id]: 'TRANCE' });
     // Its chart files carry no time, so nothing says when it was made.
     expect(page.filesModifiedYears).toEqual({});
     expect(page.nextCursor).toEqual(expect.any(String));
@@ -65,6 +77,8 @@ describe('discover', () => {
     expect(rest.snapshotId).toBe(page.snapshotId);
     expect(rest.filesModifiedYears).toEqual({ [first.id]: 2008 });
     expect(await json(await registry.request(continuation))).toEqual(rest);
+    // A track without a genre is left out.
+    expect(rest.genres).toEqual({});
     const titles = rest.entries.map((entry: { title: string }) => entry.title);
     expect(titles).toContain('Disc First');
     // An unlisted release is not listed.

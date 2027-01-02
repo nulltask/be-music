@@ -156,6 +156,16 @@ function restoreBrowseBy(library: Library, snapshot: BrowseSnapshot): BrowseRest
 }
 
 /**
+ * The root folders in the order a bar or folder is looked for: as listed, but the Registry's last. It is listed first,
+ * and a chart the player has, or played lately, is theirs before it is an offer.
+ */
+function foldersToSearch(library: Library): readonly LibraryFolder[] {
+  const roots = libraryRootFolders(library);
+  const offers = roots.filter(({ kind }) => kind === 'explore');
+  return offers.length === 0 ? roots : [...roots.filter(({ kind }) => kind !== 'explore'), ...offers];
+}
+
+/**
  * Where the library's tree lists the folder `folderPath` leads to, as labels from the root: the first folder, in list
  * order, with the same label whose path and `folderPath` end alike (one is the other with folders before it), as the
  * built-in screen's `Added from › Folders and servers › Local › Pack` for the LR2 screen's `Pack` and back. `undefined` when there is none.
@@ -182,12 +192,12 @@ export function locateLibraryFolder(library: Library, folderPath: readonly strin
     }
     return undefined;
   };
-  return walk(libraryRootFolders(library), []);
+  return walk(foldersToSearch(library), []);
 }
 
 /**
  * The labels of the folders to open, root first, to reach the first bar keyed `key` (`libraryEntryKey`) in a walk of
- * the library's folders in list order, or `undefined` when it lists no such bar.
+ * the library's folders ({@link foldersToSearch}), or `undefined` when it lists no such bar.
  */
 export function locateLibraryEntry(library: Library, key: string): readonly string[] | undefined {
   const walk = (folders: readonly LibraryFolder[], path: readonly string[]): readonly string[] | undefined => {
@@ -207,7 +217,7 @@ export function locateLibraryEntry(library: Library, key: string): readonly stri
     }
     return undefined;
   };
-  return walk(libraryRootFolders(library), []);
+  return walk(foldersToSearch(library), []);
 }
 
 function restoreBrowseAt(library: Library, snapshot: BrowseSnapshot): BrowseRestore & { readonly focused: boolean } {
