@@ -15,7 +15,7 @@ import { parseSearchQuery } from '../publishers/publishers.ts';
 import type { Row } from '../db/rows.ts';
 
 /*
- * What Be-Music Play's "Discover the Registry" folder lists (docs/registry-spec.md section 3.5): the public Packages and
+ * What Be-Music Play's "Be-Music Registry" folder lists (docs/registry-spec.md section 3.5): the public Packages and
  * the newest public releases. Playing from either adds nothing to a library. The player reads both each time it is
  * opened, so neither counts against the search rate limit (src/http/rate-limit.ts).
  */
@@ -56,6 +56,8 @@ export interface NewestPage {
   issuer: string;
   entries: CatalogEntry[];
   publicationYears: Record<string, number>;
+  /** The tracks' genres by Release ID, apart from the entries, whose format has none. A track without one is left out. */
+  genres: Record<string, string>;
   snapshotId: string;
   nextCursor: string | null;
 }
@@ -84,13 +86,13 @@ export async function newestReleases(
       params.push(Number(time), Number(time), id);
     }
     const rows = await ctx.env.DB.prepare(
-      `select ${LISTED_COLUMNS}, r.published_at
+      `select ${LISTED_COLUMNS}, t.genre, r.published_at
      from tracks t join distributions d on d.track_id = t.id join releases r on r.id = d.current_release_id
        join publishers p on p.id = d.publisher_id
      where ${conditions.join(' and ')} order by r.published_at desc, r.id desc limit ${limit + 1}`,
     )
       .bind(...params)
-      .all<ListedRow & Row<'releases', 'published_at'>>();
+      .all<ListedRow & Row<'releases', 'published_at'> & Row<'tracks', 'genre'>>();
     const listed = rows.results.slice(0, limit);
     const last = listed.at(-1);
     const entries = listed.map((row) => catalogEntryOf(ctx.env, row));
@@ -100,6 +102,7 @@ export async function newestReleases(
       publicationYears: Object.fromEntries(
         listed.map((row) => [row.release_id, new Date(row.published_at).getUTCFullYear()]),
       ),
+      genres: Object.fromEntries(listed.flatMap((row) => (row.genre ? [[row.release_id, row.genre]] : []))),
       nextCursor: rows.results.length > limit && last !== undefined ? `${last.published_at}.${last.release_id}` : null,
     };
   });

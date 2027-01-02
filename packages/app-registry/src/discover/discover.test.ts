@@ -23,8 +23,11 @@ afterAll(async () => {
 
 const json = async (response: Response) => (await response.json()) as Record<string, any>;
 
-async function published(as: string, title: string, visibility = 'public') {
-  const draft = await steps.readyDraft(as, { rights: WEB_ONLY, config: { track: { title, artist: as } } });
+async function published(as: string, title: string, visibility = 'public', genre?: string) {
+  const draft = await steps.readyDraft(as, {
+    rights: WEB_ONLY,
+    config: { track: { title, artist: as, ...(genre === undefined ? {} : { genre }) } },
+  });
   const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
     method: 'POST',
     as,
@@ -41,7 +44,7 @@ describe('discover', () => {
   test('lists the newest public releases as catalog entries, page by page', async () => {
     const first = await published('disc-ann', 'Disc First');
     await published('disc-ann', 'Disc Hidden', 'unlisted');
-    const second = await published('disc-ben', 'Disc Second');
+    const second = await published('disc-ben', 'Disc Second', 'public', 'TRANCE');
 
     const response = await registry.request('/v0/discover/new?limit=1');
     expect(response.status).toBe(200);
@@ -54,6 +57,7 @@ describe('discover', () => {
     expect(page.entries[0].charts.length).toBeGreaterThan(0);
     expect(Object.keys(page.publicationYears)).toEqual([second.id]);
     expect(page.publicationYears[second.id]).toBe(new Date(Number(page.nextCursor.split('.')[0])).getUTCFullYear());
+    expect(page.genres).toEqual({ [second.id]: 'TRANCE' });
     expect(page.nextCursor).toEqual(expect.any(String));
 
     expect(page.snapshotId).toMatch(/^[0-9a-f]{32}$/);
@@ -62,6 +66,8 @@ describe('discover', () => {
     const rest = await json(await registry.request(continuation + `&snapshotId=${page.snapshotId}`));
     expect(rest.snapshotId).toBe(page.snapshotId);
     expect(await json(await registry.request(continuation))).toEqual(rest);
+    // A track without a genre is left out.
+    expect(rest.genres).toEqual({});
     const titles = rest.entries.map((entry: { title: string }) => entry.title);
     expect(titles).toContain('Disc First');
     // An unlisted release is not listed.
