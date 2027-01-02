@@ -83,7 +83,9 @@ const TEXT = {
     createInvitation: 'Create link',
     inviteAnother: 'Invite another',
     close: 'Close',
-    invitee: 'Who to invite',
+    invitee: 'Who to invite (optional)',
+    inviteeHint:
+      'Leave blank to invite someone who has no account yet. The first person to accept the link joins the team.',
     inviteePlaceholder: 'Search by name or @username',
     noInvitee: 'No matching users.',
     inviteErrors: {
@@ -94,6 +96,15 @@ const TEXT = {
     invitationOnce: 'This link is shown only once.',
     copyInvitation: 'Copy the link',
     invitationSent: (name: string) => `Send this link to ${name}.`,
+    openInvitationSent:
+      'Send this link only to the person you’re inviting. The first person to accept it joins the team.',
+    anyoneWithLink: 'Anyone with the link',
+    revoke: 'Revoke',
+    revokeName: (name: string) => `Revoke the invitation: ${name}`,
+    revokeTitle: 'Revoke this invitation?',
+    revokeWarning: 'Its link will no longer work.',
+    revoking: 'Revoking…',
+    revoked: 'Invitation revoked.',
     invitationCrumb: 'Invitation',
     invitationTo: (team: string) => `Invitation to ${team}`,
     invited: 'You’re invited to join this team.',
@@ -108,13 +119,15 @@ const TEXT = {
     invitationProblems: {
       expired: 'This invitation has expired. Ask a member of the team for a new link.',
       used: 'This invitation has been used. To join again, ask a member of the team for a new link.',
-      replaced: 'This invitation link no longer works. Open the latest link you received.',
+      revoked:
+        'This invitation link no longer works. Open the latest link you received, or ask a member of the team for a new one.',
     },
     noInvitation: 'Invitation not found',
-    noInvitationLead: 'Check that the link is correct and that you’re signed in with the account that was invited.',
+    noInvitationLead:
+      'Check that the link is correct and that you’re signed in with the account that was invited. Someone else may have used the link already.',
     invitationSignIn: {
       heading: 'Team invitation',
-      lead: 'Sign in to see the invitation.',
+      lead: 'Sign in to see the invitation. If you don’t have a Be-Music account, you can create one as you sign in.',
       guestLead: 'Guest accounts cannot join a team. First add a passkey or link Google or Discord to your account.',
     },
     joinedNotice: (team: string) => `You joined ${team}.`,
@@ -200,7 +213,9 @@ const TEXT = {
     createInvitation: 'リンクを作成',
     inviteAnother: '続けて招待',
     close: '閉じる',
-    invitee: '招待する相手',
+    invitee: '招待する相手（任意）',
+    inviteeHint:
+      'アカウントを持っていない人を招待するときは、空欄にしてください。リンクから最初に参加した 1 人がメンバーになります。',
     inviteePlaceholder: '名前か @ユーザー名で検索',
     noInvitee: '該当するユーザーがいません。',
     inviteErrors: {
@@ -211,6 +226,15 @@ const TEXT = {
     invitationOnce: 'このリンクは一度しか表示しません。',
     copyInvitation: 'リンクをコピー',
     invitationSent: (name: string) => `${name} さんにこのリンクを送ってください。`,
+    openInvitationSent:
+      '招待する相手だけに、このリンクを送ってください。リンクから最初に参加した 1 人がメンバーになります。',
+    anyoneWithLink: 'リンクを受け取った人',
+    revoke: '取り消す',
+    revokeName: (name: string) => `招待を取り消す: ${name}`,
+    revokeTitle: '招待を取り消しますか？',
+    revokeWarning: '招待リンクは使えなくなります。',
+    revoking: '取り消しています…',
+    revoked: '招待を取り消しました。',
     invitationCrumb: '招待',
     invitationTo: (team: string) => `${team} への招待`,
     invited: 'チームに招待されています。',
@@ -225,13 +249,15 @@ const TEXT = {
     invitationProblems: {
       expired: 'この招待は期限が切れています。チームのメンバーに、新しい招待リンクを頼んでください。',
       used: 'この招待は使用済みです。もう一度参加するには、チームのメンバーに新しい招待リンクを頼んでください。',
-      replaced: 'この招待リンクは使えなくなりました。最新のリンクを開いてください。',
+      revoked:
+        'この招待リンクは使えなくなりました。最新のリンクを開くか、チームのメンバーに新しい招待リンクを頼んでください。',
     },
     noInvitation: '招待が見つかりません',
-    noInvitationLead: 'リンクが正しいか、招待されたアカウントでログインしているかを確認してください。',
+    noInvitationLead:
+      'リンクが正しいか、招待されたアカウントでログインしているかを確認してください。ほかの人がすでにリンクを使った可能性もあります。',
     invitationSignIn: {
       heading: 'チームへの招待',
-      lead: '招待の内容を見るには、ログインしてください。',
+      lead: '招待の内容を見るには、ログインしてください。Be-Music アカウントがない場合は、ログイン画面から作成できます。',
       guestLead:
         'ゲストアカウントではチームに参加できません。先にパスキーを追加するか、Google または Discord と連携してください。',
     },

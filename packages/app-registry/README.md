@@ -13,7 +13,7 @@ The publisher part of the Registry HTTP API v0 (specification sections 3.4 and 7
 - `GET /v0/artists`, `GET /v0/teams` (`?q=&cursor=&limit=`) and `GET /v0/artists/:id`, `GET /v0/teams/:id`.
 - `POST /v0/teams` and `PATCH /v0/teams/:id`: create a team, change its name or slug. The slug is optional when a Team, Package, Course or difficulty table is created: without one, its ID is the slug, which searches do not match.
 - `GET /v0/teams/:id/members`, `PATCH` / `DELETE /v0/teams/:id/members/:accountId`: members, role changes, leaving and removal. The last owner can neither leave nor be demoted.
-- `GET` / `POST /v0/teams/:id/invitations` and `POST /v0/invitations/:id/accept`: invitations to one Account, by its Artist, that expire after 7 days.
+- `GET` / `POST /v0/teams/:id/invitations`, `DELETE /v0/teams/:id/invitations/:invitationId` and `POST /v0/invitations/:id/accept`: invitations that expire after 7 days and are accepted once. One names an Account by its Artist; without `artistId` it is open, and the first Account to accept its link joins.
 
 Updates need a signed-in Account that is not a guest: an Accounts access token bound to this API, or the Registry's host-only session with an exact `Origin`. Creating POSTs take an `Idempotency-Key`. Errors are `application/problem+json`. Every update writes an audit event.
 

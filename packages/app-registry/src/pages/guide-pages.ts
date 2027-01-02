@@ -155,7 +155,7 @@ const TEXT: Record<Locale, GuideText> = {
         lead: 'A team lets several people publish and manage tracks and packages under one name.',
         steps: [
           'Open “Teams” from the account menu and create a team. You become its owner.',
-          'To invite a member, create an invitation link and send it yourself. The Registry shows the link only once.',
+          'To invite a member, create an invitation link and send it yourself. To invite someone who has no account yet, leave the name blank. The Registry shows the link only once.',
           'To register something as the team, first switch the creator in Studio to the team. Only owners and admins can publish; editors can register and edit.',
         ],
       },
@@ -307,7 +307,7 @@ const TEXT: Record<Locale, GuideText> = {
         lead: 'チームを作ると、複数人で同じ名義の楽曲やパッケージを公開したり、管理したりできます。',
         steps: [
           'アカウントメニューの「チーム」で、チームを作成します。作成した人がオーナーになります。',
-          'メンバーを招待します。招待リンクを作成し、招待する相手に自分で送ってください。リンクは一度しか表示されません。',
+          'メンバーを招待します。招待リンクを作成し、招待する相手に自分で送ってください。アカウントを持っていない人を招待するときは、相手の欄を空欄にします。リンクは一度しか表示されません。',
           'チームの名義で登録するときは、先に Studio でクリエイターをチームに切り替えます。公開できるのは、オーナーと管理者です。登録と編集は、編集者もできます。',
         ],
       },

@@ -76,7 +76,10 @@ export const teamMembers = sqliteTable(
   ],
 );
 
-/** An invitation targets one Account, expires, and is accepted only by that Account with its token. */
+/**
+ * An invitation expires and is accepted once, with its token. It targets one Account, or nobody yet
+ * (`invitee_account_sub` is null): whoever accepts such an open invitation first becomes its invitee.
+ */
 export const teamInvitations = sqliteTable(
   'team_invitations',
   {
@@ -84,7 +87,7 @@ export const teamInvitations = sqliteTable(
     teamId: text('team_id')
       .notNull()
       .references(() => teams.publisherId),
-    inviteeAccountSub: text('invitee_account_sub').notNull(),
+    inviteeAccountSub: text('invitee_account_sub'),
     role: text('role', { enum: TEAM_ROLES }).notNull(),
     tokenHash: text('token_hash').notNull(),
     invitedByAccountSub: text('invited_by_account_sub').notNull(),

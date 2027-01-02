@@ -22,6 +22,12 @@ export interface InviteError {
   role: TeamRole;
 }
 
+/** An invitation's link and whom it is for: `null` for whoever gets it. */
+interface Invited {
+  name: string | null;
+  link: string;
+}
+
 export interface TeamManageInput {
   issuer?: string | undefined;
   team: TeamView;
@@ -31,9 +37,9 @@ export interface TeamManageInput {
   /** The pending invitations; only for those who may invite. */
   invitations: InvitationView[] | null;
   /** An invitation just made, whose link is shown this once. */
-  invited?: { name: string; link: string };
+  invited?: Invited;
   inviteError?: InviteError;
-  notice?: 'joined' | 'saved' | 'role' | 'removed';
+  notice?: 'joined' | 'saved' | 'role' | 'removed' | 'revoked';
   /** The version of the Team's avatar (`teamAvatarVersion`), so the page shows a new upload at once. */
   avatarVersion?: string;
 }
@@ -85,10 +91,19 @@ export const submitButton = (form: string, label: TemplateResult, busy: string, 
     >
   </button>`;
 
-/** Asks before a member is removed or leaves. */
+/** Asks before a member is removed or leaves, or an invitation is revoked. */
 function confirmDialog(
   t: PublisherText,
-  input: { id: string; action: string; title: string; name: string; warning: string; submit: string; busy: string },
+  input: {
+    id: string;
+    action: string;
+    title: string;
+    name: string;
+    warning: string;
+    submit: string;
+    busy: string;
+    icon?: 'X';
+  },
 ) {
   const form = `${input.id}-form`;
   return html`<dialog class="dialog" id=${input.id} aria-labelledby=${`${input.id}-title`}>
@@ -101,7 +116,7 @@ function confirmDialog(
       </section>
       <footer>
         <form method="dialog"><button class="btn max-sm:w-full" data-variant="outline">${t.cancel}</button></form>
-        ${submitButton(form, html`${actionIcon('UserRoundMinus')} ${input.submit}`, input.busy, true)}
+        ${submitButton(form, html`${actionIcon(input.icon ?? 'UserRoundMinus')} ${input.submit}`, input.busy, true)}
       </footer>
       ${dialogCloseTemplate(t.cancel)}
     </div>
@@ -232,6 +247,42 @@ function membersSection(t: PublisherText, locale: Locale, input: TeamManageInput
   </section>`;
 }
 
+const revokeDialogId = (index: number) => `revoke-invitation-${index + 1}`;
+
+/** Whom an invitation is for, as its row and its dialog name it. */
+const inviteeName = (t: PublisherText, { invitee }: InvitationView) => invitee?.displayName ?? t.anyoneWithLink;
+
+/** An owner revokes any invitation, an admin only an editor's, as they make them. */
+const revocable = (input: TeamManageInput, invitation: InvitationView) =>
+  input.role === 'owner' || invitation.role === 'editor';
+
+function invitationRow(
+  t: PublisherText,
+  locale: Locale,
+  input: TeamManageInput,
+  invitation: InvitationView,
+  index: number,
+) {
+  const { invitee, role, expiresAt } = invitation;
+  return compactRow({
+    title:
+      invitee === null
+        ? t.anyoneWithLink
+        : publisherLabel({ kind: 'artist', slug: invitee.slug, name: invitee.displayName }, input.issuer),
+    ...(invitee === null ? {} : { href: publisherPath(invitee), titleHint: invitee.displayName }),
+    details: [t.roles[role], withValue(t.expires, formatDate(expiresAt, locale, true))],
+    end: revocable(input, invitation)
+      ? dialogButton({
+          dialog: revokeDialogId(index),
+          label: html`${t.revoke}`,
+          name: t.revokeName(inviteeName(t, invitation)),
+          variant: 'outline',
+          small: true,
+        })
+      : nothing,
+  });
+}
+
 function invitationsSection(t: PublisherText, locale: Locale, input: TeamManageInput) {
   const { invitations } = input;
   if (invitations === null || invitations.length === 0) return nothing;
@@ -239,25 +290,33 @@ function invitationsSection(t: PublisherText, locale: Locale, input: TeamManageI
     ${listHeading('invitations-heading', t.invitations, total(t.invitationTotal(invitations.length)))}
     ${compactList(
       t.invitations,
-      invitations.map(({ invitee, role, expiresAt }) =>
-        compactRow({
-          title: publisherLabel({ kind: 'artist', slug: invitee.slug, name: invitee.displayName }, input.issuer),
-          href: publisherPath(invitee),
-          titleHint: invitee.displayName,
-          details: [t.roles[role], withValue(t.expires, formatDate(expiresAt, locale, true))],
-        }),
-      ),
+      invitations.map((invitation, index) => invitationRow(t, locale, input, invitation, index)),
+    )}
+    ${invitations.map((invitation, index) =>
+      revocable(input, invitation)
+        ? confirmDialog(t, {
+            id: revokeDialogId(index),
+            action: `/teams/${input.team.id}/invitations/${invitation.id}/revoke`,
+            title: t.revokeTitle,
+            name: inviteeName(t, invitation),
+            warning: t.revokeWarning,
+            submit: t.revoke,
+            busy: t.revoking,
+            icon: 'X',
+          })
+        : nothing,
     )}
   </section>`;
 }
 
 /** The link of an invitation just made, to copy; the Registry keeps only its hash, so it is never shown again. */
-function invitedDialog(t: PublisherText, locale: Locale, teamId: string, invited: { name: string; link: string }) {
+function invitedDialog(t: PublisherText, locale: Locale, teamId: string, invited: Invited) {
+  const send = invited.name === null ? t.openInvitationSent : t.invitationSent(invited.name);
   return html`<dialog class="dialog" id=${INVITE_DIALOG} aria-labelledby="invite-title" data-open-on-load>
       <div class="max-w-md">
         <header>
           <h2 id="invite-title">${t.invitationLink}</h2>
-          <p>${t.invitationSent(invited.name)}</p>
+          <p>${send}</p>
         </header>
         <section class="grid gap-2" data-invitation-link>
           <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2" data-share-row>
@@ -286,7 +345,7 @@ function invitedDialog(t: PublisherText, locale: Locale, teamId: string, invited
       </div>
     </dialog>
     <p class="hidden text-sm wrap-anywhere noscript:block" data-invitation-fallback>
-      ${t.invitationSent(invited.name)} ${t.invitationOnce}<br />${invited.link}
+      ${send} ${t.invitationOnce}<br />${invited.link}
     </p>`;
 }
 
@@ -337,12 +396,12 @@ function inviteDialog(t: PublisherText, locale: Locale, input: TeamManageInput) 
                 data-suggest-url=${`/teams/${team.id}/artist-suggestions`}
                 data-suggest-list="artist-suggestions"
                 data-suggest-empty=${t.noInvitee}
-                required
                 maxlength="64"
                 autocomplete="off"
                 aria-invalid=${error === undefined ? nothing : 'true'}
-                aria-describedby=${error === undefined ? nothing : 'invite-error'}
+                aria-describedby=${error === undefined ? 'invitee-hint' : 'invite-error invitee-hint'}
             /></label>
+            <p class="text-muted-foreground text-xs" id="invitee-hint">${t.inviteeHint}</p>
             ${
               error === undefined
                 ? nothing
@@ -474,7 +533,13 @@ function leaveSection(t: PublisherText, input: TeamManageInput) {
 export function teamManageBody(locale: Locale, input: TeamManageInput): PageContent {
   const t = publisherText(locale);
   const { team, role } = input;
-  const notices = { joined: t.joinedNotice(team.displayName), saved: t.saved, role: t.roleChanged, removed: t.removed };
+  const notices = {
+    joined: t.joinedNotice(team.displayName),
+    saved: t.saved,
+    role: t.roleChanged,
+    removed: t.removed,
+    revoked: t.revoked,
+  };
   const notice = input.notice && notices[input.notice];
   const body = html`<div class="grid gap-2">
       <div class="flex min-w-0 items-center gap-3">

@@ -8,7 +8,13 @@ import { TEAM_ROLES } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { artistPatchSchema, ensureArtist, searchArtists, updateMyArtist } from '../publishers/artists.ts';
 import { contextReturnPath, publisherContextCookie, publisherContextOf } from '../publishers/context.ts';
-import { acceptInvitation, createInvitation, listInvitations, loadInvitationOffer } from '../publishers/invitations.ts';
+import {
+  acceptInvitation,
+  createInvitation,
+  listInvitations,
+  loadInvitationOffer,
+  revokeInvitation,
+} from '../publishers/invitations.ts';
 import {
   changeMemberRole,
   createTeam,
@@ -47,7 +53,9 @@ function accountParam(c: AppContext): string {
 /** The Team management page, with an invitation link to show this once. */
 async function manageInput(c: AppContext, actor: Actor, teamId: string): Promise<TeamManageInput> {
   const { team, role } = await requireTeamRole(c, teamId, actor, TEAM_PERMISSIONS.readMembers);
-  const notice = (['joined', 'saved', 'role', 'removed'] as const).find((value) => value === c.req.query('notice'));
+  const notice = (['joined', 'saved', 'role', 'removed', 'revoked'] as const).find(
+    (value) => value === c.req.query('notice'),
+  );
   const mayInvite = (TEAM_PERMISSIONS.inviteMembers as readonly string[]).includes(role);
   const [members, invitations] = await Promise.all([
     listMembers(c, actor, teamId),
@@ -245,6 +253,12 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
       const frame = await frameFor(c, author.actor, { requestURL });
       return page(c, frame, input.team.displayName, teamManageBody(frame.locale, { ...input, ...more }), status);
     };
+    const linkTo = (invitation: { id: string; token: string }) =>
+      new URL(invitationPath(invitation.id, invitation.token), c.req.url).href;
+    // Nobody named: an open invitation, for someone who may have no Account yet.
+    if (handle === '') {
+      return answer({ invited: { name: null, link: linkTo(await createInvitation(c, author.actor, id, { role })) } });
+    }
     const artist = await c.env.DB.prepare(
       `select id, display_name as name from publishers where kind = 'artist' and slug = ? and status = 'active'`,
     )
@@ -253,13 +267,22 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
     if (artist === null) return answer({ inviteError: { reason: 'unknown', artist: handle, role } }, 404);
     try {
       const invitation = await createInvitation(c, author.actor, id, { artistId: artist.id, role });
-      const link = new URL(invitationPath(invitation.id, invitation.token), c.req.url).href;
-      return await answer({ invited: { name: artist.name, link } });
+      return await answer({ invited: { name: artist.name, link: linkTo(invitation) } });
     } catch (error) {
       // Already a member: the dialog says so, with what was typed.
       if (!(error instanceof Problem) || error.code !== 'conflict') throw error;
       return answer({ inviteError: { reason: 'member', artist: handle, role } }, error.status);
     }
+  });
+
+  pages.post('/teams/:id/invitations/:invitation/revoke', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const id = idParam(c);
+    const invitationId = c.req.param('invitation');
+    if (!UUID.test(invitationId)) throw new Problem(404, 'not-found', 'No such invitation.');
+    await revokeInvitation(c, author.actor, id, invitationId);
+    return seeOther(c, `${teamManagePath(id)}?notice=revoked`);
   });
 
   mountInvitationPages(pages);
