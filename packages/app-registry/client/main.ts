@@ -1,5 +1,5 @@
 import './embed.ts';
-import { defineServiceUI } from '@be-music/service-web-theme/client';
+import { defineServiceUI, watchPageLoads } from '@be-music/service-web-theme/client';
 import { startReorder } from './reorder.ts';
 import { mountDialogFrames, mountDialogOpeners, openDialogOfFragment, openDialogsOnLoad } from './dialog.ts';
 import { setUpElements } from './elements.ts';
@@ -13,6 +13,8 @@ import { mountAvatarShrink } from './avatar.ts';
 
 // Shared elements, among them the dates the pages show in the viewer's zone.
 defineServiceUI();
+// The pages that load the plain way, such as a sign-in.
+watchPageLoads();
 // The listeners below sit on the document, so they serve every page this tab opens, in place or by navigation.
 // Every author page's forms wait for a good session before they post (client/forms.ts).
 guardForms(document);
