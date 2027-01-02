@@ -111,7 +111,8 @@ export function watchInPlaceUpdates(root: Document, start: (request: InPlaceRequ
   });
 }
 
-type Control = Element & { disabled: boolean };
+/** A form control that can be turned off: a button, a field or a fieldset. */
+export type Control = Element & { disabled: boolean };
 
 const HELD = 'data-held';
 

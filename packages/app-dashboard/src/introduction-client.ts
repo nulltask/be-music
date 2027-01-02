@@ -1,6 +1,10 @@
 // The top page's script: moves between the enlarged screenshots of one service, with the buttons beside them and with
 // the arrow keys. Opening and closing them needs no script (introduction.ts).
 
+import { watchPageLoads } from '@be-music/service-web-theme/client';
+
+watchPageLoads();
+
 type Direction = 'previous' | 'next';
 
 const stepButton = (enlarged: Element, direction: Direction) =>
