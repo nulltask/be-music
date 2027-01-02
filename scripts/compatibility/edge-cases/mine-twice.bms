@@ -1,0 +1,11 @@
+#PLAYER 1
+#TITLE Two mines at one position
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00111:01
+#002D1:0A
+#002D1:14
+#00718:01
+#00811:01

@@ -1,0 +1,11 @@
+#PLAYER 1
+#TITLE #BPM 120, then 240
+#BPM 120
+#BPM 240
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00111:01
+
+#00718:01
+#00811:01

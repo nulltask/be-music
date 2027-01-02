@@ -1,0 +1,10 @@
+#PLAYER 1
+#TITLE A mine inside a long note and at its ends
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00151:01000001
+#001D1:0A0A000A
+#00718:01
+#00811:01

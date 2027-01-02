@@ -37,7 +37,9 @@ export interface LanePairs<T extends LaneSpot> {
  *   beatoraja both read it so.
  * - An `#LNOBJ` object with no note to end is an ordinary object that the next one ends, as in LR2.
  * - Any other end object ends the ordinary object before it.
- * - Of the ordinary objects at one place the lane keeps the last line's, see {@link keepLaneObjects}.
+ * - Of the ordinary objects at one place the lane keeps the last line's, see {@link keepLaneObjects}. An `#LNOBJ` object
+ *   replaces no note: the objects there count in the order of their lines, as in LR2. After the line of a note it ends
+ *   that note where it starts, which leaves a tap; before it, it ends the note before.
  */
 export function pairLaneObjects<T extends LaneSpot>(
   objects: readonly T[],
@@ -108,10 +110,16 @@ class LanePairing<T extends LaneSpot> {
  * without one replace nothing.
  *
  * Where a KaleidBeat end object and an ordinary object share a place, the end object stays the note's end whatever the
- * line order, and the ordinary one is its end sound, put into `endSounds`. `#LNOBJ` follows the line order alone.
+ * line order, and the ordinary one is its end sound, put into `endSounds`.
+ *
+ * Beside an `#LNOBJ` object all those of a known line count, in the order of the lines.
  */
 function keepLaneObjects<T extends LaneSpot>(place: readonly T[], endSounds: Map<T, T>): readonly T[] {
   if (place.length === 1) return place;
+  const ordered = place.filter(({ order }) => order !== undefined);
+  if (ordered.some(({ role }) => role === 'lnobj') && !place.some(({ role }) => role === 'end')) {
+    return ordered.sort((left, right) => left.order! - right.order!);
+  }
   const winner = place.reduce((last, object) => (isOfLaterLine(object, last) ? object : last));
   const kept = winner.order === undefined ? place : [winner];
   const [end] = place.filter(({ role }) => role === 'end').slice(-1);
@@ -120,6 +128,17 @@ function keepLaneObjects<T extends LaneSpot>(place: readonly T[], endSounds: Map
   if (end === undefined || sound === undefined) return kept;
   endSounds.set(end, sound);
   return place.filter((object) => object === end || (object !== sound && kept.includes(object)));
+}
+
+/**
+ * The object of a known line that is the lane's note at a place: the last line's, but a note rather than an `#LNOBJ`
+ * object, which LR2 and beatoraja both leave it. `undefined` where no line is known.
+ */
+export function selectLaneNote<T extends LaneSpot>(place: readonly T[]): T | undefined {
+  const ordered = place.filter(({ order }) => order !== undefined);
+  const notes = place.some(({ role }) => role === 'end') ? [] : ordered.filter(({ role }) => role === 'note');
+  const [first, ...rest] = notes.length > 0 ? notes : ordered;
+  return first && rest.reduce((last, object) => (isOfLaterLine(object, last) ? object : last), first);
 }
 
 /** Any lane does: only the lines of mines, which are never paired, are compared in another way. */

@@ -272,7 +272,7 @@ A lane holds at most one note per position, as in beatoraja, whose timeline keep
 When several notes start on the same lane and position (two BMS object lines writing the same cell, a tap on the start of a `#mmm51-69` / `#LNOBJ` long note, or layered bmson notes with the same `x` and `y`), only one is judged:
 
 - In BMS, a `5x` / `6x` long note wins over a tap, as in beatoraja, which replaces a tap with the long note that starts on it.
-- Otherwise, for BMS, the object from the later line of the file wins, as in beatoraja; LR2's choice is not known. The replacement comes before `#LNOBJ` objects are paired. A chart saved as JSON before line order was recorded keeps the earlier rule, the lowest object ID.
+- Otherwise, for BMS, the object from the later line of the file wins, as in beatoraja; LR2's choice is not known. An `#LNOBJ` object replaces no note, as in LR2 and beatoraja: where its line comes after the note's, the note stays a tap and the one before it gets no end; where it comes before, it ends the note before, and the note there is under that long note, as in LR2. A chart saved as JSON before line order was recorded keeps the earlier rule, the lowest object ID.
 - For bmson, the first sound channel's note wins, whatever its length. This is the note beatoraja judges.
 
 The other notes are not judged, drawn, or counted in `summary.total`. For BMS, an object that a later line replaced is dropped with its keysound; the keysound of a tap under a long note plays at its own time as background audio, unless it uses the kept note's `#WAVxx`.
@@ -341,7 +341,7 @@ A FREE ZONE placed by KaleidBeat's `SF`–`SI` objects is different: it looks th
 The lane mode comes from one rule shared by every host: `resolveChartPlayVariant` in `@be-music/chart-model`, run over the
 branched score's events, `bms.player`, the bmson `mode_hint`, and the chart extension (`PlayerOptions.laneModeExtension`).
 A bmson `keyboard-24k` / `keyboard-24k-double` hint selects `24 KEY SP` / `48 KEY DP` outright, so a keyboard chart that
-only uses its first nine keys is not read as 7 / 9 KEY, and `generic-Nkeys` selects `N KEY GENERIC`; every other hint
+only uses its first nine keys is not read as 5 / 7 KEY, and `generic-Nkeys` selects `N KEY GENERIC`; every other hint
 leaves the decision to the lanes. A key mode the chart itself declares (`bms.keyMode`, an LRX lane type) comes before the
 lanes too. A host that already knows the variant can declare it with `PlayerOptions.playVariant`. Lane usage counts the `1x` / `2x` lane channels and
 the `5x` / `6x` `#LNTYPE` long-note channels; mines and invisible objects count for the 2P side and the 6 / 7 key columns only. The detection order is listed in

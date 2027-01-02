@@ -1,0 +1,14 @@
+#PLAYER 1
+#TITLE Two STOPs at one position
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#STOP01 96
+#STOP02 48
+#00111:01
+#00209:01
+#00209:02
+#00311:01
+#00718:01
+#00811:01

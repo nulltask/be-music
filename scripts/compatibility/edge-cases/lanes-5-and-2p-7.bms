@@ -1,0 +1,10 @@
+#PLAYER 1
+#TITLE 5 keys on 1P, 7 on 2P
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00111:01
+#00128:01
+#00221:01
+#00821:01

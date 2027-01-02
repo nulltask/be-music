@@ -302,9 +302,14 @@ describe('BMS objects that share a lane and time', () => {
       plays: ['ln 2 b.wav', 'background a.wav'],
     },
     {
-      title: 'a long note without the note its #LNOBJ end replaces',
-      lines: ['#WAV03 c.wav', '#LNOBJ 02', '#00111:0103', '#00111:0002'],
+      title: 'a long note without the note at its #LNOBJ end',
+      lines: ['#WAV03 c.wav', '#LNOBJ 02', '#00111:0002', '#00111:0103'],
       plays: ['ln 2 a.wav'],
+    },
+    {
+      title: 'two taps where the #LNOBJ end comes after the line of the second',
+      lines: ['#WAV03 c.wav', '#LNOBJ 02', '#00111:0103', '#00111:0002'],
+      plays: ['tap 2 a.wav', 'tap 3 c.wav'],
     },
     {
       title: 'a long note without the notes it covers, which do not sound either',

@@ -1,3 +1,4 @@
+import { isPMSStdOnlyChannel, pmsStdChannelOf, unifyPMSLanes } from './pms-lanes.ts';
 import { normalizeQwilightKeyboard } from './resolved-chart.ts';
 import { parseHDXLongNoteMode } from './hdx-long-note-mode.ts';
 import { isChartPlayOptionDeclaration } from './chart-play-options.ts';
@@ -142,7 +143,7 @@ function appliedEntries({ measures, bms }: BeMusicJSON): ReadonlyArray<BMSContro
 }
 
 export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefined): ChartModel {
-  const json = normalizeQwilightKeyboard(chart);
+  const json = unifyPMSLanes(normalizeQwilightKeyboard(chart), chartPath);
   const source = resolveLaneModeSource(chartPath, json);
   const entries = appliedEntries(json);
   const topBuckets = bucketEvents(json.events);
@@ -161,6 +162,11 @@ export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefine
     laneCache: new Map(),
   };
   const pairing = resolvePairingStreams(json, entries, topBuckets);
+  // Any object still on `16`-`19` in a `.pms` chart moves once a branch puts one on `22`-`25` (`unifyPMSLanes`).
+  const hasMovableLanes =
+    source.extension === '.pms' &&
+    (json.events.some((event) => pmsStdChannelOf(event.channel) !== undefined) ||
+      entries.some((entry) => entry.kind === 'object' && pmsStdChannelOf(entry.channel) !== undefined));
   const segments: SegmentModel[] = [];
   for (const segment of analysis.segments) {
     if (!segment.hasContent) {
@@ -177,17 +183,18 @@ export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefine
       hulls: new Map(),
     };
     collectStaticKeys(model, entries, context.base);
-    // A keyboard declared inside a branch moves every lane of the chart, which no delta describes: such a segment is
-    // opaque, so its outcomes are left undecided instead of being taken for another chart's.
-    const declaresKeyboard = entries
+    // A keyboard declared inside a branch moves every lane of the chart, and so may a PMS lane first used there. No
+    // delta describes that: such a segment is opaque, so its outcomes are left undecided instead of being taken for another chart's.
+    const movesLanes = entries
       .slice(segment.start, segment.end)
       .some(
         (entry) =>
-          entry.kind === 'header' && KEYBOARD_COMMANDS.has(entry.command) && entry.overriddenByLaterHeader !== true,
+          (entry.kind === 'header' && KEYBOARD_COMMANDS.has(entry.command) && entry.overriddenByLaterHeader !== true) ||
+          (hasMovableLanes && entry.kind === 'object' && isPMSStdOnlyChannel(entry.channel)),
       );
     if (
       segment.root &&
-      !declaresKeyboard &&
+      !movesLanes &&
       countOutcomePaths(segment.root, FINGERPRINT_FACTOR_OUTCOME_LIMIT) <= FINGERPRINT_FACTOR_OUTCOME_LIMIT
     ) {
       model.paths = enumeratePaths(segment.root);

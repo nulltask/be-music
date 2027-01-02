@@ -449,7 +449,7 @@ function applyIndexedHeaderLine(
     case 'BPM':
     case 'STOP': {
       if (directive === 'BPM') {
-        applyIndexedNumberValue(json.resources.bpm, key, value);
+        json.resources.bpm[key] = parseExtendedBPM(value);
       } else {
         applyStopValue(json.resources.stop, key, value);
       }
@@ -462,6 +462,15 @@ function applyIndexedStringValue(values: Record<string, string>, key: string, va
   if (value.length > 0) {
     values[key] = value;
   }
+}
+
+/**
+ * `#BPMxx`. LR2 reads 0 where there is no number, so such a line defines the slot, and replaces an earlier definition of
+ * it, with a BPM that keeps the tempo.
+ */
+function parseExtendedBPM(value: string): number {
+  const bpm = Number.parseFloat(value);
+  return Number.isFinite(bpm) ? bpm : 0;
 }
 
 /**

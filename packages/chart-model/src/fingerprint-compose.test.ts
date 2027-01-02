@@ -194,6 +194,20 @@ describe('matchChartDocumentOutcome', () => {
       ['#00111:01', '#00117:0101', ...branch(['#00221:01'], ['#00212:01'])],
       'FP/song.bms',
     ],
+    [
+      'an #LNOBJ beside a note',
+      ['#LNOBJ ZZ', '#00111:01', '#00211:01', ...branch(['#00211:ZZ', '#00311:ZZ'], ['#00311:ZZ'])],
+      'song.bms',
+    ],
+    [
+      'a note beside an #LNOBJ',
+      ['#LNOBJ ZZ', '#00111:01', '#00211:ZZ', ...branch(['#00211:01'], ['#00311:ZZ'])],
+      'song.bms',
+    ],
+    ['a #BPMxx that is no number', ['#00108:01', '#00211:01', ...branch(['#BPM01 fast'], ['#BPM01 240'])], 'song.bms'],
+    ['PMS 16 in a branch', ['#00122:01', ...branch(['#00216:01'], ['#00218:01'])], 'song.pms'],
+    ['PMS 22 in both', ['#00122:01', '#00119:01', ...branch(['#00222:01'], ['#00212:01'])], 'song.pms'],
+    ['PMS 22 in a branch, no 16-19', ['#00111:01', ...branch(['#00222:01'], ['#00212:01'])], 'song.pms'],
     ['17 without a pedal path', ['#00111:01', ...branch(['#00217:01'], ['#00212:01'])], 'song.bms'],
   ])('composes the lanes of every outcome: %s', (_, lines, chartPath) => {
     const json = parseBMS(['#PLAYER 1', '#BPM 150', ...lines].join('\n'));
@@ -223,6 +237,24 @@ describe('matchChartDocumentOutcome', () => {
       ).toBe('undecidable');
   });
 
+  test('leaves a PMS chart undecided whose 16-19 move in one branch only', () => {
+    const json = parseBMS(['#BPM 150', '#00116:01', ...branch(['#00222:01'], ['#00212:01'])].join('\n'));
+    const chartPath = 'song.pms';
+    const document = createChartFingerprintDocument(json, { chartPath });
+    for (const [value, lane] of [
+      [0, '24'],
+      [0.9, '16'],
+    ] as const) {
+      const resolved = resolveBMSControlFlowWithDraws(
+        json,
+        drawRandomOutcomes(json, () => value),
+      );
+      const play = createPlayFingerprintDocument(resolved, { chartPath });
+      expect(play.notes.map((note) => note.lane)).toContain(lane);
+      expect(matchChartDocumentOutcome(document, play)).toBe('undecidable');
+    }
+  });
+
   test('names a foot pedal only for a chart some outcome of which can have one', () => {
     const lanes = (chartPath: string, ...lines: string[]) => {
       const document = createChartFingerprintDocument(parseBMS(lines.join('\n')), { chartPath });
@@ -230,6 +262,10 @@ describe('matchChartDocumentOutcome', () => {
     };
     const plain = branch(['#00212:01'], ['#00213:01']);
     expect(lanes('FP/song.bms', '#00111:01', ...plain)).toEqual({ extension: null, player3: false });
+    // Every one of `11..19` is still 7 KEY, so `17` is the pedal; `#PLAYER 3` makes it a 9 KEY lane.
+    const nineColumns = Array.from('123456789', (code) => `#0011${code}:01`);
+    expect(lanes('FP/song.bms', ...nineColumns, ...plain)).toMatchObject({ footPedal: ['17'] });
+    expect(lanes('FP/song.bms', '#PLAYER 3', ...nineColumns, ...plain)).not.toHaveProperty('footPedal');
     expect(lanes('FP/song.bms', '#00111:01', '#00117:01', '#00121:01', ...plain)).toEqual({
       extension: null,
       player3: false,

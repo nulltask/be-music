@@ -146,7 +146,7 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
     const startsWithMeasure = second >= 0x30 && second <= 0x39 && !isKeyModeHeaderLine(line);
     if (startsWithMeasure) {
       const bmsLineOrder = json.preservation.bms.sourceLines.length + unlistedLines;
-      const parsedLine = parseObjectDataLine(line);
+      const parsedLine = parseObjectDataLine(line, bmd);
       if (!parsedLine) {
         return;
       }
@@ -461,7 +461,13 @@ interface ParsedObjectDataLine {
   data: string;
 }
 
-function parseObjectDataLine(line: string): ParsedObjectDataLine | undefined {
+/**
+ * Splits `#mmmcc:data`. LR2 never looks at the character after the channel, so `#00111 0102` is an object line too, and
+ * `#001110102` is one that loses its first digit. beatoraja reads a line without a colon from its `#` on, which makes
+ * notes of the measure and channel numbers; that is not followed. How KaleidBeat reads such a line is not documented, so
+ * a `.bmd` line needs the colon.
+ */
+function parseObjectDataLine(line: string, needsColon: boolean): ParsedObjectDataLine | undefined {
   if (line.length < 8 || line.charCodeAt(0) !== 0x23) {
     return undefined;
   }
@@ -483,12 +489,13 @@ function parseObjectDataLine(line: string): ParsedObjectDataLine | undefined {
   while (cursor < line.length && isASCIIWhitespace(line.charCodeAt(cursor))) {
     cursor += 1;
   }
-  if (cursor >= line.length || line.charCodeAt(cursor) !== 0x3a) {
+  const hasColon = line.charCodeAt(cursor) === 0x3a;
+  if (!hasColon && needsColon) {
     return undefined;
   }
 
-  // The slots start right after the colon: LR2 and beatoraja count whitespace there as part of the data.
-  const data = line.slice(cursor + 1);
+  // The slots start right after the separator: LR2 and beatoraja count whitespace there as part of the data.
+  const data = line.slice(hasColon ? cursor + 1 : 7);
   if (data.length === 0) {
     return undefined;
   }

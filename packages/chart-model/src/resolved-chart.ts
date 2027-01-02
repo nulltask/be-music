@@ -25,6 +25,7 @@ import {
 import { resolveChartLongNoteMode, type LongNoteMode } from './note-rules.ts';
 import { getPlayModeLayouts, type PlayModeLayout } from './play-modes.ts';
 import { collectAuthoredChannels, resolvePlayVariantOfChannels } from './play-variant.ts';
+import { unifyPMSLanes } from './pms-lanes.ts';
 import {
   isCountedNote,
   resolveInvisibleNotes,
@@ -239,7 +240,7 @@ export function normalizeQwilightKeyboard(chart: BeMusicJSON): BeMusicJSON {
  * flow only.
  */
 export function resolveChart(chart: BeMusicJSON, options: ResolveChartOptions = {}): ResolvedChart {
-  return new LazyResolvedChart(normalizeQwilightKeyboard(chart), options);
+  return new LazyResolvedChart(unifyPMSLanes(normalizeQwilightKeyboard(chart), options.chartPath), options);
 }
 
 /** What {@link countScoredNotes} reports: the scored notes and the play variant they were resolved under. */
@@ -330,7 +331,7 @@ export function countScoredNotes(
   chart: BeMusicJSON,
   options: Omit<ResolveChartOptions, 'randomDraws'> = {},
 ): ScoredNoteCount {
-  chart = normalizeQwilightKeyboard(chart);
+  chart = unifyPMSLanes(normalizeQwilightKeyboard(chart), options.chartPath);
   const playVariant =
     options.playVariant ??
     resolveChartPlayVariant({

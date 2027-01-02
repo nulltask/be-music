@@ -74,3 +74,5 @@ The [measurement notes](../../docs/research/chart-semantics.md) describe the cap
 Only `match` and `resolved` pass. The suite rejects `known`, `changed` and `regression`. Separate tests require exact agreement with the previous default schedules for all 25 original charts.
 
 The versioned Be-Music trace records source positions, replay timing, inputs, condition values, decisions, visual cues and engine callbacks in order within each stream. Repeat the same seeded play under each ruleset with coarser timers and audio clocks. An 8 ms clock rounds 60 ms releases down to 56 ms. The test checks that change explicitly. These checks cover simulated frame cadence and display commands. Full native rendering, manual judgments and physical latency remain unverified.
+
+To read a whole folder of charts beside beatoraja's own parser, see [Comparing charts with beatoraja](../../scripts/compatibility/README.md). It needs beatoraja's JAR files, so CI does not run it.

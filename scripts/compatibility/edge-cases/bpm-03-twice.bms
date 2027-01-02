@@ -1,0 +1,12 @@
+#PLAYER 1
+#TITLE Two 03 lines at one position
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00111:01
+#00203:F0
+#00203:3C
+#00311:01
+#00718:01
+#00811:01

@@ -46,18 +46,18 @@ test('earlier LNOBJ definitions do not change the fingerprint', () => {
   expect(fingerprint('#LNOBJ AA\n' + chart)).toBe(fingerprint(chart));
 });
 
-test('pairs LNOBJ with only the objects left once a later line of the same measure and channel overwrites one', () => {
+test('pairs LNOBJ with the objects of one position in the order of their lines', () => {
   const notes = (lines: string[]) =>
     resolveChart(parseBMS(['#LNOBJ ZZ', ...lines].join('\n'))).notes.map(
       ({ kind, sampleKey, beat, endBeat }) => [kind, sampleKey, beat, endBeat] as const,
     );
-  // An end object overwritten by a later line's note: that note starts the long note the next end object ends.
-  expect(notes(['#00111:01', '#00211:ZZ', '#00211:02', '#00311:ZZ'])).toEqual([
+  // The end object comes before the note's line: it ends the note before, and the note there is under that long note.
+  expect(notes(['#00111:01', '#00211:ZZ', '#00211:02', '#00311:ZZ'])).toEqual([['ln', '01', 4, 8]]);
+  // It comes after the note's line: it ends that note where it starts, which is a tap.
+  expect(notes(['#00111:01', '#00211:02', '#00211:ZZ'])).toEqual([
     ['tap', '01', 4, undefined],
-    ['ln', '02', 8, 12],
+    ['tap', '02', 8, undefined],
   ]);
-  // A start overwritten by a later line's end object: the end object ends the note before it.
-  expect(notes(['#00111:01', '#00211:02', '#00211:ZZ'])).toEqual([['ln', '01', 4, 8]]);
   // A note overwritten by a later line's note starts nothing.
   expect(notes(['#00111:01', '#00111:02', '#00211:ZZ'])).toEqual([['ln', '02', 4, 8]]);
 });

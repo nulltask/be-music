@@ -1,0 +1,14 @@
+#PLAYER 1
+#TITLE Two 08 lines at one position
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#BPM01 240
+#BPM02 60
+#00111:01
+#00208:01
+#00208:02
+#00311:01
+#00718:01
+#00811:01

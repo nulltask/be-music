@@ -128,3 +128,15 @@ describe('pushHeaderLine', () => {
     expect(json.resources.wav).toEqual({ '0a': 'snare.wav' });
   });
 });
+
+describe('a #BPMxx that is no number', () => {
+  test.each(['#BPM01 fast', '#BPM01', '#BPM01 -', '#BPM01 Infinity'])('%s is 0, as in LR2', (line) => {
+    expect(parseBMS(line).resources.bpm).toEqual({ '01': 0 });
+    expect(parseBMS(`#BPM01 240\n${line}`).resources.bpm).toEqual({ '01': 0 });
+    expect(parseBMS(`${line}\n#BPM01 240`).resources.bpm).toEqual({ '01': 240 });
+  });
+
+  test('keeps the number a value starts with', () => {
+    expect(parseBMS('#BPM01 180fast').resources.bpm).toEqual({ '01': 180 });
+  });
+});

@@ -1,0 +1,10 @@
+#PLAYER 1
+#TITLE 6th key in invisible objects, 2P in mines
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00111:01
+#00138:01
+#001E1:01
+#00811:01

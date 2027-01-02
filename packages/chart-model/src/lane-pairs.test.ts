@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { pairLaneObjects, type LaneRole, type LaneSpot } from './lane-pairs.ts';
+import { pairLaneObjects, selectLaneNote, type LaneRole, type LaneSpot } from './lane-pairs.ts';
 
 /** `role@place`, with `/order` for the order of its line. */
 function lane(...spots: string[]): Array<LaneSpot & { readonly name: string }> {
@@ -107,8 +107,22 @@ describe('end objects', () => {
 
 describe('ordinary objects at one place', () => {
   test('give way to the one of the last line', () => {
-    expect(pair(['note@1/0', 'note@2/1', 'lnobj@2/0', 'lnobj@3/0']).pairs).toEqual(['note@2/1 lnobj@3/0']);
-    expect(pair(['note@1/0', 'note@2/0', 'lnobj@2/1']).pairs).toEqual(['note@1/0 lnobj@2/1']);
+    expect(pair(['note@1/0', 'note@2/1', 'note@2/0', 'lnobj@3/0']).pairs).toEqual(['note@2/1 lnobj@3/0']);
+    expect(pair(['note@1/0', 'note@2/0', 'note@2/1', 'end@3/0']).pairs).toEqual(['note@2/1 end@3/0']);
+  });
+
+  test('count in the order of the lines beside an #LNOBJ', () => {
+    // After the note's line it ends that note, which stays a tap, and not the one before.
+    expect(pair(['note@1/0', 'note@2/0', 'lnobj@2/1', 'lnobj@3/0']).pairs).toEqual([]);
+    // Before it, it ends the note before, and the next one ends the note.
+    expect(pair(['note@1/0', 'note@2/1', 'lnobj@2/0', 'lnobj@3/0']).pairs).toEqual([
+      'note@1/0 lnobj@2/0',
+      'note@2/1 lnobj@3/0',
+    ]);
+    expect(pair(['note@1/0', 'lnobj@2/0', 'lnobj@2/1', 'lnobj@3/0']).pairs).toEqual([
+      'note@1/0 lnobj@2/0',
+      'lnobj@2/1 lnobj@3/0',
+    ]);
   });
 
   test('give way to one whose line is known, and all count when none is', () => {
@@ -125,5 +139,20 @@ describe('ordinary objects at one place', () => {
         endSounds: [`${end} ${note}`],
       });
     }
+  });
+});
+
+describe('selectLaneNote', () => {
+  const select = (...spots: string[]) => selectLaneNote(lane(...spots))?.name;
+
+  test("keeps the last line's object, and a note rather than an #LNOBJ", () => {
+    expect(select('note@1/0', 'note@1/1')).toBe('note@1/1');
+    expect(select('note@1/0', 'lnobj@1/1')).toBe('note@1/0');
+    expect(select('lnobj@1/0', 'lnobj@1/1')).toBe('lnobj@1/1');
+  });
+
+  test('follows the line order beside a KaleidBeat end object, and knows no winner without one', () => {
+    expect(select('note@1/0', 'end@1/1')).toBe('end@1/1');
+    expect(select('note@1', 'lnobj@1')).toBeUndefined();
   });
 });

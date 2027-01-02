@@ -48,8 +48,6 @@ export interface ChartPlayVariantInput {
 
 const laneChannelsOf = (layout: keyof typeof PLAY_MODE_LAYOUTS): string[] =>
   PLAY_MODE_LAYOUTS[layout].lanes.map((lane) => lane.channel);
-/** The BME-type 9 KEY layout: every one of `11..19`. */
-const BME_NINE_KEY_CHANNELS: readonly string[] = laneChannelsOf('9-bme');
 /** PMS-STD keys 6..9, authored on the 2P bank (`22..25`). */
 const PMS_STD_2P_CHANNELS: readonly string[] = laneChannelsOf('9-pms').filter((channel) => channel.startsWith('2'));
 /** The That-Which-Must-Not-Be-Named 2P side PMS-STD never uses: `21`, the 6 / 7 keys `28` / `29`, the scratch `26` and the FREE ZONE `27`. */
@@ -72,9 +70,9 @@ const DX_SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filter
  *
  * Lane usage counts the `1x` / `2x` lane channels plus the `5x` / `6x` `#LNTYPE` long-note channels mapped to their
  * lanes, so `#LNOBJ` and `#LNTYPE` notations of the same chart classify alike. Mines (`Dx` / `Ex`) and invisible
- * objects (`3x` / `4x`) count for the 2P side and the 6 / 7 key columns (rule 5, and the 2P side of the others), as in
+ * objects (`3x` / `4x`) count for the 2P side and the 6 / 7 key columns (rule 4, and the 2P side of the others), as in
  * beatoraja; LR2 counts the invisible ones. They are no sign of a 24-key or POPN-9 chart, which neither player reads
- * from the lanes: rules 0, 2, 3 and 4 look for their channels among the notes alone.
+ * from the lanes: rules 0, 2 and 3 look for their channels among the notes alone.
  *
  * Detection order — first match wins:
  *
@@ -84,30 +82,28 @@ const DX_SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filter
  *      nine keys is still a 24-key chart. Other hints are not authoritative (`beat-7k` is also the spec default for a
  *      missing hint, and real charts mislabel their mode), so they fall through to the lane rules.
  *   ½. **LRX `lanetype`** — plugout picks the style from the `.lrh` and never from the lanes, so a 10 KEY chart that
- *      leaves the 2P scratch and first key empty is still 10 KEY rather than PMS-STD (rule 4).
+ *      leaves the 2P scratch and first key empty is still 10 KEY rather than PMS-STD (rule 3).
  *   0. **Extended lane channels (`1A..1Z` / `2A..2Z`)** — the 24-key (Keyboardmania) lane bank. Only these modes
  *      author lanes past the classic nine columns, so one extended channel decides it: `'48'` when the chart also
- *      uses the 2P side, `'24'` otherwise. Checked first because a 24-key chart fills all nine classic 1P columns
- *      too, which rule 3 would otherwise claim for `'9'`.
+ *      uses the 2P side, `'24'` otherwise. Checked first because a 24-key chart fills the classic columns too,
+ *      which the later rules would otherwise claim.
  *   1. **`.pms` extension** — unambiguous POPN-9 marker. Trumps all content heuristics so a `.pms` file authored
  *      with `#PLAYER 1` and an unusual channel layout still routes to `'9'`.
  *   2. **`#PLAYER 3` + channel `17`, no That-Which-Must-Not-Be-Named 2P side** — `#PLAYER 3` is "DP or 9-key" and channel `17` is FREE
  *      ZONE under That-Which-Must-Not-Be-Named conventions; a `#PLAYER 3` chart that authors notes on `17` without `21` / `26..29` is POPN-9.
- *      With the That-Which-Must-Not-Be-Named 2P side present it is a double-play chart with a FREE ZONE and falls through to rule 5.
- *   3. **BME POPN-9 (PLAYER 1, full 1P keyboard)** — 1P-only chart that populates ALL nine of `11..19` as
- *      playable channels. That-Which-Must-Not-Be-Named 7K uses at most `11..15 + 16 + 18 + 19` (8 channels, with `16` = scratch and `17`
- *      typically unused or FREE-ZONE keysound only); a chart that lights up all 9 columns is POPN-9 authored as
- *      BME. Without this rule the chart would fall through to `'7'` and the engine's 7-key SP bindings would
- *      treat `16` as scratch, `17` as FREE-ZONE, and drop the POPN-9 `f/v/g/b` lane bindings.
- *   4. **PMS-STD content (any extension)** — chart authors any of channels `22..25` AND does NOT author
+ *      With the That-Which-Must-Not-Be-Named 2P side present it is a double-play chart with a FREE ZONE and falls through to rule 4.
+ *   3. **PMS-STD content (any extension)** — chart authors any of channels `22..25` AND does NOT author
  *      the traditional That-Which-Must-Not-Be-Named 2P channels (`21` / `26..29`). Genuine That-Which-Must-Not-Be-Named DP charts always pair each side's
  *      keyboard with `21` and / or scratch (`26`), so bare `22..25` without those is a reliable PMS-STD
  *      signal regardless of `#PLAYER`, extension, 1P-side scratch (`16`), or 6/7K column (`18`/`19`)
  *      usage. Catches PMS-STD authored as `.bme` / `.bms` (common when chart authors export PMS charts
  *      to `.bme` for table-friendly tooling) without requiring an explicit `.pms` extension.
- *   5. **That-Which-Must-Not-Be-Named fallback** — classify by `2X` presence (`usesPlayer2`) and `18/19/28/29` (`uses6or7`) as That-Which-Must-Not-Be-Named
+ *   4. **That-Which-Must-Not-Be-Named fallback** — classify by `2X` presence (`usesPlayer2`) and `18/19/28/29` (`uses6or7`) as That-Which-Must-Not-Be-Named
  *      `5/7/10/14`. The lanes in use decide, whatever the extension: a `.bme` chart without a 6 / 7 key column is
  *      `5` / `10` like beatoraja reads it (Be-Music decision, see docs/format-compat.md §5).
+ *
+ * A 1P chart on every one of `11..19` is 7 KEY with a FREE ZONE, as in LR2 and beatoraja: real 7 KEY charts put sounds
+ * on `17`. A POPN-9 chart in the BME-type layout needs the `.pms` extension, or `#PLAYER 3` (rule 2).
  */
 export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlayVariant {
   return resolvePlayVariantOfChannels(chart, () => collectAuthoredChannels(chart.events));
@@ -164,7 +160,7 @@ export function resolvePlayVariantOfChannels(
 
   // Rule 0 — 24-key (Keyboardmania) family. Lanes past the classic nine columns are only reachable through the
   // extended `1A..1Z` / `2A..2Z` channels, so a single extended lane is an unambiguous marker. Checked before every
-  // other rule because a 24-key chart also populates all nine classic 1P columns, which rule 3 would claim for `'9'`.
+  // other rule because a 24-key chart also populates the classic columns, which the later rules would claim.
   if (usesExtendedLane) {
     return usesPlayer2 ? '48' : '24';
   }
@@ -179,13 +175,7 @@ export function resolvePlayVariantOfChannels(
     return '9';
   }
 
-  // Rule 3 — BME POPN-9: 1P chart that authors every one of `11..19`. The That-Which-Must-Not-Be-Named 7K format never populates all
-  // nine, so a full 1P keyboard is a strong POPN-9 signal regardless of `#PLAYER` or filename extension.
-  if (BME_NINE_KEY_CHANNELS.every((c) => noteLanes.has(c)) && !usesPlayer2) {
-    return '9';
-  }
-
-  // Rule 4 — PMS-STD masquerading as `.bms` / `.bme`. PMS-STD = 1P (`11..15`) + 2P-side POPN columns
+  // Rule 3 — PMS-STD masquerading as `.bms` / `.bme`. PMS-STD = 1P (`11..15`) + 2P-side POPN columns
   // (`22..25`). The discriminator versus genuine That-Which-Must-Not-Be-Named 5K / 14K DP is the absence of the OTHER 2P
   // channels (`21` / `26..29`): real That-Which-Must-Not-Be-Named DP charts always pair each side's keyboard with `21` and / or
   // scratch (`26`) — they don't author bare `22..25` without the rest of the 2P side. So `22..25` used
@@ -197,7 +187,7 @@ export function resolvePlayVariantOfChannels(
     return '9';
   }
 
-  // Rule 5 — That-Which-Must-Not-Be-Named families. A 6 / 7 key column decides 7 / 14 KEY, anything else is 5 / 10 KEY. The `.bme` extension
+  // Rule 4 — That-Which-Must-Not-Be-Named families. A 6 / 7 key column decides 7 / 14 KEY, anything else is 5 / 10 KEY. The `.bme` extension
   // does not complete the mode: beatoraja reads the mode from the lanes in use, and so do we.
   const uses6or7 = DX_SIX_SEVEN_KEY_CHANNELS.some((channel) => lanes.has(channel));
   if (usesPlayer2) {

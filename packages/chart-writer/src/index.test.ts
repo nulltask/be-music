@@ -942,7 +942,9 @@ describe('chart-writer', () => {
 
   test('bmson stringify: keeps a BME POPN-9 chart on 11..19 under the positional generic-9keys hint', () => {
     const lanes = ['11', '12', '13', '14', '15', '16', '17', '18', '19'];
-    const source = parseChart(['#BPM 120', '#WAV01 key.wav', ...lanes.map((lane) => `#001${lane}:01`), ''].join('\n'));
+    const source = parseChart(
+      ['#PLAYER 3', '#BPM 120', '#WAV01 key.wav', ...lanes.map((lane) => `#001${lane}:01`), ''].join('\n'),
+    );
     const output = JSON.parse(stringifyBmson(source)) as { info: { mode_hint: string } };
 
     // The spec's `generic-Nkeys` names a layout ordered left to right; a made-up `beat-9k` would be an unknown hint,

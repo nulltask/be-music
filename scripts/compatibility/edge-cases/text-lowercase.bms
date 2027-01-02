@@ -1,0 +1,14 @@
+#PLAYER 1
+#TITLE Commands in lower case
+#bpm 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#stop01 96
+#bpm01 240
+#00111:01
+#00208:01
+#00209:01
+#00311:01
+#00718:01
+#00811:01

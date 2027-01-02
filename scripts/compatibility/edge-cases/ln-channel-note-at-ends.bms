@@ -1,0 +1,10 @@
+#PLAYER 1
+#TITLE Notes at both ends of a 5x long note
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00151:01000001
+#00111:01000001
+#00718:01
+#00811:01

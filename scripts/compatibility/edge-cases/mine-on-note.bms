@@ -1,0 +1,13 @@
+#PLAYER 1
+#TITLE A mine and a note at one position
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00111:01
+#00211:01
+#002D1:0A
+#003D1:0A
+#00311:01
+#00718:01
+#00811:01
