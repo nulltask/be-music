@@ -51,9 +51,10 @@ describe('selectPrecacheFiles', () => {
 });
 
 describe('isNeverPrecached', () => {
-  test('leaves out the worker, the ffmpeg core, hidden files and source maps', () => {
+  test('leaves out the worker, the link-preview picture, the ffmpeg core, hidden files and source maps', () => {
     for (const name of [
       'sw.js',
+      'link-preview.png',
       'ffmpeg-core/0.12.10/ffmpeg-core.wasm',
       '.assetsignore',
       '.vite/manifest.json',
