@@ -635,6 +635,7 @@ Set the Scoreboard secret `MODERATOR_SUBS` to comma-separated Accounts subject I
 - Moderators can open what moderation hid, its public replay included, but neither what a player hid themselves nor a private replay.
 - A hidden profile keeps its contents in `profile.withheld`, and changes from Accounts go there. A play hidden by a suspension is marked `withheld`. Both put the effect into the columns every query already reads, so a new query needs no check of its own.
 - A guest's suspension moves to the account the guest is merged into. A suspended player can still start over with a new account.
+- The web player tells a suspended player why a play was not submitted. It keeps the play for up to 30 days and submits it if the suspension is lifted.
 
 Input anomaly detection remains unimplemented.
 

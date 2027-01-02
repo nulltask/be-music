@@ -45,7 +45,10 @@ import type { BeMusicCourseReplay } from '@be-music/player-engine/replay';
 import { resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import {
   describeCourseScoreboardResult,
+  describeRefusal,
   describeScoreboardResult,
+  describeUnsentCourse,
+  describeUnsentPlay,
   describeSkippedCourseSubmission,
   describeSkippedSubmission,
   prepareCourseScoreboardSubmission,
@@ -214,7 +217,7 @@ export class ScoreboardPanel {
         host.setStatus(
           [
             ...(sent > 0 ? [copy.sentKept(sent)] : []),
-            ...(refused.length > 0 ? [copy.notSubmitted(refused.join(', '))] : []),
+            ...(refused.length > 0 ? [copy.notSubmitted([...new Set(refused)].map(describeRefusal).join(', '))] : []),
           ].join(' · '),
         );
         if (sent === 0) return;
@@ -375,9 +378,7 @@ export class ScoreboardPanel {
     const now = performance.now();
     if (result === undefined || result.status === 'failed') {
       if (result === undefined) this.host.warn('scoreboard submission failed', error);
-      const copy = playerText().lb;
-      const reason = result?.error ?? copy.networkError;
-      const message = kept ? copy.kept(reason) : copy.notSubmitted(reason);
+      const message = describeUnsentPlay(result?.error, kept);
       this.host.setStatus(message);
       show(failedPlayRanking(sending, now, message));
     } else {
@@ -411,9 +412,8 @@ export class ScoreboardPanel {
     // Every stage of a ranked run is judged under one ruleset (the server refuses mixed ones).
     const playedRuleset = resolveCoursePlayedRuleset(courseReplay) ?? 'lr2';
     void this.outbox.send('course', prepared.submission).then(({ result, error, kept }) => {
-      const copy = playerText().lb;
-      if (kept) this.host.setStatus(copy.courseKept(result?.status === 'failed' ? result.error : copy.networkError));
-      else if (result === undefined) this.host.setStatus(copy.courseNotSubmitted(copy.networkError));
+      if (result === undefined || result.status === 'failed')
+        this.host.setStatus(describeUnsentCourse(result?.error, kept));
       else this.host.setStatus(describeCourseScoreboardResult(result, playedRuleset));
       if (result === undefined) this.host.warn('scoreboard course submission failed', error);
       else void this.refreshAccount();
