@@ -47,6 +47,7 @@ import {
 import { fileText } from './file-text.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { publicTrackSettings, visibilityControl } from './visibility-control.ts';
+import type { PreviousSettings } from '../drafts/previous-settings.ts';
 import type { PreviousRole } from '../drafts/rights-model.ts';
 import { OUTCOME_GROUP, registerLabel, registerNote } from './register-outcome.ts';
 import { roleChoice } from './rights-role.ts';
@@ -270,6 +271,8 @@ export interface DraftPageInput {
   changes?: UpdateChanges;
   /** For an update under way: the role its published revision was declared with. */
   previousRole?: PreviousRole;
+  /** For an update under way: the publication settings of its current Release. */
+  previousSettings?: PreviousSettings;
   /** Whether every public Package may list the Release; `undefined` when the actor cannot manage that. */
   publicGranted?: boolean;
   /** Where others reach the published Release: its public track page and Be-Music Play, when its visibility allows. */
@@ -680,11 +683,16 @@ export function registrationOptions(
   const publicPackageAllowed =
     form?.section === 'settings'
       ? form.values.publicPackageAllowed === 'yes'
-      : (input?.publicGranted ?? input?.draft.config.publicPackageAllowed === true);
+      : (input?.publicGranted ??
+        input?.draft.config.publicPackageAllowed ??
+        input?.previousSettings?.publicPackageAllowed === true);
+  // An update starts from who reaches its current Release, so that updating a hidden track does not publish it.
   const visibility =
-    form?.section === 'settings'
+    (form?.section === 'settings'
       ? form.values.releaseVisibility
-      : (input?.release?.visibility ?? input?.draft.config.releaseVisibility);
+      : (input?.release?.visibility ?? input?.draft.config.releaseVisibility)) ??
+    input?.previousSettings?.visibility ??
+    'public';
   const addOnPolicy =
     (form?.section === 'settings' ? form.values.addOnPolicy : input?.draft.config.addOnPolicy) ??
     input?.trackAddOnPolicy ??
@@ -770,7 +778,7 @@ export function registrationOptions(
                       class="input shrink-0"
                       name="releaseVisibility"
                       value=${value}
-                      ?checked=${(visibility ?? 'public') === value}
+                      ?checked=${visibility === value}
                       required
                       aria-invalid=${invalid('releaseVisibility')}
                     />
@@ -785,7 +793,7 @@ export function registrationOptions(
               )}
             </fieldset>`
       }
-      ${visibilities.length === 0 ? nothing : publicTrackSettings(locale, t, (visibility ?? 'public') === 'public', publicPackageAllowed, addOn === undefined && !(input && FINAL_DRAFT_STATES.has(input.draft.state)) ? addOnPolicy : undefined)}
+      ${visibilities.length === 0 ? nothing : publicTrackSettings(locale, t, visibility === 'public', publicPackageAllowed, addOn === undefined && !(input && FINAL_DRAFT_STATES.has(input.draft.state)) ? addOnPolicy : undefined)}
     </div>
   `;
 }
