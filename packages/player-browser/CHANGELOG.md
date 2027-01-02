@@ -1,5 +1,11 @@
 # @be-music/player-browser
 
+## 0.26.3
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-skin-sdk@0.21.0`, `@be-music/player-ui@0.13.0`
+
 ## 0.26.2
 
 ### Patch Changes

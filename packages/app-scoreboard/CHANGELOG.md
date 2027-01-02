@@ -1,5 +1,19 @@
 # @be-music/app-scoreboard
 
+## 0.11.0
+
+### Minor Changes
+
+- fcf364a: The header bell shows when a rival beats your score or someone adds you as a rival. Notifications stay available for 90 days. Choose which types to receive by Web Push.
+
+  Confirm event deletion and reference score resets in the page. Dialogs open as half-height sheets on phones and keep the close and action buttons visible while scrolling. Supported browsers fade the edge when more content follows.
+
+  A progress bar and button spinner show when sign-in, sign-out, event entry or saving is in progress. Moderation forms return 404 for anyone without moderator access.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/service-notifications@0.1.0`, `@be-music/service-web-theme@0.10.0`
+
 ## 0.10.0
 
 ### Minor Changes

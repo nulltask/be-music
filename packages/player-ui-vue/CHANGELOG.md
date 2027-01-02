@@ -1,5 +1,15 @@
 # @be-music/player-ui-vue
 
+## 0.5.0
+
+### Minor Changes
+
+- 50e00ac: Pass `sections` to `BeMusicPreviewSelect` to group charts under sticky headings.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-ui@0.13.0`
+
 ## 0.4.3
 
 ### Patch Changes
