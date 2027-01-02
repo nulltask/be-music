@@ -1,3 +1,4 @@
+import { release } from '../release.ts';
 import {
   authPanelTemplate,
   dialogCloseTemplate,
@@ -629,6 +630,7 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
       </header>
       <main class="mx-auto max-w-5xl space-y-6 px-4 py-8">${props.children}</main>
       ${serviceFooterTemplate({
+        release,
         current: 'scoreboard',
         hostname: new URL(props.meta.url).hostname,
         origins: props.meta.services,

@@ -266,3 +266,46 @@ test('opens only the requested service links in new tabs and keeps the preview h
   expect(help.match(/target="_blank"/g)).toHaveLength(3);
   expect(renderServiceFooter(input)).not.toContain('target="_blank"');
 });
+
+describe('release history', () => {
+  const input = {
+    buildInfo: { builtAt: '2027-01-03T00:00:00Z', revision: 'abcdef123456' },
+    release: {
+      version: '1.1.0',
+      initial: '1.0.0',
+      changes: [
+        {
+          version: '1.1.0',
+          date: '2027-01-02',
+          items: [
+            { en: 'Added search', ja: '検索を追加' },
+            { en: 'Added filters', ja: '絞り込みを追加' },
+          ],
+        },
+      ],
+    },
+  };
+  test.each([
+    'be-music.app',
+    'accounts.be-music.app',
+    'registry.be-music.app',
+    'play.be-music.app',
+    'scoreboard.be-music.app',
+  ])('shows release notes on %s', (hostname) => {
+    const page = renderServiceFooter({ ...input, hostname, locale: 'ja' });
+    expect(page).toContain('title="abcdef123456"');
+    expect(page).toMatch(/popovertarget="service-releases">\s*v1\.1\.0/);
+    expect(page).toContain('<li>検索を追加</li><li>絞り込みを追加</li>');
+    expect(page).not.toContain('Added search');
+    expect(page.indexOf('Initial Release')).toBeGreaterThan(page.indexOf('検索を追加'));
+    expect(renderServiceFooter({ ...input, hostname, layout: 'columns' })).toContain('Added search');
+  });
+  test.each(['localhost', 'preview.be-music.app', 'registry.preview.be-music.app', 'play.be-music.app.example'])(
+    'keeps revision on %s',
+    (hostname) => {
+      const page = renderServiceFooter({ ...input, hostname });
+      expect(page).toContain('>abcdef12</code>');
+      expect(page).not.toContain('service-releases');
+    },
+  );
+});

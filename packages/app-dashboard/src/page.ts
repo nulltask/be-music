@@ -1,3 +1,4 @@
+import { release } from './release.ts';
 import {
   html,
   nothing,
@@ -175,6 +176,7 @@ export function renderDashboard(input: {
     }),
   };
   const footer = serviceFooterTemplate({
+    release,
     ...services,
     navLabel: input.locale === 'ja' ? 'サービス' : 'Services',
     siteLinks: [

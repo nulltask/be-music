@@ -56,6 +56,11 @@ export interface ServiceFooterInput {
   siteHTML?: string;
   copyright?: string;
   buildInfo?: BuildInfo;
+  release?: {
+    version: string;
+    initial: string;
+    changes: readonly { version: string; date: string; items: readonly Record<Locale, string>[] }[];
+  };
   /** Accessible name of the service list. */
   navLabel?: string;
   /** Extra class on the footer element, for a site that positions it. */
