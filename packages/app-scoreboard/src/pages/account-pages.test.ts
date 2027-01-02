@@ -201,3 +201,25 @@ test('publishes links with the bio, preserves them for older forms and clears th
   expect((await save({ bio: 'Updated bio', links: '' })).status).toBe(303);
   expect(await html(path)).not.toContain('example.org/music');
 });
+
+test('shows links to known services as named logos above the other links', async () => {
+  const cookie = await signInAnonymously(fetchApp);
+  const { handle } = (await (await fetchApp('/api/v0/me', { headers: { cookie } })).json()) as { handle: string };
+  const path = '/players/' + handle;
+  const links = 'https://example.org/music\nhttps://x.com/player?a=1&b=2\nhttps://www.youtube.com/@player';
+  await fetchApp(path + '/bio', {
+    method: 'POST',
+    headers: { cookie, origin: ORIGIN },
+    body: new URLSearchParams({ bio: '', links }),
+  });
+  const visitor = await html(path);
+  expect(visitor).toMatch(
+    /href="https:\/\/x.com\/player\?a=1&amp;b=2"\s+target="_blank"\s+rel="nofollow ugc noopener noreferrer"\s+title="X: x.com\/player\?a=1&amp;b=2"\s+aria-label="X: x.com\/player\?a=1&amp;b=2"/,
+  );
+  const order = ['aria-label="X: ', 'aria-label="YouTube: ', '>example.org/music<'].map((text) =>
+    visitor.indexOf(text),
+  );
+  expect(order[0]).toBeGreaterThan(0);
+  expect(order[1]).toBeGreaterThan(order[0]!);
+  expect(order[2]).toBeGreaterThan(order[1]!);
+});
