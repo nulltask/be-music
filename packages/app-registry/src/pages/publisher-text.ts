@@ -28,7 +28,8 @@ const TEXT = {
     bio: 'About you',
     bioPlaceholder: 'Introduce yourself and your work',
     bioLimit: (max: number) => `Up to ${max} characters`,
-    linksLead: 'Add pages you want to share, such as your website or social profiles.',
+    linksLead:
+      'Add pages you want to share, such as your website or social profiles. Links to major social services appear as icons.',
     addLink: 'Add a link',
     linksFull: (max: number) => `You can add up to ${max} links.`,
     links: 'Links (one https: URL per line)',
@@ -165,7 +166,7 @@ const TEXT = {
     bio: '自己紹介',
     bioPlaceholder: '活動内容や作品について',
     bioLimit: (max: number) => `${max} 文字まで`,
-    linksLead: '配布サイトや SNS など、紹介したいページを追加できます。',
+    linksLead: '配布サイトや SNS など、紹介したいページを追加できます。主な SNS のリンクはアイコンで表示します。',
     addLink: 'リンクを追加',
     linksFull: (max: number) => `リンクは ${max} 件まで追加できます。`,
     links: 'リンク（https: の URL を 1 行に 1 つ）',

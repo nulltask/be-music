@@ -199,6 +199,7 @@ const TEXT = {
       reject: 'Reject',
     },
     links: 'Links',
+    socialLinks: 'Social links',
     allTracks: 'All tracks',
   },
   ja: {
@@ -382,6 +383,7 @@ const TEXT = {
       reject: '見送る',
     },
     links: 'リンク',
+    socialLinks: 'SNS のリンク',
     allTracks: 'すべての楽曲',
   },
 } as const;

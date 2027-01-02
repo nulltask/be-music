@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test';
-import { socialServiceOf } from './social-links.ts';
+import { groupProfileLinks, socialServiceOf } from './social-links.ts';
 
 test.each([
   ['https://x.com/player', 'X'],
@@ -32,4 +32,21 @@ test.each([
   'https://[::1]/',
 ])('leaves %s a plain link', (link) => {
   expect(socialServiceOf(link)).toBeUndefined();
+});
+
+test('splits the links into logos and plain links, each in the order entered', () => {
+  const { social, others } = groupProfileLinks([
+    'https://example.org/b',
+    'https://youtu.be/1',
+    'https://example.org/a',
+    'https://x.com/player?a=1',
+  ]);
+  expect(social.map(({ href, label }) => [href, label])).toEqual([
+    ['https://youtu.be/1', 'YouTube: youtu.be/1'],
+    ['https://x.com/player?a=1', 'X: x.com/player?a=1'],
+  ]);
+  expect(others).toEqual([
+    { href: 'https://example.org/b', text: 'example.org/b' },
+    { href: 'https://example.org/a', text: 'example.org/a' },
+  ]);
 });
