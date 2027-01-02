@@ -11,6 +11,12 @@ const TEXT = {
     },
     viewPublicPage: 'View public page',
     settings: 'Profile',
+    profileSignIn: {
+      heading: 'Sign in to edit your creator profile',
+      lead: 'Sign in to edit the profile shown with your work on the Registry.',
+      guestHeading: 'Before you edit your creator profile',
+      guestLead: 'In account settings, add a passkey or link Google or Discord. Then return here to edit your profile.',
+    },
     settingsLead: 'Your introduction on your public creator page.',
     myPage: 'Your public profile',
     editProfile: 'Edit profile',
@@ -141,6 +147,13 @@ const TEXT = {
     },
     viewPublicPage: '公開ページを見る',
     settings: 'プロフィール',
+    profileSignIn: {
+      heading: 'プロフィール編集にはログインが必要です',
+      lead: 'ログインすると、Registry で作品と一緒に表示されるプロフィールを編集できます。',
+      guestHeading: 'プロフィールを編集する前に',
+      guestLead:
+        'アカウント設定でパスキーを追加するか、Google または Discord と連携してください。設定が済んだら、このページに戻ってプロフィールを編集できます。',
+    },
     settingsLead: 'クリエイターの公開ページに表示する、あなたの紹介です。',
     myPage: '公開プロフィール',
     editProfile: 'プロフィールを編集',

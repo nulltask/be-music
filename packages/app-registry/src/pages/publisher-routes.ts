@@ -95,7 +95,7 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
   });
 
   pages.get('/settings', async (c) => {
-    const author = await authorOrSignIn(c);
+    const author = await authorOrSignIn(c, (locale) => publisherText(locale).profileSignIn);
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
     const artist = await ensureArtist(c, author.actor);

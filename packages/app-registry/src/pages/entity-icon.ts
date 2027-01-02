@@ -28,9 +28,11 @@ export function entityIcon(kind: EntityKind): TemplateResult {
   >`;
 }
 
-/** A name with its kind's icon before it, kept on one line with the icon. */
+/** Align the icon with the first line even when the name wraps. */
 export function entityLabel(kind: EntityKind, name: unknown): TemplateResult {
-  return html`<span class="inline-flex items-center gap-1.5">${entityIcon(kind)}<span>${name}</span></span>`;
+  return html`<span class="inline-flex max-w-full items-start gap-1.5 [&>[data-entity]]:mt-[calc((1lh-1em)/2)]"
+    >${entityIcon(kind)}<span>${name}</span></span
+  >`;
 }
 
 /** A link to an entity's page: its kind's icon, then its name. */
