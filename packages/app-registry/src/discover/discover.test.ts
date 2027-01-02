@@ -23,9 +23,16 @@ afterAll(async () => {
 
 const json = async (response: Response) => (await response.json()) as Record<string, any>;
 
-async function published(as: string, title: string, visibility = 'public', genre?: string) {
+async function published(
+  as: string,
+  title: string,
+  visibility = 'public',
+  genre?: string,
+  dates?: Record<string, string>,
+) {
   const draft = await steps.readyDraft(as, {
     rights: WEB_ONLY,
+    ...(dates === undefined ? {} : { dates }),
     config: { track: { title, artist: as, ...(genre === undefined ? {} : { genre }) } },
   });
   const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
@@ -44,7 +51,9 @@ describe('discover', () => {
   test('lists the newest public releases as catalog entries, page by page', async () => {
     const first = await published('disc-ann', 'Disc First');
     await published('disc-ann', 'Disc Hidden', 'unlisted');
-    const second = await published('disc-ben', 'Disc Second', 'public', 'TRANCE');
+    const second = await published('disc-ben', 'Disc Second', 'public', 'TRANCE', {
+      'song/a.bms': '2008-05-01T21:30:12+09:00',
+    });
 
     const response = await registry.request('/v0/discover/new?limit=1');
     expect(response.status).toBe(200);
@@ -58,6 +67,7 @@ describe('discover', () => {
     expect(Object.keys(page.publicationYears)).toEqual([second.id]);
     expect(page.publicationYears[second.id]).toBe(new Date(Number(page.nextCursor.split('.')[0])).getUTCFullYear());
     expect(page.genres).toEqual({ [second.id]: 'TRANCE' });
+    expect(page.filesModifiedAt).toEqual({ [second.id]: '2008-05-01T12:30:12.000Z' });
     expect(page.nextCursor).toEqual(expect.any(String));
 
     expect(page.snapshotId).toMatch(/^[0-9a-f]{32}$/);
@@ -66,8 +76,9 @@ describe('discover', () => {
     const rest = await json(await registry.request(continuation + `&snapshotId=${page.snapshotId}`));
     expect(rest.snapshotId).toBe(page.snapshotId);
     expect(await json(await registry.request(continuation))).toEqual(rest);
-    // A track without a genre is left out.
+    // A track without a genre, or whose files have no usable time, is left out.
     expect(rest.genres).toEqual({});
+    expect(rest.filesModifiedAt).toEqual({});
     const titles = rest.entries.map((entry: { title: string }) => entry.title);
     expect(titles).toContain('Disc First');
     // An unlisted release is not listed.

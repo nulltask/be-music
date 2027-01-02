@@ -10,6 +10,7 @@ import {
 import type { AppContext } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { searchPackages } from '../packages/packages.ts';
+import { filesModifiedAtOf } from '../releases/files-modified.ts';
 import { issuerOf } from '../prepare/run.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
 import type { Row } from '../db/rows.ts';
@@ -58,6 +59,8 @@ export interface NewestPage {
   publicationYears: Record<string, number>;
   /** The tracks' genres by Release ID, apart from the entries, whose format has none. A track without one is left out. */
   genres: Record<string, string>;
+  /** When each Release's chart files were last changed (section 5.1), by Release ID. One without a time is left out. */
+  filesModifiedAt: Record<string, string>;
   snapshotId: string;
   nextCursor: string | null;
 }
@@ -86,13 +89,13 @@ export async function newestReleases(
       params.push(Number(time), Number(time), id);
     }
     const rows = await ctx.env.DB.prepare(
-      `select ${LISTED_COLUMNS}, t.genre, r.published_at
+      `select ${LISTED_COLUMNS}, t.genre, r.published_at, r.files_modified_at
      from tracks t join distributions d on d.track_id = t.id join releases r on r.id = d.current_release_id
        join publishers p on p.id = d.publisher_id
      where ${conditions.join(' and ')} order by r.published_at desc, r.id desc limit ${limit + 1}`,
     )
       .bind(...params)
-      .all<ListedRow & Row<'releases', 'published_at'> & Row<'tracks', 'genre'>>();
+      .all<ListedRow & Row<'releases', 'published_at' | 'files_modified_at'> & Row<'tracks', 'genre'>>();
     const listed = rows.results.slice(0, limit);
     const last = listed.at(-1);
     const entries = listed.map((row) => catalogEntryOf(ctx.env, row));
@@ -103,6 +106,12 @@ export async function newestReleases(
         listed.map((row) => [row.release_id, new Date(row.published_at).getUTCFullYear()]),
       ),
       genres: Object.fromEntries(listed.flatMap((row) => (row.genre ? [[row.release_id, row.genre]] : []))),
+      filesModifiedAt: Object.fromEntries(
+        listed.flatMap((row) => {
+          const modified = filesModifiedAtOf(row.files_modified_at);
+          return modified === null ? [] : [[row.release_id, modified]];
+        }),
+      ),
       nextCursor: rows.results.length > limit && last !== undefined ? `${last.published_at}.${last.release_id}` : null,
     };
   });
