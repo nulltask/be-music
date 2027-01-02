@@ -29,7 +29,7 @@ This document defines how Be-Music reads (`packages/app-play`) and writes (`pack
 
 ## Web player (`@be-music/app-play`)
 
-Options → Library & records → Bemuse music servers registers server URLs. Until the player changes the list, it holds Bemuse's official server alone, `music4.bemuse.ninja/server` (`DEFAULT_BEMUSE_SERVER_URLS`). "Add default server" registers it again when the list lacks it. Earlier versions started with four more servers (`FORMER_DEFAULT_BEMUSE_SERVER_URLS`), and a list they stored keeps them until the player removes them. The URLs are stored in `localStorage` (`be-music.bemuse-server-urls`), carried to the player's other browsers with the Options settings (`bemuseServerURLs`), and loaded each time the player opens. A server URL resolves to its index as Bemuse resolves `?server=` (`bemuseServerIndexURL`).
+Options → Library & records → Bemuse music servers registers server URLs. The list starts empty. Earlier versions started with up to five servers, Bemuse's official `music4.bemuse.ninja/server` among them (`FORMER_DEFAULT_BEMUSE_SERVER_URLS`), and a list they stored keeps them until the player removes them. The URLs are stored in `localStorage` (`be-music.bemuse-server-urls`), carried to the player's other browsers with the Options settings (`bemuseServerURLs`), and loaded each time the player opens. A server URL resolves to its index as Bemuse resolves `?server=` (`bemuseServerIndexURL`).
 
 Use public HTTPS URLs without embedded credentials or secret query parameters. Be-Music Play checks server addresses and linked resources before sending a request or using the proxy. It skips blocked entries in older lists. The server index and asset metadata each have a 4 MiB limit and a 15-second request timeout.
 

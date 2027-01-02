@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-import { DEFAULT_BEMUSE_SERVER_URLS, FORMER_DEFAULT_BEMUSE_SERVER_URLS } from '../bemuse-server.ts';
+import { FORMER_DEFAULT_BEMUSE_SERVER_URLS } from '../bemuse-server.ts';
 import { FORMER_DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
 import type { OptionSettingsDocument, RawOptionSettings } from '../option-settings.ts';
 import { OptionSettingsSync } from '../option-settings-sync.ts';
@@ -122,11 +122,7 @@ describe('a guest merged into the account', () => {
         [guests('be-music.option-settings')]: document({
           gauge: 'EASY',
           courseTableURLs: [...FORMER_DEFAULT_COURSE_TABLE_URLS, 'https://table.example/guest'],
-          bemuseServerURLs: [
-            ...DEFAULT_BEMUSE_SERVER_URLS,
-            ...FORMER_DEFAULT_BEMUSE_SERVER_URLS,
-            'https://songs.example.com/index.json',
-          ],
+          bemuseServerURLs: [...FORMER_DEFAULT_BEMUSE_SERVER_URLS, 'https://songs.example.com/index.json'],
         }),
         [guests('be-music.favorites')]: { music: [], charts: ['both', 'guest'] },
         [guests('be-music.settings-acknowledged')]: document({}),
@@ -146,7 +142,7 @@ describe('a guest merged into the account', () => {
     expect(visited.server.settings?.settings).toMatchObject({
       gauge: 'HARD',
       favorites: { music: ['mine'], charts: ['own', 'both', 'guest'] },
-      // The account lacks the tables and servers that players start with, or did in earlier versions.
+      // The account lacks the tables and servers that players started with in earlier versions.
       bemuseServerURLs: ['https://songs.example.com/index.json'],
       courseTableURLs: ['https://table.example/guest'],
       removedDefaultCourseTableURLs: [...FORMER_DEFAULT_COURSE_TABLE_URLS],

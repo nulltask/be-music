@@ -21,7 +21,7 @@ test('Discover filters by configured level and lists event and year folders with
   page,
 }) => {
   const registry = await mockRegistry(page, { eventAndYear: true });
-  await player.open({ 'be-music.lang': 'en', 'be-music.bemuse-server-urls': '[]' });
+  await player.open({ 'be-music.lang': 'en' });
   await player.waitFor((state) => state.cursor?.bar?.title === 'Packages', 'public offers');
   await page.locator('[data-service-header="settings"]').click();
   const dialog = page.locator('#options-modal');
@@ -184,8 +184,8 @@ test(
   SMOKE,
   async ({ player, page }) => {
     const registry = await mockRegistry(page, { offersPackage: true });
-    // Without the Bemuse server listed by default, there is nothing to play.
-    await player.open({ 'be-music.bemuse-server-urls': '[]' });
+    // A first visit has no source of charts, so there is nothing to play.
+    await player.open();
     await player.waitFor((state) => state.cursor?.bar?.title === 'Packages', 'the Packages folder');
     await player.key('Enter');
     await player.waitFor((state) => state.cursor?.bar?.title === PACKAGE_NAME, 'the Package');

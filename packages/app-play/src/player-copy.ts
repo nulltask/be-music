@@ -172,10 +172,9 @@ const en = {
     rememberedFolderError: 'Could not open or remember the folder.',
     bemuseServers: 'Bemuse music servers',
     bemuseServersHint:
-      "Bemuse's official server is registered to start with. Registered servers are listed each time you open the player, and sound files download when you play a song. Removing a server applies the next time you open the player.",
+      'Registered servers are listed each time you open the player, and sound files download when you play a song. Removing a server applies the next time you open the player.',
     bemuseServerURL: 'Server URL',
     addBemuseServer: 'Add server',
-    restoreBemuseServers: 'Add default server',
     removeBemuseServer: (name: string) => `Remove ${name}`,
     invalidBemuseServerURL: 'Enter a public HTTPS URL for the Bemuse music server without credentials or tokens.',
     playableTables:
@@ -839,10 +838,9 @@ const ja: typeof en = {
     rememberedFolderError: 'フォルダを開くか登録する際にエラーが発生しました。',
     bemuseServers: 'Bemuse 音楽サーバー',
     bemuseServersHint:
-      'Bemuse の公式サーバーが最初から登録されています。登録したサーバーの曲はプレイヤーを開くたびに一覧に出て、音声は曲を遊ぶときにダウンロードします。削除はプレイヤーの次回起動時に反映されます。',
+      '登録したサーバーの曲はプレイヤーを開くたびに一覧に出て、音声は曲を遊ぶときにダウンロードします。削除はプレイヤーの次回起動時に反映されます。',
     bemuseServerURL: 'サーバー URL',
     addBemuseServer: 'サーバーを追加',
-    restoreBemuseServers: '既定のサーバーを追加',
     removeBemuseServer: (name: string) => `${name} の登録を削除`,
     invalidBemuseServerURL:
       '公開されている Bemuse 音楽サーバーの HTTPS URL を入力してください。認証情報やトークンは含められません。',
