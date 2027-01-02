@@ -38,6 +38,7 @@
 | Registry で複数のアカウントが共同で作品を管理・公開する単位 | Team                 | チーム                | `team`（`teamId`）                                        |
 | Registry で公開するアーティストまたはチームの総称           | Creator              | クリエイター          | `publisher`（`publisherId`）                              |
 | Registry のリリースを集めた作品集                           | Package              | パッケージ            | `package`（`packageId`）。変数名は `pkg`                  |
+| 楽曲やパッケージを別のクリエイターに引き渡すこと            | transfer             | 転送                  | `transfer`（`transferId`）                                |
 
 **プレイ履歴（play history）** はプレイの集合や一覧、**リプレイ（replay）** は 1 回分の入力リプレイを指し、区別します。英語では修飾語・名詞に **sign-in / sign-out**、動詞に **sign in / sign out** を使います。UI の操作や対象を表す記号は **アイコン（icon）**、ユーザーのプロフィール画像は **アバター（avatar）** です。
 

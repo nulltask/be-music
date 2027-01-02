@@ -38,6 +38,7 @@ Use these terms in documentation, source comments, and user-facing text. Code id
 | Group of accounts that manage and publish work together in the Registry | Team                 | チーム                | `team` (`teamId`)                                                   |
 | Artist or Team, as one who publishes in the Registry                    | Creator              | クリエイター          | `publisher` (`publisherId`)                                         |
 | Curated collection of Registry releases                                 | Package              | パッケージ            | `package` (`packageId`); `pkg` for a variable                       |
+| Handing a track or a Package over to another Creator                    | transfer             | 転送                  | `transfer` (`transferId`)                                           |
 
 Use **play history** for a collection or list of plays, and **replay** for one recorded replay; these are different concepts. Use **sign-in** and **sign-out** as modifiers or nouns, and **sign in** and **sign out** as verbs. A UI **icon** is a symbol for an action or entity; a user's profile image is an **avatar**.
 

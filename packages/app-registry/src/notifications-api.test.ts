@@ -66,6 +66,25 @@ describe('several events in one notification', () => {
     result: 'published',
   });
 
+  test('say who offered or answered a transfer, and how many works it was', () => {
+    const offered = (title: string) => ({
+      key: title,
+      action: 'offered',
+      publisher: 'Ann',
+      title,
+      href: '/studio/transfers',
+    });
+    expect(describeNotification('transfer', [offered('Gift')], 'ja')).toEqual({
+      title: 'Ann から「Gift」の転送の申請が届きました',
+      href: '/studio/transfers',
+    });
+    expect(describeNotification('transfer', [offered('Gift'), offered('Pack')], 'en')).toEqual({
+      title: 'Ann wants to transfer 2 items to you',
+      body: 'Gift, Pack',
+      href: '/studio/transfers',
+    });
+  });
+
   test('count the revisions of a track as one track, under its latest name', () => {
     const revisions = [registered('Old', '/drafts/1', 'd1'), registered('New', '/drafts/2', 'd1')];
     expect(describeNotification('registration', revisions, 'ja')).toEqual({

@@ -3,7 +3,7 @@ import type { KindLabel } from '@be-music/service-notifications/page';
 import type { Locale } from '@be-music/service-web-theme';
 import type { TeamRole } from '../db/schema.ts';
 import { publisherText } from '../pages/publisher-text.ts';
-import type { ModerationAction, NotificationKind, RegistrationResult } from './notices.ts';
+import type { ModerationAction, NotificationKind, RegistrationResult, TransferAction } from './notices.ts';
 
 /** A sentence about one track by its name, or about several by their number. */
 type Sentence = (what: string, many: boolean) => string;
@@ -13,6 +13,9 @@ interface Text {
   kinds: Record<NotificationKind, string>;
   registration: Record<RegistrationResult, Sentence>;
   moderation: Record<ModerationAction, Sentence>;
+  /** `who` offered `what`, or answered its offer. */
+  transfer: Record<TransferAction, (who: string, what: string) => string>;
+  works: (count: number) => string;
   one: (title: string) => string;
   many: (count: number) => string;
   list: string;
@@ -28,6 +31,7 @@ const TEXT: Record<Locale, Text> = {
     kinds: {
       registration: 'Registrations that finished or failed',
       invitation: 'Invitations to a Team',
+      transfer: 'Transfers of tracks and packages',
       moderation: 'Your tracks put on hold, restored or taken down',
       report: 'New reports (moderators)',
     },
@@ -43,6 +47,12 @@ const TEXT: Record<Locale, Text> = {
       restored: (what, many) => `${what} ${many ? 'are' : 'is'} available again after the review`,
       'taken-down': (what, many) => `${what} ${many ? 'were' : 'was'} taken down by a moderator`,
     },
+    transfer: {
+      offered: (who, what) => `${who} wants to transfer ${what} to you`,
+      accepted: (who, what) => `${who} accepted the transfer of ${what}`,
+      declined: (who, what) => `${who} declined the transfer of ${what}`,
+    },
+    works: (count) => `${count} items`,
     one: (title) => `“${title}”`,
     many: (count) => `${count} tracks`,
     list: ', ',
@@ -56,6 +66,7 @@ const TEXT: Record<Locale, Text> = {
     kinds: {
       registration: '登録処理の完了と失敗',
       invitation: 'チームへの招待',
+      transfer: '楽曲・パッケージの転送',
       moderation: '公開した楽曲の保留・再開・取り下げ',
       report: '新しい通報（モデレーター向け）',
     },
@@ -71,6 +82,12 @@ const TEXT: Record<Locale, Text> = {
       restored: (what) => `通報の確認が終わり、${what}の配信を再開しました`,
       'taken-down': (what) => `モデレーターが${what}を取り下げました`,
     },
+    transfer: {
+      offered: (who, what) => `${who} から${what}の転送の申請が届きました`,
+      accepted: (who, what) => `${who} が${what}の転送を承認しました`,
+      declined: (who, what) => `${who} が${what}の転送を辞退しました`,
+    },
+    works: (count) => ` ${count} 件`,
     one: (title) => `「${title}」`,
     many: (count) => `${count} 曲`,
     list: '、',
@@ -112,6 +129,13 @@ export function describeNotification(
       return counted(t.registration[latest.result as RegistrationResult]);
     case 'moderation':
       return counted(t.moderation[latest.action as ModerationAction]);
+    case 'transfer': {
+      const sentence = t.transfer[latest.action as TransferAction];
+      const who = String(latest.publisher);
+      return items.length === 1
+        ? { title: sentence(who, t.one(titleOf(latest))), href }
+        : { title: sentence(who, t.works(items.length)), body: items.map(titleOf).join(t.list), href };
+    }
     case 'invitation':
       return {
         title: t.invitation(String(latest.team)),

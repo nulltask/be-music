@@ -71,6 +71,11 @@ describe('the outbox', () => {
       package: { packageId },
       publisher: { publisherId: release.publisherId },
       track: { trackId: release.trackId },
+      'track-transfer': {
+        trackId: release.trackId,
+        fromPublisherId: release.publisherId,
+        toPublisherId: release.publisherId,
+      },
     };
     for (const [type, scope] of Object.entries(OUTBOX_EVENTS)) {
       const before = await generations();
@@ -86,7 +91,7 @@ describe('the outbox', () => {
       expect(
         advanced.some((target) => target.startsWith('bemuse')),
         type,
-      ).toBe(scope === 'release');
+      ).toBe(scope === 'release' || scope === 'track-transfer');
     }
   });
 

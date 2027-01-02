@@ -59,6 +59,8 @@ import { fileList } from './file-list.ts';
 import { updateText } from './update-text.ts';
 import { registrationConfirmation } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
+import { transferLink } from './transfer-pages.ts';
+import { transferText } from './transfer-text.ts';
 import { WAITING_RING_CLASS, waitingStatusClass } from './waiting-status.ts';
 
 /** Draft states whose files may still change from the page; a running scan holds them. */
@@ -460,6 +462,12 @@ function takeDownSection(t: PageText, input: DraftPageInput) {
       ...(release.visibility !== 'private' && publicGranted !== undefined ? { settingsId: SETTINGS_DIALOG_ID } : {}),
     }),
   );
+}
+
+/** Handing the track over, which its Publisher's owners and admins may offer; an add-on's track is another's. */
+function transferSection(locale: Locale, { release, draft, mayPublish }: DraftPageInput) {
+  if (!mayPublish || release?.state !== 'published' || draft.addOnReleaseId !== null) return nothing;
+  return section('transfer', transferText(locale).offerHeading, transferLink(locale, { release: release.id }));
 }
 
 /** An update leaves the current release in place while its author works. */
@@ -1362,7 +1370,8 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
     ${showsFileSection(draft.state, problems) ? uploadSection(t, locale, input) : nothing} ${prepareSection(t, input)}
     ${publishSection(t, locale, input)} ${updateSection(t, input)} ${registrationSettings(t, locale, input)}
     ${report === null ? nothing : section('scan', t.scanHeading, reportBody(locale, report, input.scoreboardOrigin, input.sameWork, draft.state === 'PUBLISHED', draft.config.missingSoundsAccepted))}
-    ${input.showArchive ? archiveSection(t, draft) : nothing} ${deleteSection(t, input)} ${takeDownSection(t, input)}
+    ${input.showArchive ? archiveSection(t, draft) : nothing} ${deleteSection(t, input)}
+    ${transferSection(locale, input)} ${takeDownSection(t, input)}
     ${filesDialogShown(input, problems) ? filesDialog(t, locale, input) : nothing}
     ${draftPageRefreshes(input) ? draftPoll(draft.id) : nothing}`;
   return { crumbs, body };
