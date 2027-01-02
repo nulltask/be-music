@@ -414,8 +414,11 @@ const en = {
     link: {
       heading: 'Watch a replay',
       loading: 'Loading the replay and its chart…',
+      loadingReleases: (current: number, total: number) => `Loading charts from the Registry (${current} of ${total})…`,
       missing:
         'This chart is not in your library or on the Registry. Close this and load the folder or ZIP that holds it; the replay is offered again once the chart is in.',
+      missingStages:
+        'These charts are not in your library or on the Registry. A course plays only with every stage. Close this and load the folders or ZIPs that hold them; the replay is offered again once they are in.',
       watch: 'Watch',
       close: 'Close',
       failures: {
@@ -1090,8 +1093,11 @@ const ja: typeof en = {
     link: {
       heading: 'リプレイを見る',
       loading: 'リプレイと譜面を読み込んでいます…',
+      loadingReleases: (current, total) => `Registry から譜面を読み込んでいます（${current} / ${total}）…`,
       missing:
         'この譜面はライブラリにも Registry にもありません。閉じてから、譜面の入ったフォルダか ZIP を読み込んでください。譜面が見つかると、もう一度リプレイを案内します。',
+      missingStages:
+        'これらの譜面はライブラリにも Registry にもありません。コースの再生には全ステージの譜面が必要です。閉じてから、譜面の入ったフォルダか ZIP を読み込んでください。譜面がそろうと、もう一度リプレイを案内します。',
       watch: '見る',
       close: '閉じる',
       failures: {

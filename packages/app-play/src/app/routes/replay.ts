@@ -239,15 +239,7 @@ export class ReplayRoute {
 
   /** Plays a parsed course replay back as its course, once every stage's chart is found in the library. */
   public async startCourseReplayFromLog(navigation: PlayerNavigation, courseLog: BeMusicCourseReplay): Promise<void> {
-    const matched = await matchCourseReplayCharts(
-      courseLog,
-      this.library.collection.charts,
-      async (chartEntry, needFingerprint) => {
-        const hashes = await this.records.resolveChartHashes(chartEntry);
-        const chartFingerprint = needFingerprint ? libraryChartFingerprint(chartEntry) : undefined;
-        return { ...hashes, ...(chartFingerprint !== undefined ? { chartFingerprint } : {}) };
-      },
-    );
+    const matched = await this.matchStageCharts(courseLog);
     if (!navigation.current) return;
     const missing = matched.filter((stage) => stage.chart === undefined);
     if (missing.length > 0) {
@@ -259,10 +251,44 @@ export class ReplayRoute {
       );
       return;
     }
-    const course = courseFromReplay(
+    await this.startCourseReplayOnCharts(
+      navigation,
       courseLog,
       matched.map((stage) => stage.chart),
     );
+  }
+
+  private matchStageCharts(courseLog: BeMusicCourseReplay): ReturnType<typeof matchCourseReplayCharts> {
+    return matchCourseReplayCharts(courseLog, this.library.collection.charts, async (chartEntry, needFingerprint) => {
+      const hashes = await this.records.resolveChartHashes(chartEntry);
+      const chartFingerprint = needFingerprint ? libraryChartFingerprint(chartEntry) : undefined;
+      return { ...hashes, ...(chartFingerprint !== undefined ? { chartFingerprint } : {}) };
+    });
+  }
+
+  /**
+   * The library's chart for each stage of a linked course replay: by the hashes the log records, then, as
+   * {@link findRecordedChart} finds a single replay's, by another file hash of the chart (`released`, by stage index) or
+   * its chart fingerprint.
+   */
+  public async findRecordedStageCharts(
+    courseLog: BeMusicCourseReplay,
+    released: ReadonlyMap<number, string>,
+  ): Promise<Array<LibraryChart | undefined>> {
+    const charts: Array<LibraryChart | undefined> = [];
+    for (const { stage, chart } of await this.matchStageCharts(courseLog)) {
+      charts.push(chart ?? (await this.findRecordedChart({ chart: stage }, released.get(stage.index))));
+    }
+    return charts;
+  }
+
+  /** Plays a course replay back as its course on `charts`, every stage's chart; a failure lands on the status line. */
+  public async startCourseReplayOnCharts(
+    navigation: PlayerNavigation,
+    courseLog: BeMusicCourseReplay,
+    charts: ReadonlyArray<LibraryChart | undefined>,
+  ): Promise<void> {
+    const course = courseFromReplay(courseLog, charts);
     this.setPlayStatus(`Replaying course: ${course.definition.name}`);
     try {
       if (courseLog.nonstop !== undefined) {
@@ -283,7 +309,10 @@ export class ReplayRoute {
    * then its chart fingerprint among the charts of its title. Unlike {@link findSongForReplay} it never falls back to
    * the title, for a replay whose source the player did not pick (a link).
    */
-  public async findRecordedChart(replay: BeMusicReplay, sha256?: string): Promise<LibraryChart | undefined> {
+  public async findRecordedChart(
+    replay: { readonly chart: Pick<BeMusicReplay['chart'], 'sha256' | 'chartFingerprint' | 'title'> },
+    sha256?: string,
+  ): Promise<LibraryChart | undefined> {
     const recorded = replay.chart.sha256?.toLowerCase();
     const { charts } = this.library.collection;
     for (const entry of charts) {

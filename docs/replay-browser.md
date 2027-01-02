@@ -43,27 +43,26 @@ A [PRACTICE](./play-options.md#practice) play records no replay either: the engi
 
 ## Replay links
 
-`https://play.be-music.app/?replay=<score ID>` offers the replay of a Scoreboard play. The **Watch the replay** button of a score page opens this link (`services/replay-link.ts`, `replay-link-dialog.ts`).
+`https://play.be-music.app/?replay=<score ID>` offers the replay of a Scoreboard play. The **Watch the replay** button of a score page opens this link (`services/replay-link.ts`, `replay-link-dialog.ts`). `https://play.be-music.app/?course-replay=<run ID>` does the same for a course run, from the button of a public run's page. If a link has both parameters, `replay` wins.
 
 ```mermaid
 flowchart TD
-  opened["?replay=score ID"] --> fetch[Read the replay]
+  opened["?replay=score ID<br>?course-replay=run ID"] --> fetch[Read the replay]
   fetch -->|failed| reason[Say why]
-  fetch --> library{Chart in the library?}
+  fetch --> library{Every chart in the library?}
   library -->|yes| ready[Watch button]
-  library -->|no| registry{On the Registry?}
-  registry -->|yes| load[Load the release] --> ready
-  registry -->|no| missing[Name the chart and wait]
-  missing -->|chart loaded| ready
+  library -->|no| registry{Missing charts on the Registry?}
+  registry -->|yes| load[Load the releases] --> ready
+  registry -->|no| missing[Name the missing charts and wait]
+  missing -->|all loaded| ready
   ready -->|press| play[Replay playback]
 ```
 
-- **Source.** The parameter is a score ID, never a URL. The player reads the replay from the Scoreboard API on its own origin (`GET /api/v0/scores/{id}/replay`), with the player's session, so players can also watch their own hidden plays. No sign-in is needed for a public replay.
+- **Source.** The parameter is a score or course run ID, never a URL. The player reads the replay from the Scoreboard API on its own origin (`GET /api/v0/scores/{id}/replay` or `GET /api/v0/course-scores/{id}/replay`), with the player's session, so players can also watch their own hidden plays. No sign-in is needed for a public replay.
 - **Chart.** The link accepts a chart only by its file's SHA-256 or, for another file of the same title, its chart fingerprint. Unlike a dropped replay it never falls back to the recorded path or the title, so it cannot play a different chart. When the library lacks the chart, the player asks the Registry (`GET /v0/charts/resolve`) and loads the newest release that delivers it, for that visit.
 - **Missing chart.** The dialog names the chart. The link stays in the address, and the dialog comes back with its button once the library holds the chart.
 - **Start.** The replay starts from the **Watch** button, because browsers do not let a page play sound before the viewer acts on it. Starting or turning down the replay removes the parameter from the address. Playback keeps no record and sends nothing, as for a dropped replay.
-
-Course runs have no link yet; download their replay and drop it on the player.
+- **Course runs.** A course replay plays with every stage's chart or not at all, as in LR2 and beatoraja. The player asks the Registry for each missing stage and loads the releases one after another. The dialog then lists the stages still missing, and offers the replay once the library holds them all.
 
 ## Replay slots
 

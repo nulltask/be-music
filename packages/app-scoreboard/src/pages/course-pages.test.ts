@@ -152,6 +152,7 @@ describe('course pages', () => {
     expect(runPage.html).toContain('2 / 3');
     expect(runPage.html).toContain('We scored this replay under each ruleset that supports its options.');
     expect(runPage.html).toContain(`/api/v0/course-scores/${failed.courseScoreId}/replay`);
+    expect(runPage.html).toContain(`href="https://play.be-music.app/?course-replay=${failed.courseScoreId}"`);
     // The stage list links the stage charts.
     expect(runPage.html).toContain(`href="/charts/${encodeURIComponent(charts[2]!.chartFingerprint)}"`);
     // Only its player gets the visibility switch.
@@ -227,6 +228,7 @@ describe('course pages', () => {
     expect((await fetchApp(`/course-scores/${hidden.courseScoreId}/card`)).status).toBe(404);
     const own = await page(`/course-scores/${hidden.courseScoreId}`, erin);
     expect(own.html).toContain('This run is hidden');
+    expect(own.html).not.toContain('?course-replay=');
     expect(own.html).toContain('data-account-action="show-score"');
     expect(own.html).toMatch(/<meta name="robots" content="noindex"\s*\/?>/);
 

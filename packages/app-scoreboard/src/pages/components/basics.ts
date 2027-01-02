@@ -32,6 +32,13 @@ export function watchReplayHref(playerURL: string, scoreId: string): string {
   return url.href;
 }
 
+/** The link that plays a course run's replay in the web player at `playerURL`. */
+export function watchCourseReplayHref(playerURL: string, courseScoreId: string): string {
+  const url = new URL('/', playerURL);
+  url.searchParams.set('course-replay', courseScoreId);
+  return url.href;
+}
+
 export const courseHref = (courseFingerprint: string): string => `/courses/${encodeURIComponent(courseFingerprint)}`;
 export const courseRunHref = (courseScoreId: string): string => `/course-scores/${encodeURIComponent(courseScoreId)}`;
 
