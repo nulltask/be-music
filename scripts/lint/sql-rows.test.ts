@@ -7,6 +7,8 @@ import { handTypedColumns } from './sql-rows.ts';
 /** Values a query computes under the name of a column, and one key of an external format. */
 const COMPUTED: Partial<Record<DatabasePackage, readonly string[]>> = {
   'app-registry': [
+    // How many tracks of a Publisher are listed, counted under the name of a stored count of the front page.
+    'browse/browse.ts: tracks',
     // One batch reads the names of every kind of catalog, each from its own table.
     'catalogs/build.ts: id',
     'catalogs/build.ts: name',

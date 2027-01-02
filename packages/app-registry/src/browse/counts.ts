@@ -6,13 +6,7 @@ import type { Row } from '../db/rows.ts';
 export const COUNTS_MAX_AGE_MS = 5 * 60 * 1000;
 
 /** How many of each kind the public lists hold, as the front page counts them. */
-export interface RegistryCounts {
-  tracks: number;
-  packages: number;
-  courses: number;
-  tables: number;
-  artists: number;
-}
+export type RegistryCounts = Row<'registry_counts', 'tracks' | 'packages' | 'courses' | 'tables' | 'artists'>;
 
 /** The tracks `/tracks` lists: a listed current Release that is not an add-on, of an active Publisher. */
 const LISTED_TRACKS = `select t.id from tracks t
@@ -82,7 +76,7 @@ export async function registryCounts(c: AppContext): Promise<RegistryCounts> {
   const { now, runInBackground } = c.get('deps');
   const stored = await db
     .prepare('select tracks, packages, courses, tables, artists, counted_at from registry_counts where id = 1')
-    .first<Row<'registry_counts', 'tracks' | 'packages' | 'courses' | 'tables' | 'artists' | 'counted_at'>>();
+    .first<RegistryCounts & Row<'registry_counts', 'counted_at'>>();
   if (stored === null) {
     const counts = await countPublicLists(db);
     await storeCounts(db, counts, now());
