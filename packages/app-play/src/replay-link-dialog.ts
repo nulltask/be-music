@@ -59,7 +59,7 @@ export function createReplayLinkDialog<TState extends LinkState>(
       return html`<p class="font-semibold break-words">${shown.replay.course.name}</p>
         ${
           'stages' in shown
-            ? html`<ul class="text-sm break-words">
+            ? html`<ul class="min-w-0 text-sm wrap-anywhere">
                   ${shown.stages.map((stage) => html`<li>${describeCourseReplayStage(stage)}</li>`)}
                 </ul>
                 <p role="status" class="text-muted-foreground text-sm">${t.missingStages}</p>`
