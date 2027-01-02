@@ -24,7 +24,29 @@ export function ReplayStatsCard(rows: ReplayStats[], messages: Messages) {
       rows.length === 0
         ? html`<p>${t.empty}</p>`
         : html`
-            <div class="overflow-x-auto">
+            <div class="divide-y sm:hidden">
+              ${rows.map(
+                (r) =>
+                  html`<div class="py-3 first:pt-0 last:pb-0">
+                    <h3 class="text-sm font-semibold">${RULESET_LABELS[r.ruleset]}</h3>
+                    <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm tabular-nums">
+                      ${[
+                        [t.players, r.players],
+                        [t.plays, r.plays],
+                        [t.clear, ((100 * r.clears) / r.plays).toFixed(1) + '%'],
+                        [t.timing, r.fast + ' / ' + r.slow],
+                      ].map(
+                        ([label, value]) =>
+                          html`<div>
+                            <dt class="text-muted-foreground text-xs">${label}</dt>
+                            <dd class="wrap-anywhere">${value}</dd>
+                          </div>`,
+                      )}
+                    </dl>
+                  </div>`,
+              )}
+            </div>
+            <div class="hidden overflow-x-auto sm:block">
               <table class="w-full text-sm tabular-nums">
                 <thead>
                   <tr>
@@ -50,16 +72,16 @@ export function ReplayStatsCard(rows: ReplayStats[], messages: Messages) {
               (r) =>
                 html`<div class="space-y-1 text-xs">
                   <strong>${RULESET_LABELS[r.ruleset]}</strong>
-                  <ol class="flex items-end gap-1">
+                  <ol class="flex items-end text-[10px] sm:gap-1 sm:text-xs">
                     ${r.failures.map(
                       (n, i) =>
                         html`<li
-                          class="flex-1 text-center tabular-nums"
+                          class="min-w-0 flex-1 text-center tabular-nums wrap-anywhere"
                           title=${i * 10 + '–' + (i + 1) * 10 + '% · ' + n}
                         >
                           ${n}
                           <div
-                            class="bg-primary rounded-sm"
+                            class="bg-primary mx-px rounded-sm"
                             style=${'height:' + Math.round((n / max) * 48) + 'px'}
                           ></div>
                           <span class="text-muted-foreground">${(i + 1) * 10}%</span>

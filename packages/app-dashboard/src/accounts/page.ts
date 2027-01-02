@@ -22,6 +22,8 @@ import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in'
 import { buttonIcon } from '../button-icon.ts';
 import { IMAGES } from '../images.generated.ts';
 import { serviceCards } from '../service-cards.ts';
+import { clientMessages } from './client-messages.ts';
+import { guestAction } from './guest-action.ts';
 import type { HandleChange } from './profiles.ts';
 
 const TEXT = {
@@ -37,21 +39,18 @@ const TEXT = {
     handleInterval: 'Once you change your handle, you can’t change it again for 30 days.',
     handleWait: (date: TemplateResult, previous: string) =>
       html`You can change your handle again from ${date}. You can go back to @${previous} at any time.`,
-    handleGuest: 'Add a sign-in method to choose your handle.',
     playerPage: 'Player page',
     chooseImage: 'Choose image',
     avatarHelp: 'Choose a PNG, JPEG or WebP image. The center square is saved immediately.',
     methods: 'Sign-in methods',
-    guestHelp:
-      'This guest account works only in this browser. Add a sign-in method to use this account on other devices.',
+    guestHelp: 'You can then sign in on other devices.',
     passkeyTitle: 'Passkeys',
     passkeyHelp: 'Use your device’s screen lock, fingerprint or face recognition to sign in.',
     passkeys: (n: number) => (n === 1 ? '1 passkey added' : `${n} passkeys added`),
     providers: 'Linked accounts',
     providerHelp: 'You can sign in to this Be-Music account with any service you link here.',
     logout: 'Sign out',
-    guestLogout:
-      'If you sign out now, you won’t be able to sign back in to this guest account. Add a sign-in method first.',
+    guestLogout: 'If you sign out now, you won’t be able to sign back in to this guest account.',
 
     signedIn: (name: string, guest: boolean) => `Signed in as ${name}${guest ? ' (guest)' : ''}.`,
     lead: 'No email address required.',
@@ -66,7 +65,7 @@ const TEXT = {
     signUp: 'Sign up',
     signUpWith: (label: string) => `Sign up with ${label}`,
     passkeyStart: 'Sign up with a passkey',
-    guestHint: 'Guest accounts work only in this browser. You can add a sign-in method later.',
+    guestHint: 'Your guest account works only in this browser. Before signing out, open account settings. ',
     addPasskey: 'Add a passkey',
     signOut: 'Sign out of Accounts',
     profile: 'Profile',
@@ -86,7 +85,7 @@ const TEXT = {
     noticeCancelled: 'Linking was cancelled.',
     noticeFailed: 'Could not link that account.',
     noticeNoPasskey:
-      'We couldn’t create a passkey. You’re signed in as a guest. You can add a sign-in method in the next step.',
+      'We couldn’t create a passkey. You’re signed in as a guest. You can try again after setting up your profile.',
     welcome: {
       title: 'Welcome to Be-Music',
       lead: 'Your account is ready.',
@@ -104,8 +103,8 @@ const TEXT = {
       doneTitle: 'You’re all set!',
       guestLead: 'Your guest account works only in this browser.',
       guestPlay: 'Play now',
-      keepTitle: 'Add a sign-in method',
-      keepLead: 'Add a sign-in method to use this account on other devices, join the rankings and choose your handle.',
+      keepTitle: 'Keep using this account',
+      keepLead: 'You can use the same account on other devices and choose your handle.',
       keepPasskey: 'Add a passkey',
       keepWith: (label: string) => `Link ${label}`,
       doneLead: 'One account gives you access to all Be-Music services.',
@@ -127,20 +126,18 @@ const TEXT = {
     handleInterval: 'ユーザー名を変更すると、そのあと 30 日間は変更できません。',
     handleWait: (date: TemplateResult, previous: string) =>
       html`次に変更できるのは ${date} 以降です。直前の @${previous} にはいつでも戻せます。`,
-    handleGuest: 'ログイン方法を追加すると、ユーザー名を選べます。',
     playerPage: 'プレイヤーページ',
     chooseImage: '画像を選ぶ',
     avatarHelp: 'PNG・JPEG・WebP の画像を選ぶと、中央を正方形に切り抜いてすぐに保存します。',
     methods: 'ログイン方法',
-    guestHelp:
-      'ゲストとして遊べるのは、このブラウザだけです。ログイン方法を追加すると、ほかの端末でも同じアカウントを使えます。',
+    guestHelp: 'ほかの端末でもこのアカウントを使えます。',
     passkeyTitle: 'パスキー',
     passkeyHelp: '端末の画面ロックや指紋認証、顔認証でログインできます。',
     passkeys: (n: number) => `パスキーを ${n} 件登録済み`,
     providers: '外部アカウント連携',
     providerHelp: '連携すると、次回からそのサービスを使って Be-Music にログインできます。',
     logout: 'ログアウト',
-    guestLogout: 'このゲストアカウントを引き続き使うには、ログアウトする前にログイン方法を追加してください。',
+    guestLogout: 'このままログアウトすると、このゲストアカウントに戻れなくなります。',
 
     signedIn: (name: string, guest: boolean) =>
       guest ? `${name}（ゲスト）でログイン中です。` : `${name} でログイン中です。`,
@@ -156,7 +153,7 @@ const TEXT = {
     signUp: '新規登録',
     signUpWith: (label: string) => `${label} で新規登録`,
     passkeyStart: 'パスキーで新規登録',
-    guestHint: 'ゲストアカウントはこのブラウザでのみ使えます。あとからログイン方法を追加できます。',
+    guestHint: 'ゲストアカウントはこのブラウザでのみ使えます。ログアウトする前に、アカウント設定で',
     addPasskey: 'パスキーを追加',
     signOut: 'Accounts からログアウト',
     profile: 'プロフィール',
@@ -176,7 +173,7 @@ const TEXT = {
     noticeCancelled: '連携を取り消しました。',
     noticeFailed: 'アカウントを連携できませんでした。',
     noticeNoPasskey:
-      'パスキーを作成できなかったため、いまはゲストアカウントです。次のステップでログイン方法を追加できます。',
+      'パスキーを作成できなかったため、ゲストとしてログインしました。プロフィール設定後に、もう一度パスキーを追加できます。',
     welcome: {
       title: 'Be-Music へようこそ',
       lead: 'アカウントを作成しました。',
@@ -194,9 +191,8 @@ const TEXT = {
       doneTitle: '準備ができました！',
       guestLead: 'ゲストアカウントは、このブラウザでのみ利用できます。',
       guestPlay: 'プレイする',
-      keepTitle: 'ログイン方法を追加',
-      keepLead:
-        'ログイン方法を追加すると、ほかの端末でも同じアカウントを使えます。ランキングへの参加や、ユーザー名の変更もできます。',
+      keepTitle: 'このアカウントを引き続き使う',
+      keepLead: 'ほかの端末でも同じアカウントを使えるようになり、ユーザー名も選べます。',
       keepPasskey: 'パスキーを追加',
       keepWith: (label: string) => `${label} と連携`,
       doneLead: 'Be-Music のすべてのサービスを、ひとつのアカウントで利用できます。',
@@ -362,7 +358,7 @@ function profileControls(
               aria-describedby="handle-hint handle-status"
             />
             <p id="handle-hint" class="text-muted-foreground text-xs">
-              ${guest ? t.handleGuest : html`${t.handleHelp}<br />${handleNote(t, locale, profile.handleChange)}`}
+              ${guest ? clientMessages(locale).errors['guest-handle'] : html`${t.handleHelp}<br />${handleNote(t, locale, profile.handleChange)}`}
             </p>
             <p class="text-sm empty:hidden" id="handle-status" aria-live="polite"></p>
           </div>
@@ -553,8 +549,8 @@ export function renderAccountPage(input: {
     );
     const methods = html`<section class="card" data-size="sm" aria-labelledby="methods-title">
       <header>
-        <h2 id="methods-title">${t.methods}</h2>
-        ${input.anonymous ? html`<p>${t.guestHelp}</p>` : nothing}
+        <h2 class="scroll-mt-24" id="methods-title">${t.methods}</h2>
+        ${input.anonymous ? html`<p>${guestAction(locale, input)} ${t.guestHelp}</p>` : nothing}
       </header>
       <section class="grid gap-4">
         <div class="grid gap-2">
@@ -581,7 +577,9 @@ export function renderAccountPage(input: {
     const logout = html`<section class="card" data-size="sm" aria-labelledby="logout-title">
       <header>
         <h2 id="logout-title">${t.logout}</h2>
-        <p>${input.anonymous ? t.guestLogout : t.footnote}</p>
+        <p>
+          ${input.anonymous ? html`${t.guestLogout} <a class=${LINK_CLASS} href="#methods-title">${locale === 'ja' ? 'ログアウトする前に設定する' : 'Set up access before signing out'}</a>` : t.footnote}
+        </p>
       </header>
       <section>${button('sign-out', t.signOut)}</section>
     </section>`;
@@ -637,7 +635,7 @@ export function renderAccountPage(input: {
                   ${entryTabs(t, registering)} ${entryMethods(true)} ${entryMethods(false)}
                   <section class="grid gap-2 border-t pt-4">
                     ${button('guest', t.guestStart)}
-                    <p class="text-muted-foreground text-sm">${t.guestHint}</p>
+                    <p class="text-muted-foreground text-sm">${t.guestHint}${guestAction(locale, input)}</p>
                   </section>
                 </div>`
           }
@@ -834,7 +832,9 @@ function guestFinish(input: WelcomeInput) {
         : returnButton(input)
     }
     <div class="mt-2 grid gap-3 border-t pt-5">
-      <p class="text-muted-foreground text-sm leading-relaxed">${w.keepLead}</p>
+      <p class="text-muted-foreground text-sm leading-relaxed">
+        ${guestAction(input.locale ?? 'en', input)} ${w.keepLead}
+      </p>
       <details class="group" data-guest-methods ?open=${input.step === 'finish' && !!input.notice}>
         <summary
           class="flex min-h-10 cursor-pointer list-none items-center justify-center gap-2 rounded-md border text-sm font-medium hover:bg-muted [&::-webkit-details-marker]:hidden"

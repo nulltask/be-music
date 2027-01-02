@@ -122,6 +122,7 @@ describe('sectionOf', () => {
     expect(authorSectionOf('/studio/tracks')).toBe('tracks');
     expect(authorSectionOf('/drafts/x')).toBe('tracks');
     expect(authorSectionOf('/studio/packages')).toBe('packages');
+    expect(authorSectionOf('/studio/packages/add')).toBe('packages');
     expect(authorSectionOf('/packages/x/edit')).toBe('packages');
     expect(authorSectionOf('/packages/x/preview-embed')).toBe('packages');
     expect(authorSectionOf('/studio/courses')).toBe('courses');
@@ -302,6 +303,12 @@ describe('public pages', () => {
       expect(detail).toContain('Lv. 3–12');
       expect(detail).toContain('120–180');
       expect(detail).toContain('14KEY');
+      const identifiers = detail.replaceAll(/<!--.*?-->/gs, '');
+      expect(identifiers).toMatch(
+        new RegExp(
+          `MD5 [0-9a-f]{32}</code></div>\\s*<div><code class="break-all">SHA-256 [0-9a-f]{64}</code></div>\\s*<div><code class="break-all">Fingerprint bmfp0:[^<]+</code>`,
+        ),
+      );
       const result = await text('/tracks?q=leveled%20kappa&lang=' + lang);
       expect(result).toMatch(/>Lv\. 3–12</);
       expect(result).toContain('<time');
@@ -320,7 +327,7 @@ describe('public pages', () => {
     const edited = await registry.request('/v0/me/artist', {
       as: 'browse-ann',
       method: 'PATCH',
-      json: { bio: 'Making techno tracks.', links: ['https://example.org/ann'] },
+      json: { bio: 'Making techno tracks.', links: ['https://example.org/ann', 'https://x.com/ann'] },
     });
     expect(edited.status).toBe(200);
     const profile = await text('/users/browse-ann');
@@ -340,6 +347,8 @@ describe('public pages', () => {
     expect(sidebar.indexOf('Making techno tracks.')).toBeLessThan(sidebar.indexOf('data-library='));
     expect(sidebar).toContain('href="https://example.org/ann"');
     expect(sidebar).toContain('lucide-external-link');
+    expect(sidebar).toMatch(/href="https:\/\/x.com\/ann"[^>]*title="X: x.com\/ann"[^>]*aria-label="X: x.com\/ann"/);
+    expect(sidebar.indexOf('aria-label="X: ')).toBeLessThan(sidebar.indexOf('>example.org/ann<'));
     const jaProfile = await text('/artists/browse-ann?lang=ja');
     expect(jaProfile).toContain('楽曲 3曲');
     expect(jaProfile).toContain('パッケージ 0件');
@@ -904,6 +913,7 @@ test('a track’s page lists its charts by key mode and level, not by file name'
   ): PublicTrack['releases'][number]['charts'][number] => ({
     chartId: sourcePath,
     md5: '',
+    sha256: '',
     chartFingerprint: '',
     sourcePath,
     title: 'Night Drive',

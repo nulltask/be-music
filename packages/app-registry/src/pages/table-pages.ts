@@ -17,6 +17,7 @@ import { entityLabel } from './entity-icon.ts';
 import { previewFacts, type PublicPageMeta } from './link-preview.ts';
 import { contextPublisherField, STUDIO_PATH, STUDIO_TRACKS_PATH, type PageContent } from './layout.ts';
 import { packageText } from './package-text.ts';
+import { allTakenDown, takenDownLink } from './taken-down.ts';
 import { takeDownControl } from './take-down.ts';
 import { visibilityControl } from './visibility-control.ts';
 import { tableText } from './table-text.ts';
@@ -38,7 +39,13 @@ const visibilityOptions = (locale: Locale, selected: string) =>
 /** The Account's difficulty tables and a form to start one (docs/registry-spec.md section 3.7). */
 export function tablesBody(
   locale: Locale,
-  input: { issuer?: string | undefined; context: PublisherContext | undefined; tables: TableView[] },
+  input: {
+    issuer?: string | undefined;
+    context: PublisherContext | undefined;
+    list: { tables: TableView[]; takenDown: number };
+    /** Whether those that were taken down are listed, too. */
+    takenDown?: boolean;
+  },
 ): TemplateResult {
   const t = tableText(locale);
   const shared = packageText(locale);
@@ -65,13 +72,16 @@ export function tablesBody(
           })
     }
     ${
-      input.tables.length === 0
-        ? html`<p class="text-muted-foreground">${t.none}</p>`
+      input.list.tables.length === 0
+        ? input.list.takenDown > 0
+          ? allTakenDown(locale, 'tables')
+          : html`<p class="text-muted-foreground">${t.none}</p>`
         : compactList(
             browseText(locale).mine.tables,
-            input.tables.map((table) => myTableRow(locale, table, input.issuer, input.context?.current.id)),
+            input.list.tables.map((table) => myTableRow(locale, table, input.issuer, input.context?.current.id)),
           )
-    }`;
+    }
+    ${takenDownLink(locale, 'tables', { count: input.list.takenDown, shown: input.takenDown })}`;
 }
 
 export interface TableEditInput {

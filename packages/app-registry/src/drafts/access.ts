@@ -44,6 +44,21 @@ export async function publisherAllows(
   return role !== undefined && TEAM_ROLES_FOR[action].includes(role) ? view : undefined;
 }
 
+/**
+ * {@link publisherAllows} for the many works of one request: it asks once for each Publisher, so a list of one
+ * Publisher's works costs no query for each of them. Keep it no longer than the request.
+ */
+export function publisherGate(c: RegistryData, actor: Actor, action: DraftAction) {
+  const answers = new Map<string, Promise<PublisherView | undefined>>();
+  return (publisherId: string): Promise<PublisherView | undefined> => {
+    const known = answers.get(publisherId);
+    if (known !== undefined) return known;
+    const answer = publisherAllows(c, actor, publisherId, action);
+    answers.set(publisherId, answer);
+    return answer;
+  };
+}
+
 const PUBLISHING_ROLES = TEAM_ROLES_FOR.publish.map((role) => `'${role}'`).join(', ');
 
 /**

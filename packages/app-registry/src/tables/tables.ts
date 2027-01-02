@@ -629,18 +629,27 @@ export async function loadServedTable(c: AppContext, slug: string) {
 }
 
 /**
- * The Account's tables (the Publishers it may author for), newest first, for the author pages; only those of
- * `publisherId` when given.
+ * The difficulty tables the Account may author, newest first (the author pages). Those that were taken down are left out unless
+ * `takenDown` asks for them; the answer's `takenDown` counts them either way.
  */
-export async function listMyTables(c: AppContext, reader: StudioReader, publisherId?: string): Promise<TableView[]> {
-  const rows = await c.env.DB.prepare(
-    `${TABLE_SELECT} where p.status = 'active' and ${readsStudioOf('t.owner_publisher_id', '?1', '?2')}
-       and (?2 is null or t.owner_publisher_id = ?2)
-     order by t.created_at desc, t.id desc limit 200`,
-  )
-    .bind(readerSub(reader), publisherId ?? null)
-    .all<TableRow>();
-  return rows.results.map((row) => tableView(c, row));
+export async function listMyTables(
+  c: AppContext,
+  reader: StudioReader,
+  options: { publisherId?: string | undefined; takenDown?: boolean | undefined } = {},
+): Promise<{ tables: TableView[]; takenDown: number }> {
+  const own = `p.status = 'active' and ${readsStudioOf('t.owner_publisher_id', '?1', '?2')}
+    and (?2 is null or t.owner_publisher_id = ?2)`;
+  const scope = [readerSub(reader), options.publisherId ?? null] as const;
+  const [listed, counted] = (await c.env.DB.batch([
+    c.env.DB.prepare(
+      `${TABLE_SELECT} where ${own} and (t.state <> 'yanked' or ?3 = 1) order by t.created_at desc, t.id desc limit 200`,
+    ).bind(...scope, options.takenDown === true ? 1 : 0),
+    c.env.DB.prepare(
+      `select count(*) as taken_down from difficulty_tables t join publishers p on p.id = t.owner_publisher_id
+       where ${own} and t.state = 'yanked'`,
+    ).bind(...scope),
+  ])) as [D1Result<TableRow>, D1Result<{ taken_down: number }>];
+  return { tables: listed.results.map((row) => tableView(c, row)), takenDown: counted.results[0]?.taken_down ?? 0 };
 }
 
 /**

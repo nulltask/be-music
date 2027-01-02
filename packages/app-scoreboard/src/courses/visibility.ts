@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { courseScore } from '../db/schema.ts';
-import type { VisibilityChange } from '../scores/visibility.ts';
+import { mayShow, type VisibilityChange } from '../scores/visibility.ts';
 import { recomputeBests } from '../scoring/bests.ts';
 
 /**
@@ -22,9 +22,20 @@ export async function setCourseScoreHidden(
   });
   if (found === undefined) return { ok: false, status: 404, error: 'not-found' };
   if (found.userId !== userId) return { ok: false, status: 403, error: 'not-your-score' };
-  await db.batch([
-    db.update(courseScore).set({ hidden }).where(eq(courseScore.id, courseScoreId)),
+  const [changed] = await db.batch([
+    db
+      .update(courseScore)
+      .set({ hidden, withheld: false })
+      .where(
+        and(
+          eq(courseScore.id, courseScoreId),
+          eq(courseScore.userId, userId),
+          hidden ? undefined : mayShow(courseScore, userId),
+        ),
+      )
+      .returning({ id: courseScore.id }),
     ...recomputeBests(db, 'course', { playId: courseScoreId }, now),
   ]);
+  if (changed.length === 0) return { ok: false, status: 403, error: 'score-moderated' };
   return { ok: true, hidden };
 }

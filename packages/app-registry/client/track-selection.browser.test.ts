@@ -19,12 +19,13 @@ const navigate = (event: MouseEvent) => {
 
 function open() {
   opened = [];
-  document.body.innerHTML = `<form data-track-selection="50">
+  document.body.innerHTML = `<form data-track-selection>
     <label data-select-all hidden><input type="checkbox"></label>
     <ol data-compact-list>${row('a')}${row('b')}${row('c', false)}</ol>
-    <span data-selected-count></span><select name="visibility"><option value=""></option></select>
-    <button type="submit" formmethod="get" formaction="/studio/transfers/new" data-transfer-selected>Transfer</button>
-    <p data-selection-limit hidden>Too many</p>
+    <span data-selected-count></span><button type="reset">Clear</button>
+    <button type="button" popovertarget="menu">Visibility</button>
+    <div id="menu" popover><button type="submit" name="visibility" value="public">Public</button></div>
+    <button type="submit" formmethod="get" formaction="/studio/packages/add">Package</button>
   </form>`;
   document.addEventListener('click', navigate);
   mountTrackSelection(document);
@@ -89,4 +90,42 @@ test('a click for a new tab and Enter on a link keep their meaning', () => {
   click('#row-b [data-row-link]', { detail: 0 });
   expect(selected()).toEqual(['a']);
   expect(opened).toEqual(['#/drafts/b', '#/drafts/b']);
+});
+
+test('the clear button deselects every track and leaves the focus in the list', () => {
+  open();
+  click('#row-a input');
+  click('#row-b input');
+  find('[type=reset]').click();
+  expect(selected()).toEqual([]);
+  expect(find('[data-selected-count]').textContent).toContain('0');
+  expect(document.activeElement).toBe(find('[data-select-all] input'));
+  click('#row-a [data-row-link]');
+  expect(opened).toEqual(['#/drafts/a']);
+});
+
+test('choosing a visibility sends it and closes the menu', () => {
+  open();
+  click('#row-a input');
+  const form = find<HTMLFormElement>('form');
+  let sent: FormData | undefined;
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    sent = new FormData(form, event.submitter);
+  });
+  find('[popovertarget]').click();
+  expect(find('#menu').matches(':popover-open')).toBe(true);
+  find('#menu button').click();
+  expect([sent?.getAll('release'), sent?.get('visibility')]).toEqual([['a'], 'public']);
+  expect(find('#menu').matches(':popover-open')).toBe(false);
+});
+
+test('Enter on a checkbox sends nothing', () => {
+  open();
+  const enter = (selector: string) =>
+    find(selector).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  expect(enter('#row-a input')).toBe(false);
+  // A button and a link still take it.
+  expect(enter('[popovertarget]')).toBe(true);
+  expect(enter('#row-a [data-row-link]')).toBe(true);
 });

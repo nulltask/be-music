@@ -51,6 +51,14 @@ async function draftThroughPage(as: string, title?: string) {
   return ((await response.json()) as { id: string }).id;
 }
 
+test('an empty track list only offers sorting to reset an active order', async ({ onTestFinished }) => {
+  const { env, dispose } = await startTestBindings();
+  onTestFinished(dispose);
+  const registry = createTestRegistry(env);
+  expect(await (await registry.request('/tracks')).text()).not.toContain('data-sort');
+  expect(await (await registry.request('/tracks?sort=modified')).text()).toContain('data-sort');
+});
+
 test('the initial release shows tracks and packages without course or difficulty table pages', async ({
   onTestFinished,
 }) => {
@@ -117,6 +125,7 @@ describe('author pages', () => {
     // An author page still asks a visitor to sign in and come back.
     const draft = await (await registry.request('/settings')).text();
     expect(draft).toContain(encodeURIComponent('/settings'));
+    expect(draft).toContain('Sign in to edit your creator profile');
     for (const path of ['/studio/tracks', '/studio/packages', '/studio/courses']) {
       const asked = await (await registry.request(path)).text();
       expect(asked).toContain(encodeURIComponent(path));
@@ -134,6 +143,7 @@ describe('author pages', () => {
       const page = await (await registry.request('/')).text();
       expect(page).toContain('data-home-about');
       expect(page).not.toContain('data-home-publish');
+      expect(page).toContain('Submissions are currently paused.');
       // The guide is still linked and read, without the way in to publish.
       expect(page).toContain('href="/guide"');
       const guide = await (await registry.request('/guide')).text();

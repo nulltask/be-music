@@ -4,6 +4,7 @@ import { loadAccount, type AccountSummary } from '../accounts.ts';
 import type { AppEnv } from '../app.ts';
 import { loadSession, passOnSetCookies } from '../auth.ts';
 import { openDatabase } from '../db/client.ts';
+import { isModeratorSubject } from '../moderation/moderators.ts';
 import { accountsUnavailablePage } from './page.ts';
 
 /** Who is looking at a page: their account (and its id, to show them what only they may see), or null when signed out. */
@@ -45,10 +46,7 @@ export const loadViewer: MiddlewareHandler<AppEnv> = async (c, next) => {
         countUnread(c.env.DB, userId),
       ]);
       const subject = 'account' in loaded.session ? loaded.session.account.sub : loaded.session.user.id;
-      const moderator =
-        !!subject &&
-        account?.anonymous === false &&
-        c.env.MODERATOR_SUBS?.split(',').some((value) => value.trim() === subject) === true;
+      const moderator = account?.anonymous === false && isModeratorSubject(c.env, subject);
       c.set('viewer', account === undefined ? null : { ...account, userId, moderator, unread });
     }
   }

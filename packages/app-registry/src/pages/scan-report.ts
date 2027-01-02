@@ -1,3 +1,4 @@
+import { chartIdentifiers } from './chart-identifiers.ts';
 import { html, nothing } from '@be-music/service-web-theme/server';
 import type { Locale } from '@be-music/service-web-theme';
 import type { ScanChart, ScanIssue, ScanReport } from '../scan/analyze.ts';
@@ -143,7 +144,7 @@ export function reportBody(
                       <details class="min-w-0">
                         <summary class="cursor-pointer">${t.publish.technical}</summary>
                         <div><code class="break-all">${chart.path}</code></div>
-                        <code class="break-all">MD5 ${chart.md5}</code>
+                        ${chartIdentifiers(chart)}
                       </details>
                       ${scoreboardOrigin === undefined ? nothing : html`<a class="inline-flex items-center gap-1 underline underline-offset-4" href=${scoreboardChartURL(scoreboardOrigin, chart.chartFingerprint)} target="_blank" rel="noopener noreferrer">${t.scoreboard} ${actionIcon('ExternalLink')}</a>`}
                     </div>

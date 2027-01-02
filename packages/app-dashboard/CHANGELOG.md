@@ -1,5 +1,12 @@
 # @be-music/app-dashboard
 
+## 0.6.2
+
+### Patch Changes
+
+- 1d37665: Give sign-in a clear place on the signed-out Dashboard, explain how to keep access to a guest account, and clarify which scores appear in rankings. Make FAQ controls and screenshot enlargement easier to find on phones.
+- Updated dependencies: `@be-music/service-web-theme@0.12.0`
+
 ## 0.6.1
 
 ### Patch Changes

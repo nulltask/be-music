@@ -249,6 +249,7 @@ describe('about and help pages', () => {
     const about = await page('/about');
     expect(about.status).toBe(200);
     expect(about.html).toContain('How scoring works');
+    expect(about.html).toContain('If you enable score submission in Be-Music Play');
     const replays = about.html.split('id="replays"')[1]!.split('id="open"')[0]!;
     expect(replays).toContain('drag and drop');
     expect(replays).toContain('save it to your device');
@@ -664,7 +665,7 @@ describe('Scoreboard pages', () => {
     const ownList = await page(`/players/${me.handle}`, frank);
     expect(ownList.html).toContain(`/scores/${high}`);
     expect(ownList.html).toContain('>hidden<');
-    expect(ownList.html).toContain('You hid it; open it to show it again.');
+    expect(ownList.html).toContain('It is hidden; open it to see why, or to show it again if you hid it.');
     // It moved no best and holds no place, so its row shows no rank.
     const hiddenRow = ownList.html.slice(ownList.html.indexOf(`/scores/${high}`));
     expect(hiddenRow.slice(0, hiddenRow.indexOf('</li>'))).not.toMatch(/#\d+ \/ \d+/);

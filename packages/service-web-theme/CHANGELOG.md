@@ -1,5 +1,11 @@
 # @be-music/service-web-theme
 
+## 0.12.0
+
+### Minor Changes
+
+- 524cde0: Add `@be-music/service-web-theme/social-links`, which splits profile links into those to known social services, each with its logo and label, and the others.
+
 ## 0.11.0
 
 ### Minor Changes

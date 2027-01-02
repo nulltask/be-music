@@ -10,13 +10,8 @@ import { transferCounts } from '../transfers/transfers.ts';
 import { browseText } from './browse-text.ts';
 import { STUDIO_TRACKS_PATH } from './layout.ts';
 import { listHref } from './list-pagination.ts';
-import {
-  myTracksBody,
-  outcomeHref,
-  TAKEN_DOWN_PARAM,
-  TRACKS_VISIBILITY_PATH,
-  type VisibilityOutcome,
-} from './my-tracks-page.ts';
+import { myTracksBody, outcomeHref, TRACKS_VISIBILITY_PATH, type VisibilityOutcome } from './my-tracks-page.ts';
+import { TAKEN_DOWN_PARAM, takenDownParams } from './taken-down.ts';
 import { authorOrSignIn, frameFor, page, seeOther, text, visibilityOf } from './page-kit.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -75,12 +70,7 @@ export function mountMyTracksPages(pages: Hono<AppEnv>): void {
     const { failed } = await changeReleaseVisibilities(c, author.actor, [...ids], visibility);
     deliverOutbox(c);
     const takenDown = text(form, TAKEN_DOWN_PARAM) === '1';
-    const list = listHref(
-      STUDIO_TRACKS_PATH,
-      text(form, 'q'),
-      text(form, 'cursor'),
-      takenDown ? { [TAKEN_DOWN_PARAM]: '1' } : {},
-    );
+    const list = listHref(STUDIO_TRACKS_PATH, text(form, 'q'), text(form, 'cursor'), takenDownParams(takenDown));
     const at = c.get('deps').now();
     return seeOther(c, outcomeHref(list, { visibility, changed: ids.size - failed.length, failed, at }));
   });

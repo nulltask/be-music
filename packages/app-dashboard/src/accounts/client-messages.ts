@@ -1,5 +1,10 @@
 /** Status text the Accounts page script shows, in the page language (`<html lang>`). */
 
+const guestHandle = {
+  en: 'To choose your handle, add a passkey or link an account under “Sign-in methods”.',
+  ja: 'ユーザー名を選ぶには、「ログイン方法」でパスキーを追加するか、外部アカウントと連携してください。',
+};
+
 const en = {
   requestFailed: 'Request failed',
   continueFailed: 'Sign-in could not be continued. Return to the app and start again.',
@@ -14,7 +19,7 @@ const en = {
     handle: {
       format: 'Use 3 to 15 letters, digits or _.',
       reserved: 'That handle is reserved.',
-      guest: 'Add a sign-in method to choose your handle.',
+      guest: guestHandle.en,
       'too-soon': 'You can’t change your handle yet.',
       taken: 'That handle is taken.',
     },
@@ -23,7 +28,7 @@ const en = {
     'invalid-handle': 'Handles are 3 to 15 letters, digits or _.',
     'invalid-display-name': 'That display name cannot be used.',
     'handle-taken': 'That handle is taken.',
-    'guest-handle': 'Add a sign-in method to choose your handle.',
+    'guest-handle': guestHandle.en,
     'handle-change-too-soon': 'You can change your handle once every 30 days.',
     'not-found': 'That profile was not found.',
     'sign-in-required': 'Sign in first.',
@@ -53,7 +58,7 @@ const ja: ClientMessages = {
     handle: {
       format: '半角英数字と「_」で 3〜15 文字にしてください。',
       reserved: 'このユーザー名は予約されています。',
-      guest: 'ログイン方法を追加すると、ユーザー名を選べます。',
+      guest: guestHandle.ja,
       'too-soon': 'まだユーザー名を変更できません。',
       taken: 'このユーザー名はすでに使われています。',
     },
@@ -62,7 +67,7 @@ const ja: ClientMessages = {
     'invalid-handle': 'ユーザー名は半角英数字と「_」で 3〜15 文字です。',
     'invalid-display-name': 'その表示名は使えません。',
     'handle-taken': 'このユーザー名はすでに使われています。',
-    'guest-handle': 'ログイン方法を追加すると、ユーザー名を選べます。',
+    'guest-handle': guestHandle.ja,
     'handle-change-too-soon': 'ユーザー名を変更できるのは 30 日に 1 回です。',
     'not-found': 'プロフィールが見つかりません。',
     'sign-in-required': '先にログインしてください。',

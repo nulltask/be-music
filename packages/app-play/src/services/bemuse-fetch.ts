@@ -4,7 +4,7 @@ import { checkExternalURL } from './external-url.ts';
 // How Be-Music reads a Bemuse music server over the network. A request goes to the server first; when the browser
 // blocks it because the server does not let other sites read it (no CORS header), it goes again through the player's
 // same-origin proxy (`/__url-load-proxy`, which the `?music=` links use), and later requests to that origin go straight
-// to the proxy. The origins that need the proxy are remembered across visits, and those of the default servers known
+// to the proxy. The origins that need the proxy are remembered across visits, and those of well-known servers known
 // to send no CORS header are listed from the start, so the browser's CORS error is logged at most once per origin, not
 // on every visit. What is kept between visits lives with the reader (`services/bemuse-servers.ts`).
 import { URL_LOAD_PROXY_PATH } from '../url-load.ts';

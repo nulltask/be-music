@@ -464,43 +464,30 @@ export function scanChartFileReferences(path: string, bytes: Uint8Array): ChartF
   return { sounds: [...sounds], images: [...images] };
 }
 
-/** Stored server index URLs, keeping valid, distinct URLs in order. An explicit empty list remains empty. */
-export function parseStoredBemuseServerURLs(
-  raw: string | null | undefined,
-  fallback: readonly string[] = [],
-): string[] {
-  if (raw) {
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        const urls: string[] = [];
-        for (const value of parsed) {
-          const url = typeof value === 'string' ? bemuseServerIndexURL(value) : undefined;
-          if (url !== undefined && !urls.includes(url)) urls.push(url);
-        }
-        // Do not replace a blocked legacy server with unrelated default servers.
-        if (
-          urls.length > 0 ||
-          parsed.length === 0 ||
-          parsed.some((value) => typeof value === 'string' && /^https?:/i.test(value.trim()))
-        )
-          return urls;
-      }
-    } catch {
-      // A malformed value uses the same fallback as a missing one.
+/** Stored server index URLs, keeping valid, distinct URLs in order. A missing or malformed list is empty. */
+export function parseStoredBemuseServerURLs(raw: string | null | undefined): string[] {
+  const urls: string[] = [];
+  if (!raw) return urls;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return urls;
+    for (const value of parsed) {
+      const url = typeof value === 'string' ? bemuseServerIndexURL(value) : undefined;
+      if (url !== undefined && !urls.includes(url)) urls.push(url);
     }
+  } catch {
+    // A malformed value reads as a missing one.
   }
-  return [...fallback];
+  return urls;
 }
 
-/** The Bemuse music server a player starts with, as its index URL: Bemuse's official server. */
-export const DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = ['https://music4.bemuse.ninja/server/index.json'];
-
 /**
- * The other servers that earlier versions registered to start with. A list stored by an earlier version may hold them
- * without the player having chosen them, so a merged guest's do not join an account that lacks them.
+ * The servers that earlier versions registered to start with, as their index URLs. Nobody starts with a server now. A
+ * list stored by an earlier version may hold them without the player having chosen them, so a merged guest's do not join
+ * an account that lacks them.
  */
 export const FORMER_DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = [
+  'https://music4.bemuse.ninja/server/index.json',
   'https://flicknote.bemuse.ninja/index.json',
   'https://bmson.nekokan.dyndns.info/mettatunes/index.json',
   'https://bmson.nekokan.dyndns.info/forgetalia/index.json',
@@ -509,16 +496,13 @@ export const FORMER_DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = [
 
 /**
  * The registered server index URLs as `storage` has them ({@link bemuseServerList} has the page's). Missing or
- * malformed settings use {@link DEFAULT_BEMUSE_SERVER_URLS}. An explicitly empty list means the player has removed every server.
+ * malformed settings read as no server.
  */
 export function readStoredBemuseServerURLs(storage: Pick<PlayerStorage, 'getItem'> | undefined): string[] {
   try {
-    return parseStoredBemuseServerURLs(
-      readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs'),
-      DEFAULT_BEMUSE_SERVER_URLS,
-    );
+    return parseStoredBemuseServerURLs(readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs'));
   } catch {
-    return [...DEFAULT_BEMUSE_SERVER_URLS];
+    return [];
   }
 }
 

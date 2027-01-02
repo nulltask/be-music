@@ -21,7 +21,7 @@ import { LOCALE_NAMES, LOCALES, messagesFor, type Locale, type Messages } from '
 import { helpHref } from './help-topics.ts';
 import { RULESET_IDS } from '../rulesets.ts';
 import { CLIENT_SCRIPT_PATH } from './client-script.ts';
-import { playerAppHref, playerHref } from './components/basics.ts';
+import { ADMIN_PATH, playerAppHref, playerHref } from './components/basics.ts';
 import { EntityIcon, type EntityKind } from './components/entity-icon.ts';
 import { Icon } from './components/icon.ts';
 import {
@@ -247,7 +247,7 @@ function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents' | 'url' | 'se
             >`
           : nothing
       }
-      ${viewer.moderator ? html`<a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/moderation">${Icon({ svg: Shield })}${t.moderation.title}</a>` : nothing}
+      ${viewer.moderator ? html`<a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href=${ADMIN_PATH}>${Icon({ svg: Shield })}${t.moderation.title}</a>` : nothing}
       <hr class="my-1" />
       <a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href=${dashboard} hx-boost="false"
         >${Icon({ svg: LayoutDashboard })}${t.account.dashboard}</a

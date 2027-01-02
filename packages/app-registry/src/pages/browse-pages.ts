@@ -1,3 +1,4 @@
+import { chartIdentifiers } from './chart-identifiers.ts';
 import { actionIcon } from './action-icon.ts';
 import { publisherLabel, artistAvatar, teamAvatar } from './publisher-label.ts';
 import { compactList, compactRow } from './compact-list.ts';
@@ -13,6 +14,7 @@ import type { Locale } from '@be-music/service-web-theme';
 import type { ScoreboardChartSummary, ScoreboardChartset } from '@be-music/registry-schema';
 import { scoreboardChartURL, scoreboardChartsetURL, scoreboardCreatorURL } from '../http/scoreboard-origin.ts';
 import { html, nothing, popoverTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
+import { creatorLinks } from './creator-links.ts';
 import {
   artistAvatarURL,
   publisherPath,
@@ -444,7 +446,9 @@ export function tracksBody(
     kind: 'track',
     heading: t.tracks,
     pagination: listPagination(t, sorted, '/tracks'),
-    sorting: sortLinks(t, { path: '/tracks', q: input.q, sort, own: t.sortNewest }),
+    ...(input.total > 1 || sort !== undefined
+      ? { sorting: sortLinks(t, { path: '/tracks', q: input.q, sort, own: t.sortNewest }) }
+      : {}),
     totalLabel: t.trackTotal(input.total, input.q !== undefined),
     lead: t.tracksLead,
     searchLabel: t.searchLabel.tracks,
@@ -987,25 +991,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
           </section>`
         : nothing
     }
-    ${
-      input.links === undefined || input.links.length === 0
-        ? nothing
-        : html`<ul class="grid min-w-0 grid-cols-1 gap-2 text-sm" aria-label=${browse.links}>
-            ${input.links.map(
-              (link) =>
-                html`<li>
-                  <a
-                    class="inline-flex max-w-full items-start gap-2"
-                    href=${link}
-                    rel="nofollow ugc noopener noreferrer"
-                    target="_blank"
-                    ><span class="mt-0.5 shrink-0">${actionIcon('ExternalLink')}</span
-                    ><span class="break-all">${link.replace(/^https:\/\//, '')}</span></a
-                  >
-                </li>`,
-            )}
-          </ul>`
-    }
+    ${input.links === undefined ? nothing : creatorLinks(input.links, browse)}
     ${
       input.members === undefined || input.members.length === 0
         ? nothing
@@ -1097,7 +1083,10 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
         ?data-user-page=${input.kind === 'artist'}
         ?data-team-page=${input.kind === 'team'}
       >
-        <aside aria-labelledby="profile-name" class="min-w-0 border-b pb-6 md:border-r md:border-b-0 md:pr-6 md:pb-0">
+        <aside
+          aria-labelledby="profile-name"
+          class="min-w-0 border-b pb-6 md:sticky md:top-36 md:-m-1 md:max-h-[calc(100dvh-10rem)] md:overflow-x-hidden md:overflow-y-auto md:border-r md:border-b-0 md:p-1 md:pr-6 [&_[data-tooltip]]:before:max-w-full [&_[data-tooltip]]:before:whitespace-normal"
+        >
           ${summary}
         </aside>
         <div data-publications class="grid min-w-0 grid-cols-1 gap-5">${works}</div>
@@ -1456,7 +1445,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                   <details class="min-w-0">
                     <summary class="cursor-pointer">${t.file}</summary>
                     <div><code class="break-all">${chart.sourcePath}</code></div>
-                    <div><code class="break-all">${t.md5} ${chart.md5}</code></div>
+                    ${chartIdentifiers(chart)}
                   </details>
                   ${rankingLink(t, input, chart, title)}
                 </div>

@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Env } from './env.ts';
 import { openDatabase } from './db/client.ts';
 import { oidcIdentity, profile } from './db/schema.ts';
+import { profileChange } from './moderation/profiles.ts';
 import { followProfile } from './profiles.ts';
 
 /** The public profile Accounts holds for `subject`. Throws {@link IssuerUnavailableError} without a usable answer. */
@@ -44,5 +45,8 @@ export async function syncAccountProfile(env: Env, subject: string, userId?: str
   const { handle, displayName, avatar } = await readAccountProfile(env, env.AUTH_ISSUER, subject);
   const updated = await followProfile(db, userId, { handle, displayName });
   if (!updated.ok) throw new Error('Profile projection conflicts with Accounts');
-  await db.update(profile).set({ avatarKey: avatar }).where(eq(profile.userId, userId));
+  await db
+    .update(profile)
+    .set(profileChange({ avatarKey: avatar }))
+    .where(eq(profile.userId, userId));
 }

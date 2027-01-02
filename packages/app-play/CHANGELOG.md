@@ -1,5 +1,12 @@
 # @be-music/app-play
 
+## 0.21.7
+
+### Patch Changes
+
+- 95387d0: Start with no Bemuse music server. The player used to register Bemuse's official server (`music4.bemuse.ninja`) and ask it for its songs on a first visit, though you had not chosen it. A list already saved in your browser or account stays as it is. Add default server is gone from the options; add a server by its URL.
+- Updated dependencies: `@be-music/service-web-theme@0.12.0`
+
 ## 0.21.6
 
 ### Patch Changes

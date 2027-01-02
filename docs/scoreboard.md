@@ -59,6 +59,7 @@ Accounts supports guests, passkeys and configured Discord/Google providers. Sign
 A merge (`src/merge-account.ts`) moves what the guest has in one transaction and deletes the guest in the same one, so a merge that fails changes nothing and the next request does it whole:
 
 - its scores, course runs, reports and chart-file claims;
+- its suspension, the reports about it and its moderation history (section 12);
 - its rivals, after the account's own and up to the limit, and its followers, if the account allows rivals;
 - its blocks, which then hold for the account, so a rival on either side of one is dropped;
 - its event entries, the earlier entry where both joined;
@@ -200,7 +201,7 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
 - **Score history**: every submission is kept, which gives progress graphs and "most improved" lists for free.
 - **Hidden plays**: a player can hide one of their plays (`PATCH /api/v0/scores/:id`) and show it again. A hidden play
   is kept but leaves the rankings, the personal bests (recomputed from the plays still shown), the figures and every list,
-  and only its player can open it.
+  and only its player can open it. Moderators can also open a play that moderation hid ([§12](#12-moderation)).
 - **Which plays count**: counts of plays, players and dates leave out hidden plays and plays stored without ranking.
   Whatever compares scores or lamps (rankings, personal bests, a play's earlier best, events, rival lists, the lists of
   the latest plays) also leaves out a result with an `outcome` under its ruleset (`truncated`) and one judged by an
@@ -297,9 +298,10 @@ with its own rankings per ruleset, and never as single-chart plays.
 - **Hidden runs.** A player can hide one of their course runs (`PATCH /api/v0/course-scores/:id`) and show it again,
   as a play. A hidden run is kept but leaves the course rankings, the bests (recomputed from the runs still shown,
   the trophy best included), the figures and every list, and only its player can open it or its replay.
+  Moderators can also open a run that moderation hid, and its replay.
 - **Replays.** `GET /api/v0/course-scores/:id/replay` answers the stored course replay, gzip-compressed as it is
   kept. Course runs have no replay setting of their own: anyone reads a shown run's log, only its player a hidden
-  run's. Since a run can be hidden later, a cache asks again before it answers with a shown run's replay, as with a
+  run's, and moderators one that moderation hid. Since a run can be hidden later, a cache asks again before it answers with a shown run's replay, as with a
   play's.
 
 ```mermaid
@@ -523,7 +525,7 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 
 Players, including guests, can edit their public bio on their own player page. The form posts to `/players/:handle/bio` on the same origin. Scoreboard normalizes line breaks, trims surrounding whitespace and accepts up to 2,000 UTF-16 code units of plain text. Saving a blank bio removes it. The bio belongs to the local player profile and stays separate from Accounts and Registry.
 
-The same form accepts up to eight public HTTPS links, one per line, each up to 2,048 UTF-16 code units. URLs cannot include credentials. Blank lines are ignored. Links appear in the order entered and open in new tabs. Clearing the links field removes them all. A submission without the field preserves existing links. Scoreboard stores the bio and links together, independently of Registry.
+The same form accepts up to eight public HTTPS links, one per line, each up to 2,048 UTF-16 code units. URLs cannot include credentials. Blank lines are ignored. Links to known social, video, music, art, game, writing and support services appear first, as a row of logos whose tooltip and accessible name give the service and the URL. Every other link appears below the row with its URL spelled out. Each group keeps the order entered, and links open in new tabs. `packages/service-web-theme/src/social-links.ts` lists the services and their domains; a domain covers its subdomains. Anyone can run a Mastodon, Misskey or Pixelfed server, so only the well-known servers listed there get a logo. Clearing the links field removes them all. A submission without the field preserves existing links. Scoreboard stores the bio and links together, independently of Registry.
 
 The initial release hides events and difficulty table progress. Set `SHOW_EVENTS=true` to show the account menu link and event pages, or `SHOW_TABLE_PROGRESS=true` to show the profile links and progress pages. Hidden pages return HTTP 404. These settings leave the APIs and stored data unchanged.
 
@@ -613,7 +615,24 @@ Client-generated images are not used for score verification. Course runs also ha
 
 ## 12. Moderation
 
-Owners can hide their scores and course runs. Signed-in viewers can report another player's visible score once per score with a reason of up to 500 characters. Set the Scoreboard secret `MODERATOR_SUBS` to comma-separated Accounts subject IDs. Only listed non-guest accounts can open `/moderation`. Moderators may dismiss reports or hide a score and block republication. Releasing the hold at `/moderation?held=1` lets the owner decide whether to show it again. Reports cover individual scores only. Input anomaly detection remains unimplemented.
+Owners can hide their scores and course runs. Signed-in viewers can report another player's visible score or course run, or the player, once each, with a reason of up to 500 characters.
+
+Set the Scoreboard secret `MODERATOR_SUBS` to comma-separated Accounts subject IDs. Only listed non-guest accounts can open `/admin`, which lists the open reports, what is hidden, the suspended players and the history. Anyone else, signed in or not, gets the 404 of a route that does not exist, for the page and everything under it, as on the Registry. Moderators can act on a report there, or without one on the page of the score, course run or player:
+
+| Action                     | Effect                                                                                               | Undone by                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Hide a score or course run | It leaves the rankings, bests, figures and lists, and its player cannot show it (`score-moderated`)  | Releasing it, which leaves it hidden until its player shows it   |
+| Hide a profile             | Everyone sees the default name and icon, and no bio or links. The handle stays, as Accounts owns it  | Showing it again, as the player last left it                     |
+| Suspend a player           | Submissions answer `403` `account-suspended`, and all the player's scores and course runs are hidden | Lifting the suspension, which shows only what the suspension hid |
+| Dismiss a report           | Closes that report alone                                                                             | —                                                                |
+
+- Hiding or suspending needs a reason: an open report, or the moderator's own. Acting closes the open reports of that score, run or player.
+- Every action is kept in `moderation_action` with its moderator, reason and time, written in the transaction of the change. Players are told that something is hidden or suspended, but not the reason.
+- Moderators can open what moderation hid, its public replay included, but neither what a player hid themselves nor a private replay.
+- A hidden profile keeps its contents in `profile.withheld`, and changes from Accounts go there. A play hidden by a suspension is marked `withheld`. Both put the effect into the columns every query already reads, so a new query needs no check of its own.
+- A guest's suspension moves to the account the guest is merged into. A suspended player can still start over with a new account.
+
+Input anomaly detection remains unimplemented.
 
 ## 13. Testing
 

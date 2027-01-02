@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 import { score, scoreResult } from '../db/schema.ts';
-import { holdReportedScore } from '../scores/hold.ts';
+import { holdPlay } from '../moderation/plays.ts';
 import { mergeAccount } from '../merge-account.ts';
 import { recomputeBests } from '../scoring/bests.ts';
 import { insightsFixture } from '../test-support/insights.ts';
@@ -17,20 +17,40 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
       user: { id: string };
     };
     env.MODERATOR_SUBS = session.user.id;
-    const queue = () => request('/moderation', { headers: { cookie: moderator } });
+    const queue = () => request('/admin', { headers: { cookie: moderator } });
     expect((await queue()).status).toBe(404);
     await env.DB.prepare('update user set is_anonymous=0').run();
     delete env.MODERATOR_SUBS;
     expect((await queue()).status).toBe(404);
     env.MODERATOR_SUBS = session.user.id;
-    expect((await request('/moderation', { headers: { cookie: reporter } })).status).toBe(404);
+    expect((await request('/admin', { headers: { cookie: reporter } })).status).toBe(404);
+    // To anyone else, every path under it answers as one without a route does, a form too large to read included.
+    const answer = async (path: string, init: RequestInit) => {
+      const response = await request(path, init);
+      const headers = [...response.headers].filter(([name]) => name !== 'server-timing');
+      return [
+        response.status,
+        headers,
+        (await response.text()).replaceAll(path, '').replaceAll(encodeURIComponent(path), ''),
+      ];
+    };
+    for (const who of ['', reporter])
+      for (const method of ['GET', 'HEAD', 'POST', 'PUT'])
+        for (const path of ['', '/scores/' + scoreId, '/players/unknown', '/unknown']) {
+          const init = {
+            method,
+            headers: { cookie: who, origin: 'https://other.example' },
+            ...(method === 'POST' ? { body: 'a'.repeat(9000) } : {}),
+          };
+          expect(await answer('/admin' + path, init)).toEqual(await answer('/nowhere' + path, init));
+        }
     const post = (who: string, path: string, fields: Record<string, string>, origin = ORIGIN) =>
       request(path, { method: 'POST', headers: { cookie: who, origin }, body: new URLSearchParams(fields) });
     const path = '/scores/' + scoreId;
     expect((await request(path + '/card')).headers.get('cache-control')).toContain('no-cache');
     expect((await request('/api/v0' + path + '/replay')).headers.get('cache-control')).toContain('no-cache');
     const report = path + '/report';
-    const review = '/moderation/' + scoreId;
+    const review = '/admin/scores/' + scoreId;
     const reason = { reason: 'please review <script>' };
     expect((await post(cookie, report, reason)).status).toBe(404);
     expect((await post(reporter, report, { reason: 'a'.repeat(8200) })).status).toBe(413);
@@ -152,12 +172,12 @@ test('a hold rolls back on failure and keeps the same independent bests as a ful
     await env.DB.prepare(
       "create trigger fail_hold before insert on best_score begin select raise(abort,'test rollback'); end",
     ).run();
-    await expect(holdReportedScore(db, scoreId, to, 500)).rejects.toThrow();
+    await expect(holdPlay(db, 'score', scoreId, { moderatorId: to, note: '', now: 500 })).rejects.toThrow();
     expect(await report()).toMatchObject({ resolved_at: null });
     expect(await bests()).toEqual(previous);
     expect((await request('/scores/' + scoreId)).status).toBe(200);
     await env.DB.prepare('drop trigger fail_hold').run();
-    await holdReportedScore(db, scoreId, to, 500);
+    await holdPlay(db, 'score', scoreId, { moderatorId: to, note: '', now: 500 });
     const actual = await bests();
     expect(actual).toMatchObject([
       { best_ex_score_id: 'copy0', best_lamp_score_id: 'copy1', min_miss_score_id: 'copy2', play_count: 3 },

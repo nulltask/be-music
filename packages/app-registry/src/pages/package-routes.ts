@@ -22,6 +22,7 @@ import { publisherAllows } from '../drafts/access.ts';
 import { listPackageDrafts } from '../drafts/list.ts';
 import { termsVersionOf } from '../drafts/rights.ts';
 import { releaseOfDraft } from '../releases/publish.ts';
+import { MAX_BULK_RELEASES } from '../releases/visibility.ts';
 import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { packageListBody } from './browse-pages.ts';
@@ -30,6 +31,7 @@ import { transferCounts } from '../transfers/transfers.ts';
 import { browseText } from './browse-text.ts';
 import { STUDIO_PATH } from './layout.ts';
 import { packageEditBody, packagesBody, releaseSuggestion } from './package-pages.ts';
+import { TAKEN_DOWN_PARAM } from './taken-down.ts';
 import { packageText } from './package-text.ts';
 import { pageText } from './text.ts';
 import {
@@ -49,7 +51,7 @@ import {
 } from './page-kit.ts';
 
 /** Runs a form's change and returns to the Package; one that changed meanwhile says so instead of failing. */
-async function packageForm(c: AppContext, id: string, change: () => Promise<unknown>): Promise<Response> {
+export async function packageForm(c: AppContext, id: string, change: () => Promise<unknown>): Promise<Response> {
   try {
     await change();
   } catch (error) {
@@ -86,7 +88,15 @@ export function changeEntries(
   return next;
 }
 
-const toPatchEntries = (entries: readonly PackageEntryInput[]) =>
+/** The Releases the track list selected, as a link or a form names them, in the list's order. */
+export function selectedReleases(values: readonly unknown[]): string[] {
+  const ids = [...new Set(values.filter((id): id is string => typeof id === 'string' && UUID.test(id)))];
+  if (ids.length > MAX_BULK_RELEASES)
+    throw new Problem(422, 'invalid-body', `Choose at most ${MAX_BULK_RELEASES} tracks at a time.`);
+  return ids;
+}
+
+export const toPatchEntries = (entries: readonly PackageEntryInput[]) =>
   entries.map((entry) => ({
     releaseId: entry.releaseId,
     ...(entry.chartIds === null ? {} : { chartIds: [...entry.chartIds] }),
@@ -137,10 +147,12 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
+    const takenDown = c.req.query(TAKEN_DOWN_PARAM) === '1';
     const [list, transfers] = await Promise.all([
       listMyPackages(c, author.actor, {
         publisherId: frame.context?.current.id,
         cursor: c.req.query('cursor') || undefined,
+        takenDown,
       }),
       transferCounts(c, author.actor),
     ]);
@@ -152,6 +164,7 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
         issuer: c.env.AUTH_ISSUER,
         context: frame.context,
         list,
+        takenDown,
         transfers,
       }),
     );
@@ -167,7 +180,8 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
       title: text(form, 'title') ?? '',
       ...(text(form, 'visibility') === undefined ? {} : { visibility: text(form, 'visibility') }),
     });
-    const pkg = await createPackage(c, author.actor, input);
+    const entries = selectedReleases(form.getAll('release')).map((releaseId) => ({ releaseId, chartIds: null }));
+    const pkg = await createPackage(c, author.actor, input, entries);
     return seeOther(c, `/packages/${pkg.id}/edit`);
   });
 

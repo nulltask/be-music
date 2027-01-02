@@ -1,9 +1,10 @@
 import { html, renderHTML } from '@be-music/service-web-theme/server';
 import type { Messages } from './i18n/index.ts';
-import { ExternalLink } from 'lucide-static';
+import { ExternalLink, TriangleAlert } from 'lucide-static';
 import { Icon } from './components/icon.ts';
 import { parseProfileLinks } from './profile-links.ts';
-import { eq } from 'drizzle-orm';
+import { groupProfileLinks } from '@be-music/service-web-theme/social-links';
+import { and, eq, isNull } from 'drizzle-orm';
 import { profile } from '../db/schema.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { openDatabase } from '../db/client.ts';
@@ -11,6 +12,10 @@ import { RecentScoresList, RivalStatus } from './components/lists.ts';
 import { CourseRunsList } from './components/course-lists.ts';
 import { loadRecentCourseRuns } from '../courses/runs.ts';
 import { Details, DistributionCard, JudgeTotalsCard, Stats } from './components/cards.ts';
+import { hasReported } from '../moderation/reports.ts';
+import { listHistory } from '../moderation/queue.ts';
+import { isSuspended } from '../moderation/suspension.ts';
+import { PlayerModerationCard, ReportForm } from './components/moderation.ts';
 import { Avatar, LocalTime, playerHref, SectionHeading, Tag } from './components/basics.ts';
 import { loadPlayer, loadRecentScores } from './data.ts';
 import { formatPercent, formatPlayTime, RULESET_LABELS } from './format.ts';
@@ -49,8 +54,59 @@ export async function savePlayerBio(c: PageContext<'/players/:handle/bio'>) {
     const t = pageMessages(c).player;
     return c.text(links === 'tooMany' ? t.tooManyLinks : t.invalidLink, 400);
   }
-  await openDatabase(c.env.DB).update(profile).set({ bio, links }).where(eq(profile.userId, viewer.userId));
+  const saved = await openDatabase(c.env.DB)
+    .update(profile)
+    .set({ bio, links })
+    // A hidden profile waits for a moderator as its player left it.
+    .where(and(eq(profile.userId, viewer.userId), isNull(profile.withheld)))
+    .returning({ userId: profile.userId });
+  if (saved.length === 0) return c.text(pageMessages(c).moderation.profileHidden, 403);
   return c.redirect(playerHref(viewer.handle), 303);
+}
+
+/** The links to known services as a row of logos, then the others spelled out; each group in the order entered. */
+function profileLinks(links: readonly string[], t: Messages['player']) {
+  const { social, others } = groupProfileLinks(links);
+  return html`${
+    social.length
+      ? html`<ul class="-ml-2 flex flex-wrap gap-1" aria-label=${t.socialLinks}>
+          ${social.map(
+            ({ href, label, svg }) =>
+              html`<li>
+                <a
+                  class="btn"
+                  data-variant="ghost"
+                  data-size="icon"
+                  href=${href}
+                  target="_blank"
+                  rel="nofollow ugc noopener noreferrer"
+                  title=${label}
+                  aria-label=${label}
+                  >${Icon({ svg: svg, class: '[&>svg]:size-5' })}</a
+                >
+              </li>`,
+          )}
+        </ul>`
+      : null
+  }${
+    others.length
+      ? html`<ul class="grid min-w-0 gap-2 text-sm" aria-label=${t.links}>
+          ${others.map(
+            ({ href, text }) =>
+              html`<li class="min-w-0">
+                <a
+                  class="inline-flex max-w-full items-start gap-2"
+                  href=${href}
+                  target="_blank"
+                  rel="nofollow ugc noopener noreferrer"
+                >
+                  ${Icon({ svg: ExternalLink, class: 'mt-0.5' })}<span dir="ltr" class="break-all">${text}</span>
+                </a>
+              </li>`,
+          )}
+        </ul>`
+      : null
+  }`;
 }
 
 function playerProfile(
@@ -63,27 +119,7 @@ function playerProfile(
     hasContent
       ? html`<div class="grid min-w-0 max-w-prose gap-3 has-[+details[open]]:hidden">
           ${player.bio ? html`<p class="whitespace-pre-wrap [overflow-wrap:anywhere]" dir="auto">${player.bio}</p>` : null}
-          ${
-            player.links.length
-              ? html`<ul class="grid min-w-0 gap-2 text-sm" aria-label=${t.links}>
-                  ${player.links.map(
-                    (link) =>
-                      html`<li class="min-w-0">
-                        <a
-                          class="inline-flex max-w-full items-start gap-2"
-                          href=${link}
-                          target="_blank"
-                          rel="nofollow ugc noopener noreferrer"
-                        >
-                          ${Icon({ svg: ExternalLink, class: 'mt-0.5' })}<span dir="ltr" class="break-all"
-                            >${link.slice('https://'.length)}</span
-                          >
-                        </a>
-                      </li>`,
-                  )}
-                </ul>`
-              : null
-          }
+          ${profileLinks(player.links, t)}
         </div>`
       : null
   }
@@ -126,6 +162,13 @@ ${player.links.join('\n')}</textarea>
   }`;
 }
 
+/** Tells the player what moderation does to their account. */
+const Notice = (props: { title: string; lead: string }) =>
+  html`<div class="alert" role="note">
+    <h2 class="flex items-center gap-2">${Icon({ svg: TriangleAlert, class: 'text-destructive' })}${props.title}</h2>
+    <section>${props.lead}</section>
+  </div>`;
+
 /** A player's figures and newest plays. */
 export async function playerPage(c: PageContext<'/players/:handle'>) {
   const messages = pageMessages(c);
@@ -136,7 +179,9 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
   const owner = c.get('viewer')?.handle === player.handle ? { ownerUserId: c.get('viewer')!.userId } : {};
   const viewer = c.get('viewer');
   const other = viewer !== null && viewer.userId !== player.userId;
-  const [tables, relation, stats, scores, runs] = await Promise.all([
+  const self = viewer !== null && !other;
+  const moderator = other && viewer.moderator === true;
+  const [tables, relation, stats, scores, runs, suspended, reported, history] = await Promise.all([
     c.env.SHOW_TABLE_PROGRESS === 'true' ? listDifficultyTables(db) : [],
     // How the viewer stands to this player, for the rival and block buttons on another player's page.
     other ? loadRivalRelation(db, viewer.userId, player.userId) : undefined,
@@ -158,6 +203,10 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
           handle: player.handle,
         })
       : [],
+    // Only the player and moderators are told.
+    (self || moderator) && isSuspended(db, player.userId),
+    other && hasReported(db, 'player', player.userId, viewer.userId),
+    moderator ? listHistory(db, 1, player.userId) : undefined,
   ]);
   c.header('cache-control', PAGE_CACHE);
   const t = pageMessages(c);
@@ -175,7 +224,11 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
             >`,
             children: html`@${player.handle}${player.anonymous ? Tag({ children: html`${t.lists.anonymous}` }) : null}`,
           })}
-          ${playerProfile(player, viewer?.userId === player.userId, t.player)}
+          ${self && suspended ? Notice({ title: t.moderation.suspended, lead: t.moderation.suspendedLead }) : null}${
+            self && player.withheld !== null
+              ? Notice({ title: t.moderation.profileHidden, lead: t.moderation.profileHiddenLead })
+              : null
+          }${playerProfile(player, self && player.withheld === null, t.player)}
           ${
             relation === undefined
               ? null
@@ -275,6 +328,8 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
                   )}
                 </section>`
               : null
+          }${other ? ReportForm('player', playerHref(player.handle), t, reported) : null}${
+            history === undefined ? null : PlayerModerationCard({ ...player, suspended, history: history.items }, t)
           }`,
       }),
     ),

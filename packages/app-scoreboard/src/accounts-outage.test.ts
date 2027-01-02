@@ -89,7 +89,7 @@ describe.each(outages)('while Accounts %s', (_, how) => {
     await refused(`/api/v0/charts/${encodeURIComponent(chart)}/scoreboard/me?ruleset=lr2`);
     await refused(`/api/v0/me/rivals/${other.handle}`, { method: 'PUT' });
     await refused(`/api/v0/scores/${play}`, { method: 'PATCH', body: JSON.stringify({ hidden: true }) });
-    for (const path of ['/settings', '/rivals', '/events', '/moderation', '/notifications']) {
+    for (const path of ['/settings', '/rivals', '/events', '/notifications']) {
       const response = await fetchApp(path, { headers }, { ...accounts.env, SHOW_EVENTS: 'true' });
       expect([path, response.status]).toEqual([path, 503]);
       expect(await response.text()).toContain(en.accountsUnavailable.title);
@@ -203,7 +203,7 @@ test('every route answers a player Accounts cannot confirm as anyone signed out,
   const signedOut = await answers('');
   accounts.stop(outages[0]![1]);
   const unconfirmed = await answers(player.cookie);
-  const own = new Set(['GET /settings', 'GET /rivals', 'GET /events', 'GET /moderation', 'GET /notifications']);
+  const own = new Set(['GET /settings', 'GET /rivals', 'GET /events', 'GET /notifications']);
   const isPagePost = (route: string) => !route.startsWith('GET ') && !route.includes(' /api/');
   const expected = Object.fromEntries(
     Object.entries(signedOut).map(([route, status]) => [

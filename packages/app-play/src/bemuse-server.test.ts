@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import {
   BEMUSE_SERVER_URLS_STORAGE_KEY,
-  DEFAULT_BEMUSE_SERVER_URLS,
+  FORMER_DEFAULT_BEMUSE_SERVER_URLS,
   BEMUSE_UNPACKED_FILE_PATTERN,
   bemuseReplayGainLinear,
   bemuseSoundFileCandidates,
@@ -239,11 +239,12 @@ describe('stored Bemuse servers', () => {
     ).toEqual(['https://a.example.com/server/index.json']);
   });
 
-  test('readStoredBemuseServerURLs starts with the default servers until the list is changed', () => {
+  test('readStoredBemuseServerURLs starts with no server, and lists the stored ones', () => {
     const storage = memoryStorage();
-    expect(readStoredBemuseServerURLs(storage)).toEqual(DEFAULT_BEMUSE_SERVER_URLS);
-    expect(parseStoredBemuseServerURLs(JSON.stringify(DEFAULT_BEMUSE_SERVER_URLS))).toEqual(DEFAULT_BEMUSE_SERVER_URLS);
-    // Removing every server is the player's choice too: an empty list stays empty.
+    expect(readStoredBemuseServerURLs(storage)).toEqual([]);
+    // A list an earlier version stored keeps the servers it started with.
+    storage.setItem(BEMUSE_SERVER_URLS_STORAGE_KEY, JSON.stringify(FORMER_DEFAULT_BEMUSE_SERVER_URLS));
+    expect(readStoredBemuseServerURLs(storage)).toEqual(FORMER_DEFAULT_BEMUSE_SERVER_URLS);
     bemuseServerList.change(() => [], storage);
     expect(readStoredBemuseServerURLs(storage)).toEqual([]);
     expect(
@@ -252,7 +253,7 @@ describe('stored Bemuse servers', () => {
           throw new Error('blocked');
         },
       }),
-    ).toEqual(DEFAULT_BEMUSE_SERVER_URLS);
+    ).toEqual([]);
   });
 
   test('an edit of bemuseServerList round-trips through storage', () => {
@@ -270,10 +271,10 @@ describe('stored Bemuse servers', () => {
     ]);
   });
 
-  test.each(['{', 'null', '{}', '["bad-url"]'])('recovers from an invalid saved list (%s)', (raw) => {
+  test.each(['{', 'null', '{}', '["bad-url"]'])('reads an invalid saved list as empty (%s)', (raw) => {
     const storage = memoryStorage();
     storage.setItem(BEMUSE_SERVER_URLS_STORAGE_KEY, raw);
-    expect(readStoredBemuseServerURLs(storage)).toEqual(DEFAULT_BEMUSE_SERVER_URLS);
+    expect(readStoredBemuseServerURLs(storage)).toEqual([]);
   });
 });
 
@@ -468,5 +469,5 @@ test.each([
   const storage = memoryStorage();
   expect(bemuseServerList.change(() => [url], storage)).toEqual([]);
   expect(readStoredBemuseServerURLs(storage)).toEqual([]);
-  expect(parseStoredBemuseServerURLs(JSON.stringify([url]), DEFAULT_BEMUSE_SERVER_URLS)).toEqual([]);
+  expect(parseStoredBemuseServerURLs(JSON.stringify([url]))).toEqual([]);
 });

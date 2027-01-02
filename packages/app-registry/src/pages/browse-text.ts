@@ -156,7 +156,6 @@ const TEXT = {
     copyReleaseId: 'Copy release ID',
     manualReleaseId: 'Select and copy the release ID manually.',
     chartLevel: 'Lv.',
-    md5: 'MD5',
     revision: (revision: number) => `Revision ${revision}`,
     ranking: 'Ranking',
     rankingOf: (title: string) => `${title}: ranking on the Scoreboard`,
@@ -199,6 +198,7 @@ const TEXT = {
       reject: 'Reject',
     },
     links: 'Links',
+    socialLinks: 'Social links',
     allTracks: 'All tracks',
   },
   ja: {
@@ -340,7 +340,6 @@ const TEXT = {
     copyReleaseId: 'リリース ID をコピー',
     manualReleaseId: 'リリース ID を手動でコピーしてください。',
     chartLevel: 'Lv.',
-    md5: 'MD5',
     revision: (revision: number) => `リビジョン ${revision}`,
     ranking: 'ランキング',
     rankingOf: (title: string) => `${title}：Scoreboard のランキング`,
@@ -382,6 +381,7 @@ const TEXT = {
       reject: '見送る',
     },
     links: 'リンク',
+    socialLinks: 'SNS のリンク',
     allTracks: 'すべての楽曲',
   },
 } as const;

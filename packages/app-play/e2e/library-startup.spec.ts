@@ -44,26 +44,31 @@ test('keeps a Bemuse server bar in place while its charts load', async ({ player
   expect(selected.cursor?.bar).toMatchObject({ kind: 'chart', title: 'Server chart' });
 });
 
-test('starts the default Bemuse library when the saved server list is malformed', async ({ player }) => {
+test('loads no Bemuse server when the saved server list is malformed', async ({ player }) => {
   const { page } = player;
-  const official = 'https://music4.bemuse.ninja/server/';
-  await page.route('**/api/player-settings', (route) => route.fulfill({ status: 204 }));
-  await page.route('**/__url-load-proxy?**', (route) => route.fulfill({ status: 404 }));
-  await page.route(`${official}**`, (route) => {
-    const headers = { 'access-control-allow-origin': '*' };
-    return route.request().url() === `${official}index.json`
-      ? route.fulfill({
-          headers,
-          json: { songs: [{ path: 'song', bemusepack_url: null, charts: [{ file: 'chart.bms' }] }] },
-        })
-      : route.fulfill({ headers, body: '#TITLE Restored chart\n#BPM 120\n#WAV01 key.wav\n#00111:01\n' });
+  const table = 'https://startup-table.example/header.json';
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (decodeURIComponent(request.url()).includes('bemuse.ninja')) asked.push(request.url());
   });
-  await player.open({ 'be-music.bemuse-server-urls': '{' });
-  // The sources load once the select screen is up, which takes seconds on a runner without a GPU: the default timeout.
-  await expect.poll(async () => (await player.state()).library.charts).toBe(1);
-  const dropCard = page.locator('.drop-card');
-  await expect(dropCard).toBeHidden();
-  expect((await player.state()).scene.kind).toBe('select');
+  await page.route('**/api/player-settings', (route) => route.fulfill({ status: 204 }));
+  await page.route(/bemuse\.ninja/, (route) => route.abort());
+  await page.route('**/__url-load-proxy?**', (route) =>
+    route.fulfill({
+      json: { name: 'Startup table', symbol: 'S', course: [{ name: 'Startup course', md5: ['0'.repeat(32)] }] },
+    }),
+  );
+  // The servers load together with the tables, so a table asked for means the servers' turn has come.
+  const tableAsked = page.waitForRequest((request) => decodeURIComponent(request.url()).includes(table));
+  await player.open({
+    'be-music.bemuse-server-urls': '{',
+    'be-music.course-table-urls': JSON.stringify([table]),
+  });
+  await tableAsked;
+  const state = await player.state();
+  expect(state.library.charts).toBe(0);
+  expect(state.scene.kind).toBe('select');
+  expect(asked).toEqual([]);
 });
 
 for (const slowSource of ['Bemuse server', 'saved folder', 'difficulty table'] as const) {

@@ -7,7 +7,8 @@ import { outboxRecord } from '../catalogs/events.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { changeStatements, runChange, type Change } from '../db/change.ts';
 import { distributions, releases, type AddOnPolicy, type ReleaseVisibility } from '../db/schema.ts';
-import { publisherAllows } from '../drafts/access.ts';
+import { publisherGate } from '../drafts/access.ts';
+import { TRACKS_PER_PAGE } from '../drafts/tracks.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { readStoredManifest } from '../prepare/stored-manifest.ts';
 import { releaseView, type ReleaseView } from './publish.ts';
@@ -28,16 +29,17 @@ export async function changeReleaseVisibility(
   releaseId: string,
   visibility: ReleaseVisibility,
   settings?: { publicPackageAllowed: boolean; addOnPolicy?: AddOnPolicy },
+  allowed = publisherGate(c, actor, 'publish'),
 ): Promise<ReleaseView> {
   const db = c.get('db');
-  const row = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
-  const distribution =
-    row === undefined
-      ? undefined
-      : await db.query.distributions.findFirst({ where: eq(distributions.id, row.distributionId) });
-  const publisher =
-    distribution === undefined ? undefined : await publisherAllows(c, actor, distribution.publisherId, 'publish');
-  if (row === undefined || distribution === undefined || publisher === undefined) throw notFound('The release');
+  const [found] = await db
+    .select({ row: releases, distribution: distributions })
+    .from(releases)
+    .innerJoin(distributions, eq(distributions.id, releases.distributionId))
+    .where(eq(releases.id, releaseId));
+  const publisher = found === undefined ? undefined : await allowed(found.distribution.publisherId);
+  if (found === undefined || publisher === undefined) throw notFound('The release');
+  const { row, distribution } = found;
   if (row.state !== 'published') throw new Problem(409, 'release-taken-down', 'The release was taken down.');
   // Disabled controls do not submit. Keep their stored values until the release becomes public again.
   const options = visibility === 'public' ? settings : undefined;
@@ -77,15 +79,19 @@ export async function changeReleaseVisibility(
       ...optionChanges.flatMap((change) => changeStatements(DB, change)),
     ],
   });
+  if (changed) return releaseView(c, { ...row, visibility });
   const after = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
-  if (!changed && after!.state === 'published' && after!.visibility !== visibility) {
+  if (after!.state === 'published' && after!.visibility !== visibility) {
     throw new ReleaseHeld();
   }
   return releaseView(c, after!);
 }
 
-/** Releases one request may change: each takes about ten queries of the 1,000 a Worker may make for a request. */
-export const MAX_BULK_RELEASES = 50;
+/**
+ * Releases one request may change: every track a page of the author's list shows. D1 takes 1,000 queries from a request,
+ * where a batch counts as one. Each Release takes two, which leaves room for the outbox events the request delivers.
+ */
+export const MAX_BULK_RELEASES = TRACKS_PER_PAGE;
 
 /** Releases changed at the same time; the rest of a bulk change waits for them. */
 const BULK_CHANGES_IN_FLIGHT = 5;
@@ -103,12 +109,13 @@ export async function changeReleaseVisibilities(
   const ids = [...new Set(releaseIds)];
   if (ids.length > MAX_BULK_RELEASES)
     throw new Problem(422, 'invalid-body', `Change at most ${MAX_BULK_RELEASES} releases at a time.`);
+  const allowed = publisherGate(c, actor, 'publish');
   const failed: string[] = [];
   for (let start = 0; start < ids.length; start += BULK_CHANGES_IN_FLIGHT) {
     await Promise.all(
       ids.slice(start, start + BULK_CHANGES_IN_FLIGHT).map(async (id) => {
         try {
-          await changeReleaseVisibility(c, actor, id, visibility);
+          await changeReleaseVisibility(c, actor, id, visibility, undefined, allowed);
         } catch (error) {
           if (!(error instanceof Problem)) throw error;
           failed.push(id);
