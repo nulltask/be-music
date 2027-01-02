@@ -18,6 +18,8 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
     options: {
       rights?: TestUses;
       files?: Record<string, string>;
+      /** When files last changed (`ModifiedAt`), by path; the others carry no time. */
+      dates?: Record<string, string>;
       distributionId?: string;
       packageId?: string;
       config?: object;
@@ -49,7 +51,11 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
           method: 'POST',
           as,
           key: key(),
-          json: { path, size: bytes.length },
+          json: {
+            path,
+            size: bytes.length,
+            ...(options.dates?.[path] === undefined ? {} : { modifiedAt: options.dates[path] }),
+          },
         }),
       );
       await registry.request(`/v0/uploads/${session.id}/parts/1`, {

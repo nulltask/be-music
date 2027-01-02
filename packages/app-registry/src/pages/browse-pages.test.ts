@@ -928,6 +928,7 @@ test('a track’s page lists its charts by key mode and level, not by file name'
           revision: 1,
           manifestURL: '',
           publishedAt: '2027-01-01T00:00:00.000Z',
+          filesModifiedAt: null,
           charts: [chart('a.bme', '7', '11'), chart('d.bme', '14', '3'), chart('h.bms', '7', '8')],
           summary: { modes: ['7', '14'], level: { min: 3, max: 11 } },
           bpm: '150',
