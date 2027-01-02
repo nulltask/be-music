@@ -169,10 +169,19 @@ export interface BeMusicPlaybackData {
   /** Set, a button opens this playlist. */
   readonly playlist?: BeMusicPlaylist;
 }
+/** The charts of one release in a list, under a heading of their own. */
+export interface BeMusicPreviewSection {
+  readonly title: string;
+  readonly artist: string;
+  /** The ids of its charts, which stand together in the list. */
+  readonly chartIds: readonly string[];
+}
 /** The charts, or the courses, that the playback controls' playlist lists beside the one playing. */
 export interface BeMusicPlaylist {
   readonly heading: string;
   readonly charts?: readonly LibraryChart[];
+  /** The headings over the charts; a chart in none stands on its own. */
+  readonly sections?: readonly BeMusicPreviewSection[];
   /** When set, the playlist lists these courses instead of charts. */
   readonly courses?: readonly LibraryCourse[];
   /** The index of the one playing now. */

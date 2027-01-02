@@ -10,7 +10,7 @@ import {
   resolveHiSpeedPercent,
   resolvePlaybackSeconds,
 } from '../playback.ts';
-import { resolvePreviewRows } from '../preview-rows.ts';
+import { resolvePreviewGroups, type PreviewGroup } from '../preview-rows.ts';
 import { structureStyles } from '../styles/structure.ts';
 import { renderAutoPlayCheck } from './auto-play-check.ts';
 import { renderPreviewStats } from './preview-stats.ts';
@@ -256,15 +256,42 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
         padding: 0 10px;
       }
       .playlist ul {
-        position: relative;
         display: grid;
-        align-content: start;
         gap: 2px;
         margin: 0;
-        padding: 6px;
-        overflow: auto;
+        padding: 0;
         list-style: none;
+      }
+      .playlist .rows {
+        position: relative;
+        align-content: start;
+        padding: 0 6px 6px;
+        overflow: auto;
         overscroll-behavior: contain;
+      }
+      /* A margin, not padding: rows would show through it above a heading that stays at the top. */
+      .playlist .rows:not(.sectioned) > li:first-child {
+        margin-top: 6px;
+      }
+      /* A row reached by the keyboard scrolls clear of the heading. */
+      .playlist .sectioned {
+        scroll-padding-top: 48px;
+      }
+      /* In view as long as its section's rows are; opaque, since they scroll under it. */
+      .playlist .section-header {
+        position: sticky;
+        z-index: 1;
+        top: 0;
+        /* Across the list's padding, with its names where the rows' content starts. */
+        margin: 0 -6px;
+        padding: 6px 14px;
+        background: #05070b;
+      }
+      .playlist h3 {
+        overflow: hidden;
+        font-size: 0.95em;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .playlist li {
         min-width: 0;
@@ -315,6 +342,13 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
       /* Under the level too: the stats need the panel's whole width. */
       .playlist .stats {
         grid-area: 3 / 2 / auto / -1;
+      }
+      /* A row with neither a title nor a difficulty: the stats beside the level, over the genre. */
+      .playlist .untitled .stats {
+        grid-area: 1 / 2;
+      }
+      .playlist .untitled .artist {
+        grid-area: 2 / 2 / auto / -1;
       }
       .playlist .stats span {
         white-space: nowrap;
@@ -411,7 +445,7 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
         opened.focus({ preventScroll: true });
         // Not `scrollIntoView`, which would scroll the pages around an embedded player too.
         const row = opened.querySelector<HTMLElement>('[aria-current=true]');
-        const list = row?.closest('ul');
+        const list = opened.querySelector<HTMLElement>('.rows');
         if (row && list) list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
       });
     } else document.removeEventListener('pointerdown', this.closeOutside, true);
@@ -607,14 +641,16 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
   };
 
   private renderPlaylistMenu(playlist: BeMusicPlaylist): TemplateResult {
-    const rows = resolvePreviewRows(playlist);
+    const groups = resolvePreviewGroups(playlist);
+    const count = (playlist.courses ?? playlist.charts ?? []).length;
+    const sectioned = groups.some(({ section }) => section !== undefined);
     const charted = playlist.courses === undefined;
     return html`<section
       class="menu playlist"
       part="playlist-menu"
       aria-label="Playlist"
       tabindex="-1"
-      style=${`--digits: ${String(rows.length).length}`}
+      style=${`--digits: ${String(count).length}`}
       @keydown=${this.closeOnEscape}
     >
       <header part="playlist-header">
@@ -632,34 +668,56 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
           Back to list
         </button>
       </header>
-      <ul aria-label=${charted ? 'Charts' : 'Courses'}>
-        ${rows.map((row, index) => {
-          const current = index === playlist.current;
-          return html`<li>
-            <button
-              class="btn"
-              data-variant="ghost"
-              part="row playlist-row"
-              aria-current=${current ? 'true' : nothing}
-              ?disabled=${row.disabled}
-              @click=${() => {
-                this.setMenu(undefined);
-                this.emit('activate-request', { index });
-              }}
-            >
-              <span class="number" aria-hidden="true">${current ? icon('play') : index + 1}</span>
-              <span class="title">${row.title}</span>
-              ${row.level === undefined ? nothing : html`<span class="level">${row.level}</span>`}
-              <span class="artist"
-                >${(charted ? [row.artist, row.genre] : [row.artist]).filter(Boolean).join(' · ')}</span
-              >
-              ${row.difficulty === undefined ? nothing : html`<span class="difficulty">${row.difficulty}</span>`}
-              ${renderPreviewStats(charted ? row.stats : [row.genre, ...row.stats])}
-            </button>
-          </li>`;
+      <ul class=${sectioned ? 'rows sectioned' : 'rows'} aria-label=${charted ? 'Charts' : 'Courses'}>
+        ${groups.map(({ section, rows }) => {
+          const items = this.renderPlaylistRows(playlist, rows);
+          return section === undefined
+            ? items
+            : html`<li>
+                <div class="section-header" part="playlist-section-header">
+                  <h3 title=${section.title}>${section.title}</h3>
+                  <span class="artist">${section.artist}</span>
+                </div>
+                <ul aria-label=${section.title}>
+                  ${items}
+                </ul>
+              </li>`;
         })}
       </ul>
     </section>`;
+  }
+
+  private renderPlaylistRows(playlist: BeMusicPlaylist, rows: PreviewGroup['rows']): TemplateResult[] {
+    const charted = playlist.courses === undefined;
+    return rows.map(({ row, index }) => {
+      const current = index === playlist.current;
+      const names = (charted ? [row.artist, row.genre] : [row.artist]).filter(Boolean).join(' · ');
+      // Under a section's heading a row may have no title, or no names: the difficulty then takes the title's place, or
+      // joins the level, so the stats keep a line of their own.
+      const title = row.title || row.difficulty;
+      const beside = row.title === '' ? undefined : row.difficulty;
+      const level = names === '' ? [beside, row.level].filter(Boolean).join(' · ') : (row.level ?? '');
+      return html`<li>
+        <button
+          class=${title ? 'btn' : 'btn untitled'}
+          data-variant="ghost"
+          part="row playlist-row"
+          aria-current=${current ? 'true' : nothing}
+          ?disabled=${row.disabled}
+          @click=${() => {
+            this.setMenu(undefined);
+            this.emit('activate-request', { index });
+          }}
+        >
+          <span class="number" aria-hidden="true">${current ? icon('play') : index + 1}</span>
+          ${title ? html`<span class="title">${title}</span>` : nothing}
+          ${level === '' ? nothing : html`<span class="level">${level}</span>`}
+          ${names === '' ? nothing : html`<span class="artist">${names}</span>`}
+          ${names === '' || beside === undefined ? nothing : html`<span class="difficulty">${beside}</span>`}
+          ${renderPreviewStats(charted ? row.stats : [row.genre, ...row.stats])}
+        </button>
+      </li>`;
+    });
   }
 
   private renderOptionsMenu(): TemplateResult {

@@ -7,6 +7,7 @@ import {
   type LibraryChart,
   type LibraryCourse,
 } from '@be-music/player-skin-sdk';
+import type { BeMusicPreviewSection } from './models.ts';
 
 /** One chart or course as the preview's lists show it. */
 export interface PreviewRow {
@@ -61,6 +62,46 @@ export function resolvePreviewRows(list: {
       disabled: false,
     };
   });
+}
+
+/** Rows that stand together in a list: a section's under its heading, or one or more without a heading. */
+export interface PreviewGroup {
+  readonly section: BeMusicPreviewSection | undefined;
+  /** Each row with its index in the whole list, by which it is picked. */
+  readonly rows: readonly { readonly row: PreviewRow; readonly index: number }[];
+}
+
+/**
+ * The rows of a list ({@link resolvePreviewRows}) by section. Under a heading a row leaves out the title and the artist
+ * the heading already says: its title is then the chart's subtitle alone, or empty. Courses have no sections.
+ */
+export function resolvePreviewGroups(list: {
+  readonly charts?: readonly LibraryChart[] | undefined;
+  readonly courses?: readonly LibraryCourse[] | undefined;
+  readonly sections?: readonly BeMusicPreviewSection[] | undefined;
+}): PreviewGroup[] {
+  const sectionOf = new Map(
+    list.courses === undefined
+      ? list.sections?.flatMap((section) => section.chartIds.map((id) => [id, section] as const))
+      : [],
+  );
+  const groups: { section: BeMusicPreviewSection | undefined; rows: { row: PreviewRow; index: number }[] }[] = [];
+  for (const [index, row] of resolvePreviewRows(list).entries()) {
+    const section = sectionOf.get(row.id);
+    let group = groups.at(-1);
+    if (group === undefined || group.section !== section) groups.push((group = { section, rows: [] }));
+    group.rows.push({ row: section === undefined ? row : rowUnder(section, row, list.charts![index]!), index });
+  }
+  return groups;
+}
+
+function rowUnder(section: BeMusicPreviewSection, row: PreviewRow, chart: LibraryChart): PreviewRow {
+  const same = (a: string, b: string): boolean => a.trim() === b.trim();
+  return {
+    ...row,
+    title: same(chart.title, section.title) ? (chart.subtitle ?? '') : row.title,
+    artist: same(row.artist, section.artist) ? '' : row.artist,
+  };
 }
 
 function chartStats(chart: LibraryChart): string[] {

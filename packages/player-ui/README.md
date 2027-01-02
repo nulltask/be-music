@@ -58,7 +58,7 @@ React and Vue are peer dependencies of their respective wrappers. The skin SDK h
 | `be-music-playfield`         | `frame: BeMusicGameplayFrame`                                                                                                                     |
 | `be-music-playback-controls` | `data: BeMusicPlaybackData`                                                                                                                       |
 | `be-music-preview-hud`       | `frame: BeMusicDOMGameplayFrame`, `volume`, `muted`, `fullscreen`, `controls-hidden`, `stageTapPauses`, `autoPlay`, `playbackOptions`, `playlist` |
-| `be-music-preview-select`    | `charts: readonly LibraryChart[]`, `heading`, optional `courses`, `images`, `autoPlay`                                                            |
+| `be-music-preview-select`    | `charts: readonly LibraryChart[]`, `heading`, optional `courses`, `sections`, `images`, `autoPlay`                                                |
 | `be-music-preview-start`     | `mode: 'play' \| 'replay'`, `disabled`, `caption`, `autoPlay`                                                                                     |
 | `be-music-chart-score`       | `layout: ChartScoreLayout`, `selection`, `previewing`, `column-beats`, `beat-height`, `tempo`, `disabled`                                         |
 
