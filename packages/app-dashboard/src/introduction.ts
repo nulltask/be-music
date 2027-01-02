@@ -1,3 +1,4 @@
+import { release } from './release.ts';
 import { buttonIcon } from './button-icon.ts';
 import {
   html,
@@ -548,6 +549,7 @@ export function renderIntroduction(input: {
             </div>
           </main>
           ${serviceFooterTemplate({
+            release,
             ...services,
             navLabel: input.locale === 'ja' ? 'サービス' : 'Services',
             siteLinks: [

@@ -1,3 +1,4 @@
+import { release } from '../release.ts';
 import { NOTIFICATIONS_PATH } from '@be-music/service-notifications';
 import { TRANSFERS_PATH } from '../notifications/notices.ts';
 import { adminText } from './admin-text.ts';
@@ -575,6 +576,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
                 ></aside>`
           }
           ${serviceFooterTemplate({
+            release,
             current: 'registry',
             hostname,
             navLabel: frame.locale === 'ja' ? 'サービス' : 'Services',

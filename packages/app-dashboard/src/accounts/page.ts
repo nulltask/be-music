@@ -1,3 +1,4 @@
+import { release } from '../release.ts';
 import {
   html,
   localTimeTemplate,
@@ -679,6 +680,7 @@ function accountsDocument(
     }),
   };
   const footer = serviceFooterTemplate({
+    release,
     ...services,
     navLabel: t.services,
     siteLinks: [

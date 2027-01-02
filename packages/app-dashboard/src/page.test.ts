@@ -206,5 +206,7 @@ test('includes stable build information in the dashboard footer', () => {
     buildInfo: { builtAt: '2026-10-20T08:00:00Z', revision: '0123456789abcdef' },
   });
   expect(page.split('</main>')[1]).toContain('2026-10-20 08:00:00 UTC');
-  expect(page).toContain('>01234567</code>');
+  expect(page).toContain('title="0123456789abcdef"');
+  expect(page).toContain('Initial Release');
+  expect(page).toContain('v0.5.1');
 });
