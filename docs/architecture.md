@@ -235,6 +235,7 @@ flowchart TD
   sample --> renderer["chart-audio-renderer"] --> tui
   rules --> lb
   avatar["service-avatar"] --> lb
+  cards["service-link-preview"] --> lb
   avatar --> dashboard
 ```
 

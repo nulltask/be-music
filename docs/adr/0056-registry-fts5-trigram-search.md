@@ -12,25 +12,29 @@ Titles and artist names are often Japanese, so a search must find any part of th
 
 Index each list's `search_text` in an FTS5 table with the `trigram` tokenizer (`migrations/0017_search_fts.sql`): `tracks_search`, `packages_search`, `courses_search` and `difficulty_tables_search`, each with the columns `id` and `search_text`.
 
-- **A search of three or more characters** (code points) goes through the index as one phrase, `search_text : "…"`. A trigram phrase matches the text as a substring, as `LIKE` did, in any script.
-- **A shorter search** keeps the `LIKE` over the stored column, since no trigram covers one or two characters. Both paths find the same rows (`src/browse/search-text.ts`).
+- **A search is split at its spaces**, and a row must hold every word, in any order. `search_text` joins a track's title, artist, genre and the subtitles of its charts, so `roop colorbar` finds the title `colorbar` by the artist `roop`.
+- **A word of three or more characters** (code points) goes through the index as one phrase, `search_text : "…"`. A trigram phrase matches the text as a substring, as `LIKE` did, in any script.
+- **A shorter word** keeps the `LIKE` over the stored column, since no trigram covers one or two characters. Both paths match a word as a substring (`src/browse/search-text.ts`).
+- **A track's Publisher is matched by name as the search runs**: each word may also be in the handle or the display name of the track's Publisher, whose tracks are added to what the index finds (`trackSearchCondition`). Nothing is copied into `search_text`, so a rename or a transfer needs no update.
 - **Triggers** on each source table insert, replace and delete the indexed row. A trigger finds the row by `id : "<id>"`, which the index covers too, so an update reads two rows rather than the whole table. A search names the `search_text` column, so it never matches an ID.
 
 ```mermaid
 flowchart TD
-  q[Normalized search] --> len{3 or more characters?}
+  q[Each word of the normalized search] --> len{3 or more characters?}
   len -- yes --> fts["FTS5 MATCH on *_search"]
   len -- no --> like["LIKE on search_text"]
-  fts --> rows[Rows by id]
+  fts --> rows[Rows that hold every word]
   like --> rows
 ```
 
 ## Consequences
 
-- Searches of three or more characters read only the matching rows; the list's order and cursor stay as they were (newest first), since the index only filters.
+- Searches with a word of three or more characters read only the rows the index finds; the list's order and cursor stay as they were (newest first), since the index only filters.
 - The index stores each text again, plus its trigrams: more storage and writes for each change of a list's name.
 - A migration that rebuilds `tracks`, `packages`, `courses` or `difficulty_tables` drops their triggers, and must create them again.
 - D1's `export` does not support virtual tables. The Registry's backups rely on Time Travel ([Registry operations](../registry-operations.md)), which is not affected.
+- A track search reads the Publishers once per word, which grow as slowly as the list of Artists below. Display names are stored as typed, so each word is compared as typed and as normalized.
+- Migration 0035 added the subtitles of the tracks stored before. SQLite lower-cases only ASCII letters and has no NFKC, so a subtitle with full-width or other letters is found as normalized once the track is published again.
 - Artists are still searched by `LIKE` over their handle and display name, which have no `search_text`; that list grows slowly.
 
 ## Considered options

@@ -84,6 +84,10 @@ describe('reading the offer', () => {
   test('validates a page of the newest releases and resolves its URLs', () => {
     const page = newestPage({ issuer: origin, entries: [entryOf(1)], nextCursor: 'c1' }, `${origin}/v0/discover/new`);
     expect(page.nextCursor).toBe('c1');
+    const genres = { [releaseId(1)]: 'TRANCE', [releaseId(2)]: 1 };
+    expect(
+      newestPage({ issuer: origin, entries: [entryOf(1), entryOf(2)], genres }, origin).items.map(({ genre }) => genre),
+    ).toEqual(['TRANCE', undefined]);
     expect(page.items[0]?.entry.manifestURL).toBe(`${origin}${entryOf(1).manifestURL}`);
     expect(newestPage({ issuer: origin, entries: [], nextCursor: null }, origin)).toEqual({ items: [] });
     expect(() => newestPage({ issuer: origin, entries: [{ title: 'x' }] }, origin)).toThrow('invalid');
@@ -193,7 +197,7 @@ describe('RegistryExplore', () => {
     });
     expect(await next).toBe('more');
     const folder = (label: string) => explore.sources()?.folders?.find((f) => f.label === label);
-    expect(folder('Events')?.folders?.[0]?.label).toBe('Pack 2');
+    expect(explore.sources()?.events?.folders?.[0]?.label).toBe('Pack 2');
     expect(folder('Your Level')?.charts.map((item) => item.playLevel)).toContain(12.5);
     expect(folder('Registry publication year')?.folders?.map((item) => item.label)).toContain('2024');
     expect(pages).toHaveLength(2);
@@ -205,7 +209,7 @@ describe('RegistryExplore', () => {
     expect(pages).toHaveLength(3);
   });
 
-  test('groups event packages and publication years only in Discover', async () => {
+  test('groups event packages and years only in Discover', async () => {
     const { explore, pages, packages, flush, charts } = harness();
     explore.start();
     const entries = [1, 2, 3].map((n) => ({ ...entryOf(n), charts: [{ ...summary, level: n + 12 }] }));
@@ -214,6 +218,7 @@ describe('RegistryExplore', () => {
         issuer: origin,
         entries,
         publicationYears: { [releaseId(1)]: 2025, [releaseId(2)]: 2026, [releaseId(3)]: 'unknown' },
+        filesModifiedYears: { [releaseId(1)]: 2008, [releaseId(3)]: 2012 },
       },
       origin,
     );
@@ -222,9 +227,15 @@ describe('RegistryExplore', () => {
     await flush();
     const groups = () => explore.sources()?.folders ?? [];
     const folder = (label: string) => groups().find((f) => f.label === label);
-    expect(folder('Events')?.folders?.map((f) => f.label)).toEqual(['Pack 1']);
+    expect(explore.sources()?.events?.folders?.map((f) => f.label)).toEqual(['Pack 1']);
     expect(folder('Registry publication year')?.folders?.map((f) => f.label)).toEqual(['2026', '2025', 'Unknown']);
-    expect(folder('Your Level')?.folders?.map((f) => f.label)).toEqual(['13', '14', '15']);
+    // A work made years before it came to the Registry is found by the year it was made, too.
+    expect(folder('By year made')?.folders?.map((f) => [f.label, f.charts.map((c) => c.playLevel)])).toEqual([
+      ['2012', [15]],
+      ['2008', [13]],
+      ['Unknown', [14]],
+    ]);
+    expect(folder('By level')?.folders?.map((f) => f.label)).toEqual(['13', '14', '15']);
     expect(explore.setLevelRange([13.5, 15])).toBe(true);
     expect(folder('Your Level')?.charts.map((c) => c.playLevel)).toEqual([14, 15]);
     expect(explore.setLevelRange([20, 10])).toBe(false);
@@ -234,8 +245,54 @@ describe('RegistryExplore', () => {
     explore.setHidden(folder('Registry publication year')!.folders![1]!.charts[0]!.id, true);
     expect(folder('Registry publication year')?.folders?.map((f) => f.label)).toEqual(['2026', 'Unknown']);
     explore.setLevelRange(undefined);
-    expect(folder('Your Level')?.folders).toHaveLength(2);
+    expect(folder('By level')?.folders).toHaveLength(2);
   });
+
+  test('groups the newest releases as the library is, and reads the rest while a view is open', async () => {
+    const { explore, pages, packages, flush, charts } = harness();
+    explore.start();
+    packages[0]!.resolve({ items: [] });
+    const release = (n: number, title: string, genre: string | undefined, initial: number): OfferedEntry => ({
+      issuer: origin,
+      entry: { ...entryOf(n), charts: [{ ...summary, title, bpm: { min: initial, max: initial, initial } }] },
+      publicationYear: 2026,
+      ...(genre === undefined ? {} : { genre }),
+    });
+    pages[0]!.resolve({ items: [release(1, 'Beta', 'TRANCE', 150)], nextCursor: 'more' });
+    await flush();
+    const folders = () => explore.sources()?.folders ?? [];
+    const grouped = () => folders().filter((folder) => folder.folders !== undefined);
+    const groups = () => grouped().map(({ label, folders }) => [label, folders?.map((group) => group.label)]);
+    expect(groups()).toEqual([
+      ['By level', ['Other']],
+      ['By genre', ['TRANCE']],
+      ['By BPM', ['140–159']],
+      ['By artist', ['Artist']],
+      ['By creator', ['Artist']],
+      ['By title', ['B']],
+      ['By year made', ['Unknown']],
+      ['Registry publication year', ['2026']],
+    ]);
+    // Each view and each group in it asks for the rest: a release not read yet may belong in any of them.
+    const everyFolder = () => folders().flatMap((folder) => [folder, ...(folder.folders ?? [])]);
+    for (const folder of everyFolder()) expect(folder).toMatchObject({ moreId: NEWEST_MORE_ID, readWhole: true });
+    explore.more(NEWEST_MORE_ID);
+    for (const folder of everyFolder()) expect(folder.loading).toBeDefined();
+    pages[1]!.resolve({ items: [release(2, 'Alpha', 'HOUSE', 128), release(3, 'Gamma', undefined, 128)] });
+    await flush();
+    expect(groups().slice(1, 6)).toEqual([
+      ['By genre', ['HOUSE', 'TRANCE', 'Unknown']],
+      ['By BPM', ['120–139', '140–159']],
+      ['By artist', ['Artist']],
+      ['By creator', ['Artist']],
+      ['By title', ['A', 'B', 'G']],
+    ]);
+    for (const folder of everyFolder()) expect([folder.moreId, folder.loading]).toEqual([undefined, undefined]);
+    expect(charts.charts).toHaveLength(0);
+    explore.setLevelRange([1, 2]);
+    expect(folders()[1]).toMatchObject({ label: 'Your Level', charts: [] });
+  });
+
   test('hiding discovery cancels initial reads and ignores their late results after reopening', async () => {
     const { explore, signals, packages, pages, flush, newest, folder } = harness();
     explore.start();

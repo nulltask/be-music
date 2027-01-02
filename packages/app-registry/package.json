@@ -1,6 +1,6 @@
 {
   "name": "@be-music/app-registry",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "description": "Be-Music Registry: publishers, BMS registration and delivery for Be-Music",
   "license": "MIT",
@@ -27,6 +27,7 @@
     "@be-music/registry-schema": "workspace:*",
     "@be-music/service-auth-client": "workspace:*",
     "@be-music/service-avatar": "workspace:*",
+    "@be-music/service-link-preview": "workspace:*",
     "@be-music/service-notifications": "workspace:*",
     "@be-music/service-web-theme": "workspace:*",
     "@be-music/shared-utils": "workspace:*",

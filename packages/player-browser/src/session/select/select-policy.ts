@@ -136,7 +136,7 @@ export function openLibrary(
 /**
  * The categories' browse state over a library with nothing to play (no chart, and no Bemuse server whose charts are
  * on their way; difficulty tables list only charts the library has): inside the Registry's offer (`explore`), on its
- * first part, its Packages when there are any, so a new player has something to play. Listed while it is read, it is
+ * first part, its newest releases, so a new player has something to play. Listed while it is read, it is
  * there from the first screen, and the cursor does not jump when it arrives.
  */
 function openOffer(library: Library, state: BrowseState): BrowseState {
@@ -198,6 +198,8 @@ export function restoreSelectBrowse(
   // Only a live catalog replacement keeps the current order. Explicit navigation uses the fresh list.
   const { state } = restored;
   const root = state.path[0]?.kind;
+  // What a view read whole still reads belongs anywhere in it, not after what it lists.
+  if (state.path.at(-1)?.readWhole || current.path.at(-1)?.readWhole) return restored;
   if (
     !previous ||
     policy.layout !== 'categories' ||

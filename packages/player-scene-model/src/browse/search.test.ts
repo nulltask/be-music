@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { LibraryEntry } from '../library/entries.ts';
-import { makeChart, makeCourse } from '../test-support/library.ts';
-import { browseSearchError, matchesSearchQuery, normalizeSearchQuery, parseBrowseSearch } from './search.ts';
+import { makeChart, makeChartWith, makeCourse } from '../test-support/library.ts';
+import {
+  browseSearchError,
+  matchesSearchQuery,
+  normalizeSearchQuery,
+  parseBrowseSearch,
+  textSearchMatcher,
+} from './search.ts';
 
 const chartEntry = (overrides: Parameters<typeof makeChart>[2]): LibraryEntry => ({
   kind: 'chart',
@@ -54,8 +60,28 @@ describe('matchesSearchQuery', () => {
     expect(matchesSearchQuery(chartEntry({ subtitle: 'Insane mix' }), 'insane')).toBe(true);
   });
 
+  test('matches the sub-artist of a BMS and of a bmson chart', () => {
+    const bms = makeChartWith('id', 'P', {}, { title: 'colorbar' });
+    bms.chart.metadata.extras = { SUBARTIST: 'obj: Kestrel' };
+    expect(matchesSearchQuery({ kind: 'chart', chart: bms }, 'kestrel colorbar')).toBe(true);
+    bms.chart.metadata.extras = { MAKER: 'Merlin' };
+    expect(matchesSearchQuery({ kind: 'chart', chart: bms }, 'merlin')).toBe(true);
+    const bmson = makeChartWith('id', 'P', {}, { title: 'colorbar' });
+    bmson.chart.bmson.info.subartists = ['vocal:Finch', 'chart:Wren'];
+    expect(matchesSearchQuery({ kind: 'chart', chart: bmson }, 'wren finch')).toBe(true);
+  });
+
   test('matches the file label, where authors put difficulty hints', () => {
     expect(matchesSearchQuery(chartEntry({ fileLabel: 'sleepless [7K SP HYPER].bms' }), '7k sp hyper')).toBe(true);
+  });
+
+  test('finds the words of a query in different fields, in any order', () => {
+    const chart = chartEntry({ title: 'colorbar', artist: 'roop', genre: 'Electro' });
+    expect(matchesSearchQuery(chart, 'roop colorbar')).toBe(true);
+    expect(matchesSearchQuery(chart, 'colorbar roop')).toBe(true);
+    expect(matchesSearchQuery(chart, 'color\u3000 electro roop')).toBe(true);
+    expect(matchesSearchQuery(chart, 'roop ignition')).toBe(false);
+    expect(matchesSearchQuery(chart, 'colorbarroop')).toBe(false);
   });
 
   test('misses when no field holds the query, and skips the fields a chart leaves out', () => {
@@ -70,5 +96,25 @@ describe('matchesSearchQuery', () => {
     const course: LibraryEntry = { kind: 'course', course: makeCourse('Satellite 10th Dan') };
     expect(matchesSearchQuery(course, '10th')).toBe(true);
     expect(matchesSearchQuery(course, 'stella')).toBe(false);
+  });
+});
+
+describe('textSearchMatcher', () => {
+  const fixtureA = chartEntry({ title: 'Fixture A', artist: 'Ann' });
+  const fixtureB = chartEntry({ title: 'Fixture B', artist: 'Ann' });
+  const colorbar = chartEntry({ title: 'colorbar', artist: 'roop' });
+  const found = (query: string, ...lists: LibraryEntry[][]) => lists.flat().filter(textSearchMatcher(query, ...lists));
+
+  test('keeps to the bars that hold the whole query in one field when there are any', () => {
+    expect(found('fixture a', [fixtureB, fixtureA, colorbar])).toEqual([fixtureA]);
+  });
+
+  test('looks for the words apart when no bar holds the whole query', () => {
+    expect(found('roop colorbar', [fixtureA, colorbar])).toEqual([colorbar]);
+    expect(found('ann fixture', [fixtureA, fixtureB])).toEqual([fixtureA, fixtureB]);
+  });
+
+  test('matches every list in the same way', () => {
+    expect(found('fixture a', [fixtureB], [fixtureA])).toEqual([fixtureA]);
   });
 });

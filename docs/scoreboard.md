@@ -48,7 +48,7 @@ See [Services](./services.md) for the architecture and authentication data flow.
 The official deployment uses **Workers Paid**. Self-hosted installations must still check the limits of their chosen plan and runtime.
 
 - **Re-simulation** remains inline. Measure gunzip, `parseReplay` and `rejudgeReplay` under the three rulesets on the regression corpus when changing verification behavior. A play that ends where its gauge empties costs the most: for each ruleset but the played one, `rejudgeReplay` simulates the played ruleset again to find that point.
-- **Share cards are currently drawn in the browser** and uploaded to R2 (section 11). This describes the current implementation, not a requirement imposed by the official plan.
+- **The share cards of plays and course runs are currently drawn in the browser** and uploaded to R2 (section 11). This describes the current implementation, not a requirement imposed by the official plan.
 
 ## 3. Authentication and accounts
 
@@ -87,6 +87,10 @@ The replay's `recorder` field (application, version, build, engine version, plat
 it. Every submission also carries a `Be-Music-Client` header (`be-music-web/0.5.0 (build 99cebc2c)`)
 naming the software that sends it. Both are self-reported: they serve compatibility checks and bug triage, never
 trust. The service does not enforce a minimum client version.
+
+The `score` and `course_score` tables also store the submission's `User-Agent` header in `user_agent`, cut to 512
+characters, to tell browsers and operating systems apart in bug triage. It is self-reported too, and neither the API
+nor the pages show it. It is null for a submission without the header and for plays stored before the column existed.
 
 ### 5.2 Sequence
 
@@ -488,6 +492,7 @@ A player follows other players as **rivals** and plays against their bests: the 
   - It needs a signed-in player, guests included, and a ranked ruleset, but no rival. Without them the folder lists the device's charts alone. A signed-in player has the folder even with nothing played on this device.
   - It is read as the rivals' lists are, once the cursor nears the end of what is listed, and only ever adds charts at the end. A chart listed for a goal of the device's is not listed again. A chart this device's record has cleared, or taken to the place above, leaves the list.
 - **Not yet achieved on the select screen**: the last folder of Challenges sorts the library's charts into three (`packages/app-play/src/services/unachieved-charts.ts`, from `POST /charts/summaries`): Not cleared, charts played but never cleared without assistance; No FULL COMBO, cleared ones nobody full-comboed; and No records. A chart is in one at most. The folder is shown signed in or not, once the Scoreboard has answered, under a ruleset it ranks.
+- **Most played on the select screen**: a folder of Be-Music Registry lists the offered charts somebody has a record on, those with the most players first, at most 100 (`packages/app-play/src/services/registry-popular.ts`, from `POST /charts/summaries`). It counts players with an unassisted record under the selected ruleset, not plays. The player asks once the folder is opened and every release is listed, 200 charts at a time, and again when the folder is next open after a play is sent.
   - The library is asked about in its order, 200 charts to a request and two requests at once, as one of the three folders is opened or its end nears. All three share the answers, and charts are only ever added at the end. With the cursor still, it reads on five times at most and then says how many charts it looked at, so a large library is not fingerprinted at once.
   - A chart only others played that is not public yet is in No records, like one nobody played: leaving it out would tell that someone did. A chart this device's record has cleared or full-comboed leaves its folder.
   - The answers are kept for 5 minutes, or until a play is submitted, and are asked for again when one of the folders is next focused.
@@ -613,6 +618,8 @@ Cards show title, artist, level, lamp, score, judgments, rank, ruleset, player a
 
 Client-generated images are not used for score verification. Course runs also have browser-generated cards (`client/course-card.ts`), uploaded through `PUT /api/v0/course-scores/{id}/card` and served at `/course-scores/{id}/card`. The right panel lists stage titles, score rates and clear/fail/unreached states instead of a playfield. It has five rows: a course with more stages shows four, and the fifth row says how many more there are. The heading shows course kind, stages reached and trophy.
 
+The pages of charts, courses, players, chartsets and events have cards too, at the page's path with `/card` after it. The Worker draws them when a link preview asks (`src/pages/link-cards.ts`, [ADR 0082](./adr/0082-link-preview-cards.md)). A player's card shows their avatar, and an event's the avatar of who runs it. A chart's card, and the card of its chartset, show the `#STAGEFILE` and `#BANNER` when the Registry publishes the chart. A chart that is not listed has no player count.
+
 ## 12. Moderation
 
 Owners can hide their scores and course runs. Signed-in viewers can report another player's visible score or course run, or the player, once each, with a reason of up to 500 characters.
@@ -631,6 +638,7 @@ Set the Scoreboard secret `MODERATOR_SUBS` to comma-separated Accounts subject I
 - Moderators can open what moderation hid, its public replay included, but neither what a player hid themselves nor a private replay.
 - A hidden profile keeps its contents in `profile.withheld`, and changes from Accounts go there. A play hidden by a suspension is marked `withheld`. Both put the effect into the columns every query already reads, so a new query needs no check of its own.
 - A guest's suspension moves to the account the guest is merged into. A suspended player can still start over with a new account.
+- The web player tells a suspended player why a play was not submitted. It keeps the play for up to 30 days and submits it if the suspension is lifted.
 
 Input anomaly detection remains unimplemented.
 

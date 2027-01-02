@@ -36,9 +36,19 @@ To stop account sync, Registry search and catalog updates, enable **Local only o
 
 ### Discovery and folder filters
 
-Set the lower and upper limits for Your Level in Options → Library → Catalogs. Leave them blank to group charts by level. **Registry publication year** groups loaded releases by their UTC publication year on Registry and puts missing dates under Unknown. Events shows designated public packages. Open the new release or package list to load more entries. Refresh returns both lists to their first page.
+**Be-Music Registry** comes first on the built-in select screen. It lists new releases, public packages and events, and these views of the releases:
 
-In **Options → Library → Catalogs**, use **Check for catalog updates** to compare subscription and external catalogs against the current session. The preview leaves the selection unchanged and reports unreadable catalogs separately. A withdrawn catalog counts as changed. **Load more levels, years and events** requests at most one page per feed, even if your range matches nothing. To filter a generic bmson chart, select its key count in Options. The built-in screen also cycles through the additional counts found in your library.
+- **Not played yet** lists the charts without a record on this browser.
+- **Daily picks** lists up to 10 charts for each key mode, each from a different release. The picks change every day and stay within the levels set for Your Level.
+- **Most played** lists the charts with the most players on the Scoreboard under the selected ruleset.
+- **By level**, **By genre**, **By BPM**, **By artist**, **By creator** and **By title** group the releases. A creator is the artist or team that published the release on the Registry.
+- **By year made** uses the year the chart files were last changed (UTC), and **Registry publication year** the year of publication.
+
+Opening one of these views loads the remaining releases, so its groups are complete once **Loading…** is gone. Releases without a genre or a date are listed under Unknown.
+
+Set the lower and upper limits for Your Level in Options → Library → Catalogs. Leave them blank to group charts under **By level** instead. **Registry publication year** groups releases by their UTC publication year on Registry and puts missing dates under Unknown. **By year made** groups them by the UTC year their chart files last changed, so a work uploaded years later stays with its own year; a release whose files carry no usable date is under Unknown. Events shows designated public packages. Open the package list to load more events. Refresh returns both lists to their first page.
+
+In **Options → Library → Catalogs**, use **Check for catalog updates** to compare subscription and external catalogs against the current session. The preview leaves the selection unchanged and reports unreadable catalogs separately. A withdrawn catalog counts as changed. **Load more levels, years and events** requests at most one page per feed without opening a view. To filter a generic bmson chart, select its key count in Options. The built-in screen also cycles through the additional counts found in your library.
 
 When a connection is unavailable, the built-in screen lists local charts and verified local copies first in mixed folders under Library, Favorites, Level, Records and Added from. Each group keeps its sort order. Recent, difficulty tables, search results, fixed lists and Scoreboard rankings retain their order. If the connection changes while you browse Library, reopen the folder to see the new order.
 

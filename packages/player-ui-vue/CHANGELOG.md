@@ -1,5 +1,11 @@
 # @be-music/player-ui-vue
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-ui@0.13.1`
+
 ## 0.5.0
 
 ### Minor Changes

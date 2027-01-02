@@ -114,7 +114,7 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
     return c.json(await searchTracks(c, c.req.query()));
   });
 
-  // Be-Music Play's "Discover the Registry" folder (src/discover/discover.ts).
+  // Be-Music Play's "Be-Music Registry" folder (src/discover/discover.ts).
   publicRead(v0, '/discover/new', async (c) => {
     c.header('cache-control', 'no-store');
     return c.json(await newestReleases({ env: c.env, now: c.get('deps').now }, c.req.query()));

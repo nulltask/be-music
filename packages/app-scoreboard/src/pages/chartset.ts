@@ -1,7 +1,9 @@
 import { html, renderHTML } from '@be-music/service-web-theme/server';
 import { openDatabase } from '../db/client.ts';
+import { chartsetHref } from './components/basics.ts';
 import { ChartsetChartsList } from './components/lists.ts';
 import { loadChartset, loadChartsetCharts } from './data.ts';
+import { cardImage, cardSubjects } from './link-cards.ts';
 import { Layout, PageHeader } from './layout.ts';
 import { meta, notFound, PAGE_CACHE, pageMessages, type PageContext } from './page.ts';
 
@@ -19,9 +21,12 @@ export async function chartsetPage(c: PageContext<'/chartsets/:id'>) {
   return c.html(
     renderHTML(
       Layout({
-        meta: meta(c, found.title, t.description(found.title, charts.length), [
-          { label: found.title, kind: 'chartset' },
-        ]),
+        meta: {
+          ...meta(c, found.title, t.description(found.title, charts.length), [
+            { label: found.title, kind: 'chartset' },
+          ]),
+          image: cardImage(c, chartsetHref(found.id), cardSubjects.chartset(messages, found)),
+        },
         children: html`${PageHeader({
             title: found.title,
             kind: 'chartset',

@@ -1,3 +1,4 @@
+import { loadedOnDraw } from '@be-music/service-link-preview';
 import { deliverPushes, pruneNotifications } from '@be-music/service-notifications';
 import { createApp } from './app.ts';
 import { bmsSearchLookup, refreshStaleChartsets } from './chartsets/refresh.ts';
@@ -14,7 +15,9 @@ import { DIFFICULTY_TABLE_SOURCES } from './tables/sources.ts';
 export type { AppType } from './app.ts';
 export { ScoreboardCharts } from './charts-entrypoint.ts';
 
-const app = createApp();
+const app = createApp({
+  drawLinkCard: loadedOnDraw(() => import('@be-music/service-link-preview/worker')),
+});
 
 /** Reads one stale difficulty table: the fixed list's, or the Registry's, which drops the tables it took down. */
 async function refreshTables(env: Env, db: ReturnType<typeof openDatabase>): Promise<void> {

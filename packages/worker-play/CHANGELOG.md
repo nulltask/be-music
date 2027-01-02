@@ -1,5 +1,15 @@
 # @be-music/worker-play
 
+## 0.4.0
+
+### Minor Changes
+
+- f4b8601: Links to the player now have a link preview with a title, a description and a picture. A link that opens a Release, a Course or a replay shows the picture the Registry or the Scoreboard draws for it.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/app-play@0.22.0`
+
 ## 0.3.9
 
 ### Patch Changes

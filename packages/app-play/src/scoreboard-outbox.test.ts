@@ -211,7 +211,7 @@ describe('a play the Scoreboard of today cannot read', () => {
   test('is one whose refusal depends on how the Scoreboard reads or checks it', () => {
     const { paths } = JSON.parse(readFileSync(`${import.meta.dirname}/../../app-scoreboard/openapi.json`, 'utf8'));
     const codes = ['/scores', '/course-scores'].flatMap((path) =>
-      ['400', '409', '413', '415', '422'].flatMap(
+      ['400', '403', '409', '413', '415', '422'].flatMap(
         (status): string[] =>
           paths[path].post.responses[status].content['application/json'].schema.properties.error.enum,
       ),
@@ -221,6 +221,7 @@ describe('a play the Scoreboard of today cannot read', () => {
     expect(new Set(codes.filter((code) => !REFUSED_FOR_GOOD.has(code)))).toEqual(
       new Set([
         'aborted',
+        'account-suspended',
         'chart-document-fingerprint-mismatch',
         'chart-document-not-a-document',
         'chart-document-required',

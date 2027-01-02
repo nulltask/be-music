@@ -1,3 +1,4 @@
+import { mountCardRoutes, sitePicture } from './card-routes.ts';
 import { acceptMissingSounds } from '../drafts/missing-sounds.ts';
 import { html } from '@be-music/service-web-theme/server';
 import { Hono } from 'hono';
@@ -71,7 +72,6 @@ import {
   EMBED_JS_HASH,
   CLIENT_JS,
   CLIENT_JS_HASH,
-  LINK_PREVIEW_BASE64,
   LINK_PREVIEW_PATH,
   UPLOAD_HASH_JS,
   UPLOAD_MEDIA_JS,
@@ -591,18 +591,14 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
   });
 }
 
-/** The picture of every link preview, named after its content. */
+/** The picture of the link previews that have none of their own, named after its content. */
 function mountLinkPreviewPicture(pages: Hono<AppEnv>) {
   pages.get(LINK_PREVIEW_PATH, (c) =>
-    c.body(
-      Uint8Array.from(atob(LINK_PREVIEW_BASE64), (character) => character.charCodeAt(0)),
-      200,
-      {
-        'content-type': 'image/png',
-        'cache-control': 'public, max-age=31536000, immutable',
-        'x-content-type-options': 'nosniff',
-      },
-    ),
+    c.body(sitePicture(), 200, {
+      'content-type': 'image/png',
+      'cache-control': 'public, max-age=31536000, immutable',
+      'x-content-type-options': 'nosniff',
+    }),
   );
 }
 
@@ -612,7 +608,15 @@ function mountPageAvailability(pages: Hono<AppEnv>) {
   }
 
   // Keep the published table files available to existing clients while hiding the HTML pages and forms.
-  for (const path of ['/courses/*', '/difficulty-tables/*', '/tables/*', '/studio/courses', '/studio/tables']) {
+  for (const path of [
+    '/courses/*',
+    '/difficulty-tables/*',
+    '/tables/*',
+    '/studio/courses',
+    '/studio/tables',
+    '/cards/courses/*',
+    '/cards/difficulty-tables/*',
+  ]) {
     pages.use(path, async (c, next) => {
       if (c.env.SHOW_COURSES_AND_TABLES === 'true' || /^\/tables\/[^/]+\/(header|data)\.json$/.test(c.req.path))
         return next();
@@ -687,6 +691,7 @@ export function createPages() {
   );
 
   mountLinkPreviewPicture(pages);
+  mountCardRoutes(pages);
   pages.get('/assets/client.js', (c) =>
     c.body(CLIENT_JS, 200, {
       'content-type': 'text/javascript; charset=utf-8',

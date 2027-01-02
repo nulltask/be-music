@@ -1,3 +1,4 @@
+import { createEmptyJSON } from '@be-music/chart-source';
 import type { CourseChartRecord } from '@be-music/player-engine/course';
 import {
   DEFAULT_BROWSE_LIST_OPTIONS,
@@ -47,6 +48,7 @@ const FIXTURES: readonly Fixture[] = [
 /** What each example in Help lists over {@link FIXTURES}, in the order listed; keyed in the order Help shows them. */
 const EXPECTED: Readonly<Record<string, readonly string[]>> = {
   ignition: ['ignition', 'file-label'],
+  'yamd ignition': ['ignition'],
   '?level BETWEEN 10 AND 12': ['ignition', 'file-label', 'unplayed', 'never-scored'],
   '?song.mode = 7 AND difficulty = 4': ['ignition', 'never-scored'],
   "?artist LIKE '%yamd%'": ['ignition', 'unplayed'],
@@ -68,6 +70,7 @@ function makeLibrary(): Library {
       directoryLabel: 'Source',
       fileLabel: `${id}.bms`,
       totalNotes: 1000,
+      chart: createEmptyJSON(),
       ...chart,
     } as LibraryChart;
     records.set(entry, {

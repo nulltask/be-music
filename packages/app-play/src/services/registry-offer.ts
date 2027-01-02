@@ -1,22 +1,19 @@
 import { localOnly } from '../local-only.ts';
 import { storageKey } from './library-owner.ts';
 import { validateCatalogEntries, type CatalogEntry } from '@be-music/registry-schema';
-import {
-  levelFolders,
-  type LibraryCategorySources,
-  type LibraryFolder,
-  type LibraryChart,
-} from '@be-music/player-scene-model';
+import type { LibraryCategorySources } from '@be-music/player-scene-model';
 import { registryOrigin } from '../service-links.ts';
 import { LIST_RETRY_MS, PagedList, StaleCursorError, type DirectoryProvider, type ListPage } from './paged-list.ts';
 import { playerText } from '../player-copy.ts';
 import { SharedStore } from '../shared-store.ts';
-import { registryChartRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import type { RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import { absoluteCatalogEntry, readCatalog } from './registry-library.ts';
+import type { PopularCharts } from './registry-popular.ts';
+import { dayOf, registryViews, type LevelRange } from './registry-views.ts';
 
 /*
  * What the Be-Music Registry offers to try (the select list spec, §6.3): its public Packages and its newest releases,
- * listed under "Discover the Registry" on the built-in select screen. Playing them adds nothing to the library. Both
+ * listed under "Be-Music Registry" on the built-in select screen. Playing them adds nothing to the library. Both
  * are listed, saying so, while they are read, and read a page at a time, the next one as the cursor nears the end of
  * those listed (`browseWantsMore`). A Package's charts are read once its folder is opened.
  */
@@ -27,7 +24,11 @@ type Fetch = typeof fetch;
 export interface OfferedEntry {
   issuer: string;
   entry: CatalogEntry;
+  /** The year it was published on the Registry. */
   publicationYear?: number;
+  genre?: string;
+  /** The year its chart files last changed, which is when the work was made; unset where the Registry does not know. */
+  productionYear?: number;
 }
 
 /** Public trials stay separate from subscriptions even when several views share a row. */
@@ -144,11 +145,16 @@ export function packagesPage(body: unknown, pageURL: string): ListPage<OfferedPa
   return { items, ...pagePosition(page) };
 }
 
+const validYear = (year: unknown): number | undefined =>
+  typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999 ? year : undefined;
+
 /** A `GET /v0/discover/new` page, validated, with its URLs resolved against `pageURL`. */
 export function newestPage(body: unknown, pageURL: string): ListPage<OfferedEntry> {
   const page = body as {
     issuer?: unknown;
     publicationYears?: Record<string, unknown>;
+    genres?: Record<string, unknown>;
+    filesModifiedYears?: Record<string, unknown>;
     entries?: unknown;
     snapshotId?: unknown;
     nextCursor?: unknown;
@@ -158,13 +164,15 @@ export function newestPage(body: unknown, pageURL: string): ListPage<OfferedEntr
   const result = validateCatalogEntries(page.entries);
   if (!result.ok) throw new Error(`The newest releases are invalid: ${result.issues[0]?.message ?? 'invalid'}`);
   const items = result.entries.map((entry) => {
-    const year = page.publicationYears?.[entry.releaseId];
+    const publicationYear = validYear(page.publicationYears?.[entry.releaseId]);
+    const productionYear = validYear(page.filesModifiedYears?.[entry.releaseId]);
+    const genre = page.genres?.[entry.releaseId];
     return {
       issuer,
       entry: absoluteCatalogEntry(entry, pageURL),
-      ...(typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999
-        ? { publicationYear: year }
-        : {}),
+      ...(publicationYear === undefined ? {} : { publicationYear }),
+      ...(productionYear === undefined ? {} : { productionYear }),
+      ...(typeof genre === 'string' && genre.trim() !== '' ? { genre } : {}),
     };
   });
   return { items, ...pagePosition(page) };
@@ -201,70 +209,8 @@ export function packageLabels(packages: readonly Pick<OfferedPackage, 'title' | 
   });
 }
 
-type LevelRange = readonly [number, number];
-
 function validRange(value: unknown): value is LevelRange {
   return Array.isArray(value) && value.length === 2 && value.every(Number.isFinite) && value[0] <= value[1];
-}
-
-function discoveryFolders(
-  charts: readonly LibraryChart[],
-  releases: readonly OfferedEntry[],
-  range: LevelRange | undefined,
-  events: LibraryFolder[],
-): LibraryFolder[] {
-  const labels = playerText().selectCategories;
-  const folders: LibraryFolder[] = [];
-  const years = new Map<string, number>();
-
-  for (const { issuer, entry, publicationYear } of releases) {
-    for (const chart of entry.charts ?? []) {
-      const id = registryChartRowId(issuer, entry.releaseId, chart.chartId);
-      if (publicationYear !== undefined) years.set(id, publicationYear);
-    }
-  }
-  if (range) {
-    const [min, max] = range;
-    const selected = charts.filter((chart) => {
-      const raw = chart.playLevel;
-      if (raw === undefined || String(raw).trim() === '') return false;
-      const value = Number(raw);
-      return Number.isFinite(value) && value >= min && value <= max;
-    });
-    if (charts.length)
-      folders.push({
-        label: labels.yourLevel,
-        charts: selected,
-        ordered: true,
-        emptyLabel: labels.nothingListed,
-        chartNotes: new Map(selected.map((chart) => [chart.id, labels.yourLevel + ' · ' + min + '–' + max])),
-      });
-  } else if (charts.length) {
-    folders.push({
-      label: labels.yourLevel,
-      charts: [],
-      ordered: true,
-      folders: levelFolders(charts, labels).map((folder) => ({ ...folder, ordered: true as const })),
-    });
-  }
-  if (events.length) folders.push({ label: labels.events, charts: [], folders: events });
-  const groups = new Map<number, LibraryChart[]>();
-  for (const chart of charts) {
-    const year = years.get(chart.id) ?? 0;
-    const group = groups.get(year) ?? [];
-    group.push(chart);
-    groups.set(year, group);
-  }
-  if (groups.size)
-    folders.push({
-      label: labels.byYear,
-      charts: [],
-      ordered: true,
-      folders: [...groups]
-        .sort(([a], [b]) => b - a)
-        .map(([year, charts]) => ({ label: year ? String(year) : labels.unknownYear, charts, ordered: true })),
-    });
-  return folders;
 }
 
 interface ExploreDeps {
@@ -274,6 +220,8 @@ interface ExploreDeps {
   readonly readNewest: typeof readNewestPage;
   readonly now: () => number;
   readonly warn: (message: string, error: unknown) => void;
+  /** The Most played folder, which the Scoreboard tells. */
+  readonly popular: PopularCharts | undefined;
 }
 
 /**
@@ -395,6 +343,7 @@ export class RegistryExplore {
       readNewest: readNewestPage,
       now: () => Date.now(),
       warn: (message, error) => console.warn(message, error),
+      popular: undefined,
       ...deps,
     };
     this.origin = this.deps.origin();
@@ -436,9 +385,24 @@ export class RegistryExplore {
           ]
         : [],
     );
-    const folders = discoveryFolders(visible, this.newest.items, this.range, events);
+    const newestMoreId = this.newest.hasMore ? NEWEST_MORE_ID : undefined;
+    const more = {
+      ...(newestMoreId === undefined ? {} : { moreId: newestMoreId, readWhole: true as const }),
+      ...(this.newest.loading ? { loading: { label: playerText().selectCategories.loading } } : {}),
+    };
+    const folders = registryViews({
+      charts: visible,
+      releases: this.newest.items,
+      range: this.range,
+      day: dayOf(this.deps.now()),
+      popular: this.deps.popular?.folder(visible, more),
+      more,
+    });
     return {
       ...(folders.length ? { folders } : {}),
+      ...(events.length
+        ? { events: { label: playerText().selectCategories.events, charts: [], folders: events } }
+        : {}),
       packages: {
         packages: packageRows,
         loading: this.packages.loading,
@@ -447,12 +411,12 @@ export class RegistryExplore {
       newest: {
         charts: visible,
         loading: this.newest.loading,
-        ...(this.newest.hasMore ? { moreId: NEWEST_MORE_ID } : {}),
+        ...(newestMoreId === undefined ? {} : { moreId: newestMoreId }),
       },
     };
   }
 
-  /** A sparse year, level or event can have no rows in a page. Only advance on an explicit request. */
+  /** Reads the next page of each feed on request, without a view of them being open. */
   public async extendDiscovery(): Promise<'complete' | 'more' | 'failed'> {
     const origin = this.origin;
     if (
@@ -536,6 +500,7 @@ export class RegistryExplore {
   public more(id: string): void {
     const origin = this.origin;
     if (!this.enabled || origin === undefined || !this.started || this.refreshing) return;
+    if (this.deps.popular?.more(id)) return;
     if (id.startsWith(PACKAGE_MORE_PREFIX)) {
       void this.openPackage(id.slice(PACKAGE_MORE_PREFIX.length));
       return;

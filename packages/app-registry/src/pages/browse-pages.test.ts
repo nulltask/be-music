@@ -844,6 +844,51 @@ describe('the search page', () => {
     expect(await text('/search?q=' + encodeURIComponent('夜の詩'))).not.toContain(link);
   });
 
+  test('finds the words of a search in the title and the artist, in any order', async () => {
+    const shown = await published('fts-roop', 'colorbar');
+    const link = `href="${trackPath({ kind: 'artist', slug: 'fts-roop' }, shown.trackId)}"`;
+    for (const q of ['fts-roop colorbar', 'colorbar fts-roop', 'ba fts-roop', 'colorbar　fts-roop']) {
+      expect(await text('/tracks?q=' + encodeURIComponent(q)), q).toContain(link);
+      const answer = await registry.request('/v0/tracks?q=' + encodeURIComponent(q));
+      expect(((await answer.json()) as { items: { id: string }[] }).items.map((item) => item.id)).toEqual([
+        shown.trackId,
+      ]);
+      expect(await text('/studio/tracks?q=' + encodeURIComponent(q), 'fts-roop'), q).toContain('colorbar');
+    }
+    expect(await text('/tracks?q=' + encodeURIComponent('fts-roop ignition'))).not.toContain(link);
+  });
+
+  test("finds a track by its charts' subtitles and its Publisher's current name, with the words of its title", async () => {
+    const shown = await published('fts-sub', 'Subtitled', 'public', undefined, undefined, {
+      'song/a.bms': `${TEST_CHART}\n#SUBTITLE [Moonlit]`,
+      'song/kick.wav': 'RIFF',
+    });
+    await env.DB.prepare('update publishers set display_name = ? where id = ?')
+      .bind('ＤＪ Kestrel', shown.publisherId)
+      .run();
+    const finds = async (q: string) =>
+      (
+        (await (await registry.request('/v0/tracks?q=' + encodeURIComponent(q))).json()) as { items: { id: string }[] }
+      ).items.some((item) => item.id === shown.trackId);
+    for (const q of ['moonlit', 'moonlit subtitled', 'kestrel', 'subtitled KESTREL moonlit', 'ＤＪ subtitled']) {
+      expect(await finds(q), q).toBe(true);
+    }
+    expect(await finds('kestrel ignition')).toBe(false);
+    expect(await text('/studio/tracks?q=moonlit', 'fts-sub')).toContain('Subtitled');
+    expect(await text('/studio/tracks?q=moonless', 'fts-sub')).not.toContain('>Subtitled<');
+
+    // Publishing it anew, as from private, keeps the subtitles.
+    await env.DB.prepare(`update releases set visibility = 'private' where id = ?`).bind(shown.release.id).run();
+    const changed = await registry.request(`/v0/releases/${shown.release.id}/visibility`, {
+      method: 'PUT',
+      as: 'fts-sub',
+      key: 'fts-sub-public',
+      json: { visibility: 'public' },
+    });
+    expect(changed.status).toBeLessThan(300);
+    expect(await finds('moonlit')).toBe(true);
+  });
+
   test('finds tracks and artists across the lists, each linking the whole list', async () => {
     const shown = await published('search-sam', 'Searchable Sigma');
     const page = await text('/search?q=Searchable');

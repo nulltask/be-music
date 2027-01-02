@@ -136,6 +136,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       });
     },
   });
+  define('player-scene-model.chartGroupFolders', {
+    run: () => {
+      sceneModelAPI.chartGroupFolders(BENCH_CHARTS);
+    },
+  });
   define('player-scene-model.levelFolders', {
     run: () => {
       sceneModelAPI.levelFolders(BENCH_CHARTS);
@@ -240,6 +245,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   define('player-scene-model.matchesSearchQuery', {
     run: () => {
       sceneModelAPI.matchesSearchQuery(BENCH_CHART_ENTRY, 'bench');
+    },
+  });
+  define('player-scene-model.textSearchMatcher', {
+    run: () => {
+      sceneModelAPI.textSearchMatcher('bench chart', [BENCH_CHART_ENTRY])(BENCH_CHART_ENTRY);
     },
   });
   define('player-scene-model.parseBrowseSearch', {

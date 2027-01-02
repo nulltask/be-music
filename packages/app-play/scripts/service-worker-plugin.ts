@@ -27,10 +27,14 @@ export interface PrecacheCandidate {
   references: readonly string[];
 }
 
-/** Files left out of the shell precache: the worker itself, the ffmpeg core (its own cache, filled on install), source maps, build metadata. */
+/** What link previews of the player show; the player itself never does. */
+const LINK_PREVIEW_FILE = 'link-preview.png';
+
+/** Files left out of the shell precache: the worker itself, the link-preview picture, the ffmpeg core (its own cache, filled on install), source maps, build metadata. */
 export function isNeverPrecached(fileName: string): boolean {
   return (
     fileName === SERVICE_WORKER_FILE ||
+    fileName === LINK_PREVIEW_FILE ||
     fileName.startsWith('ffmpeg-core/') ||
     fileName.startsWith('.') ||
     fileName.includes('/.') ||

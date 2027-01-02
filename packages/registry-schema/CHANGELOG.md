@@ -1,5 +1,11 @@
 # @be-music/registry-schema
 
+## 0.4.0
+
+### Minor Changes
+
+- d12b5f0: Add `chartPictures` to `RegistryLibraryAPI`, with the `RegistryChartPictures` type: the `#STAGEFILE` and `#BANNER` of a published chart, so the Scoreboard can show them in link previews.
+
 ## 0.3.0
 
 ### Minor Changes

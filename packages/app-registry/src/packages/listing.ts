@@ -1,10 +1,9 @@
 import { LISTED_RELEASE } from '../catalogs/build.ts';
-import { searchTextCondition } from '../browse/search-text.ts';
+import { trackSearchCondition } from '../browse/search-text.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { publisherAllows, readerSub, readsStudioOf, type StudioReader } from '../drafts/access.ts';
 import { pageInfo, parseListCursor, type ListCursor, type PageInfo } from '../http/list-page.ts';
 import { notFound } from '../http/problem.ts';
-import { trackSearchText } from '../releases/stamp.ts';
 import { entryAllowed } from './rules.ts';
 import { PACKAGE_SELECT, packageView, isPubliclyReadable, type PackageRow, type PackageView } from './packages.ts';
 import type { Cell, Row } from '../db/rows.ts';
@@ -290,18 +289,17 @@ export async function ownReleaseCandidates(c: AppContext, publisherId: string): 
 
 /**
  * Releases to suggest for a Package's entries as an author types: the current Release of the tracks anyone can
- * find whose title or artist holds `q`, newest first. Nothing for an empty search.
+ * find `trackSearchCondition` finds by `q`, newest first. Nothing for an empty search.
  */
 export async function suggestReleases(c: AppContext, q: string, limit = 8): Promise<ReleaseSummary[]> {
-  const normalized = trackSearchText({ title: q, artist: '' });
-  if (normalized === '') return [];
-  const search = searchTextCondition('t', 'tracks_search', normalized);
+  const search = trackSearchCondition(q);
+  if (search === undefined) return [];
   const rows = await c.env.DB.prepare(
     `${SUMMARY_SELECT} where r.id = d.current_release_id and ${LISTED_RELEASE}
        and ${search.sql}
      order by r.published_at desc, r.id desc limit ?`,
   )
-    .bind(search.param, limit)
+    .bind(...search.params, limit)
     .all<SummaryRow>();
   return rows.results.map(summaryOf);
 }

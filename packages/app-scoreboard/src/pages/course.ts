@@ -9,6 +9,7 @@ import { registryCourses, registryCourseURL, registryOrigin } from '../registry.
 import { Filters, LocalTime, SectionHeading, Tag, Toggle } from './components/basics.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { RULESET_LABELS } from './format.ts';
+import { cardImage, cardSubjects } from './link-cards.ts';
 import { Layout, PageHeader } from './layout.ts';
 import {
   day,
@@ -69,6 +70,7 @@ export async function coursePage(c: PageContext<'/courses/:courseFingerprint'>) 
             { label: found.name, kind: 'course' },
           ]),
           noindex: namedPlayers === 0,
+          image: cardImage(c, `/courses/${encodeURIComponent(courseFingerprint)}`, cardSubjects.course(t, found)),
         },
         children: html`${PageHeader({
             kind: 'course',

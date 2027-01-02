@@ -1,6 +1,6 @@
 {
   "name": "@be-music/app-scoreboard",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "description": "Chart and course rankings, score APIs, and web pages for Be-Music",
   "license": "MIT",
@@ -31,6 +31,7 @@
     "@be-music/registry-schema": "workspace:*",
     "@be-music/service-auth-client": "workspace:*",
     "@be-music/service-avatar": "workspace:*",
+    "@be-music/service-link-preview": "workspace:*",
     "@be-music/service-notifications": "workspace:*",
     "@be-music/service-web-theme": "workspace:*",
     "@be-music/shared-utils": "workspace:*",

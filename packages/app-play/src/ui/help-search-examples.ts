@@ -12,8 +12,13 @@ export interface HelpSearchExample {
 export const HELP_SEARCH_EXAMPLES: readonly HelpSearchExample[] = [
   {
     query: 'ignition',
-    en: 'charts with “ignition” in the title, subtitle, artist, genre or file name',
-    ja: 'タイトル・サブタイトル・アーティスト・ジャンル・ファイル名に「ignition」を含む譜面',
+    en: 'charts with “ignition” in the title, subtitle, artist, sub-artist, genre or file name',
+    ja: 'タイトル・サブタイトル・アーティスト・サブアーティスト・ジャンル・ファイル名に「ignition」を含む譜面',
+  },
+  {
+    query: 'yamd ignition',
+    en: 'charts that hold both words, in any order and in any of those fields',
+    ja: '両方の語を含む譜面 (順序は問わず、語ごとに別の項目でも一致します)',
   },
   {
     query: '?level BETWEEN 10 AND 12',

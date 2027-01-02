@@ -1,3 +1,4 @@
+import { loadedOnDraw } from '@be-music/service-link-preview';
 import { deliverPushes, pruneNotifications } from '@be-music/service-notifications';
 import { createApp } from './app.ts';
 import { abortExpiredUploads, discardStaleStaging } from './drafts/expiry.ts';
@@ -20,7 +21,9 @@ export { JobWorkflow } from './jobs/workflow.ts';
 export { BlobRelayObject } from './storage/relay-object.ts';
 export { RegistryLibrary } from './library/entrypoint.ts';
 
-const app = createApp();
+const app = createApp({
+  drawLinkCard: loadedOnDraw(() => import('@be-music/service-link-preview/worker')),
+});
 
 export default {
   fetch: app.fetch,

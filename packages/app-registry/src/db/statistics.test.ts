@@ -187,7 +187,8 @@ describe('the queries of a large Registry', () => {
   test('a search of the track list reads only the tracks it finds', async () => {
     const response = await registry.request('/tracks?q=title%201999');
     expect(await response.text()).toContain('Title 1999');
-    expect((await planOf('order by t.created_at desc')).join('\n')).not.toMatch(/^SCAN t\b/m);
+    // Neither the list nor the Publishers' tracks: both go through an index.
+    expect((await planOf('order by t.created_at desc')).join('\n')).not.toMatch(/SCAN (t|tracks)\b(?!_)/);
   });
 
   test('a chart is looked up by its hash, not among the published Releases', async () => {
