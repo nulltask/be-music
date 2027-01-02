@@ -93,16 +93,14 @@ export async function transferCandidates(
      where ${mayPublishFor('w.publisher_id', '?2')} order by w.kind desc, w.title, w.id`,
   )
     .bind(JSON.stringify(works.map(({ kind, id }) => ({ kind, id }))), actor.sub)
-    .all<{
-      kind: TransferKind;
-      id: string;
-      title: string;
-      publisher_id: string;
-      publisher_kind: PublisherKind;
-      slug: string;
-      display_name: string;
-      blocker: TransferBlocker | null;
-    }>();
+    .all<
+      Row<'tracks', 'id' | 'title' | 'publisher_id'> &
+        Row<'publishers', 'slug' | 'display_name'> & {
+          kind: Cell<'transfers', 'kind'>;
+          publisher_kind: Cell<'publishers', 'kind'>;
+          blocker: TransferBlocker | null;
+        }
+    >();
   return results.map((row) => ({
     kind: row.kind,
     id: row.id,
@@ -236,7 +234,7 @@ type PublisherColumns<Side extends 'from' | 'to'> = {
 } & { [Column in `${Side}_kind`]: PublisherKind };
 
 type TransferRow = Row<'transfers', 'id' | 'kind' | 'target_id' | 'created_at'> & {
-  title: string | null;
+  title: Cell<'tracks', 'title'> | null;
   slug: Cell<'packages', 'slug'> | null;
   visibility: TransferView['visibility'];
   blocker: TransferBlocker | null;
@@ -332,7 +330,7 @@ async function decideTransfer(c: AppContext, actor: Actor, id: string, decision:
       Row<
         'transfers',
         'kind' | 'target_id' | 'from_publisher_id' | 'to_publisher_id' | 'status' | 'offered_by_account_sub'
-      > & { title: string | null }
+      > & { title: Cell<'tracks', 'title'> | null }
     >();
   const side = decision === 'cancel' ? 'from_publisher_id' : 'to_publisher_id';
   const publisher = row === null ? undefined : await publisherAllows(c, actor, row[side], 'publish');
