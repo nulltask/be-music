@@ -57,6 +57,8 @@ describe.each(outages)('while Accounts %s', (_, how) => {
     expect(await bindings.env.DB.prepare("select count(*) as n from publishers where kind = 'team'").first('n')).toBe(
       0,
     );
+    // It may be a moderator's, so the admin API does not call itself missing either.
+    expect(await answerOf(accounts.env, '/v0/admin/reports', token)).toEqual([503, 'accounts-unavailable']);
     // What anyone may read stays readable.
     expect(await answerOf(accounts.env, '/v0/artists', token)).toEqual([200]);
 
@@ -128,7 +130,12 @@ test('every route answers a token Accounts cannot confirm as anyone signed out, 
   const signedOut = await answers({});
   const unconfirmed = await answers({ authorization: await accounts.bearer('ann') });
   expect(Object.values(signedOut).filter((status) => status === 401).length).toBeGreaterThan(50);
+  // The moderators' routes hide from a visitor behind a 404, but the sign-in may be a moderator's.
+  const needsSignIn = (route: string, status: number) =>
+    status === 401 || (status === 404 && /^\w+ (?:\/v0)?\/admin\//.test(route));
   expect(unconfirmed).toEqual(
-    Object.fromEntries(Object.entries(signedOut).map(([route, status]) => [route, status === 401 ? 503 : status])),
+    Object.fromEntries(
+      Object.entries(signedOut).map(([route, status]) => [route, needsSignIn(route, status) ? 503 : status]),
+    ),
   );
 });

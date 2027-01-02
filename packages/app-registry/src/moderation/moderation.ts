@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { auditRecord } from '../audit.ts';
 import { outboxRecord } from '../catalogs/events.ts';
-import { requireAccount, type Actor, type AppContext } from '../context.ts';
+import { currentActor, signInRequired, type Actor, type AppContext } from '../context.ts';
 import { NextChange, runChange } from '../db/change.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import { trackPath, type PublisherLink } from '../browse/browse.ts';
@@ -17,10 +17,14 @@ import { moderatorsOf } from './moderators.ts';
 export const isModerator = (env: Env, actor: Actor | null) =>
   actor !== null && !actor.anonymous && moderatorsOf(env).has(actor.sub);
 
-/** A moderator, or 404 for anyone else, so the admin routes never show that they exist. */
+/**
+ * A moderator, or 404 for anyone else, signed in or not, so the admin routes never show that they exist. A sign-in that
+ * Accounts could not confirm may be a moderator's, so it gets the 503 of {@link signInRequired}.
+ */
 export async function requireModerator(c: AppContext): Promise<Actor> {
-  const actor = await requireAccount(c);
-  if (!isModerator(c.env, actor)) throw new Problem(404, 'not-found', 'No such resource.');
+  const actor = await currentActor(c);
+  if (c.get('accountsUnavailable')) throw signInRequired(c);
+  if (actor === null || !isModerator(c.env, actor)) throw new Problem(404, 'not-found', 'No such resource.');
   return actor;
 }
 
