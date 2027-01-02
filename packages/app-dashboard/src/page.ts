@@ -10,7 +10,6 @@ import {
 import {
   resolveLocale,
   SERVICE_STYLESHEET_PATH,
-  SERVICE_LABELS,
   configuredServiceOrigins,
   serviceOrigins,
   serviceSite,
@@ -21,6 +20,7 @@ import {
 } from '@be-music/service-web-theme';
 import { buttonIcon } from './button-icon.ts';
 import { IMAGES } from './images.generated.ts';
+import { serviceCards } from './service-cards.ts';
 
 /** The public profile combined with the Accounts session's guest status. */
 export interface DashboardAccount {
@@ -57,7 +57,6 @@ const TEXT = {
     history: 'プレイの記録',
     collection: 'ライブラリと作品',
     services: 'サービス',
-    descriptions: { play: '楽曲をプレイする', scoreboard: 'ランキングを見る', registry: '楽曲を探す・公開する' },
   },
   en: {
     title: 'Dashboard',
@@ -69,7 +68,6 @@ const TEXT = {
     history: 'Play history',
     collection: 'Library and releases',
     services: 'Services',
-    descriptions: { play: 'Play tracks', scoreboard: 'View rankings', registry: 'Find and publish tracks' },
   },
 } as const;
 
@@ -253,25 +251,7 @@ export function renderDashboard(input: {
             ${account && input.accountId ? dashboardActivity({ locale: input.locale, accountId: input.accountId, ...destinations }) : nothing}
             <section class="mt-9" aria-labelledby="services-heading">
               <h2 class="mb-4 text-lg font-semibold tracking-tight" id="services-heading">${t.services}</h2>
-              <nav class="grid gap-3 md:grid-cols-3" aria-label=${t.services}>
-                ${(['play', 'scoreboard', 'registry'] as const).map(
-                  (service) =>
-                    html` <a
-                      class="hover:bg-muted flex items-center gap-3 rounded-xl border p-4 no-underline"
-                      data-card-link
-                      href=${destinations[service]}
-                    >
-                      <span class="bg-muted grid size-9 shrink-0 place-items-center rounded-lg"
-                        >${buttonIcon(service)}</span
-                      >
-                      <span class="grid min-w-0 gap-1 text-sm"
-                        ><span class="font-semibold">${SERVICE_LABELS[service]}</span>
-                        <span class="text-muted-foreground">${t.descriptions[service]}</span></span
-                      >
-                      <span class="text-muted-foreground ms-auto" aria-hidden="true">→</span>
-                    </a>`,
-                )}
-              </nav>
+              ${serviceCards({ locale: input.locale, label: t.services, destinations })}
             </section>
           </main>
           ${footer}
