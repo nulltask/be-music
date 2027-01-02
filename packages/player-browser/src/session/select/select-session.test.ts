@@ -1732,10 +1732,10 @@ describe('the built-in screen’s categories', () => {
 
   it('opens an empty library on the Packages, listed while it is read, and keeps the place as it arrives', () => {
     const { session, advance } = createSession({ policy, library: offered(0, 0, { packages: true, newest: true }) });
-    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Packages' });
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Be-Music Registry'], focusKey: 'folder:Packages' });
     expect(focusedTitle(advance(16))).toBe('Packages');
     session.setLibrary(offered(3, 0, { newest: true }));
-    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Packages' });
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Be-Music Registry'], focusKey: 'folder:Packages' });
     // A library with charts in it opens on the root, as before.
     const { session: filled } = createSession({ policy });
     expect(filled.snapshot().folderPath).toEqual([]);
@@ -1750,7 +1750,7 @@ describe('the built-in screen’s categories', () => {
     expect(unmoved.snapshot()).toMatchObject({ folderPath: [], favorites });
 
     const { session: moved } = createSession({ policy, library: empty });
-    const place = { folderPath: ['Discover the Registry', 'New'], focusKey: 'chart:n2' };
+    const place = { folderPath: ['Be-Music Registry', 'New'], focusKey: 'chart:n2' };
     moved.restore({ ...place, cursors: [0, 1, 2] });
     expect(moved.snapshot()).toMatchObject(place);
     moved.setLibrary(filled);
@@ -1763,7 +1763,7 @@ describe('the built-in screen’s categories', () => {
     const { session, advance, intent } = createSession({
       policy,
       library,
-      browse: { folderPath: ['Discover the Registry', 'New'], cursors: [0, 0, 0] },
+      browse: { folderPath: ['Be-Music Registry', 'New'], cursors: [0, 0, 0] },
       on: { more },
     });
     advance(16);
@@ -1790,14 +1790,14 @@ describe('the built-in screen’s categories', () => {
     advance(16);
     expect(more).not.toHaveBeenCalled();
     const open = () => {
-      session.restore({ folderPath: ['Discover the Registry', 'Packages', 'Pack 1'], cursors: [0, 0, 1, 0] });
+      session.restore({ folderPath: ['Be-Music Registry', 'Packages', 'Pack 1'], cursors: [0, 0, 1, 0] });
       advance(16);
     };
     open();
     advance(16);
     expect(more).toHaveBeenCalledExactlyOnceWith('p1');
     // Its charts could not be read: opening it again asks again.
-    session.restore({ folderPath: ['Discover the Registry', 'Packages'], cursors: [0, 0, 1] });
+    session.restore({ folderPath: ['Be-Music Registry', 'Packages'], cursors: [0, 0, 1] });
     advance(16);
     open();
     expect(more).toHaveBeenCalledTimes(2);
