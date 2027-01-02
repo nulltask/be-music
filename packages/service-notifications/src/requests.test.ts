@@ -1,6 +1,6 @@
 import { renderHTML } from '@be-music/service-web-theme/server';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
-import { notificationsPage } from './page.ts';
+import { pushSettingsPage } from './page.ts';
 import { answerNotificationRequest } from './requests.ts';
 import { SERVICE_WORKER_JS } from './service-worker.ts';
 import { countUnread, listMutedKinds, noticeStatement } from './store.ts';
@@ -36,7 +36,7 @@ const describe = (kind: string, items: readonly { key: string }[]) => ({
 const pageOf = async (options: { vapidKey?: string; locale?: 'en' | 'ja' } = {}) =>
   String(
     renderHTML(
-      await notificationsPage({
+      await pushSettingsPage({
         DB,
         accountId: 'ann',
         locale: options.locale ?? 'en',
@@ -44,7 +44,6 @@ const pageOf = async (options: { vapidKey?: string; locale?: 'en' | 'ja' } = {})
           { kind: 'a', label: 'Kind A' },
           { kind: 'b', label: 'Kind B' },
         ],
-        describe,
         vapidKey: options.vapidKey,
       }),
     ),
@@ -72,8 +71,7 @@ test('refuses what it cannot read, and leaves other requests to the service', as
   expect(await send('DELETE', '/notifications/read', '{}')).toBeUndefined();
 });
 
-test('the page lists a notification, and what it showed can be marked as read', async () => {
-  expect(await pageOf()).toContain('No notifications yet.');
+test('the bell lists a notification, and what it showed can be marked as read', async () => {
   const notice = { kind: 'a', groupKey: 'a', item: { key: 'details' }, recipients: 'ann', now: NOW };
   await noticeStatement(DB, notice).run();
   const recent = async () =>
@@ -88,15 +86,33 @@ test('the page lists a notification, and what it showed can be marked as read', 
     }))!.json();
   const shown = { title: '<a>', body: 'details', href: '/there', createdAt: NOW };
   expect(await recent()).toEqual({ notifications: [{ ...shown, read: false }], pushes: false });
-  const page = await pageOf();
-  expect(page).toContain('&lt;a&gt;');
-  expect(page).toContain('details');
-  expect(page).toContain('href="/there"');
-  expect(page).toContain(`through="${NOW}"`);
+  // The page holds the push settings alone.
+  expect(await pageOf({ vapidKey: await createVapidSecret() })).not.toContain('details');
   expect((await send('POST', '/notifications/read', JSON.stringify({ through: NOW })))!.status).toBe(204);
   expect(await countUnread(DB, 'ann')).toBe(0);
-  expect(await pageOf()).not.toContain('be-music-notifications-read');
   expect(await recent()).toEqual({ notifications: [{ ...shown, read: true }], pushes: false });
+});
+
+test('the bell reads on from where its list ended', async () => {
+  const read = async (query: string) =>
+    (await (await answerNotificationRequest(new Request(`https://registry.example/notifications/recent${query}`), {
+      DB,
+      accountId: 'cleo',
+      locale: 'en',
+      kinds: [],
+      describe,
+      vapidKey: undefined,
+      now: NOW,
+    }))!.json()) as { notifications: { body: string }[]; next?: string };
+  for (let index = 0; index < 32; index += 1) {
+    const key = String(index);
+    await noticeStatement(DB, { kind: 'a', groupKey: key, item: { key }, recipients: 'cleo', now: NOW + index }).run();
+  }
+  const first = await read('');
+  expect(first.notifications).toHaveLength(30);
+  const second = await read(`?cursor=${first.next}`);
+  expect(second.notifications.map(({ body }) => body)).toEqual(['1', '0']);
+  expect(second).not.toHaveProperty('next');
 });
 
 test('a clicked push marks its own notification as read, and only for its account', async () => {
@@ -125,12 +141,10 @@ test('a clicked push marks its own notification as read, and only for its accoun
 
 test('only pushes are turned off by kind, and only where the service can push', async () => {
   expect(await pageOf()).not.toContain('name="kind"');
-  expect(await pageOf()).not.toContain('href="#push-settings"');
+  expect(await pageOf()).toContain('not available here');
   const vapidKey = await createVapidSecret();
   const page = await pageOf({ vapidKey, locale: 'ja' });
-  expect(page).toContain('href="#push-settings"');
-  expect(page).toContain('通知設定');
-  expect(page).toContain('id="push-settings"');
+  expect(page).toMatch(/<h1[^>]*>Push 通知<\/h1>/);
   expect(page).toContain('通知の種類を保存');
   const checked = async () =>
     [...(await pageOf({ vapidKey })).matchAll(/<input[^>]*name="kind"[^>]*>/g)].map(([input]) => [
@@ -142,14 +156,12 @@ test('only pushes are turned off by kind, and only where the service can push', 
     ['b', true],
   ]);
   const saved = await send('POST', '/notifications/push/kinds', new URLSearchParams({ kind: 'b' }));
-  expect([saved!.status, saved!.headers.get('location')]).toEqual([303, '/notifications#push-settings']);
+  expect([saved!.status, saved!.headers.get('location')]).toEqual([303, '/notifications']);
   expect(await listMutedKinds(DB, 'ann')).toEqual(new Set(['a']));
   expect(await checked()).toEqual([
     ['a', false],
     ['b', true],
   ]);
-  // What is turned off stays in the list.
-  expect(await pageOf({ vapidKey })).toContain('&lt;a&gt;');
   // The secret stays on the server: the page carries the public key alone.
   expect(await pageOf({ vapidKey })).not.toContain((JSON.parse(vapidKey) as { d: string }).d);
 });

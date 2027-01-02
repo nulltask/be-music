@@ -22,21 +22,17 @@ test('escapes client text and attributes while retaining only fixed icon markup 
 });
 
 test('the bell counts the unread notifications in words and in figures, up to 99', () => {
-  const bell = (locale: 'en' | 'ja', unread: number, current = false) =>
-    collectResultSync(render(notificationBellTemplate(locale, { href: '/notifications', unread, current })));
+  const bell = (locale: 'en' | 'ja', unread: number) =>
+    collectResultSync(render(notificationBellTemplate(locale, { href: '/notifications', unread })));
   expect(bell('en', 0)).toContain('aria-label="Notifications"');
   expect(bell('en', 0)).not.toContain('bg-destructive');
-  expect(bell('en', 0)).not.toContain('aria-current');
-  expect(bell('en', 3, true)).toMatch(/aria-label="Notifications \(3 unread\)"[^]*aria-current="page"/);
+  expect(bell('en', 3)).toMatch(/aria-label="Notifications \(3 unread\)"[^]*>3</);
   expect(bell('ja', 100)).toMatch(/aria-label="通知（未読 99\+ 件）"[^]*99\+/);
 });
 
-test('the bell opens the latest notifications in place, and is a plain link on their own page', () => {
-  const bell = (current: boolean) =>
-    collectResultSync(render(notificationBellTemplate('ja', { href: '/notifications', unread: 1, current })));
-  expect(bell(false)).toContain('popovertarget="notifications-menu"');
-  expect(bell(false)).toContain('<be-music-notification-list locale="ja">');
-  // The way to every notification does not wait for the script.
-  expect(bell(false)).toContain('href="/notifications"');
-  expect(bell(true)).not.toContain('popover');
+test('the bell opens the latest notifications in place, with a link to the push settings', () => {
+  const bell = collectResultSync(render(notificationBellTemplate('ja', { href: '/notifications', unread: 1 })));
+  expect(bell).toContain('popovertarget="notifications-menu"');
+  expect(bell).toContain('<be-music-notification-list locale="ja">');
+  expect(bell).toMatch(/href="\/notifications"[^]*Push 通知の設定/);
 });

@@ -61,13 +61,22 @@ describe('a notice', () => {
     expect(await keysOf()).toEqual([['d'], ['c'], ['a', 'b']]);
   });
 
-  test('is unread again when an event joins it, and keeps the time of its push', async () => {
+  test('keeps the time of its push when an event joins it', async () => {
+    await tell('a', { delayMs: 500 });
+    await tell('b', { now: NOW + 100, delayMs: 500 });
+    expect(await keysOf()).toEqual([['a', 'b']]);
+    expect(await DB.prepare('select push_after from notification').first('push_after')).toBe(NOW + 500);
+  });
+
+  test('does not join one that was read before its push, which is not pushed any more', async () => {
     await tell('a', { delayMs: 500 });
     await markRead(DB, 'ann', NOW, NOW);
     expect(await countUnread(DB, 'ann')).toBe(0);
     await tell('b', { now: NOW + 100, delayMs: 500 });
+    expect(await keysOf()).toEqual([['b'], ['a']]);
     expect(await countUnread(DB, 'ann')).toBe(1);
-    expect(await DB.prepare('select push_after from notification').first('push_after')).toBe(NOW + 500);
+    const { results } = await DB.prepare('select push_after from notification order by created_at').all();
+    expect(results).toEqual([{ push_after: null }, { push_after: NOW + 600 }]);
   });
 
   test('holds no more events than it can tell of', async () => {

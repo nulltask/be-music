@@ -57,11 +57,65 @@ async function register(as: string, files: Record<string, string>) {
   return draft;
 }
 
+describe('several events in one notification', () => {
+  const registered = (title: string, href: string, distributionId: string | null = null) => ({
+    key: href,
+    title,
+    href,
+    distributionId,
+    result: 'published',
+  });
+
+  test('count the revisions of a track as one track, under its latest name', () => {
+    const revisions = [registered('Old', '/drafts/1', 'd1'), registered('New', '/drafts/2', 'd1')];
+    expect(describeNotification('registration', revisions, 'ja')).toEqual({
+      title: '「New」の登録が完了しました',
+      href: '/drafts/2',
+    });
+    expect(describeNotification('registration', [...revisions, registered('Other', '/drafts/3', 'd2')], 'ja')).toEqual({
+      title: '2 曲の登録が完了しました',
+      body: 'New、Other',
+      href: '/studio/tracks',
+    });
+  });
+
+  test('keep tracks of the same name apart', () => {
+    const same = [registered('Same', '/drafts/1'), registered('Same', '/drafts/2')];
+    expect(describeNotification('registration', same, 'en').title).toBe('2 tracks were registered');
+  });
+
+  test.each([
+    ['needs-fix', '「Same」のファイルに修正が必要です', '2 曲のファイルに修正が必要です'],
+    ['blocked', '「Same」の登録を完了できませんでした', '2 曲の登録を完了できませんでした'],
+  ])('say what happened to one track and to several: %s', (result, one, many) => {
+    const items = ['/drafts/1', '/drafts/2'].map((href) => ({ ...registered('Same', href), result }));
+    expect(describeNotification('registration', items.slice(1), 'ja').title).toBe(one);
+    expect(describeNotification('registration', items, 'ja').title).toBe(many);
+  });
+
+  test.each([
+    ['held', '通報を確認するため、「Song」の配信を保留しました'],
+    ['restored', '通報の確認が終わり、「Song」の配信を再開しました'],
+    ['taken-down', 'モデレーターが「Song」を取り下げました'],
+  ])('name what moderation did in the words of its pages: %s', (action, title) => {
+    const item = { key: 'r', title: 'Song', href: '/drafts/1', action };
+    expect(describeNotification('moderation', [item], 'ja').title).toBe(title);
+  });
+
+  test('count a Release once, and every report', () => {
+    const held = { key: 'r:1', title: 'Song', href: '/drafts/1', action: 'held' };
+    const twice = [held, { ...held, key: 'r:2' }];
+    expect(describeNotification('moderation', twice, 'en').title).toBe('“Song” is on hold while we review a report');
+    expect(describeNotification('report', twice, 'en')).toMatchObject({ title: '2 new reports', body: 'Song' });
+  });
+});
+
 describe('a registration', () => {
   test('tells its sender once that it was published, and not that it was ready on the way', async () => {
     const draft = await register('note-ann', song('Note One'));
     expect(await told('note-ann')).toEqual(['“Note One” was registered']);
     const [{ kind, items }] = (await stored('note-ann')) as [StoredNotification];
+    expect(items[0]!.distributionId).toEqual(expect.any(String));
     expect(describeNotification(kind, items, 'en').href).toBe(`/drafts/${draft.id}`);
     // One that ends before the push joins it.
     await register('note-ann', song('Note Two'));
@@ -134,15 +188,21 @@ test('an invitation tells the invitee, whose link works for them alone', async (
   expect((await form(`${href}/accept`, 'note-eve', {})).status).toBe(303);
 });
 
-describe('the notifications page', () => {
-  test('shows what the bell counts, and asks anyone signed out to sign in', async () => {
+describe('the bell and the push settings', () => {
+  test('the bell lists what it counts, the page holds the settings, and anyone signed out is asked to sign in', async () => {
     await register('note-fay', song('Note Page'));
     const studio = await (await registry.request('/studio/tracks', { as: 'note-fay' })).text();
     expect(studio).toContain('aria-label="Notifications (1 unread)"');
     const response = await registry.request('/notifications', { as: 'note-fay' });
     expect(response.headers.get('cache-control')).toContain('private');
-    expect(await response.text()).toContain('“Note Page” was registered');
-    expect(await (await registry.request('/notifications')).text()).not.toContain('Note Page');
+    const page = await response.text();
+    expect(page).toContain('Push notifications</h1>');
+    expect(page).not.toContain('Note Page');
+    // Opening the settings reads nothing.
+    expect(page).toContain('aria-label="Notifications (1 unread)"');
+    expect(await (await registry.request('/notifications')).text()).not.toContain('Push notifications</h1>');
+    const recent = await json(await registry.request('/notifications/recent', { as: 'note-fay' }));
+    expect(recent.notifications).toMatchObject([{ title: '“Note Page” was registered', read: false }]);
     const read = await registry.request('/notifications/read', {
       method: 'POST',
       as: 'note-fay',

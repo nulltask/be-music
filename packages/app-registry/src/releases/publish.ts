@@ -453,6 +453,7 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
             registrationNotice({
               draftId,
               generation,
+              distributionId,
               title: manifest.track.title,
               recipient: actor.sub,
               result: 'published',

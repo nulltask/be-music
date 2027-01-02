@@ -20,16 +20,18 @@ const draftPath = (draftId: string) => `/drafts/${draftId}`;
 export function registrationNotice(input: {
   draftId: string;
   generation: number;
+  /** The track's Distribution, which its revisions share; a track that was never registered has none yet. */
+  distributionId: string | null;
   title: string | null;
   recipient: string;
   result: RegistrationResult;
   now: number;
 }): Notice {
-  const { draftId, generation, title, recipient, result, now } = input;
+  const { draftId, generation, distributionId, title, recipient, result, now } = input;
   return {
     kind: 'registration',
     groupKey: `registration:${result}`,
-    item: { key: `${draftId}:${generation}`, title, result, href: draftPath(draftId) },
+    item: { key: `${draftId}:${generation}`, distributionId, title, result, href: draftPath(draftId) },
     recipients: recipient,
     now,
     delayMs: REGISTRATION_DELAY_MS,
@@ -45,13 +47,17 @@ export async function registrationNoticeOf(
 ): Promise<Notice | undefined> {
   // A registration sent to be published goes on from `ready` by itself, and its author hears of the end.
   const row = await DB.prepare(
-    `select json_extract(config_json, '$.track.title') as title,
+    `select distribution_id as distributionId, json_extract(config_json, '$.track.title') as title,
        coalesce(json_extract(config_json, '$.publication.accountSub'), created_by_account_sub) as recipient
      from drafts where id = ?1
        and not (?2 = 'ready' and coalesce(json_extract(config_json, '$.publication.generation') = generation, 0))`,
   )
     .bind(draft.id, result)
-    .first<{ title: string | null; recipient: Row<'drafts', 'created_by_account_sub'>['created_by_account_sub'] }>();
+    .first<{
+      distributionId: string | null;
+      title: string | null;
+      recipient: Row<'drafts', 'created_by_account_sub'>['created_by_account_sub'];
+    }>();
   if (row === null) return undefined;
   return registrationNotice({ draftId: draft.id, generation: draft.generation, ...row, result, now });
 }

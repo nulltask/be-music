@@ -5,7 +5,7 @@ import {
   SERVICE_WORKER_JS,
   SERVICE_WORKER_PATH,
 } from '@be-music/service-notifications';
-import { notificationsPage, notificationsTitle } from '@be-music/service-notifications/page';
+import { pushSettingsPage, pushSettingsTitle } from '@be-music/service-notifications/page';
 import { html, renderHTML } from '@be-music/service-web-theme/server';
 import type { Hono } from 'hono';
 import type { AppEnv } from '../app.ts';
@@ -13,14 +13,14 @@ import { describeNotification, kindLabels, NOTIFICATION_KINDS } from '../notific
 import { Layout, PageHeader } from './layout.ts';
 import { meta, PAGE_CACHE, pageLocale, pageMessages, signInPage, validOrigin } from './page.ts';
 
-/** The signed-in player's notifications (docs/scoreboard.md section 9.2), in full and under the header's bell. */
+/** The signed-in player's push settings, and their notifications under the header's bell (docs/scoreboard.md section 9.2). */
 export function mountNotifications(app: Hono<AppEnv>): void {
   app.get(SERVICE_WORKER_PATH, (c) => c.body(SERVICE_WORKER_JS, 200, SERVICE_WORKER_HEADERS));
 
   app.get(NOTIFICATIONS_PATH, async (c) => {
     c.header('cache-control', PAGE_CACHE);
     const locale = pageLocale(c);
-    const title = notificationsTitle(locale);
+    const title = pushSettingsTitle(locale);
     const pageMeta = { ...meta(c, title, title, [{ label: title }]), noindex: true };
     const viewer = c.get('viewer');
     if (viewer === null) {
@@ -33,21 +33,18 @@ export function mountNotifications(app: Hono<AppEnv>): void {
           </button>`,
       );
     }
-    const list = await notificationsPage({
+    const settings = await pushSettingsPage({
       DB: c.env.DB,
       accountId: viewer.userId,
       locale,
       kinds: kindLabels(locale),
-      describe: describeNotification,
       vapidKey: c.env.VAPID_KEY,
-      cursor: c.req.query('cursor'),
     });
     return c.html(
       renderHTML(
         Layout({
-          // The page shows them, so its own bell counts none.
-          meta: { ...pageMeta, viewer: { ...viewer, unread: 0 } },
-          children: list,
+          meta: { ...pageMeta, viewer },
+          children: settings,
         }),
       ),
     );

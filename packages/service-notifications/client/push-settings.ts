@@ -12,7 +12,7 @@ import {
 const TEXT = {
   en: {
     unsupported:
-      'This browser does not support push notifications. Notifications still appear in the list on this page.',
+      'This browser does not support push notifications. Notifications still appear under the bell in the header.',
     browser: 'This browser',
     only: 'Save types without turning on notifications',
     off: 'Off',
@@ -51,7 +51,7 @@ const TEXT = {
     failed: 'That did not work. Check your connection and try again in a moment.',
   },
   ja: {
-    unsupported: 'このブラウザは Push 通知に対応していません。通知は、このページの一覧でいつでも確認できます。',
+    unsupported: 'このブラウザは Push 通知に対応していません。通知は、ヘッダーのベルからいつでも確認できます。',
     browser: 'このブラウザ',
     only: '通知を有効にせずに種類だけ保存する',
     off: 'オフ',
@@ -60,7 +60,7 @@ const TEXT = {
     explain: '有効にする前に',
     what: '通知を許可すると、選んだ種類をすべてのブラウザに適用します。',
     stop: 'このページでいつでも止められます。ログアウトしたときも止まります。',
-    next: '次に、ブラウザが通知を許可するかどうかを確認します。「許可」を選んでください。',
+    next: 'このあと、ブラウザに確認が表示されます。「許可」を選んでください。',
     proceed: 'ブラウザの許可画面を開く',
     cancel: '今はしない',
     asking: 'ブラウザに表示された確認で「許可」を選んでください。',

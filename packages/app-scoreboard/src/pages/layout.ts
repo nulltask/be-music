@@ -594,7 +594,6 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
                 : notificationBellTemplate(props.meta.locale, {
                     href: NOTIFICATIONS_PATH,
                     unread: props.meta.viewer.unread,
-                    current: new URL(props.meta.url).pathname === NOTIFICATIONS_PATH,
                   })
             }${AccountMenu(props.meta, t)}<a
               class="btn lg:before:hidden"
