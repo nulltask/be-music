@@ -1,4 +1,5 @@
 import { messages } from './messages.ts';
+import { followsInPlace } from './navigation-path.ts';
 
 /** How the controls of a selection stand when `selected` of `selectable` tracks are, and one change takes `limit`. */
 export function selectionState(selected: number, selectable: number, limit: number) {
@@ -47,6 +48,21 @@ function clearDone(form: HTMLFormElement): void {
   form.querySelector<HTMLSelectElement>('select[name="visibility"]')!.value = '';
 }
 
+/**
+ * While any track is selected, a click anywhere on a row selects or clears its track instead of opening a page. A row
+ * without a checkbox does nothing then, so a stray click does not lose the selection. A click for a new tab, and Enter
+ * on a link (a click of `detail` 0), still open the page.
+ */
+function toggleRow(form: HTMLFormElement, event: MouseEvent): void {
+  if (event.detail === 0 || !followsInPlace(event) || !(event.target instanceof Element)) return;
+  const row = event.target.closest('[data-compact-list] > li');
+  // The checkbox and the label around it work on their own.
+  if (row === null || event.target.closest('label') !== null) return;
+  if (!boxesOf(form).some((box) => box.checked)) return;
+  event.preventDefault();
+  row.querySelector<HTMLInputElement>('input[name="release"]')?.click();
+}
+
 const ready = new WeakSet<HTMLFormElement>();
 
 /** Sets up the track list's selection, and brings it up to date with the rows an in-place update brought. */
@@ -63,4 +79,5 @@ export function mountTrackSelection(root: Document): void {
     if (input.closest('[data-select-all]') !== null) for (const box of boxesOf(form)) box.checked = input.checked;
     showSelection(form);
   });
+  form.addEventListener('click', (event) => toggleRow(form, event));
 }
