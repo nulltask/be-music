@@ -68,7 +68,7 @@ const LANES: Readonly<Record<string, readonly string[]>> = {
 const BME_NINE_KEYS = ['11', '12', '13', '14', '15', '18', '19', '16', '17'];
 
 /** Positions closer than this are one position: both players derive beats from fractions in floating point. */
-const BEAT_EPSILON = 1e-5;
+export const BEAT_EPSILON = 1e-5;
 
 const toMicroseconds = (seconds: number): number => Math.round(seconds * 1_000_000);
 
@@ -108,15 +108,24 @@ export function timeToleranceUs(reference: Pick<ChartReading, 'stops'>): number 
   return 2 + reference.stops;
 }
 
+/** How far apart two positions, in beats, and two times may lie and still be the same. */
+export interface ChartTolerance {
+  beat: number;
+  timeUs: number;
+}
+
 /** Lists where `actual` reads a chart otherwise than `expected`, the reference. Lanes only compare in the same mode. */
-export function diffCharts(expected: ChartReading, actual: ChartReading): ChartDifference[] {
+export function diffCharts(
+  expected: ChartReading,
+  actual: ChartReading,
+  tolerance: ChartTolerance = { beat: BEAT_EPSILON, timeUs: timeToleranceUs(expected) },
+): ChartDifference[] {
   const found: ChartDifference[] = [];
   const sameMode = expected.mode === actual.mode;
   if (!sameMode) found.push({ kind: 'mode', expected: expected.mode, actual: actual.mode });
   if (expected.totalNotes !== actual.totalNotes)
     found.push({ kind: 'total-notes', expected: expected.totalNotes, actual: actual.totalNotes });
-  const tolerance = timeToleranceUs(expected);
-  const late = (left: number, right: number): boolean => Math.abs(left - right) > tolerance;
+  const late = (left: number, right: number): boolean => Math.abs(left - right) > tolerance.timeUs;
 
   const families = [
     ['note', expected.notes, actual.notes],
@@ -124,7 +133,7 @@ export function diffCharts(expected: ChartReading, actual: ChartReading): ChartD
     ['hidden', expected.hidden, actual.hidden],
   ] as const;
   for (const [family, left, right] of families) {
-    for (const [reference, own] of pairRows(left, right, sameMode)) {
+    for (const [reference, own] of pairRows(left, right, sameMode, tolerance.beat)) {
       const values = { expected: reference, actual: own };
       if (own === undefined) found.push({ kind: `${family}-missing`, ...values });
       else if (reference === undefined) found.push({ kind: `${family}-extra`, ...values });
@@ -134,7 +143,7 @@ export function diffCharts(expected: ChartReading, actual: ChartReading): ChartD
           found.push({ kind: 'mine-damage', ...values });
         if (family === 'note') {
           const sameType = reference.length === own.length && reference[5] === own[5];
-          if (!sameType || (own.length > 3 && Math.abs(reference[3]! - own[3]!) > BEAT_EPSILON))
+          if (!sameType || (own.length > 3 && Math.abs(reference[3]! - own[3]!) > tolerance.beat))
             found.push({ kind: 'note-type', ...values });
           else if (own.length > 3 && !late(reference[2], own[2]) && late(reference[4]!, own[4]!))
             found.push({ kind: 'note-time', ...values });
@@ -148,11 +157,11 @@ export function diffCharts(expected: ChartReading, actual: ChartReading): ChartD
 type Row = readonly number[];
 
 /** Pairs the rows at one lane and beat; a row without a partner comes with `undefined`. */
-function pairRows(expected: readonly Row[], actual: readonly Row[], byLane: boolean): [Row?, Row?][] {
+function pairRows(expected: readonly Row[], actual: readonly Row[], byLane: boolean, epsilon: number): [Row?, Row?][] {
   const order = (left: Row, right: Row): number => {
     const lane = byLane ? left[0]! - right[0]! : 0;
     if (lane !== 0) return lane;
-    return Math.abs(left[1]! - right[1]!) <= BEAT_EPSILON ? 0 : left[1]! - right[1]!;
+    return Math.abs(left[1]! - right[1]!) <= epsilon ? 0 : left[1]! - right[1]!;
   };
   const sorted = (rows: readonly Row[]): Row[] =>
     [...rows].sort((left, right) => (byLane ? left[0]! - right[0]! : 0) || left[1]! - right[1]!);

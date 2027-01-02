@@ -1,10 +1,10 @@
 [日本語版はこちら](./README.ja.md)
 
-# Comparing charts with beatoraja
+# Comparing charts with beatoraja and LR2
 
-`compare-beatoraja.ts` reads every chart of a folder with beatoraja's own parser and with Be-Music, and reports where the two differ. It compares the key mode, the note count, and the lane, position and time of every note, mine and invisible object, with the end and kind of long notes and the damage of mines. It does not compare sounds, BGA, scrolling or judgments.
+`compare-beatoraja.ts` and `compare-lr2.ts` read every chart of a folder with the other player's own chart loader and with Be-Music, and report where the two differ. They compare the key mode, the note count, and the lane, position and time of every note, mine and invisible object, with the end and kind of long notes and the damage of mines. They do not compare sounds, BGA, scrolling or judgments.
 
-## Running it
+## Running the beatoraja comparison
 
 It needs Java 21 and two JAR files of beatoraja, which the repository does not hold:
 
@@ -19,9 +19,23 @@ BEATORAJA_CLASSPATH=path/to/jbms-parser.jar:path/to/beatoraja.jar pnpm run compa
 
 The report goes to `tmp/compatibility/beatoraja-charts.json`. It names the JAR files by hash, counts the differences by kind and lists up to three examples of each kind for every chart. It holds local paths, so do not commit it.
 
+## Running the LR2 comparison
+
+LR2's source is not public, so this uses [OpenLR2](https://github.com/GOMazk/OpenLR2), a reconstruction of it. It needs `clang++` (`CXX` names another compiler), macOS or Linux, and a folder with five files of OpenLR2: `LR2f.cpp`, `LR2f.h`, `structure.h`, `strclass.cpp` and `strclass.h`. Commit `c7e4c9f92634619487c5a6a9d6999ccd7ccdad31` is known to work.
+
+```bash
+OPENLR2_SOURCE=path/to/OpenLR2 pnpm run compare:lr2 path/to/charts
+```
+
+`--openlr2` replaces the variable; `--output` and `--limit` work as above. The report goes to `tmp/compatibility/lr2-charts.json` and has the same form. bmson charts are left out, since LR2 does not read them.
+
+OpenLR2 states no license, so keep its code out of the repository. `openlr2.ts` copies the functions of the chart loader into a temporary folder and builds them there with `DumpOpenLR2Charts.cpp`. `openlr2-shim.h` stands in for the Windows and DxLib names they use.
+
 ## Reading the differences
 
-A difference is not automatically a bug. Look for the behavior in the [compatibility notes](../../docs/format-compat.md) first. These are deliberate:
+A difference is not automatically a bug. Look for the behavior in the [compatibility notes](../../docs/format-compat.md) first.
+
+These are deliberate against beatoraja:
 
 | Difference                                 | Reason                                                                                                             |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
@@ -34,5 +48,20 @@ A difference is not automatically a bug. Look for the behavior in the [compatibi
 | Anything by a command it does not read     | `#STP`, `#LNTYPE 2` and the 24 / 48 KEY channels, for example                                                      |
 
 beatoraja keeps whole microseconds and cuts each STOP to one. Times may therefore differ by 2 µs, and by 1 µs more for each STOP of the chart.
+
+These are deliberate against LR2:
+
+| Difference                                        | Reason                                                                                                                        |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `note-type` by an `#LNOBJ` and `5x` / `6x` object | In a chart that declares `#LNOBJ`, a `5x` / `6x` object ends the note before it in LR2. It starts an LN here, as in beatoraja |
+| `mode` `POPN_9K`                                  | 9 KEY is also detected without `.pms`, as above                                                                               |
+| Notes between `#RANDOM` and the first `#IF`       | LR2 skips them. They are read here, as in beatoraja. Nested blocks, `#ELSE` and `#SWITCH` are read too                        |
+| `note-time` in a chart without `#BPM`             | It plays at 130. LR2 does not scroll                                                                                          |
+| Notes of a line longer than 102,399 bytes         | LR2 reads no more of a line at once                                                                                           |
+| Anything by a command it does not read            | `#STP`, `#LNTYPE 2` and `#EXBPMxx`, for example                                                                               |
+
+One difference is open: in a `.pms` chart that uses `22`–`25`, LR2 plays `16`, `17`, `18` and `19` on keys 8, 9, 6 and 7. Be-Music gives each a lane of its own, and the comparison shows it as lane -1. beatoraja drops such notes.
+
+LR2 keeps the place of an object in its measure in single precision. Times may therefore differ by 100 µs and positions by 0.001 beats.
 
 To keep a case, reduce it to a minimal chart and add a test next to the code that reads it.

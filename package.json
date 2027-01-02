@@ -23,6 +23,7 @@
     "test": "vp test run",
     "test:compatibility": "vp test run --project regression test/regression/compatibility",
     "compare:beatoraja": "node --conditions=source scripts/compatibility/compare-beatoraja.ts",
+    "compare:lr2": "node --conditions=source scripts/compatibility/compare-lr2.ts",
     "test:coverage": "vp test run --coverage",
     "test:regression": "vp test run --project regression",
     "test:e2e": "playwright test -c packages/app-play/e2e/playwright.config.ts",
