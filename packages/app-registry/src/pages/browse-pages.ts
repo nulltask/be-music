@@ -13,6 +13,7 @@ import type { Locale } from '@be-music/service-web-theme';
 import type { ScoreboardChartSummary, ScoreboardChartset } from '@be-music/registry-schema';
 import { scoreboardChartURL, scoreboardChartsetURL, scoreboardCreatorURL } from '../http/scoreboard-origin.ts';
 import { html, nothing, popoverTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
+import { creatorLinks } from './creator-links.ts';
 import {
   artistAvatarURL,
   publisherPath,
@@ -987,25 +988,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
           </section>`
         : nothing
     }
-    ${
-      input.links === undefined || input.links.length === 0
-        ? nothing
-        : html`<ul class="grid min-w-0 grid-cols-1 gap-2 text-sm" aria-label=${browse.links}>
-            ${input.links.map(
-              (link) =>
-                html`<li>
-                  <a
-                    class="inline-flex max-w-full items-start gap-2"
-                    href=${link}
-                    rel="nofollow ugc noopener noreferrer"
-                    target="_blank"
-                    ><span class="mt-0.5 shrink-0">${actionIcon('ExternalLink')}</span
-                    ><span class="break-all">${link.replace(/^https:\/\//, '')}</span></a
-                  >
-                </li>`,
-            )}
-          </ul>`
-    }
+    ${input.links === undefined ? nothing : creatorLinks(input.links, browse)}
     ${
       input.members === undefined || input.members.length === 0
         ? nothing

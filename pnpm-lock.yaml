@@ -588,9 +588,6 @@ importers:
       lucide-static:
         specifier: 1.96.0
         version: 1.96.0
-      simple-icons:
-        specifier: 16.42.0
-        version: 16.42.0
       sql.js:
         specifier: 1.17.0
         version: 1.17.0
@@ -1060,6 +1057,9 @@ importers:
       lit:
         specifier: ^3.3.3
         version: 3.3.3
+      simple-icons:
+        specifier: ^16.42.0
+        version: 16.42.0
     devDependencies:
       '@lit-labs/ssr':
         specifier: ^4.1.0

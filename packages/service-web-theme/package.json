@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
+    "./social-links": "./src/social-links.ts",
     "./server": {
       "types": "./src/server.ts",
       "workerd": "./src/server.generated.ts",
@@ -23,7 +24,8 @@
     "build:server": "node scripts/build-server.ts"
   },
   "dependencies": {
-    "lit": "^3.3.3"
+    "lit": "^3.3.3",
+    "simple-icons": "^16.42.0"
   },
   "devDependencies": {
     "@lit-labs/ssr": "^4.1.0",

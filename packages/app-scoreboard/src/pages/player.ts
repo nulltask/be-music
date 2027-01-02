@@ -3,7 +3,7 @@ import type { Messages } from './i18n/index.ts';
 import { ExternalLink, TriangleAlert } from 'lucide-static';
 import { Icon } from './components/icon.ts';
 import { parseProfileLinks } from './profile-links.ts';
-import { socialServiceOf } from './social-links.ts';
+import { groupProfileLinks } from '@be-music/service-web-theme/social-links';
 import { and, eq, isNull } from 'drizzle-orm';
 import { profile } from '../db/schema.ts';
 import { HelpTip } from './components/help-tip.ts';
@@ -66,25 +66,23 @@ export async function savePlayerBio(c: PageContext<'/players/:handle/bio'>) {
 
 /** The links to known services as a row of logos, then the others spelled out; each group in the order entered. */
 function profileLinks(links: readonly string[], t: Messages['player']) {
-  const entries = links.map((link) => ({ link, text: link.slice('https://'.length), service: socialServiceOf(link) }));
-  const social = entries.flatMap(({ service, ...entry }) => (service ? [{ ...entry, service }] : []));
-  const others = entries.filter(({ service }) => service === undefined);
+  const { social, others } = groupProfileLinks(links);
   return html`${
     social.length
       ? html`<ul class="-ml-2 flex flex-wrap gap-1" aria-label=${t.socialLinks}>
           ${social.map(
-            ({ link, text, service }) =>
+            ({ href, label, svg }) =>
               html`<li>
                 <a
                   class="btn"
                   data-variant="ghost"
                   data-size="icon"
-                  href=${link}
+                  href=${href}
                   target="_blank"
                   rel="nofollow ugc noopener noreferrer"
-                  title=${`${service.name}: ${text}`}
-                  aria-label=${`${service.name}: ${text}`}
-                  >${Icon({ svg: service.svg, class: '[&>svg]:size-5' })}</a
+                  title=${label}
+                  aria-label=${label}
+                  >${Icon({ svg: svg, class: '[&>svg]:size-5' })}</a
                 >
               </li>`,
           )}
@@ -94,11 +92,11 @@ function profileLinks(links: readonly string[], t: Messages['player']) {
     others.length
       ? html`<ul class="grid min-w-0 gap-2 text-sm" aria-label=${t.links}>
           ${others.map(
-            ({ link, text }) =>
+            ({ href, text }) =>
               html`<li class="min-w-0">
                 <a
                   class="inline-flex max-w-full items-start gap-2"
-                  href=${link}
+                  href=${href}
                   target="_blank"
                   rel="nofollow ugc noopener noreferrer"
                 >

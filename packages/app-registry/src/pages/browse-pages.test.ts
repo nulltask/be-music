@@ -320,7 +320,7 @@ describe('public pages', () => {
     const edited = await registry.request('/v0/me/artist', {
       as: 'browse-ann',
       method: 'PATCH',
-      json: { bio: 'Making techno tracks.', links: ['https://example.org/ann'] },
+      json: { bio: 'Making techno tracks.', links: ['https://example.org/ann', 'https://x.com/ann'] },
     });
     expect(edited.status).toBe(200);
     const profile = await text('/users/browse-ann');
@@ -340,6 +340,8 @@ describe('public pages', () => {
     expect(sidebar.indexOf('Making techno tracks.')).toBeLessThan(sidebar.indexOf('data-library='));
     expect(sidebar).toContain('href="https://example.org/ann"');
     expect(sidebar).toContain('lucide-external-link');
+    expect(sidebar).toMatch(/href="https:\/\/x.com\/ann"[^>]*title="X: x.com\/ann"[^>]*aria-label="X: x.com\/ann"/);
+    expect(sidebar.indexOf('aria-label="X: ')).toBeLessThan(sidebar.indexOf('>example.org/ann<'));
     const jaProfile = await text('/artists/browse-ann?lang=ja');
     expect(jaProfile).toContain('楽曲 3曲');
     expect(jaProfile).toContain('パッケージ 0件');

@@ -258,3 +258,30 @@ export function socialServiceOf(link: string): SocialService | undefined {
   }
   return undefined;
 }
+
+/** A profile link as a page shows it. */
+export interface ProfileLink {
+  href: string;
+  /** The URL without its scheme. */
+  text: string;
+}
+
+/** A profile link shown as a service's logo. */
+export interface SocialLink extends ProfileLink {
+  /** The link's tooltip and accessible name, since the logo alone does not say whose page it opens. */
+  label: string;
+  svg: string;
+}
+
+/** Splits HTTPS profile links into those shown as logos and those spelled out, each in the order entered. */
+export function groupProfileLinks(links: readonly string[]): { social: SocialLink[]; others: ProfileLink[] } {
+  const social: SocialLink[] = [];
+  const others: ProfileLink[] = [];
+  for (const href of links) {
+    const text = href.replace(/^https:\/\//, '');
+    const service = socialServiceOf(href);
+    if (service === undefined) others.push({ href, text });
+    else social.push({ href, text, label: `${service.name}: ${text}`, svg: service.svg });
+  }
+  return { social, others };
+}
