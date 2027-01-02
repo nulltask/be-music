@@ -124,7 +124,9 @@ export function mountNavigation(hooks: NavigationHooks): void {
 
   document.addEventListener('click', (event) => {
     if (event.defaultPrevented || !followsInPlace(event)) return;
-    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+    // The path reaches into an element's shadow root, as the list under the header's bell.
+    const [target] = event.composedPath();
+    const link = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]') : null;
     if (link === null) return;
     const path = navigationPath(
       {

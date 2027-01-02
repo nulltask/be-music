@@ -5739,7 +5739,7 @@
           "Rivals"
         ],
         "summary": "Add a rival",
-        "description": "One way, without approval; the player is not told. A player who does not allow rivals and one who blocks me answer alike.",
+        "description": "One way, without approval; the player gets a notification. A player who does not allow rivals and one who blocks me answer alike.",
         "responses": {
           "200": {
             "description": "The player was my rival already.",

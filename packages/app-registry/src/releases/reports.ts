@@ -3,10 +3,12 @@ import { auditStatement } from '../audit.ts';
 import { trackPath } from '../browse/browse.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { toStatement } from '../d1.ts';
+import { noticeStatement } from '@be-music/service-notifications';
 import type { Cell, Row } from '../db/rows.ts';
 import { REPORT_CATEGORIES } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
+import { reportNotice } from '../notifications/notices.ts';
 
 /** What a report may name besides its category and details (docs/registry-spec.md section 10). */
 export const RIGHTS_REPORT_FIELDS = ['name', 'contact', 'work', 'basis'] as const;
@@ -122,7 +124,7 @@ export function refusedReportFields(typed: Partial<Record<ReportField, string>>)
  */
 export async function fileReport(c: AppContext, actor: Actor, input: ReportInput) {
   const { releaseId } = input;
-  const { publisherId } = await reportedRelease(c, actor, releaseId);
+  const { publisherId, target } = await reportedRelease(c, actor, releaseId);
   if (c.env.ARTIFACTS === undefined) throw new Problem(503, 'not-configured', 'Storage is not configured.');
   const id = newId(c);
   const now = c.get('deps').now();
@@ -148,6 +150,7 @@ export async function fileReport(c: AppContext, actor: Actor, input: ReportInput
         detail: { releaseId, category: input.category },
       }),
     ),
+    noticeStatement(DB, reportNotice(c.env, { id, category: input.category, title: target.title }, now)),
   ]);
   return { id, releaseId, category: input.category, status: 'open' as const };
 }

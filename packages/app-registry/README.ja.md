@@ -120,7 +120,7 @@ Registry の更新前に D1 マイグレーション 0021 を適用します。�
 
 ## 準備
 
-D1 のデータベース（`cf d1 create --name registry --primary-location-hint apac`、`registry-preview` も同様）を作り、ID を `REGISTRY_D1_PRODUCTION_ID` と `REGISTRY_D1_PREVIEW_ID`（`.env.cloudflare`）に入れます。R2 のバケット `registry-staging`、`registry-artifacts` と、それぞれの `-preview` を作ります。Worker には secret が 2 つ要ります。`SESSION_SECRET` と、モデレーターのアカウント ID をカンマ区切りで並べた `MODERATOR_SUBS` です。まだ存在しない Worker には、最初のデプロイで `NAME=value` を並べたファイルから渡します（`cf deploy --secrets-file <file>`）。デプロイが終わったら、このファイルは削除します。以後は `read -rs value && cf workers secrets update <NAME> --worker <worker> --type secret_text --text "$value"` で 1 つずつ変えます。`read -rs` は入力した値を画面に出さず、シェルの履歴にも残しません。`registry` の OIDC クライアントは、Dashboard が `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）から登録します。
+D1 のデータベース（`cf d1 create --name registry --primary-location-hint apac`、`registry-preview` も同様）を作り、ID を `REGISTRY_D1_PRODUCTION_ID` と `REGISTRY_D1_PREVIEW_ID`（`.env.cloudflare`）に入れます。R2 のバケット `registry-staging`、`registry-artifacts` と、それぞれの `-preview` を作ります。Worker には secret が 2 つ要ります。`SESSION_SECRET` と、モデレーターのアカウント ID をカンマ区切りで並べた `MODERATOR_SUBS` です。Push 通知を使うには `VAPID_KEY` も設定します（[作り方](../../docs/services.ja.md#8-通知)）。まだ存在しない Worker には、最初のデプロイで `NAME=value` を並べたファイルから渡します（`cf deploy --secrets-file <file>`）。デプロイが終わったら、このファイルは削除します。以後は `read -rs value && cf workers secrets update <NAME> --worker <worker> --type secret_text --text "$value"` で 1 つずつ変えます。`read -rs` は入力した値を画面に出さず、シェルの履歴にも残しません。`registry` の OIDC クライアントは、Dashboard が `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）から登録します。
 
 ## ローカル開発
 

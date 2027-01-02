@@ -10,7 +10,7 @@ Commands run from the repository root with `.env.cloudflare` filled in, unless a
 
 Do this once per environment, preview first. The official instance now runs both: production opened on 2026-12-29 at `registry.be-music.app`, with published files on `usercontent.be-music.app`. The steps remain for a new environment.
 
-1. Create the D1 databases and R2 buckets, and set the secrets (package README, "Setup"): `SESSION_SECRET` and `MODERATOR_SUBS` for each Worker.
+1. Create the D1 databases and R2 buckets, and set the secrets (package README, "Setup"): `SESSION_SECRET` and `MODERATOR_SUBS` for each Worker, and `VAPID_KEY` for pushes ([Services §8](./services.md#8-notifications)).
 2. Turn off `r2.dev` and any public custom domain on `registry-staging*` and `registry-artifacts*`. Only the Worker reads them (spec §9.1).
 3. Apply the migrations: `pnpm --filter @be-music/app-registry run db:migrate:preview`.
 4. Deploy the Dashboard first: the Registry binds its Accounts, and the Dashboard registers the `registry` OIDC client. Then deploy the Registry: `pnpm --filter @be-music/app-registry run deploy:preview`. The first deployment of a Worker also takes the secrets: add `--secrets-file <file>`, and delete the file afterwards. The rate limiter namespaces (`2101` to `2106` on preview, `1101` to `1106` in production) must be unused in the account.
@@ -282,6 +282,7 @@ If the catalogs still list it a few minutes later, check the outbox: `select id,
 ### 6.4 A secret leaked
 
 - **`SESSION_SECRET`**: set a new one with `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text "$(openssl rand -base64 32)"` _(unverified)_. The shell makes the value in place, so it reaches neither the screen nor the shell history. Every Registry session ends; authors sign in again. Preview links signed with it stop working.
+- **`VAPID_KEY`**: make and store a new one ([Services §8](./services.md#8-notifications)). Every push subscription ends, and people turn pushes on again.
 - **OIDC or Accounts secrets**: follow the Dashboard's procedure; the Registry needs no change.
 - **A moderator's account**: remove its `sub` from `MODERATOR_SUBS`, then check `audit_events` for what it did.
 

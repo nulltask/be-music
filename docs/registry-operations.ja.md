@@ -10,7 +10,7 @@ Be-Music Registry（`packages/app-registry`）のデプロイ、ロールバッ�
 
 環境ごとに一度だけ行います。プレビューから始めます。公式インスタンスでは、プレビューと本番の両方が動いています。本番は 2026-12-29 に `registry.be-music.app` で公開し、公開ファイルは `usercontent.be-music.app` から配信しています。以下の手順は、新しい環境を作るときのために残しています。
 
-1. D1 データベースと R2 バケットを作り、シークレットを設定します（パッケージ README の「準備」）。Worker ごとに `SESSION_SECRET` と `MODERATOR_SUBS` が必要です。
+1. D1 データベースと R2 バケットを作り、シークレットを設定します（パッケージ README の「準備」）。Worker ごとに `SESSION_SECRET` と `MODERATOR_SUBS` が必要です。Push を使うには `VAPID_KEY` も設定します（[サービスと環境 §8](./services.ja.md#8-通知)）。
 2. `registry-staging*` と `registry-artifacts*` の `r2.dev` と公開カスタムドメインを無効にします。読むのは Worker だけです（仕様 §9.1）。
 3. マイグレーションを適用します: `pnpm --filter @be-music/app-registry run db:migrate:preview`。
 4. 先に Dashboard をデプロイします。Registry は Dashboard の Accounts をバインドし、Dashboard は `registry` の OIDC クライアントを登録するためです。次に Registry をデプロイします: `pnpm --filter @be-music/app-registry run deploy:preview`。Worker の最初のデプロイではシークレットも渡します。`--secrets-file <file>` を付け、終わったらファイルを消します。レートリミッターの namespace（プレビューは `2101`〜`2106`、本番は `1101`〜`1106`）がアカウント内で未使用である必要があります。
@@ -282,6 +282,7 @@ where held.id = '<リリース ID>' and r.id <> held.id and r.state = 'published
 ### 6.4 シークレットが漏れた
 
 - **`SESSION_SECRET`**: `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text "$(openssl rand -base64 32)"` で新しい値を設定します _（未検証）_。値はシェルがその場で作るので、画面にもシェルの履歴にも残りません。Registry のセッションはすべて切れ、作者はサインインし直します。この値で署名したプレビューのリンクも使えなくなります。
+- **`VAPID_KEY`**: 新しい鍵を作って設定します（[サービスと環境 §8](./services.ja.md#8-通知)）。Push の購読はすべて無効になり、利用者は Push を有効にし直します。
 - **OIDC や Accounts のシークレット**: Dashboard の手順に従います。Registry 側の変更は要りません。
 - **モデレーターのアカウント**: その `sub` を `MODERATOR_SUBS` から外し、`audit_events` で何をしたかを確認します。
 

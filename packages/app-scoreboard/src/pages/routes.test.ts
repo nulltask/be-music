@@ -174,7 +174,7 @@ describe('page language', () => {
     expect(about).toContain('パブリックベータのため、譜面の識別方法や採点ルールの変更など、やむを得ない事情により');
     expect(about).toContain('スコアや登録データを削除したりする場合があります。');
     expect(about).toMatch(
-      /Be-Music Scoreboard\s*<\/a\s*>\s*<span class="badge" data-variant="outline">\s*Beta\s*<\/span\s*>/,
+      /Be-Music\s*<\/span\s*>(?:<!--.*?-->)*\s*Scoreboard\s*(?:<!--.*?-->)*\s*<\/a\s*>\s*<span class="badge" data-variant="outline">\s*Beta\s*<\/span\s*>/,
     );
     expect(about).not.toContain('>beta</span>');
     expect(about).not.toContain('Public Beta');
@@ -283,7 +283,7 @@ describe('about and help pages', () => {
     );
     expect(about.html).not.toContain('パブリックベータ');
     expect(about.html).toMatch(
-      /Be-Music Scoreboard\s*<\/a\s*>\s*<span class="badge" data-variant="outline">\s*Beta\s*<\/span\s*>/,
+      /Be-Music\s*<\/span\s*>(?:<!--.*?-->)*\s*Scoreboard\s*(?:<!--.*?-->)*\s*<\/a\s*>\s*<span class="badge" data-variant="outline">\s*Beta\s*<\/span\s*>/,
     );
     expect(about.html).not.toContain('>beta</span>');
     expect(about.html).toContain('href="https://github.com/nulltask/be-music"');

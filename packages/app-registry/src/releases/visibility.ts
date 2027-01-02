@@ -74,7 +74,7 @@ export async function changeReleaseVisibility(
     ],
     after: [
       ...(names === undefined ? [] : trackNameStatements(c, { releaseId, trackId: distribution.trackId }, names)),
-      ...optionChanges.flatMap(changeStatements),
+      ...optionChanges.flatMap((change) => changeStatements(DB, change)),
     ],
   });
   const after = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });

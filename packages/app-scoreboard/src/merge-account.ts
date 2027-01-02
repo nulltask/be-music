@@ -6,7 +6,10 @@ import {
   event,
   eventEntry,
   handleHistory,
+  notification,
   oidcIdentity,
+  pushMute,
+  pushSubscription,
   rival,
   rivalBlock,
   score,
@@ -151,6 +154,18 @@ const MERGE_STEPS: readonly MergeStep[] = [
         .insert(handleHistory)
         .select(sql`select handle, ${to}, ${now} from profile where user_id = ${from}`)
         .onConflictDoNothing(),
+    ],
+  },
+  {
+    // The browsers of the guest get the account's pushes, and the account keeps its own choice of what is pushed.
+    columns: ['notification.account_id', 'push_subscription.account_id', 'push_mute.account_id'],
+    statements: (db, { from, to }) => [
+      // An account has one notification of a group waiting for its push: the guest's goes to the list only.
+      db.update(notification).set({ pushAfter: null }).where(sql`account_id = ${from} and push_after is not null
+        and group_key in (select group_key from notification where account_id = ${to} and push_after is not null)`),
+      db.update(notification).set({ accountId: to }).where(eq(notification.accountId, from)),
+      db.update(pushSubscription).set({ accountId: to }).where(eq(pushSubscription.accountId, from)),
+      db.delete(pushMute).where(eq(pushMute.accountId, from)),
     ],
   },
 ];

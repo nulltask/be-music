@@ -78,6 +78,7 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/service-avatar`](./packages/service-avatar/README.ja.md) はアバター画像の検証、保存キーの決定、既定の画像とユーザー名の生成を担当します。
 - [`@be-music/registry-schema`](./packages/registry-schema/README.ja.md): Be-Music Registry の manifest とカタログの型、検証器、JSON Schema、digest、UUID v7
 - [`@be-music/service-auth-client`](./packages/service-auth-client/README.ja.md): 共通の OIDC クライアント、サービスセッション、API トークン検証
+- [`@be-music/service-notifications`](./packages/service-notifications/README.ja.md): 通知の保存、通知ページ、Web Push での配信
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.ja.md): クライアントとサーバーのエントリーを分けた、サービス共通のスタイルと Lit ビュー
 - [`@be-music/chart-editor`](./packages/chart-editor/README.ja.md): CLI エディタ (インポート・編集・エクスポート)
 

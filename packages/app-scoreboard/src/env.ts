@@ -40,6 +40,11 @@ export interface Env {
    */
   LIST_LIMITER?: RateLimit;
   MODERATOR_SUBS?: string;
+  /**
+   * The key pushes are signed with (`@be-music/service-notifications`, docs/services.md section 8). Unset, notifications
+   * only appear under the bell.
+   */
+  VAPID_KEY?: string;
   RIVAL_LIMIT?: string;
   BETTER_AUTH_SECRET: string;
   DISCORD_CLIENT_ID?: string;

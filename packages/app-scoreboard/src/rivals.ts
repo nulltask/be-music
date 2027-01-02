@@ -162,8 +162,8 @@ export async function loadAllowRivals(db: Database, userId: string): Promise<boo
 }
 
 /**
- * Adds the player `handle` names as a rival of `userId`. Nobody is asked or told: the rival's own setting and their
- * blocks decide, and both refuse with the same answer so a block cannot be told from the setting.
+ * Adds the player `handle` names as a rival of `userId`. Nobody is asked: the rival's own setting and their blocks
+ * decide, and both refuse with the same answer so a block cannot be told from the setting.
  */
 export async function addRival(
   db: Database,

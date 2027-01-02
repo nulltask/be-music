@@ -4,7 +4,9 @@ import * as v from 'valibot';
 import { auditRecord, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
+import { noticeStatement } from '@be-music/service-notifications';
 import { runChange } from '../db/change.ts';
+import { invitationNotice } from '../notifications/notices.ts';
 import { artists, TEAM_ROLES, teamInvitations, teamMembers, publishers, type TeamRole } from '../db/schema.ts';
 import { forbidden, notFound, Problem } from '../http/problem.ts';
 import { loadPublicTeam, membershipRole, TEAM_PERMISSIONS, requireTeamRole, type TeamView } from './teams.ts';
@@ -51,7 +53,7 @@ export async function createInvitation(
   teamId: string,
   input: v.InferOutput<typeof invitationCreateSchema>,
 ): Promise<InvitationView & { token: string }> {
-  const { role: actorRole } = await requireTeamRole(c, teamId, actor, TEAM_PERMISSIONS.inviteMembers);
+  const { role: actorRole, team } = await requireTeamRole(c, teamId, actor, TEAM_PERMISSIONS.inviteMembers);
   if (actorRole !== 'owner' && input.role !== 'editor') {
     throw forbidden('An admin invites editors only; an owner invites admins and owners.');
   }
@@ -69,34 +71,39 @@ export async function createInvitation(
   const token = base64URL(randomBytes(INVITATION_TOKEN_BYTES));
   const id = newId(c);
   const expiresAt = now() + INVITATION_TTL_MS;
-  await db.batch([
-    db
-      .update(teamInvitations)
-      .set({ status: 'revoked' })
-      .where(
-        and(
-          eq(teamInvitations.teamId, teamId),
-          eq(teamInvitations.inviteeAccountSub, invitee.sub),
-          eq(teamInvitations.status, 'pending'),
-        ),
+  const revocation = db
+    .update(teamInvitations)
+    .set({ status: 'revoked' })
+    .where(
+      and(
+        eq(teamInvitations.teamId, teamId),
+        eq(teamInvitations.inviteeAccountSub, invitee.sub),
+        eq(teamInvitations.status, 'pending'),
       ),
-    db.insert(teamInvitations).values({
-      id,
-      teamId,
-      inviteeAccountSub: invitee.sub,
-      role: input.role,
-      tokenHash: sha256Hex(token),
-      invitedByAccountSub: actor.sub,
-      createdAt: now(),
-      expiresAt,
-    }),
-    auditStatement(c, {
-      actorSub: actor.sub,
-      publisherId: teamId,
-      action: 'team.invitation.create',
-      targetId: id,
-      detail: { artistId: invitee.id, role: input.role },
-    }),
+    );
+  const invitation = db.insert(teamInvitations).values({
+    id,
+    teamId,
+    inviteeAccountSub: invitee.sub,
+    role: input.role,
+    tokenHash: sha256Hex(token),
+    invitedByAccountSub: actor.sub,
+    createdAt: now(),
+    expiresAt,
+  });
+  const audit = auditStatement(c, {
+    actorSub: actor.sub,
+    publisherId: teamId,
+    action: 'team.invitation.create',
+    targetId: id,
+    detail: { artistId: invitee.id, role: input.role },
+  });
+  await c.env.DB.batch([
+    ...[revocation, invitation, audit].map((statement) => toStatement(c, statement)),
+    noticeStatement(
+      c.env.DB,
+      invitationNotice({ id, team: team.displayName, role: input.role, recipient: invitee.sub, now: now() }),
+    ),
   ]);
   return {
     id,
@@ -156,15 +163,19 @@ export interface InvitationOffer {
   state: 'pending' | 'member' | 'expired' | 'used' | 'replaced';
 }
 
-/** The invitation as its invitee; anyone else, and a wrong token, get 404, so an invitation's existence never leaks. */
-async function invitationOf(c: AppContext, actor: Actor, invitationId: string, token: string) {
+/**
+ * The invitation as its invitee; anyone else, and a wrong token, get 404, so an invitation's existence never leaks. The
+ * invitee's notification has no token to give (only its hash is stored): on the Registry's own pages the signed-in
+ * Account says enough who it is, so `token` may be left out there.
+ */
+async function invitationOf(c: AppContext, actor: Actor, invitationId: string, token: string | undefined) {
   const invitation = await c.get('db').query.teamInvitations.findFirst({
     where: eq(teamInvitations.id, invitationId),
   });
   if (
     invitation === undefined ||
     invitation.inviteeAccountSub !== actor.sub ||
-    invitation.tokenHash !== sha256Hex(token)
+    (token !== undefined && invitation.tokenHash !== sha256Hex(token))
   ) {
     throw notFound('The invitation');
   }
@@ -176,7 +187,7 @@ export async function loadInvitationOffer(
   c: AppContext,
   actor: Actor,
   invitationId: string,
-  token: string,
+  token: string | undefined,
 ): Promise<InvitationOffer> {
   const invitation = await invitationOf(c, actor, invitationId, token);
   const [team, role, [inviter]] = await Promise.all([
@@ -217,7 +228,7 @@ export async function acceptInvitation(
   c: AppContext,
   actor: Actor,
   invitationId: string,
-  token: string,
+  token: string | undefined,
 ): Promise<{ teamId: string; role: TeamRole }> {
   const db = c.get('db');
   const invitation = await invitationOf(c, actor, invitationId, token);

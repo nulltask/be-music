@@ -1,7 +1,10 @@
+import { deliverPushes, pruneNotifications } from '@be-music/service-notifications';
 import { createApp } from './app.ts';
 import { bmsSearchLookup, refreshStaleChartsets } from './chartsets/refresh.ts';
 import { openDatabase } from './db/client.ts';
+import { NOTIFICATIONS_CRON } from './crons.ts';
 import type { Env } from './env.ts';
+import { describeNotification } from './notifications.ts';
 import { registryOrigin } from './registry.ts';
 import { confirmByRegistry } from './scores/chart-files.ts';
 import { refreshStaleDifficultyTable } from './tables/refresh.ts';
@@ -31,18 +34,31 @@ async function refreshTables(env: Env, db: ReturnType<typeof openDatabase>): Pro
 export default {
   fetch: app.fetch,
   /**
-   * The Cron Trigger (`cloudflare.config.ts`): files charts under their chartsets and re-checks old answers, reads
+   * The Cron Triggers (src/crons.ts). Every five minutes one pushes the notifications. Every hour the other files charts under their chartsets and re-checks old answers, reads
    * one difficulty table again when its
    * entries are a day old: one of the fixed list, or one Be-Music Registry publishes, and asks the Registry which charts
-   * the files players claim are (ADR 0055).
+   * the files players claim are (ADR 0055); it also deletes old notifications.
    */
-  async scheduled(_controller, env, context) {
+  async scheduled(controller, env, context) {
+    if (controller.cron === NOTIFICATIONS_CRON) {
+      context.waitUntil(
+        deliverPushes({
+          DB: env.DB,
+          vapidKey: env.VAPID_KEY,
+          origin: env.PUBLIC_ORIGIN ?? 'https://scoreboard.be-music.app',
+          describe: describeNotification,
+          now: Date.now,
+        }),
+      );
+      return;
+    }
     const db = openDatabase(env.DB);
     context.waitUntil(
       Promise.all([
         refreshStaleChartsets(db, bmsSearchLookup(), Date.now()),
         refreshTables(env, db),
         confirmByRegistry(db, env, Date.now()),
+        pruneNotifications(env.DB, Date.now()),
       ]),
     );
   },

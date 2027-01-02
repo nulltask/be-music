@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+export { notification, pushMute, pushSubscription } from '@be-music/service-notifications/schema';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /**

@@ -330,6 +330,23 @@ Some issues are expected. A `5xx` response cannot be kept out of the list as a l
 | `502` from `/__url-load-proxy`              | The address a player asked Play to load did not answer                                                                                         |
 | "There is no container instance" (Registry) | The container is starting or being replaced after a deployment. The job runs again; if jobs keep failing, see section 6.1 of the same document |
 
+## 8. Notifications
+
+The Registry and the Scoreboard tell people of what concerns them. Every notification is listed under the bell in the service's header and stays there for 90 days. The bell opens the latest ones in place, which marks them as read, and links to the page of all of them and the push settings. An account can also have them pushed to a browser, which shows them while the page is closed. Each service keeps its own ([ADR 0080](./adr/0080-notifications-per-service.md)); `@be-music/service-notifications` holds the shared code. What each one tells of is in the [Registry specification](./registry-spec.md#38-notifications) and the [Scoreboard](./scoreboard.md#92-notifications).
+
+- **Turning pushes on**: on the notifications page, once for each service and browser. A browser asks for permission only once, so the page first says what will arrive and how to stop it, and asks when the person goes on. It then offers a sample notification, which shows whether the device lets them appear, and says what to do when the browser blocks them. The bell's list mentions pushes until the person chooses “Not now” or the browser has an answer. An account gets pushes on up to 10 browsers of each service. Safari on iPhone and iPad offers them only after the site is added to the Home Screen and opened from there.
+- **Choosing the kinds**: the account picks which kinds are pushed, for all its browsers at once. This changes the pushes alone: the bell lists every kind.
+- **Delivery**: a Cron Trigger pushes what is due, every minute on the Registry and every five minutes on the Scoreboard. A notification that was read meanwhile is not pushed. Clicking a push marks that notification alone as read. When no browser was reached, two more attempts follow; a push a day late is not sent.
+- **Signing out** of a service stops its pushes to that browser. An expired session does not, and neither does signing out on another service. Another account that turns pushes on in the same browser takes them over.
+
+Pushes are signed with the Worker secret `VAPID_KEY`, a P-256 private key. Give each service and environment a key of its own. Without one, the bell works as usual and the page offers no pushes. This command makes a key and stores it, here for the Registry's preview; the value reaches neither the screen nor the shell history:
+
+```bash
+pnpm --filter @be-music/app-registry exec cf workers secrets update VAPID_KEY --worker registry-preview --type secret_text --text "$(node packages/service-notifications/scripts/generate-key.ts)"
+```
+
+Replacing a key ends every subscription made with it: people have to turn pushes on again. Do so only if the key leaked.
+
 ## Storage ownership
 
 Accounts owns public profiles and avatars; all edits take place there. Scoreboard retains only its public ranking projection, player identity mappings and score data. See [ADR 0009](./adr/0009-accounts-profiles.md) for synchronization and the migration sequence.

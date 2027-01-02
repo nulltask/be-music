@@ -1,6 +1,7 @@
 import { serviceHrefs } from './footer.ts';
 import { LOCALE_NAMES, LOCALES, withLocale, type Locale } from './locale.ts';
 
+import type { NotificationBell } from './notification-bell-template.ts';
 import { resolveAccountIdentity, type ServiceAccountIdentity } from './account-model.ts';
 
 export type ServiceHeaderAccount = ServiceAccountIdentity;
@@ -53,6 +54,8 @@ export interface ServiceHeaderInput {
    * until then, never "Sign in" for a player who turns out to be signed in. `account` is ignored.
    */
   accountLoading?: boolean;
+  /** The signed-in account's notifications: a bell in front of the account control. */
+  notifications?: NotificationBell;
   requestURL: string;
   /** Open Account settings in another tab, preserving the current application. */
   accountNewTab?: boolean;

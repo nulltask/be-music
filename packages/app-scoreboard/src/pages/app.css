@@ -9,6 +9,9 @@
 @source '../../../service-web-theme/src/auth-template.ts';
 @source '../../../service-web-theme/src/popover-template.ts';
 @source '../../../service-web-theme/src/account-identity-template.ts';
+@source '../../../service-web-theme/src/brand-name-template.ts';
+@source '../../../service-web-theme/src/notification-bell-template.ts';
+@source '../../../service-notifications/src/page.ts';
 /* Only the Basecoat components the pages use: scripts/build-css.ts writes this file. */
 @import './basecoat.generated.css';
 @import '../../../service-web-theme/src/skeleton.css';

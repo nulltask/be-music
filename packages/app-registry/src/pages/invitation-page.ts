@@ -8,7 +8,9 @@ import { teamAvatar } from './publisher-label.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 import { submitButton } from './team-pages.ts';
 
-export const invitationPath = (id: string, token: string) => `/invitations/${id}?token=${token}`;
+/** An invitation's page; its invitee's notification leads there without the token. */
+export const invitationPath = (id: string, token: string | undefined) =>
+  `/invitations/${id}${token === undefined ? '' : `?token=${token}`}`;
 
 const crumbs = (t: PublisherText) => [{ label: t.teamsTitle, href: TEAMS_PATH }, { label: t.invitationCrumb }];
 
@@ -46,7 +48,7 @@ function terms(t: PublisherText, locale: Locale, { team, role, expiresAt }: Invi
  * The page an invitation link opens for its invitee (docs/registry-spec.md section 3.4): the Team, the role and who
  * invites, before joining. A link that no longer works says why instead of offering the button.
  */
-export function invitationBody(locale: Locale, offer: InvitationOffer, token: string): PageContent {
+export function invitationBody(locale: Locale, offer: InvitationOffer, token: string | undefined): PageContent {
   const t = publisherText(locale);
   const { state, team } = offer;
   const title = heading(t.invitationTo(team.displayName));
@@ -61,7 +63,7 @@ export function invitationBody(locale: Locale, offer: InvitationOffer, token: st
           ${terms(t, locale, offer)}
           <div class="flex flex-wrap items-center gap-2">
             <form method="post" action=${`/invitations/${offer.id}/accept`} id="accept-form" data-update>
-              <input type="hidden" name="token" value=${token} />
+              ${token === undefined ? nothing : html`<input type="hidden" name="token" value=${token} />`}
               ${submitButton('accept-form', html`${actionIcon('Check')} ${t.join}`, t.joining)}
             </form>
             ${teamsLink(t.notNow)}

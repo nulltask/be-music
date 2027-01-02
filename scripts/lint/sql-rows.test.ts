@@ -12,6 +12,8 @@ const COMPUTED: Partial<Record<DatabasePackage, readonly string[]>> = {
     'catalogs/build.ts: name',
     // The `rowid` a page of the inventory goes on from.
     'gc/report.ts: position',
+    // The title in a draft's configuration, which may still be missing.
+    'notifications/notices.ts: title',
     // The key of the BMS difficulty table format.
     'tables/format.ts: url_diff',
   ],

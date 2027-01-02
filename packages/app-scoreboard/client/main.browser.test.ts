@@ -494,8 +494,10 @@ test('a failed guest sign-out is explained inside its dialog', async () => {
   dialog.append(button, line);
   document.body.append(dialog);
   dialog.showModal();
-  const { respond } = startRequest();
+  const { fetch, respond } = startRequest();
   button.click();
+  // The browser's pushes stop first.
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/auth/sign-out', expect.anything()));
   respond(new Response(null, { status: 503 }));
   await vi.waitFor(() => expect(button.disabled).toBe(false));
   expect(dialog.open).toBe(true);

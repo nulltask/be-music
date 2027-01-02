@@ -238,7 +238,7 @@ flowchart TD
   avatar --> dashboard
 ```
 
-矢印は、あるレイヤーからその上に作られたレイヤーへ向かいます。Registry（`app-registry`、`registry-schema`）、そのほかのサービスのパッケージ（`worker-play`、`service-auth-client`、`service-web-theme`）、`chart-editor` は図から省いています。
+矢印は、あるレイヤーからその上に作られたレイヤーへ向かいます。Registry（`app-registry`、`registry-schema`）、そのほかのサービスのパッケージ（`worker-play`、`service-auth-client`、`service-notifications`、`service-web-theme`）、`chart-editor` は図から省いています。
 
 - **規則とエンジン**（`@be-music/player-engine`）。ゲージ・クリアランプ・BP・スコアの定義（`./ruleset`）、コースの実行、NONSTOP の流れ、コースのステージの規則（`./course`）、判定ルールセットごとの自己ベストの統合（`./records`）、リプレイの形式とそのシミュレータ（`./replay`）を持ちます（[ADR 0004](./adr/0004-domain-rules-in-player.ja.md)）。パッケージのルートはエンジンで、プレイループは 1 つ、手動・AUTO・リプレイの判定ストラテジーを差し込みます（[ADR 0003](./adr/0003-one-play-loop.ja.md)）。ホストの実行環境がプレイとやり取りするもの、レーン、ホストが表示するものは、エントリポイントの `./signals`、`./lanes`、`./display` です（[Player 実装仕様 — 公開するエントリポイント](./player-spec.ja.md#公開するエントリポイント)）。
 - **シーンモデル**（`@be-music/player-scene-model`）。スキンの種類によらず、各画面が何を見せ、どう振る舞うか。ライブラリの項目（`LibraryChart`、`LibraryFolder`、`LibraryCourse`）、一覧の状態とそのスナップショット（`BrowseState`、`BrowseSnapshot`）、プレイオプション、プレイ状態（`PlayState`）、プレイ結果（`PlayResult`）、コースの表示用モデル（`CourseView`）、効果音セットです（[ADR 0002](./adr/0002-scene-model-package.ja.md)、[シーンモデル](./scene-model.ja.md)）。
