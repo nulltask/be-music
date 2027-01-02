@@ -455,9 +455,36 @@ export async function submitCourseToScoreboard(
   return { status: 'failed', httpStatus: response.status, error: (await readError(response)) ?? 'unknown' };
 }
 
+/** The Scoreboard's answer to a player whom a moderator has suspended (docs/scoreboard.md section 12). */
+const ACCOUNT_SUSPENDED = 'account-suspended';
+
+/** Why the Scoreboard refused a play, for the status line; a refusal without a text of its own shows as it came. */
+export function describeRefusal(error: string): string {
+  return error === ACCOUNT_SUSPENDED ? playerText().lb.suspended : error;
+}
+
+/**
+ * A play the Scoreboard did not take, for the status line: `error` is its answer, or none when it could not be reached,
+ * and `kept` whether the play stays in this browser to be sent later.
+ */
+export function describeUnsentPlay(error: string | undefined, kept: boolean): string {
+  const copy = playerText().lb;
+  if (kept && error === ACCOUNT_SUSPENDED) return copy.keptSuspended;
+  return (kept ? copy.kept : copy.notSubmitted)(error === undefined ? copy.networkError : describeRefusal(error));
+}
+
+/** {@link describeUnsentPlay} for a course run. */
+export function describeUnsentCourse(error: string | undefined, kept: boolean): string {
+  const copy = playerText().lb;
+  if (kept && error === ACCOUNT_SUSPENDED) return copy.courseKeptSuspended;
+  return (kept ? copy.courseKept : copy.courseNotSubmitted)(
+    error === undefined ? copy.networkError : describeRefusal(error),
+  );
+}
+
 /** {@link describeScoreboardResult} for a course run: the course rank under the ruleset the run was played with. */
 export function describeCourseScoreboardResult(result: CourseScoreboardSubmitResult, playedRuleset: string): string {
-  if (result.status === 'failed') return playerText().lb.courseNotSubmitted(result.error);
+  if (result.status === 'failed') return describeUnsentCourse(result.error, false);
   return describeRankedResult(result, playedRuleset, true);
 }
 
@@ -470,7 +497,7 @@ export function describeScoreboardResult(
   playedRuleset: string,
   board?: 'main' | 'assisted' | 'unranked',
 ): string {
-  if (result.status === 'failed') return playerText().lb.notSubmitted(result.error);
+  if (result.status === 'failed') return describeUnsentPlay(result.error, false);
   const line = describeRankedResult(result, playedRuleset, false);
   // A ranked play names the board it is ranked on; a stored one already says it is not ranked.
   if (result.unranked !== undefined || board === undefined || board === 'unranked') return line;
