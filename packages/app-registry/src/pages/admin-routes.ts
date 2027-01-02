@@ -15,15 +15,22 @@ import {
   decisionSchema,
   isModerator,
   moderationQueue,
+  REPORT_DECISIONS,
   requireModerator,
 } from '../moderation/moderation.ts';
 import { readIntake, setIntake } from '../operations/intake.ts';
 import { artistAvatarURL } from '../browse/browse.ts';
 import { searchArtists } from '../publishers/artists.ts';
 import { adminBody, QUOTA_MODES, type AdminPageInput, type QuotaError } from './admin-pages.ts';
-import { ADMIN_NOTICES, adminText } from './admin-text.ts';
+import { ADMIN_NOTICES, adminText, type AdminNotice } from './admin-text.ts';
 import { ADMIN_PATH } from './layout.ts';
 import { confirmTakeDown, frameFor, idParam, page, parse, seeOther, text } from './page-kit.ts';
+
+/** What the page says after each decision on a report. */
+const DECISION_NOTICES = { hold: 'held', takedown: 'taken-down', dismiss: 'dismissed' } as const satisfies Record<
+  (typeof REPORT_DECISIONS)[number],
+  AdminNotice
+>;
 
 /** The moderators' page, or the page again with what was wrong in a form. */
 async function adminPage(
@@ -123,6 +130,6 @@ export function mountAdminPages(pages: Hono<AppEnv>): void {
       throw error;
     }
     deliverOutbox(c);
-    return seeOther(c, `${ADMIN_PATH}?notice=${input.decision === 'takedown' ? 'taken-down' : 'dismissed'}`);
+    return seeOther(c, `${ADMIN_PATH}?notice=${DECISION_NOTICES[input.decision]}`);
   });
 }

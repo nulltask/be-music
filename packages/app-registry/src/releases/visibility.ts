@@ -54,7 +54,7 @@ export async function changeReleaseVisibility(
       optionChanges.push(await addOnPolicyChange(c, actor, distribution.trackId, options.addOnPolicy, releaseId));
   }
   const DB = c.env.DB;
-  // Until a moderator decides on a rights report, what its hold covers reaches nobody new.
+  // While a moderator holds a Release over a report, what the hold covers reaches nobody new.
   const chartFiles = `select cr.sha256 from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
     where rc.release_id = releases.id`;
   const changed = await runChange(DB, {

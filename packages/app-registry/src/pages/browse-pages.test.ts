@@ -713,27 +713,22 @@ describe('the report form', () => {
     const answer = await text(location, 'report-fox');
     expect(answer).toContain('We received your report.');
     expect(answer).toContain(`href="${trackPath({ kind: 'artist', slug: 'report-hal' }, shown.trackId)}"`);
-    expect(answer).not.toContain('distribution stays stopped');
     const filed = await env.DB.prepare('select category from reports where release_id = ?')
       .bind(shown.release.id)
       .all<{ category: string }>();
     expect(filed.results).toEqual([{ category: 'broken' }]);
   });
 
-  test('takes a rights report without the rights holder’s items, and says that it stopped the track', async () => {
-    const shown = await published('report-ivy', 'Held Kappa');
+  test('takes a rights report without the rights holder’s items, which leaves the release served', async () => {
+    const shown = await published('report-ivy', 'Claimed Kappa');
     const sent = await report('report-fox', shown.release.id, { category: 'rights', details: 'My song.' });
     expect(sent.status).toBe(303);
     const answer = await text(sent.headers.get('location')!, 'report-fox');
-    expect(answer).toContain('distribution stays stopped');
-    expect(answer).toContain('All tracks');
-    expect(answer).not.toContain('Back to the track');
-    const held = await env.DB.prepare('select held_at from releases where id = ?')
+    expect(answer).toContain('Back to the track');
+    const release = await env.DB.prepare('select held_at from releases where id = ?')
       .bind(shown.release.id)
       .first<{ held_at: number | null }>();
-    // A held release keeps every other test from publishing the chart they share.
-    await env.DB.prepare('update releases set held_at = null where id = ?').bind(shown.release.id).run();
-    expect(held?.held_at).toEqual(expect.any(Number));
+    expect(release).toEqual({ held_at: null });
   });
 
   test('takes a report of impersonation, which leaves the release served', async () => {
@@ -741,7 +736,7 @@ describe('the report form', () => {
     const sent = await report('report-fox', shown.release.id, { category: 'impersonation', details: 'Not by Gus.' });
     expect(sent.status).toBe(303);
     const filed = await env.DB.prepare(
-      'select category, held_at from reports join releases on releases.id = release_id where release_id = ?',
+      'select category, releases.held_at from reports join releases on releases.id = release_id where release_id = ?',
     )
       .bind(shown.release.id)
       .all();

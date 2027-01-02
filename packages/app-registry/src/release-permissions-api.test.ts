@@ -7,13 +7,17 @@ import type { Env } from './env.ts';
 import { draftSteps, RIGHTS_REPORT, WEB_ONLY, type TestUses } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
 
+const MODERATOR = 'perm-moderator';
+
 let env: Env;
 let dispose: () => Promise<void>;
 let registry: ReturnType<typeof createTestRegistry>;
 let steps: ReturnType<typeof draftSteps>;
 
 beforeAll(async () => {
-  ({ env, dispose } = await startTestBindings());
+  const bindings = await startTestBindings();
+  env = { ...bindings.env, MODERATOR_SUBS: MODERATOR };
+  dispose = bindings.dispose;
   registry = createTestRegistry(env);
   steps = draftSteps(registry);
 }, 60_000);
@@ -302,6 +306,13 @@ describe('who may change the uses, and when', () => {
       json: { releaseId: made.release.id, category: 'rights', details: 'Mine.', ...RIGHTS_REPORT },
     });
     expect(filed.status).toBe(201);
+    const { id } = (await filed.json()) as { id: string };
+    const held = await registry.request(`/v0/admin/reports/${id}/decision`, {
+      method: 'POST',
+      as: MODERATOR,
+      json: { decision: 'hold' },
+    });
+    expect(held.status).toBe(200);
     expect((await save(as, made, ['originalDownload', 'bemuseDistribution'])).status).toBe(409);
     expect((await save(as, made, [])).status).toBe(303);
     expect(JSON.parse((await row(made.release.id))!.rights_json)).toEqual(WEB_ONLY);

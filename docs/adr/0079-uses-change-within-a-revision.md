@@ -35,5 +35,5 @@ The alternatives were:
 - The Registry cannot take back files that people have already downloaded. The page says so beside the setting.
 - A release with converted files stops serving its original sounds when downloads end, except while an add-on plays them.
 - A use can be added only if the Registry still has every file of the release. Otherwise the page asks for an update of the track.
-- A release held by a rights report can end a use, but cannot add one until the report is decided.
+- A release on hold over a report can end a use, but cannot add one until the report is decided.
 - The change is made on the page of the published registration. The public API has no operation for it.

@@ -254,9 +254,9 @@ Start every incident by writing down when it began, what users see and what you 
 
 ### 6.2 A release must come down now
 
-Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The Registry stops serving the release at once, though a client may reuse a response it already has for up to 60 seconds, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
+A report does not stop the release: it stays public until a moderator decides, so read new reports promptly. From the report on the admin page, a moderator holds the release while the review goes on, or takes it down; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The Registry stops serving the release at once, though a client may reuse a response it already has for up to 60 seconds, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
 
-Until the rights report is decided, the release's distribution takes no new revision and nobody publishes the same chart file (spec §10.1), so decide it promptly: a registration that waits for the decision is published within a minute of a dismissal, or once the intake resumes. After a takedown the same files can be registered again, because the review for that is not built; watch for it and take the new release down too.
+While a release is on hold, its distribution takes no new revision and nobody publishes the same chart file (spec §10.1), so do not leave it on hold: dismissing the report lifts the hold, unless the release is also held over another open report. A registration that waits for the decision is published within a minute of a dismissal, or once the intake resumes. After a takedown the same files can be registered again, because the review for that is not built; watch for it and take the new release down too.
 
 The hold covers the reported release alone. Other revisions of the distribution, and other publishers' releases, that already contain the same chart file stay available. List them, and take down those that infringe as well:
 

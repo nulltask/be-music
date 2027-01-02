@@ -134,9 +134,7 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
     const actor = await requireAccount(c);
     const input = await readJSONBody(c.req.raw, reportSchema);
     return runIdempotent(c, actor, 'report.file', input, async () => {
-      const report = await fileReport(c, actor, input);
-      deliverOutbox(c);
-      return { status: 201, body: report };
+      return { status: 201, body: await fileReport(c, actor, input) };
     });
   });
 }

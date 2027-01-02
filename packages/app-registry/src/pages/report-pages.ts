@@ -1,7 +1,6 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { Hono } from 'hono';
-import { deliverOutbox } from '../api/v0-releases.ts';
 import type { Actor, AppContext, AppEnv } from '../context.ts';
 import { REPORT_CATEGORIES } from '../db/schema.ts';
 import { problemText } from '../http/problem-text.ts';
@@ -45,7 +44,6 @@ const TEXT = {
     contact: 'Contact (optional)',
     contactHint: 'An email address or a URL',
     rights: 'About the rights holder (optional)',
-    rightsLead: 'Your report stops this track’s distribution until the operators finish their review.',
     name: 'Name of the rights holder or their agent',
     work: 'The work whose rights are infringed',
     workHint: 'The song, image or other work, and the URL where it was published',
@@ -61,7 +59,6 @@ const TEXT = {
     } satisfies Partial<Record<ReportField, string>>,
     tooLong: (max: number) => `Use at most ${max} characters.`,
     sent: 'We received your report. The operators will review it.',
-    sentRights: 'This track’s distribution stays stopped until they finish.',
     back: 'Back to the track',
     allTracks: 'All tracks',
     notFound: 'Track not found',
@@ -86,7 +83,6 @@ const TEXT = {
     contact: '連絡先（任意）',
     contactHint: 'メールアドレスか URL',
     rights: '権利者の情報（任意）',
-    rightsLead: '通報すると、運営が確認を終えるまで、この楽曲の配信を停止します。',
     name: '権利者または代理人の氏名',
     work: '権利を侵害されている作品',
     workHint: '曲名・画像などと、公開場所の URL',
@@ -102,7 +98,6 @@ const TEXT = {
     } satisfies Partial<Record<ReportField, string>>,
     tooLong: (max: number) => `${max} 文字以内で入力してください。`,
     sent: '通報を受け付けました。運営が内容を確認します。',
-    sentRights: '確認が終わるまで、この楽曲の配信を停止します。',
     back: '楽曲ページに戻る',
     allTracks: '楽曲一覧へ',
     notFound: '楽曲が見つかりません',
@@ -208,9 +203,6 @@ ${typed[field] ?? ''}</textarea>`
       )}
       ${errorOf('category')}
     </fieldset>
-    <p class="hidden items-start gap-2 group-has-[input[value=rights]:checked]/report:flex" data-rights-notice>
-      <span class="mt-0.5">${actionIcon('TriangleAlert')}</span><span>${t.rightsLead}</span>
-    </p>
     ${textField('details', { label: t.details, hint: t.detailsHint(LENGTHS.details), rows: 6 })}
     ${textField('contact', { label: t.contact, hint: t.contactHint })}
     <details class="hidden group-has-[input[value=rights]:checked]/report:block" data-rights ?open=${open}>
@@ -260,17 +252,14 @@ export function reportBody(
   </div>`;
 }
 
-/** The page after a report was filed. A rights report stopped the track, whose page is gone until it is decided. */
-function sentBody(locale: Locale, target: ReportTarget, rights: boolean): TemplateResult {
+/** The page after a report was filed. */
+function sentBody(locale: Locale, target: ReportTarget): TemplateResult {
   const t = TEXT[locale];
-  const href = rights ? null : target.href;
+  const { href } = target;
   return html`<div class="grid max-w-prose gap-4">
     <h1 class="text-2xl font-semibold tracking-tight">${t.heading}</h1>
     <div class="grid gap-1 text-sm" role="status">
-      <p class="flex items-start gap-2">
-        <span class="mt-0.5">${actionIcon('Check')}</span
-        ><span>${t.sent}${rights ? html`<br />${t.sentRights}` : nothing}</span>
-      </p>
+      <p class="flex items-start gap-2"><span class="mt-0.5">${actionIcon('Check')}</span><span>${t.sent}</span></p>
     </div>
     <div>
       <a class="btn" data-variant="outline" href=${href ?? TRACKS_PATH}>${href === null ? t.allTracks : t.back}</a>
@@ -333,7 +322,7 @@ export function mountReportPages(pages: Hono<AppEnv>): void {
       TEXT[frame.locale].heading,
       sent === undefined
         ? reportBody(frame.locale, { releaseId: idParam(c), target, issuer: c.env.AUTH_ISSUER })
-        : sentBody(frame.locale, target, sent === 'rights'),
+        : sentBody(frame.locale, target),
     );
   });
 
@@ -358,7 +347,6 @@ export function mountReportPages(pages: Hono<AppEnv>): void {
       const locale = localeOf(c);
       return refusedPage({ refused, error: problemText(locale, error.code) ?? error.message }, error.status);
     }
-    deliverOutbox(c);
     return seeOther(c, `/report/${releaseId}?sent=${typed.category}`);
   });
 }

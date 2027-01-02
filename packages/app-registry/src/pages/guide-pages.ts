@@ -176,7 +176,7 @@ const TEXT: Record<Locale, GuideText> = {
       },
       {
         title: 'What if someone publishes my track without permission?',
-        text: 'Report it from the track’s page. You need an account to report. When a rights report arrives, distribution stops and the operators review the report.',
+        text: 'Report it from the track’s page. You need an account to report. The operators review the report, and may hold or end the track’s distribution.',
       },
       {
         title: 'What happens to files people already downloaded?',
@@ -328,7 +328,7 @@ const TEXT: Record<Locale, GuideText> = {
       },
       {
         title: '自分の楽曲が無断で公開されていたら？',
-        text: '楽曲のページから通報してください。通報にはアカウントが必要です。権利侵害の通報があると配信が止まり、運営が内容を確認します。',
+        text: '楽曲のページから通報してください。通報にはアカウントが必要です。運営が内容を確認し、必要に応じて配信を保留するか、楽曲を取り下げます。',
       },
       {
         title: 'ダウンロード済みのファイルはどうなりますか？',

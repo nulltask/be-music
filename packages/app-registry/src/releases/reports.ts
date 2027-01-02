@@ -1,10 +1,8 @@
 import * as v from 'valibot';
 import { auditStatement } from '../audit.ts';
 import { trackPath } from '../browse/browse.ts';
-import { outboxRecord } from '../catalogs/events.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { toStatement } from '../d1.ts';
-import { changeStatements } from '../db/change.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import { REPORT_CATEGORIES } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
@@ -117,8 +115,8 @@ export function refusedReportFields(typed: Partial<Record<ReportField, string>>)
 
 /**
  * Files a report about a Release (docs/registry-spec.md section 10): rights infringement, abuse, impersonation, malware
- * or a broken release. A rights report holds the Release until a moderator decides; who
- * holds the right, the work and its basis ({@link RIGHTS_REPORT_FIELDS}) are optional.
+ * or a broken release. The Release stays as it is, whatever the category: only a moderator who read the report holds it or
+ * takes it down. Who holds the right, the work and its basis ({@link RIGHTS_REPORT_FIELDS}) are optional.
  * The reporter's text goes to R2, D1 keeps only the reference; the report is open until a moderator decides it.
  * A private Release can be reported only by those who can see it, so a report never reveals that one exists.
  */
@@ -150,16 +148,6 @@ export async function fileReport(c: AppContext, actor: Actor, input: ReportInput
         detail: { releaseId, category: input.category },
       }),
     ),
-    // A rights report holds the Release until a moderator decides (section 10.1): nothing serves or lists it
-    // meanwhile.
-    ...(input.category === 'rights'
-      ? changeStatements({
-          change: DB.prepare(
-            `update releases set held_at = ?2 where id = ?1 and state = 'published' and held_at is null`,
-          ).bind(releaseId, now),
-          records: [outboxRecord(c, 'release.held', { releaseId, reportId: id })],
-        })
-      : []),
   ]);
   return { id, releaseId, category: input.category, status: 'open' as const };
 }
