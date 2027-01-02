@@ -25,6 +25,7 @@ import { mountChartRoutes } from './v0-charts.ts';
 import { mountRivalRoutes } from './v0-rivals.ts';
 import { mountTableRoutes } from './v0-tables.ts';
 import { mountEventRoutes } from './v0-events.ts';
+import { callerOf, isModeratorAccount } from '../moderation/moderators.ts';
 import { canSeeScore, setScoreHidden } from '../scores/visibility.ts';
 import { dashboardCORS, loadPlayerSummary } from '../summary.ts';
 import {
@@ -298,6 +299,7 @@ function mountScoreSubmissionRoute(
         ),
         413: json('The body is too large.', errorResponse(['body-too-large'])),
         415: json('Not gzip-compressed JSON.', errorResponse(['expected-json', 'unsupported-encoding'])),
+        403: json('A moderator has suspended the player.', errorResponse(['account-suspended'])),
         422: json(
           'The play cannot be stored: an auto play, a malformed replay, a replay without fingerprints, a ' +
             'fingerprint document that does not hash to the replay’s fingerprint, a play document that is no ' +
@@ -409,7 +411,7 @@ function mountScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }): voi
         200: json('The play’s visibility after the change.', scoreVisibilityResponse),
         401: signInRequired,
         403: json(
-          'Someone else played it or a moderator has hidden it.',
+          'Someone else played it, or moderation hides it: a moderator holds it or has suspended the player.',
           errorResponse(['not-your-score', 'score-moderated']),
         ),
         404: notFound('The score'),
@@ -473,7 +475,10 @@ function mountScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }): voi
         404: notFound('The score or its replay'),
       },
     }),
-    async (c) => replayResponse(c, await loadReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'))),
+    async (c) => {
+      const moderator = await isModeratorAccount(c.env, c.get('db'), callerOf(c));
+      return replayResponse(c, await loadReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'), moderator));
+    },
   );
 }
 

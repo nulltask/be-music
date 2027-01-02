@@ -18,6 +18,7 @@ import { afterResponse } from '../http/after-response.ts';
 import { readJSONBody, SUBMISSION_LIMITS } from '../http/body.ts';
 import { isOn } from '../http/query.ts';
 import { confirmByRegistry } from '../scores/chart-files.ts';
+import { callerOf, isModeratorAccount } from '../moderation/moderators.ts';
 import { replayResponse } from './replay-response.ts';
 import {
   courseRankingResponse,
@@ -119,6 +120,7 @@ function mountCourseSubmissionRoute(v0: Hono<AppEnv>, options: { now: () => numb
         ),
         413: json('The body is too large.', errorResponse(['body-too-large'])),
         415: json('Not gzip-compressed JSON.', errorResponse(['expected-json', 'unsupported-encoding'])),
+        403: json('A moderator has suspended the player.', errorResponse(['account-suspended'])),
         422: json('The run cannot be ranked.', errorResponse(COURSE_REJECTIONS)),
         429: json('Too many submissions; retry after `Retry-After` seconds.', errorResponse(['rate-limited'])),
       },
@@ -227,7 +229,13 @@ function mountCourseScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }
         404: notFound('The run or its replay'),
       },
     }),
-    async (c) => replayResponse(c, await loadCourseReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'))),
+    async (c) => {
+      const moderator = await isModeratorAccount(c.env, c.get('db'), callerOf(c));
+      return replayResponse(
+        c,
+        await loadCourseReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'), moderator),
+      );
+    },
   );
 
   v0.patch(
@@ -240,7 +248,10 @@ function mountCourseScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }
       responses: {
         200: json('The run’s visibility after the change.', scoreVisibilityResponse),
         401: signInRequired,
-        403: json('Someone else ran it.', errorResponse(['not-your-score'])),
+        403: json(
+          'Someone else ran it, or moderation hides it: a moderator holds it or has suspended the player.',
+          errorResponse(['not-your-score', 'score-moderated']),
+        ),
         404: notFound('The run'),
       },
     }),
