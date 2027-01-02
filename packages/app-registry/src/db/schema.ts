@@ -1059,3 +1059,21 @@ export const subscriptionRevisions = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.accountSub, table.targetKind, table.targetId] })],
 );
+
+/**
+ * How many of each kind the public lists hold, in one row, as the front page shows them (`src/browse/counts.ts`).
+ * `counted_at` is when they were last counted, or when a count that is still running began.
+ */
+export const registryCounts = sqliteTable(
+  'registry_counts',
+  {
+    id: integer('id').primaryKey(),
+    tracks: integer('tracks').notNull(),
+    packages: integer('packages').notNull(),
+    courses: integer('courses').notNull(),
+    tables: integer('tables').notNull(),
+    artists: integer('artists').notNull(),
+    countedAt: integer('counted_at').notNull(),
+  },
+  (table) => [check('registry_counts_single_row', sql`${table.id} = 1`)],
+);

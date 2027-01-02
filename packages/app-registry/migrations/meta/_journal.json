@@ -232,6 +232,13 @@
       "when": 1798877483717,
       "tag": "0032_query_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1798877752521,
+      "tag": "0033_front_page_counts",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,7 @@ import {
   publisherPath,
   trackPath,
 } from '../browse/browse.ts';
+import { COUNTS_MAX_AGE_MS } from '../browse/counts.ts';
 import { listedChartLinks } from '../browse/chart-links.ts';
 import type { AppContext } from '../context.ts';
 import type { Env } from '../env.ts';
@@ -804,11 +805,20 @@ describe('the front page', () => {
           .exec(page)![1]!
           .replace(/,/g, ''),
       );
+    const countAgain = async () => {
+      registry.state.clock += COUNTS_MAX_AGE_MS;
+      await text('/');
+      await registry.runBackground();
+    };
+    await countAgain();
     const before = await text('/');
     for (const key of ['tracks', 'packages', 'courses', 'tables', 'artists']) {
       expect(before).toContain(`data-count="${key}"`);
     }
     await published('count-cal', 'Counted Kappa');
+    // The page shows the stored counts until they are old, and then has them counted after the response.
+    expect(countOf(await text('/'), 'tracks')).toBe(countOf(before, 'tracks'));
+    await countAgain();
     const after = await text('/');
     expect(countOf(after, 'tracks')).toBe(countOf(before, 'tracks') + 1);
     expect(countOf(after, 'artists')).toBe(countOf(before, 'artists') + 1);

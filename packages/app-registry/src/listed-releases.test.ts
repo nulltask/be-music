@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { registryCounts } from './browse/counts.ts';
+import { countPublicLists } from './browse/counts.ts';
 import type { AppContext } from './context.ts';
 import type { Env } from './env.ts';
 import { chartEntries, chartTracks } from './library/scoreboard-reads.ts';
@@ -60,7 +60,7 @@ describe('a Release of a suspended Publisher', () => {
       'GET /v0/charts/resolve': async () =>
         (await body(`/v0/charts/resolve?sha256=${release.sha256}`)).includes(release.id),
       'GET /tracks': async () => (await body('/tracks?q=Suspension')).includes(release.trackId),
-      'the counts of the front page': async () => (await registryCounts(context)).tracks === 1,
+      'the counts of the front page': async () => (await countPublicLists(env.DB)).tracks === 1,
       'the Releases a table links': async () => (await listedReleases(context, [release.id])).has(release.id),
       'the charts a table takes from a Release': () =>
         releaseEntries(context, release.id, '1').then(

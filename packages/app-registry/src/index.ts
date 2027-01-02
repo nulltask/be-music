@@ -4,6 +4,7 @@ import { abortExpiredUploads, discardStaleStaging } from './drafts/expiry.ts';
 import type { Env } from './env.ts';
 import { describeNotification } from './notifications/describe.ts';
 import { processOutbox } from './catalogs/outbox.ts';
+import { refreshRegistryCounts } from './browse/counts.ts';
 import { refreshStatistics } from './db/statistics.ts';
 import { collectGarbage } from './gc/collect.ts';
 import { purgeExpiredIdempotencyKeys } from './http/idempotency.ts';
@@ -27,7 +28,7 @@ export default {
    * The Cron Trigger (`cloudflare.config.ts`): jobs that are queued or whose run stopped mid-job, and outbox events
    * not delivered yet. Hourly cleanup collects garbage and removes expired uploads, unused staging files and expired idempotency keys, and the Scoreboard is asked which work
    * the tracks asked about longest ago belong to (ADR 0055). Notifications are pushed every minute and kept 90 days.
-   * The query planner's statistics follow the tables as they grow.
+   * The query planner's statistics follow the tables as they grow, and the front page's counts stay under an hour old unread.
    */
   async scheduled(controller, env, context) {
     context.waitUntil(
@@ -52,6 +53,7 @@ export default {
       context.waitUntil(sweepTrackChartsets(env, Date.now()));
       context.waitUntil(pruneNotifications(env.DB, Date.now()));
       context.waitUntil(refreshStatistics(env.DB));
+      context.waitUntil(refreshRegistryCounts(env.DB, Date.now()));
     }
   },
 } satisfies ExportedHandler<Env>;

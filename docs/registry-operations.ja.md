@@ -139,6 +139,7 @@ flowchart LR
 | 終わっていないアップロード           | 開始から 24 時間で中止                                          | `abortExpiredUploads`（毎時）                                                    |
 | ステージングのファイル               | 公開か取り下げの後か、作者が 7 日放置すると削除（仕様 §9.3）    | `discardStaleStaging`（毎時）                                                    |
 | 冪等キー                             | リクエストから 24 時間で削除                                    | `purgeExpiredIdempotencyKeys`（毎時）                                            |
+| トップページの登録数                 | 5 分より古ければ、表示した後に数え直し                          | `src/browse/counts.ts` の `COUNTS_MAX_AGE_MS`（毎時にも実行）                    |
 | クエリプランナーの統計情報           | 表の行数が約 10 倍に増えたら取り直し                            | `refreshStatistics`（毎時）                                                      |
 | 変換 Container                       | 16 インスタンス。動画、SoundFont、プレビュー用は 2 インスタンス | `src/convert/converter.ts` の `CONVERTER_INSTANCES`、`VIDEO_CONVERTER_INSTANCES` |
 
