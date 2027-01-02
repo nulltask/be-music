@@ -22,7 +22,7 @@ test('Discover filters by configured level and lists event and year folders with
 }) => {
   const registry = await mockRegistry(page, { eventAndYear: true });
   await player.open({ 'be-music.lang': 'en' });
-  await player.waitFor((state) => state.cursor?.bar?.title === 'Packages', 'public offers');
+  await player.waitFor((state) => state.cursor?.bar?.title === 'New', 'public offers');
   await page.locator('[data-service-header="settings"]').click();
   const dialog = page.locator('#options-modal');
   await dialog.getByRole('tab', { name: 'Library', exact: true }).click();
@@ -40,6 +40,7 @@ test('Discover filters by configured level and lists event and year folders with
   expect((await open('By title', 'M')).cursor?.bar?.kind).toBe('chart');
   expect((await open('Daily picks')).cursor?.bar?.title).toBe(SECOND.title);
   expect((await open('By creator')).cursor?.bar?.kind).toBe('folder');
+  expect((await open('By year made', '2008')).cursor?.bar?.title).toBe(FIRST.title);
   await open('Events', PACKAGE_NAME);
   await player.waitFor((state) => state.cursor?.bar?.title === FIRST.title, 'event package');
   expect(registry.fileReads()).toBe(0);
