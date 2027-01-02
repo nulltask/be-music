@@ -382,6 +382,7 @@ flowchart LR
 - **What moves with a track:** the sender's Distributions of it with every revision, their charts and their registrations. The add-ons of others stay theirs. From then on only the recipient edits, updates and takes it down. The Release Manifests already published are immutable and keep naming the Publisher they were published under.
 - **URLs:** every ID stays. A track's page under a former Publisher redirects to its page under the current one, however often it moved. A Package's page, manifests, catalogs of the track and play links have no Publisher in their URLs and do not change.
 - **Packages:** the sender's Packages go on listing the public Releases that moved, and a Package that moved goes on listing the sender's public Releases: the transfer adds a permission for that Package (§3.4), which the Release's owner can revoke. An unlisted Release is listed only in its own Publisher's Packages, so it leaves the Package unless both move.
+- **Getting there:** **Manage tracks** and **Manage packages** link `/studio/transfers` under their headings. While an offer to or from the Account is open, the link says how many wait for its answer and how many for the recipient's, and Studio's overview shows it, too.
 - Offering and answering have pages only; the v0 API has no endpoint for them.
 
 ## 4. BMS Release Manifest Specification v0.0.0

@@ -15,6 +15,7 @@ import { myPackageRow } from './package-pages.ts';
 import { myTableRow } from './table-pages.ts';
 import { AUTHOR_LINKS, type StudioLinks } from './studio-row.ts';
 import { pageText } from './text.ts';
+import type { TransferCounts } from '../transfers/transfers.ts';
 import { transfersLink } from './transfer-pages.ts';
 
 type Kind = (typeof CREATE_ITEMS)[number][0];
@@ -92,8 +93,8 @@ export interface StudioInput {
   tables: TableView[];
   /** Set where a moderator reads another's Studio: its rows lead to read-only pages, and nothing offers to create. */
   moderated?: StudioLinks;
-  /** How many transfers wait for the Account's answer, whichever of its Publishers they are to. */
-  incomingTransfers?: number;
+  /** The Account's open transfers, whichever of its Publishers they are to or from. */
+  transfers?: TransferCounts;
 }
 
 const itemOf = (kind: Kind) => CREATE_ITEMS.find(([name]) => name === kind)!;
@@ -201,7 +202,7 @@ function attentionSection(
  */
 export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
   const t = TEXT[locale];
-  const { tracks, packages, issuer } = input;
+  const { tracks, packages, issuer, transfers } = input;
   const links = input.moderated ?? AUTHOR_LINKS;
   const courses = input.showCoursesAndTables ? input.courses : [];
   const tables = input.showCoursesAndTables ? input.tables : [];
@@ -216,7 +217,7 @@ export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
       ? html`<div class="grid gap-2" data-studio>
           <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).nav.studio}</h1>
           <p class="text-muted-foreground text-sm">${t.lead}</p>
-          ${input.incomingTransfers ? transfersLink(locale, input.incomingTransfers) : nothing}
+          ${transfers === undefined || transfers.incoming + transfers.outgoing === 0 ? nothing : transfersLink(locale, transfers)}
         </div>`
       : nothing
   }

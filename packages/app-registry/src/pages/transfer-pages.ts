@@ -6,6 +6,7 @@ import {
   type TransferBlocker,
   type TransferCandidate,
   type TransferDecision,
+  type TransferCounts,
   type TransferView,
 } from '../transfers/transfers.ts';
 import { actionIcon } from './action-icon.ts';
@@ -38,12 +39,12 @@ export function transferLink(locale: Locale, work: { release: string } | { packa
     >`;
 }
 
-/** The link to the offers, with how many wait for the Account's answer. */
-export function transfersLink(locale: Locale, incoming: number): TemplateResult {
+/** The link to the offers, with how many are open. */
+export function transfersLink(locale: Locale, counts: TransferCounts): TemplateResult {
   const t = transferText(locale);
   return html`<p class="text-sm">
     <a class="underline underline-offset-4" href=${TRANSFERS_PATH} data-transfers-link
-      >${incoming > 0 ? t.waiting(incoming) : t.view}</a
+      >${counts.incoming + counts.outgoing > 0 ? t.waiting(counts) : t.view}</a
     >
   </p>`;
 }

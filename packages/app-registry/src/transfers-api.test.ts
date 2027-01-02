@@ -151,6 +151,12 @@ const listed = async (kind: string, id: string) => {
     : response.status;
 };
 
+/** What a page's link to the transfers says. */
+const transfersLinkOn = async (path: string, as: string) => {
+  const body = await (await registry.request(`${path}?lang=en`, { as })).text();
+  return /href="\/studio\/transfers"[^>]*>([^<]*)</.exec(body)?.[1]?.trim();
+};
+
 const told = async (sub: string) =>
   (await listNotifications(env.DB, sub)).notifications
     .filter(({ kind }) => kind === 'transfer')
@@ -293,13 +299,22 @@ describe('answers', () => {
     expect(works).toHaveLength(4);
     expect(await offer('bulk-ann', 'bulk-ben', works)).toMatchObject({ done: 4, failed: 0 });
     expect(await told('bulk-ben')).toMatchObject([{ title: 'BULK-ANN wants to transfer 4 items to you' }]);
-    const studio = await (await registry.request('/studio?lang=en', { as: 'bulk-ben' })).text();
-    expect(studio).toContain('4 transfers are waiting for your answer');
+    for (const path of ['/studio', '/studio/tracks', '/studio/packages']) {
+      expect(await transfersLinkOn(path, 'bulk-ben')).toBe('4 transfers waiting for your answer');
+      expect(await transfersLinkOn(path, 'bulk-ann')).toBe('4 transfers waiting for the recipient');
+    }
 
     await env.DB.prepare('update releases set held_at = 1 where id = ?').bind(tracks[2]!.id).run();
     const ids = await offersOf(...tracks.map(({ trackId }) => trackId), pkg);
     expect(await decide('bulk-ben', 'accept', ids)).toMatchObject({ done: 3, failed: 1 });
     expect(await offersOf(...tracks.map(({ trackId }) => trackId), pkg)).toEqual([ids[2]]);
+  });
+
+  test('are linked from both lists without an open offer, and from the overview only with one', async () => {
+    await registry.artistOf('link-ann');
+    expect(await transfersLinkOn('/studio/tracks', 'link-ann')).toBe('View transfers');
+    expect(await transfersLinkOn('/studio/packages', 'link-ann')).toBe('View transfers');
+    expect(await transfersLinkOn('/studio', 'link-ann')).toBeUndefined();
   });
 
   test('come only from those who may publish for the recipient, and a cancellation from the sender', async () => {

@@ -297,8 +297,19 @@ async function countPending(c: AppContext, actor: Actor, mine: string): Promise<
     .first<number>('total'))!;
 }
 
-/** How many offers wait for the actor's answer. */
-export const incomingTransferCount = (c: AppContext, actor: Actor) => countPending(c, actor, 'x.to_publisher_id');
+/** How many offers wait for the actor's answer, and how many of the actor's own wait for their recipient's. */
+export interface TransferCounts {
+  incoming: number;
+  outgoing: number;
+}
+
+export async function transferCounts(c: AppContext, actor: Actor): Promise<TransferCounts> {
+  const [incoming, outgoing] = await Promise.all([
+    countPending(c, actor, 'x.to_publisher_id'),
+    countPending(c, actor, 'x.from_publisher_id'),
+  ]);
+  return { incoming, outgoing };
+}
 
 export type TransferDecision = 'accept' | 'decline' | 'cancel';
 
