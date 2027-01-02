@@ -3,7 +3,7 @@ import { html, nothing, render, type TemplateResult } from 'lit';
 import loadAcknowledgements, { type Acknowledgement } from 'virtual:acknowledgements';
 import { bindPlayerHeader } from './player-header.ts';
 import { onPlayerLangChange, playerLang, playerText, setPlayerLang, type PlayerLang } from './player-copy.ts';
-import { startPlayerLanguage, storePlayerLanguage } from './player-language.ts';
+import { applyPlayerLanguage, startPlayerLanguage } from './player-language.ts';
 import { HelpKeyboard, type HelpKeyboardSource } from './ui/keyboard/help-keyboard.ts';
 import { releaseFocusOnClose } from './ui/dialog-focus.ts';
 
@@ -112,29 +112,14 @@ export function wireHelpModal(): void {
 
 function wireUsageLanguageSwitch(): void {
   const toggles = Array.from(document.querySelectorAll<HTMLButtonElement>('.help-lang-toggle'));
-  const blocks = Array.from(document.querySelectorAll<HTMLElement>('.help-lang'));
-  const initial = startPlayerLanguage();
-  if (toggles.length === 0 || blocks.length === 0) {
-    setPlayerLang(initial);
-    syncPublicBetaNotice(initial);
-    return;
-  }
-  activate(initial);
+  onPlayerLangChange(() => activate(playerLang()));
+  setPlayerLang(startPlayerLanguage());
   for (const toggle of toggles) {
     toggle.addEventListener('click', () => {
       const next = toggle.dataset.lang;
       if (next === 'ja' || next === 'en') applyPlayerLanguage(next);
     });
   }
-}
-
-/**
- * Switches Help, the Public Beta line and the shell copy to the language the viewer picked, and keeps it for the next
- * visit. The header's language menu uses this too.
- */
-export function applyPlayerLanguage(lang: PlayerLang): void {
-  storePlayerLanguage(lang);
-  activate(lang);
 }
 
 function activate(lang: PlayerLang): void {
@@ -151,7 +136,6 @@ function activate(lang: PlayerLang): void {
     block.toggleAttribute('hidden', !matches);
   }
   syncPublicBetaNotice(lang);
-  setPlayerLang(lang);
 }
 
 function syncPublicBetaNotice(lang: PlayerLang): void {

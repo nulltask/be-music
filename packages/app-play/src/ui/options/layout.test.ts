@@ -217,6 +217,18 @@ describe('parseOptionsLayout', () => {
 });
 
 describe('assembleOptionsLayout', () => {
+  test('keeps shared settings in separate reset sections outside the skin and source tabs', () => {
+    const { folders, slots } = assembleOptionsLayout(OPTIONS_LAYOUT, new FakeContainer());
+    for (const [option, section] of [
+      ['skinFamilyOverride', 'skin'],
+      ['renderResolution', 'screenRendering'],
+      ['musicURL', 'zipImport'],
+      ['autoSaveReplay', 'replaySaving'],
+    ] as const) {
+      expect(slots.get(option)?.container).toBe(folders.get(section));
+    }
+  });
+
   test('makes the tabs, pages and folders in order, leaving off what the layout hides', () => {
     const root = new FakeContainer();
     const assembled = assembleOptionsLayout(parseOptionsLayout(SMALL_LAYOUT), root);
@@ -396,7 +408,12 @@ describe('options-layout.json', () => {
   test('hides options only in Play options and View, none of them with a runtime default', () => {
     const hidden = optionLayoutItems(OPTIONS_LAYOUT).filter((item) => item.hidden && 'option' in item);
     expect(hidden).toHaveLength(90);
-    const playAndView = new Set(optionLayoutItems({ ...OPTIONS_LAYOUT, pages: OPTIONS_LAYOUT.pages.slice(0, 2) }));
+    const playAndView = new Set(
+      optionLayoutItems({
+        ...OPTIONS_LAYOUT,
+        pages: OPTIONS_LAYOUT.pages.filter(({ title }) => title === 'Play' || title === 'View'),
+      }),
+    );
     for (const item of hidden) {
       expect(playAndView.has(item)).toBe(true);
       // `OptionLayout.refreshHidden` compares a hidden option with its default, so it has to be a plain value.

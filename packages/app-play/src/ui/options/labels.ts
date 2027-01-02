@@ -9,6 +9,7 @@ import { ACTION_LABELS_JA, actionKeyConfigLabel } from './action-labels.ts';
 /** Japanese for each English label, title and tab of the Options dialog. */
 export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   // Tabs
+  Language: '言語',
   Play: 'プレイ',
   View: '表示',
   Keys: 'キー',
@@ -25,6 +26,12 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Replay / ghost': 'リプレイとゴースト',
   'Cover & LIFT': 'カバーと LIFT',
   Effects: '演出',
+  'Customize by skin system': '種類別のスキン設定',
+  'Screen rendering': '画面表示',
+  'Chart sources': '選曲元',
+  'Load ZIP files from URLs': 'URL から ZIP を読み込む',
+  'Replay saving': 'リプレイの保存',
+  'Device storage': '端末のデータ',
   'Skin & display': 'スキンと表示',
   'BGA camera': 'BGA カメラ',
   Select: '選曲',

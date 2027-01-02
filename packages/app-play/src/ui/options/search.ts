@@ -124,7 +124,7 @@ export class OptionSearch {
     this.update();
   }
 
-  private update(): void {
+  public update(): void {
     const query = this.field.value;
     const searching = query.trim() !== '';
     this.found = searching ? searchOptions(this.entries(), query) : [];

@@ -199,6 +199,7 @@ export class DropTarget {
       <section aria-labelledby="load-folders-heading">
         <h3 id="load-folders-heading">${localized('savedFolders')}</h3>
         <p>${localized('savedFoldersHint')}</p>
+        ${this.savedFolders.length === 0 ? html`<p class="source-list-empty">${localized('noSources')}</p>` : null}
         <ul class="remembered-folder-list">
           ${this.savedFolders.map(
             (folder) => html`

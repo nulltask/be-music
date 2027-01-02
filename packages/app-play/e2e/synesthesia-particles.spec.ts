@@ -2,7 +2,7 @@ import { expect, test } from './support.ts';
 
 test('Synesthesia keeps the judgment particle setting after a reload', async ({ player }) => {
   await player.open({ 'be-music.built-in-skin': 'synesthesia' });
-  const folder = ['Skin & display', 'Skin settings'];
+  const folder = ['Skin & display', 'Customize by skin system', 'Skin settings'];
   await player.setOption(folder, 'Judgment particles', 'マシ');
   await player.setOption(folder, 'Judgment particles', 'マシマシ');
   const readDensity = () =>
