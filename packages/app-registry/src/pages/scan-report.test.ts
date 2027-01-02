@@ -64,3 +64,22 @@ test('lists the charts by key mode and level, whatever order their files are in'
   expect(places.every((place) => place >= 0)).toBe(true);
   expect(places).toEqual([...places].sort((a, b) => a - b));
 });
+
+test('shows all three chart identifiers in technical information', () => {
+  const chart = {
+    path: 'song.bms',
+    title: 'Song',
+    mode: '7',
+    bpm: 150,
+    md5: 'a'.repeat(32),
+    sha256: 'b'.repeat(64),
+    chartFingerprint: `bmfp0:${'c'.repeat(64)}`,
+  };
+  const page = renderHTML(
+    reportBody('en', { ...report, charts: [chart] } as unknown as ScanReport, origin, undefined, false),
+  ).replaceAll(/<!--.*?-->/gs, '');
+  const details = page.match(/<summary[^>]*>Technical information<\/summary>(.*?)<\/details>/s)?.[1];
+  expect(details).toContain(`MD5 ${chart.md5}</code>`);
+  expect(details).toContain(`SHA-256 ${chart.sha256}</code>`);
+  expect(details).toContain(`Fingerprint ${chart.chartFingerprint}</code>`);
+});

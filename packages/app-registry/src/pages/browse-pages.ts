@@ -1,3 +1,4 @@
+import { chartIdentifiers } from './chart-identifiers.ts';
 import { actionIcon } from './action-icon.ts';
 import { publisherLabel, artistAvatar, teamAvatar } from './publisher-label.ts';
 import { compactList, compactRow } from './compact-list.ts';
@@ -1444,7 +1445,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                   <details class="min-w-0">
                     <summary class="cursor-pointer">${t.file}</summary>
                     <div><code class="break-all">${chart.sourcePath}</code></div>
-                    <div><code class="break-all">${t.md5} ${chart.md5}</code></div>
+                    ${chartIdentifiers(chart)}
                   </details>
                   ${rankingLink(t, input, chart, title)}
                 </div>
