@@ -1,7 +1,15 @@
 import type { Locale } from '@be-music/service-web-theme';
 
 /** What a moderator just did, which the page says once (`?notice=`). */
-export const ADMIN_NOTICES = ['taken-down', 'dismissed', 'already-decided', 'paused', 'resumed'] as const;
+export const ADMIN_NOTICES = [
+  'taken-down',
+  'dismissed',
+  'already-decided',
+  'paused',
+  'resumed',
+  'quota-saved',
+  'quota-reset',
+] as const;
 export type AdminNotice = (typeof ADMIN_NOTICES)[number];
 
 const en = {
@@ -12,6 +20,8 @@ const en = {
     'already-decided': 'This report was already decided. Nothing was changed.',
     paused: 'Uploads are paused.',
     resumed: 'Uploads are open again.',
+    'quota-saved': 'The registration limit was saved.',
+    'quota-reset': 'The user is back to the standard registration limit.',
   } satisfies Record<AdminNotice, string>,
   reports: 'Reports',
   open: (count: number) => `${count} open`,
@@ -82,6 +92,35 @@ const en = {
       busy: 'Resuming…',
     },
   },
+  quota: {
+    heading: 'Registration limits',
+    lead: (standard: string) =>
+      `Each user can start ${standard} registrations in 24 hours. You can give a user another limit. Updates and deleted registrations count too.`,
+    none: 'No user has a limit of their own.',
+    add: 'Set a user’s limit…',
+    title: 'Set a registration limit',
+    user: 'User',
+    userPlaceholder: 'Search by name or @username',
+    noUser: 'No matching users.',
+    change: 'Change…',
+    changeOf: (name: string) => `Change the registration limit of ${name}`,
+    limit: 'Limit in 24 hours',
+    modes: {
+      limit: 'Set a number',
+      unlimited: 'No limit',
+      default: (standard: string) => `Standard (${standard})`,
+    },
+    count: 'Registrations in 24 hours',
+    perDay: (limit: string) => `${limit} in 24 hours`,
+    unlimited: 'No limit',
+    started: (count: string) => `${count} started in the last 24 hours`,
+    errors: {
+      unknown: 'No user has this username. Choose one from the suggestions.',
+      limit: (max: string) => `Enter a whole number from 1 to ${max}.`,
+    },
+    submit: 'Save',
+    busy: 'Saving…',
+  },
 };
 
 export type AdminText = typeof en;
@@ -94,6 +133,8 @@ const ja: AdminText = {
     'already-decided': 'この通報はすでに対応済みです。変更は行っていません。',
     paused: 'アップロードの受け付けを停止しました。',
     resumed: 'アップロードの受け付けを再開しました。',
+    'quota-saved': '登録上限を保存しました。',
+    'quota-reset': '登録上限を標準に戻しました。',
   },
   reports: '通報',
   open: (count) => `未対応 ${count} 件`,
@@ -163,6 +204,35 @@ const ja: AdminText = {
       submit: '再開する',
       busy: '再開しています…',
     },
+  },
+  quota: {
+    heading: '登録件数の上限',
+    lead: (standard) =>
+      `1 人が 24 時間に始められる登録は、標準で ${standard} 件です。ユーザーごとに変更できます。楽曲の更新や、削除した登録も数に入ります。`,
+    none: '個別に上限を設定したユーザーはいません。',
+    add: 'ユーザーの上限を設定する…',
+    title: '登録件数の上限を設定',
+    user: 'ユーザー',
+    userPlaceholder: '名前か @ユーザー名で検索',
+    noUser: '該当するユーザーがいません。',
+    change: '変更する…',
+    changeOf: (name) => `${name} の登録上限を変更する`,
+    limit: '24 時間の上限',
+    modes: {
+      limit: '件数を指定',
+      unlimited: '無制限',
+      default: (standard) => `標準（${standard} 件）`,
+    },
+    count: '24 時間に登録できる件数',
+    perDay: (limit) => `24 時間に ${limit} 件`,
+    unlimited: '無制限',
+    started: (count) => `直近 24 時間の登録 ${count} 件`,
+    errors: {
+      unknown: 'このユーザー名のユーザーは見つかりません。候補から選んでください。',
+      limit: (max) => `1 から ${max} までの整数を入力してください。`,
+    },
+    submit: '保存する',
+    busy: '保存しています…',
   },
 };
 

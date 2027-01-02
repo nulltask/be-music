@@ -2,7 +2,8 @@ import { recomputeFingerprints, recomputeSchema } from '../charts/recompute.ts';
 import { migrateStorage, migrationSchema } from '../gc/migrate.ts';
 import { reportBlobGC } from '../gc/report.ts';
 import type { Hono } from 'hono';
-import type { AppEnv } from '../context.ts';
+import type { AppContext, AppEnv } from '../context.ts';
+import { DRAFT_QUOTA, draftQuotaSchema, listDraftQuotas, resetDraftQuota, setDraftQuota } from '../drafts/quotas.ts';
 import { readJSONBody } from '../http/body.ts';
 import {
   decideReport,
@@ -59,6 +60,27 @@ export function mountAdminRoutes(v0: Hono<AppEnv>): void {
   v0.put('/admin/intake', async (c) => {
     const actor = await requireModerator(c);
     return privateJSON(c, await setIntake(c, actor, await readJSONBody(c.req.raw, intakeSchema)));
+  });
+
+  // The daily draft limits of Accounts that have one of their own (docs/registry-operations.md section 5.4).
+  const draftQuotas = async (c: AppContext) =>
+    privateJSON(c, { defaultLimit: DRAFT_QUOTA, items: await listDraftQuotas(c) });
+
+  v0.get('/admin/draft-quotas', async (c) => {
+    await requireModerator(c);
+    return draftQuotas(c);
+  });
+
+  v0.put('/admin/draft-quotas/:accountSub', async (c) => {
+    const actor = await requireModerator(c);
+    await setDraftQuota(c, actor, c.req.param('accountSub'), await readJSONBody(c.req.raw, draftQuotaSchema));
+    return draftQuotas(c);
+  });
+
+  v0.delete('/admin/draft-quotas/:accountSub', async (c) => {
+    const actor = await requireModerator(c);
+    await resetDraftQuota(c, actor, c.req.param('accountSub'));
+    return draftQuotas(c);
   });
 
   v0.post('/admin/releases/:id/takedown', async (c) => {
