@@ -221,7 +221,7 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
 export const draftETag = (generation: number) => `"${generation}"`;
 
 /** How many drafts one Account may start in {@link DRAFT_QUOTA_WINDOW_MS} (docs/registry-operations.md section 5). */
-export const DRAFT_QUOTA = 100;
+export const DRAFT_QUOTA = 500;
 export const DRAFT_QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**

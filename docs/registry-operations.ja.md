@@ -132,7 +132,7 @@ flowchart LR
 | 報告                                 | Account またはアドレスごとに毎分 5                              | `REPORT_LIMITER`                                                                 |
 | 検索と譜面の解決                     | Account またはアドレスごとに毎分 120                            | `SEARCH_LIMITER`                                                                 |
 | 新しいドラフト                       | Account ごとに毎分 30                                           | `DRAFT_LIMITER`                                                                  |
-| 新しいドラフト                       | Account ごとに 1 日 100                                         | `src/drafts/drafts.ts` の `DRAFT_QUOTA`                                          |
+| 新しいドラフト                       | Account ごとに 1 日 500                                         | `src/drafts/drafts.ts` の `DRAFT_QUOTA`                                          |
 | ジョブの再試行                       | Account ごとに毎分 10                                           | `RETRY_LIMITER`                                                                  |
 | 同時に進める準備                     | 全体で 4、Publisher ごとに 2（再試行を含む）                    | `cloudflare.config.ts` の `PREPARES_IN_TOTAL`、`PREPARES_PER_PUBLISHER`          |
 | ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                       | `UPLOAD_LIMITS`、`src/scan/analyze.ts`                                           |

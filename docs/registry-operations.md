@@ -132,7 +132,7 @@ Production opened with its intake paused. Resume it only once the terms and the 
 | Reports                           | 5 a minute per Account or address                                                  | `REPORT_LIMITER`                                                                 |
 | Searches and chart resolution     | 120 a minute per Account or address                                                | `SEARCH_LIMITER`                                                                 |
 | New drafts                        | 30 a minute per Account                                                            | `DRAFT_LIMITER`                                                                  |
-| New drafts                        | 100 a day per Account                                                              | `DRAFT_QUOTA` in `src/drafts/drafts.ts`                                          |
+| New drafts                        | 500 a day per Account                                                              | `DRAFT_QUOTA` in `src/drafts/drafts.ts`                                          |
 | Job retries                       | 10 a minute per Account                                                            | `RETRY_LIMITER`                                                                  |
 | Preparations at a time            | 4 in all and 2 per Publisher, retries included                                     | `PREPARES_IN_TOTAL`, `PREPARES_PER_PUBLISHER` in `cloudflare.config.ts`          |
 | Files, sizes and charts per draft | spec §9.3                                                                          | `UPLOAD_LIMITS`, `src/scan/analyze.ts`                                           |
