@@ -1,3 +1,4 @@
+import { loadedOnDraw } from '@be-music/service-link-preview';
 import { deliverPushes, pruneNotifications } from '@be-music/service-notifications';
 import { createApp } from './app.ts';
 import { bmsSearchLookup, refreshStaleChartsets } from './chartsets/refresh.ts';
@@ -15,9 +16,7 @@ export type { AppType } from './app.ts';
 export { ScoreboardCharts } from './charts-entrypoint.ts';
 
 const app = createApp({
-  // The typefaces and the renderer are large, so only a request for a picture loads them.
-  drawLinkCard: async (card, pictures) =>
-    (await import('@be-music/service-link-preview/worker')).drawLinkCard(card, pictures),
+  drawLinkCard: loadedOnDraw(() => import('@be-music/service-link-preview/worker')),
 });
 
 /** Reads one stale difficulty table: the fixed list's, or the Registry's, which drops the tables it took down. */

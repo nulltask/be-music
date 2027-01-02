@@ -6,6 +6,15 @@ import type { LinkCardPictures } from './pictures.ts';
 export type DrawLinkCard = (card: LinkCard, pictures?: LinkCardPictures) => Promise<Uint8Array>;
 
 /**
+ * Draws with the renderer `load` imports, which brings the typefaces and resvg with it: only a request for a card pays
+ * for them.
+ */
+export const loadedOnDraw =
+  (load: () => Promise<{ drawLinkCard: DrawLinkCard }>): DrawLinkCard =>
+  async (card, pictures) =>
+    (await load()).drawLinkCard(card, pictures);
+
+/**
  * Previews ask again every time, so a page that is taken down, renamed or hidden loses its picture at once; the caller
  * reads the page's data before it answers.
  */

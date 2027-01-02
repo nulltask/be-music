@@ -38,7 +38,7 @@ export interface CardArt {
 }
 
 /** Changes with the drawing, so caches drop the pictures of the earlier one. Raise it with every visible change. */
-const LINK_CARD_REVISION = 1;
+const LINK_CARD_REVISION = 2;
 
 /** A short version for a card's URL: link previews fetch the picture again once what it says changes. */
 export const linkCardVersion = (card: LinkCard): string =>

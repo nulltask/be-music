@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vite-plus/test';
 import type { LinkCard } from './card.ts';
-import { linkCardResponse, type DrawLinkCard } from './response.ts';
+import { linkCardResponse, loadedOnDraw, type DrawLinkCard } from './response.ts';
 
 const CARD: LinkCard = { service: 'Registry', kind: 'Track', title: 'Air' };
 const origin = 'https://registry.example';
@@ -49,4 +49,14 @@ test('a card is answered without a cache and when the cache fails', async () => 
   expect((await linkCardResponse(CARD, draw, { origin, cache })).status).toBe(200);
   expect(warn).toHaveBeenCalledOnce();
   warn.mockRestore();
+});
+
+test('the renderer is loaded for a card alone, and is given its pictures', async () => {
+  const drawLinkCard = vi.fn<DrawLinkCard>(async () => Uint8Array.of(1));
+  const load = vi.fn(async () => ({ drawLinkCard }));
+  const draw = loadedOnDraw(load);
+  expect(load).not.toHaveBeenCalled();
+  const pictures = { avatar: Uint8Array.of(1), avatarShape: 'circle' as const };
+  await linkCardResponse(CARD, draw, { origin, pictures });
+  expect(drawLinkCard).toHaveBeenCalledWith(CARD, pictures);
 });

@@ -1,3 +1,4 @@
+import { loadedOnDraw } from '@be-music/service-link-preview';
 import { deliverPushes, pruneNotifications } from '@be-music/service-notifications';
 import { createApp } from './app.ts';
 import { abortExpiredUploads, discardStaleStaging } from './drafts/expiry.ts';
@@ -21,8 +22,7 @@ export { BlobRelayObject } from './storage/relay-object.ts';
 export { RegistryLibrary } from './library/entrypoint.ts';
 
 const app = createApp({
-  // The module brings the typefaces and the renderer, which only a request for a picture needs.
-  drawLinkCard: async (card) => (await import('@be-music/service-link-preview/worker')).drawLinkCard(card),
+  drawLinkCard: loadedOnDraw(() => import('@be-music/service-link-preview/worker')),
 });
 
 export default {
