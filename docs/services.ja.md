@@ -79,7 +79,7 @@ flowchart LR
   `https://preview.be-music.app/api/auth/callback/google` です。
 - **公開範囲**: プレビューのホストは Cloudflare Access で保護します（2.1 節）。検索エンジンも Access の内側には入れません。
   一部を公開したままにする Player と Registry は、配信ホストを含むプレビューのすべての応答に `X-Robots-Tag: noindex`
-  を付けます。
+  を付けます。例外は、Worker を通らない Player の Web フォント（6 節）だけです。
 - **証明書**: `play.preview.be-music.app` のように `be-music.app` の 2 階層下のホストは、ゾーンのユニバーサル証明書
   （`*.be-music.app`）の対象外です。Worker のカスタムドメインはホスト名ごとに証明書を発行するので、最初のプレビューの
   ホストで確認します。
@@ -279,7 +279,7 @@ Be-Music の分だけです。`workers.dev` のサブドメインは `be-music.w
 
 `workers.dev` のホストには共通の親ドメインがないので、各サービスは自分のホスト名から推測せず、バインディングで渡された URL で互いにリンクします。Dashboard と Accounts は `PLAY_ORIGIN`、`SCOREBOARD_ORIGIN`、`OIDC_CLIENTS` を、Scoreboard は `AUTH_ISSUER`、`PLAY_ORIGIN`、`REGISTRY_ORIGIN` を、Registry は Scoreboard へのリンクに `SCOREBOARD_ORIGIN` を使います（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。Player は 1 つのビルドをすべてのデプロイで配るので、`play` Worker が配信する各ページに `<meta name="be-music-service-origins">` 要素として URL を書き込みます（`packages/worker-play/src/service-origins.ts`）。プレビューのタイトルは、どのホストでも `PLAY_ENVIRONMENT` で付きます。ローカルの開発サーバーのページなど、この要素がないページは自分のホストから兄弟サービスを推測し、わからなければ `be-music.app` を使います。
 
-Player は Service Worker を持つインストール可能な Web アプリです（[player-browser.ja.md](./player-browser.ja.md#プレイヤーのインストール)）。`play` Worker は Static Assets の既定にかかわらず、Service Worker（`/sw.js`）を `Cache-Control: no-cache` で、Web アプリマニフェスト（`/manifest.webmanifest`）を `application/manifest+json` で配信します（`packages/worker-play/src/pwa-assets.ts`）。ビルドにないパスは、ページを指すものならプレイヤーのページを、ファイルを指すものなら 404 を返します（`packages/worker-play/src/static-files.ts`）。そのため、ブラウザーや Service Worker が、以前のデプロイのスクリプトとして HTML を保存することはありません。Service Worker は Worker 自身のルート（`/api/*`、`/__url-load-proxy`）を一切キャッシュしないので、サインイン、プレイヤー設定、Scoreboard API は常に Worker に届きます。R2 の ffmpeg core は、transcode が一度読み込んだあとは Service Worker が保持します。R2 の既定の SoundFont も、`.bmd` 譜面が一度読み込んだあとは同じく保持します。
+Player は Service Worker を持つインストール可能な Web アプリです（[player-browser.ja.md](./player-browser.ja.md#プレイヤーのインストール)）。`play` Worker は Static Assets の既定にかかわらず、Service Worker（`/sw.js`）を `Cache-Control: no-cache` で、Web アプリマニフェスト（`/manifest.webmanifest`）を `application/manifest+json` で配信します（`packages/worker-play/src/pwa-assets.ts`）。ビルドにないパスは、ページを指すものならプレイヤーのページを、ファイルを指すものなら 404 を返します（`packages/worker-play/src/static-files.ts`）。そのため、ブラウザーや Service Worker が、以前のデプロイのスクリプトとして HTML を保存することはありません。Web フォント（`/assets/*.woff2`）は、Worker を実行せずに Static Assets から直接配信します（`packages/worker-play/cloudflare.config.ts` の `runWorkerFirst`）。初回アクセスで 200 個以上のフォントをキャッシュしますが、Worker へのリクエストが課金対象なのに対し、静的アセットへのリクエストは無料だからです。ほかのファイルはすべて Worker を通り、スクリプトやページに必要なクロスオリジン分離のヘッダーが付きます。Service Worker は Worker 自身のルート（`/api/*`、`/__url-load-proxy`）を一切キャッシュしないので、サインイン、プレイヤー設定、Scoreboard API は常に Worker に届きます。R2 の ffmpeg core は、transcode が一度読み込んだあとは Service Worker が保持します。R2 の既定の SoundFont も、`.bmd` 譜面が一度読み込んだあとは同じく保持します。
 
 `play` Worker はすべてのレスポンスに `Cross-Origin-Opener-Policy: same-origin` と `Cross-Origin-Embedder-Policy: credentialless` を付けます（`packages/worker-play/src/cross-origin-isolation.ts`。開発サーバーも同じヘッダーを送ります）。これで player は cross-origin isolated になります。isolated なページでは、ブラウザーが `performance.now()` と入力イベントの時刻を粗くする度合いが小さくなり（Chromium では 100 µs ではなく 5 µs）、キー入力をより細かく判定してリプレイに記録できます。BGA の transcode も `SharedArrayBuffer` を使えます。`require-corp` ではなく `credentialless` にしているのは、`Cross-Origin-Resource-Policy` を送らないクロスオリジンのリソース（各プロバイダーの CDN にあるアバター）を、Cookie なしで読み込めるようにするためです。サインインはページ全体の遷移なので、`same-origin` の opener 分離の影響を受けません。`credentialless` に対応しないブラウザー（Safari）はこのヘッダーを無視し、これまでどおり isolated でないまま動きます。
 

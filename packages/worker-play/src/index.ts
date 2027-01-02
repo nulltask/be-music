@@ -196,7 +196,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  // Every response carries the cross-origin isolation headers (`cross-origin-isolation.ts`): the pages need them to be
+  // Every response of the Worker carries the cross-origin isolation headers (`cross-origin-isolation.ts`): the pages need them to be
   // isolated, and their workers and the service worker need them too to share that isolation. The preview's also keep
   // it out of search engines (`search-indexing.ts`).
   async fetch(request: Request, env: Env): Promise<Response> {
