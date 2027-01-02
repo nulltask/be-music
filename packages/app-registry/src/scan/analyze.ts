@@ -18,6 +18,7 @@ import {
   resolveChartMIDIFile,
   resolveChartPlayVariant,
   resolveChartVideoFile,
+  resolveReferencedBmsWAVResources,
   type ChartAssetLookup,
 } from '@be-music/chart-model';
 import {
@@ -270,11 +271,28 @@ interface ChartAssets {
   missingMIDIFile?: string;
 }
 
+/** Whether missing sounds are all that keeps charts of the scan from being delivered. */
+export function onlyMissesSounds(report: Pick<ScanReport, 'charts' | 'issues'>): boolean {
+  return (
+    report.charts.some((chart) => !chart.resolutionComplete) &&
+    report.issues.every((issue) => issue.severity !== 'error' || issue.code === 'no-playable-charts')
+  );
+}
+
+/** The slots whose sound some object of the chart plays, in any branch of its control flow. */
+function playedSoundSlots(chart: BeMusicJSON): Set<string> {
+  const branchEvents = chart.bms.controlFlow.flatMap((entry) => (entry.kind === 'object' ? entry.events : []));
+  return new Set(
+    Object.keys(resolveReferencedBmsWAVResources({ ...chart, events: [...chart.events, ...branchEvents] })),
+  );
+}
+
 /**
  * Resolves a chart's sounds, preview, BGA and header images with the player's rules (`@be-music/chart-model`). The
  * sounds are the ones the player loads: a valid `#EXWAV` names its slot's file instead of the slot's `#WAV`. The preview
  * is the `#PREVIEW` file (bmson `preview_music`); one that resolves to no file is left out, as the player then plays
- * the chart itself.
+ * the chart itself. A sound that resolves to no file is missing only when an object plays it: authors often leave the
+ * definitions of sounds they removed from the chart.
  */
 export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: ChartAssetLookup): ChartAssets {
   const assetRefs = new Set<string>();
@@ -283,7 +301,8 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
   const pathPrefix = chart.bms.pathWAV;
   const audioOptions = pathPrefix === undefined ? {} : { pathPrefix };
   const soundFontNotes = new Set<string>();
-  for (const sample of Object.values(resolveBmsWAVResources(chart))) {
+  const playedSlots = playedSoundSlots(chart);
+  for (const [slot, sample] of Object.entries(resolveBmsWAVResources(chart))) {
     // A `.bmd` `#WAVxx` that defines a synthesizer sound names no file: the player renders it (`planBMDSynthesis`).
     const definition = chart.bms.bmd === true ? parseBMDSoundDefinition(sample) : undefined;
     if (definition !== undefined) {
@@ -291,8 +310,8 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
       continue;
     }
     const key = resolveChartAudioKey(path, sample, lookup, audioOptions);
-    if (key === undefined) missingAudio.add(sample);
-    else assetRefs.add(key);
+    if (key !== undefined) assetRefs.add(key);
+    else if (playedSlots.has(slot)) missingAudio.add(sample);
   }
   const { preview } = chart.metadata;
   const previewPath = preview ? resolveChartAudioKey(path, preview, lookup, audioOptions) : undefined;

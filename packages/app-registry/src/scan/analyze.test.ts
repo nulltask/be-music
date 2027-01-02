@@ -177,6 +177,38 @@ describe('analyzeDraftFiles', () => {
     expect(report.charts[0]!.missingAudio).toEqual(['gone.wav']);
   });
 
+  test('reports a missing sound only when an object plays it, in any #RANDOM branch', () => {
+    const lines = ['#TITLE Song', '#BPM 150', '#WAV01 kick.wav', '#WAV02 removed.wav', '#00111:01'];
+    const branch = (object: string) => ['#RANDOM 2', '#IF 2', object, '#ENDIF', '#ENDRANDOM'];
+    const charts = [
+      chartFile('a-unused.bms', lines.join('\n')),
+      // A landmine's value is its damage, not a sound.
+      chartFile('b-landmine.bms', [...lines, '#001D1:02'].join('\n')),
+      chartFile('c-bgm.bms', [...lines, '#00101:02'].join('\n')),
+      chartFile('d-invisible.bms', [...lines, '#00131:02'].join('\n')),
+      chartFile('e-branch.bms', [...lines, ...branch('#00112:02')].join('\n')),
+      chartFile('f-other-branch.bms', [...lines, ...branch('#00112:01')].join('\n')),
+    ];
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files: [...charts.map(({ file }) => file), asset('kick.wav')],
+      chartBytes: new Map(charts.map(({ file, bytes }) => [file.path, bytes])),
+    });
+    expect(report.charts.map((chart) => [chart.path, chart.missingAudio, chart.resolutionComplete])).toEqual([
+      ['a-unused.bms', [], true],
+      ['b-landmine.bms', [], true],
+      ['c-bgm.bms', ['removed.wav'], false],
+      ['d-invisible.bms', ['removed.wav'], false],
+      ['e-branch.bms', ['removed.wav'], false],
+      ['f-other-branch.bms', [], true],
+    ]);
+    expect(report.issues.map((issue) => [issue.code, issue.path])).toEqual([
+      ['missing-audio', 'c-bgm.bms'],
+      ['missing-audio', 'd-invisible.bms'],
+      ['missing-audio', 'e-branch.bms'],
+    ]);
+  });
+
   test('reads a .bmc as BMS and a .bmd in base 62, delivering the SoundFont instead of its synthesizer sounds', () => {
     const bmc = chartFile('song/a.bmc', ['#TITLE Extended', '#BPM 150', '#WAV01 kick.wav', '#00111:01'].join('\n'));
     const bmd = chartFile(

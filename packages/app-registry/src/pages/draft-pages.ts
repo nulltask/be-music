@@ -607,7 +607,7 @@ function jobStatus(t: PageText, locale: Locale, input: DraftPageInput) {
 }
 
 const problemsOf = (input: Pick<DraftPageInput, 'draft' | 'report'>) =>
-  fileProblems(input.draft.state, input.report ?? null);
+  fileProblems(input.draft.state, input.report ?? null, input.draft.config.missingSoundsAccepted);
 
 /** Whether a scanned draft waits for its author to review the registration, rather than for its preparation. */
 const waitsForReview = (draft: DraftView) => draft.state === 'SCANNED' && !registrationDeclared(draft);
@@ -849,7 +849,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
           data-registration-notes
           class="text-muted-foreground grid w-full gap-1 border-t pt-2 text-xs [&>p]:text-xs"
         >
-          ${problems?.kind === 'partial' ? fileProblemLine(locale, problems) : nothing}
+          ${problems === undefined || problems.kind === 'blocked' ? nothing : fileProblemLine(locale, problems)}
           ${termsNote(t, publishes ? t.termsRegister : t.termsSaveNote)}
           ${publishes ? registerNote(t, input.addOn) : process ? html`<p>${t.settings.backgroundEditor}</p>` : nothing}
         </div>
@@ -930,7 +930,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
         <fieldset class="grid min-w-0 gap-3" ?disabled=${settingsLocked(draft)}>
           <fieldset class="grid min-w-0 gap-3" data-information-panel>
             ${input.changes === undefined || finalized ? nothing : changesNote(locale, input.changes)}
-            ${problems?.kind === 'partial' ? fileProblemNote(locale, problems) : nothing}
+            ${problems === undefined || problems.kind === 'blocked' ? nothing : fileProblemNote(locale, problems)}
             <legend class="font-medium">${t.information}</legend>
             ${input.report && !finalized ? html`<p class="text-muted-foreground text-sm">${t.settings.trackLead}</p>` : nothing}
             ${informationFields(t, trackValue, (name) => form?.error.fields.includes(name) === true)}
@@ -1357,11 +1357,11 @@ export function draftBody(locale: Locale, input: DraftPageInput): PageContent {
             </p>`
       }
     </div>
-    ${problems === undefined ? nothing : fileProblemSection(locale, problems)} ${progressSection(t, locale, input)}
-    ${changesSection(locale, input, problems)}
+    ${problems === undefined ? nothing : fileProblemSection(locale, problems, draft)}
+    ${progressSection(t, locale, input)} ${changesSection(locale, input, problems)}
     ${showsFileSection(draft.state, problems) ? uploadSection(t, locale, input) : nothing} ${prepareSection(t, input)}
     ${publishSection(t, locale, input)} ${updateSection(t, input)} ${registrationSettings(t, locale, input)}
-    ${report === null ? nothing : section('scan', t.scanHeading, reportBody(locale, report, input.scoreboardOrigin, input.sameWork, draft.state === 'PUBLISHED'))}
+    ${report === null ? nothing : section('scan', t.scanHeading, reportBody(locale, report, input.scoreboardOrigin, input.sameWork, draft.state === 'PUBLISHED', draft.config.missingSoundsAccepted))}
     ${input.showArchive ? archiveSection(t, draft) : nothing} ${deleteSection(t, input)} ${takeDownSection(t, input)}
     ${filesDialogShown(input, problems) ? filesDialog(t, locale, input) : nothing}
     ${draftPageRefreshes(input) ? draftPoll(draft.id) : nothing}`;

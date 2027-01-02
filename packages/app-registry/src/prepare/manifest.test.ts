@@ -299,4 +299,13 @@ describe('planBundlesBeforeReplaced', () => {
     expect(planBundlesBeforeReplaced(withLarge, (index) => index === 3, limits)).toEqual([]);
     expect(planBundlesBeforeReplaced(withLarge, (index) => index === 4, limits)).toEqual([[file(1, 8), file(2, 8)]]);
   });
+
+  test('delivers a chart whose missing sounds were accepted, and counts them', () => {
+    const base = input({});
+    const charts = base.report.charts.map((chart) => ({ ...chart, resolutionComplete: true }));
+    const { manifest, excludedCharts } = buildManifest({ ...base, report: { ...base.report, charts } });
+    expect(excludedCharts).toEqual([]);
+    expect(manifest.charts.map((chart) => chart.missingSoundCount)).toEqual([undefined, 1]);
+    expect(manifest.profiles[0]!.chartIds).toEqual(manifest.charts.map((chart) => chart.chartId));
+  });
 });

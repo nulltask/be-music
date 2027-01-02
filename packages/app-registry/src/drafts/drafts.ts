@@ -59,6 +59,8 @@ export type DraftConfig = v.InferOutput<typeof draftConfigSchema>;
 
 /** Consent to publish this generation with the settings the account submitted. */
 export type StoredDraftConfig = DraftConfig & {
+  /** The author has the release deliver the charts that miss sounds too; a new scan drops it (`./missing-sounds.ts`). */
+  missingSoundsAccepted?: true;
   publication?: {
     accountSub: string;
     generation: number;
@@ -91,7 +93,7 @@ export interface DraftView {
   addOnReleaseId: string | null;
   state: DraftState;
   generation: number;
-  config: DraftConfig;
+  config: Omit<StoredDraftConfig, 'publication'>;
   createdAt: string;
   updatedAt: string;
   /** When the registration was archived; null while the author's list shows it. */

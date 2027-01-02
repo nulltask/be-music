@@ -380,6 +380,7 @@ const TEXT = {
       PUBLISHED: 'Registered',
       YANKED: 'Taken down',
     } satisfies Record<DraftState, string>,
+    missingAudioAccepted: 'Sounds the chart uses are missing. It is distributed without them.',
     issueCodes: {
       'no-charts': 'No charts were found.',
       'no-playable-charts': 'No charts can be distributed.',
@@ -756,6 +757,7 @@ const TEXT = {
       PUBLISHED: '登録済み',
       YANKED: '取り下げ済み',
     } satisfies Record<DraftState, string>,
+    missingAudioAccepted: '譜面が使う音声ファイルが足りません。足りないまま配信します。',
     issueCodes: {
       'no-charts': '譜面が見つかりません。',
       'no-playable-charts': '配信できる譜面がありません。',

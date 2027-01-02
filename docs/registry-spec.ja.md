@@ -438,6 +438,7 @@ interface Chart {
   requiredCapabilities: string[];
   assetRefs: string[]; // logical source paths, union of supported branches
   resolutionComplete: boolean;
+  missingSoundCount?: number; // sounds the chart plays that the publisher released it without
   presentation?: { preview?: BlobDescriptor; banner?: BlobDescriptor };
 }
 interface Credit {
@@ -538,7 +539,7 @@ interface BMSReleaseManifestV0 {
 - パスはケースセンシティブ。一意であること。NFCまたはcase-foldで衝突する場合は自動上書きせずユーザーに修正を求める。大文字小文字・拡張子の代替解決は既存プレイヤーの規則（§5.2）を共有し、結果を確定記録する。
 - URIはHTTPクライアントのURL resolverに従い、マニフェスト基準の相対URLまたはHTTPSのみ許可。`data:`, `file:`, `javascript:`, credentials入りURLは禁止。パスとURLを混同せずセグメント単位でエンコードする。自サービス発行のmanifestのファイルURLは当該リリース専用のDelivery Workerパスに限定する。
 - chartIds、profileIds、bundleIds、source pathsは該当範囲内で一意。Chart.sha256とSourceFile.sha256が一致。chartFingerprint は原本から再計算した値と一致。profileのchartIdsはchartsの部分集合。assetsはsourceFiles内のパスのみ参照。チャートに必要な全アセットが各profileで解決できること（BGAなしprofileは明示的capability/制約が必要）。bundle sliceの範囲は `0 <= offset`, `0 < length`, `offset+length <= bundle.size`。ハッシュは実バイト列と一致。
-- `resolutionComplete=false` の譜面は公開用profileの対象にしない。任意のRANDOM分岐を無視して公開してはならない。解析できない場合は理由を表示する。
+- いずれかの RANDOM 分岐のオブジェクトが鳴らす音声のファイルが見つからない譜面は、`resolutionComplete=false` とする。どのオブジェクトも使わない定義は数えない。`resolutionComplete=false` の譜面は公開用profileの対象にしない。ただし、作者が足りない音声を承認した場合は、配信準備がその譜面を `resolutionComplete=true` で配信し、足りない数を `missingSoundCount` に記録する。足りない音は鳴らない。承認の対象はスキャンした時点のファイルなので、新しいスキャンで取り消される。ほかのエラーは承認できない。任意のRANDOM分岐を無視して公開してはならない。解析できない場合は理由を表示する。
 - サイズ、時間、オフセットは非負の安全整数、BPMは有限正数、loudness の値は有限数。NaN/Infinity禁止。JSON重複キー拒否。最大manifest 8 MiB（初期設定）。文字列や配列の個別上限をJSON Schemaへ記述する。
 - `requiredCapabilities` は実装が意味を定義した文字列のみ生成する。v0初期候補: `bms`, `bmson`, `lrx`, `audio-ogg-vorbis`, `audio-opus`, `event-bga`, `video-mp4`, `video-webm`, `dp`, `random`。capability辞書を仕様リポジトリで公開し、未知の必須値を拒否する。プレイヤーは対応profileを選び、非対応理由を表示する。
 - `rights`は配信者申告の公開用要約であり権利保有の証明ではない。権利確認資料・個人情報はmanifestへ出さない。権利はリリース単位で記録し、現在の停止状態とPackage収録許諾（可変）はRegistry APIで解決する。公開後に`originalDownload`か`bemuseDistribution`を変更したリリースは、新しい`rights`を書いたマニフェストのコピーで配信する（§10.1）。収録許諾は不変manifestの権利スナップショットと分離する。
@@ -1076,6 +1077,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | POST           | `/v0/drafts/:id/upload-removals`                                                                      | 下書きのファイルを一度に 1,000 件まで削除（`uploads` に ID を指定）。この下書きにない ID があれば全体を拒否                                                               |
 | POST           | `/v0/drafts/:id/inventory/commit`                                                                     | 全アップロード完了後にinventoryを確定し、scan開始                                                                                                                         |
 | GET            | `/v0/drafts/:id/scan-report`                                                                          | 解析結果、警告・エラー                                                                                                                                                    |
+| POST           | `/v0/drafts/:id/accept-missing-sounds`                                                                | 音声が足りない譜面も配信する（`If-Match`）。それだけで止まっていた下書きは SCANNED に進む                                                                                 |
 | POST           | `/v0/drafts/:id/prepare`                                                                              | 変換・配信準備の開始                                                                                                                                                      |
 | GET            | `/v0/jobs/:id`                                                                                        | 状態、進捗、再試行可否                                                                                                                                                    |
 | POST           | `/v0/jobs/:id/cancel`                                                                                 | 中止要求                                                                                                                                                                  |
@@ -1269,6 +1271,7 @@ stateDiagram-v2
   UPLOADED --> SCANNING
   SCANNING --> NEEDS_FIX
   NEEDS_FIX --> UPLOADING: files replaced
+  NEEDS_FIX --> SCANNED: missing sounds accepted
   SCANNING --> SCANNED
   SCANNED --> PREPARING
   READY --> PREPARING: prepare again

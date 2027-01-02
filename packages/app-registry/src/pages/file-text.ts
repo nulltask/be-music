@@ -8,6 +8,13 @@ const TEXT = {
     partial: (excluded: number, total: number) => `${excluded} of ${total} charts won’t be distributed`,
     partialLead: 'These charts are missing audio files. You can add the files, or continue with the other charts.',
     addOnly: 'You can add just the missing files.',
+    accept: 'Ignore the missing sounds',
+    acceptLead:
+      'If you ignore them, these charts are distributed too, and the missing sounds stay silent. You can still add the files later.',
+    accepted: (count: number) =>
+      `${count} ${count === 1 ? 'chart' : 'charts'} will be distributed without the missing sounds`,
+    acceptedLead:
+      'The missing sounds stay silent during play. If you add or replace files, we’ll check the sounds again.',
     noChartsHint: 'Add a chart file, such as .bms, .bme, .bml, .pms or .bmson.',
     silent: 'Charts with missing audio files',
     missing: 'Missing:',
@@ -26,6 +33,10 @@ const TEXT = {
     partial: (excluded: number, total: number) => `${total} 譜面のうち ${excluded} 譜面は配信されません`,
     partialLead: '音声ファイルが足りない譜面があります。ファイルを追加するか、ほかの譜面だけで登録を続けられます。',
     addOnly: '足りないファイルだけを追加できます。',
+    accept: '足りない音声を無視する',
+    acceptLead: '無視すると、これらの譜面も配信され、足りない音は鳴りません。ファイルはあとからでも追加できます。',
+    accepted: (count: number) => `${count} 譜面を、音声が足りないまま配信します`,
+    acceptedLead: 'プレイ中、足りない音は鳴りません。ファイルを追加・差し替えると、音声をもう一度確認します。',
     noChartsHint: '.bms、.bme、.bml、.pms、.bmson などの譜面ファイルを追加してください。',
     silent: '音声ファイルが足りない譜面',
     missing: '足りないファイル:',

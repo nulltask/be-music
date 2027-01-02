@@ -3,7 +3,7 @@ import { BundleAssembly, type AssembledBundle } from './bundle-assembly.ts';
 import { bundleMembers } from './bundle-members.ts';
 import { addOnBaseForRelease } from '../drafts/add-ons.ts';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES, type Rights } from '@be-music/registry-schema';
-import type { DraftConfig } from '../drafts/drafts.ts';
+import type { StoredDraftConfig } from '../drafts/drafts.ts';
 import { missingRightsUses, type RightsUse } from '../drafts/rights-model.ts';
 import {
   concurrencyLimit,
@@ -399,7 +399,7 @@ async function storeBundles(
 }
 
 interface DraftContext {
-  config: DraftConfig;
+  config: StoredDraftConfig;
   publisher: { id: string; kind: 'artist' | 'team'; name: string };
   distributionId: string | null;
   addOnReleaseId: string | null;
@@ -431,7 +431,7 @@ async function loadDraftContext(runner: JobRunner, job: ClaimedJob): Promise<Dra
     >();
   if (draft === null) throw new PermanentJobError('The draft is gone.');
   return {
-    config: JSON.parse(draft.config) as DraftConfig,
+    config: JSON.parse(draft.config) as StoredDraftConfig,
     publisher: { id: draft.publisher_id, kind: draft.kind, name: draft.name },
     distributionId: draft.distribution_id,
     addOnReleaseId: draft.add_on_release_id,
@@ -460,10 +460,15 @@ async function resolvePrepareInput(runner: JobRunner, job: ClaimedJob, random: (
   if (context.reportKey === null) throw new PermanentJobError('The draft has no scan of its current files.');
   const reportObject = await runner.env.STAGING?.get(context.reportKey);
   if (reportObject === null || reportObject === undefined) throw new Error('The scan report is missing.');
-  const report = await readScanReport(reportObject);
-  if (report === undefined) {
+  const scanned = await readScanReport(reportObject);
+  if (scanned === undefined) {
     throw new PermanentJobError('The scan of the draft is of another version. Add or replace a file to scan it again.');
   }
+  // The author has the charts that miss sounds delivered too.
+  const report: ScanReport =
+    context.config.missingSoundsAccepted === true
+      ? { ...scanned, charts: scanned.charts.map((chart) => ({ ...chart, resolutionComplete: true })) }
+      : scanned;
   const uploaded = uploadedFilesOf(report);
   const rights: Rights = {
     ...context.config.rights,
