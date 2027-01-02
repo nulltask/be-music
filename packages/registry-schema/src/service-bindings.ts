@@ -145,6 +145,13 @@ export interface RegistryChartEntry {
   entry: CatalogEntry;
 }
 
+/** The pictures a chart's newest public Release shows for it, as files: PNG, JPEG, GIF, WebP or BMP. */
+export interface RegistryChartPictures {
+  /** `#STAGEFILE`, or `#BACKBMP` where the chart has none. */
+  stageFile?: Uint8Array;
+  banner?: Uint8Array;
+}
+
 /** A published Registry Course, for the Scoreboard's course page. */
 export interface RegistryCourseLink {
   /** `/courses/{slug}` on the Registry opens it. */
@@ -189,6 +196,8 @@ export interface RegistryLibraryAPI {
    * does not list are left out.
    */
   chartEntries?(fingerprints: string[]): Promise<Record<string, RegistryChartEntry>>;
+  /** The pictures of a chart a public Release delivers; none for a chart the Registry does not list. */
+  chartPictures?(fingerprint: string): Promise<RegistryChartPictures>;
   /**
    * The charts each file hash names, keyed by {@link chartHashKey}, by the files the Registry has read itself; a hash of
    * no such file is left out.

@@ -15,6 +15,7 @@
     "prepare": "node --experimental-strip-types scripts/build-basecoat.ts",
     "dev": "vp dev --host 0.0.0.0",
     "build": "vp build",
+    "build:link-preview": "node --conditions=source scripts/build-link-preview.ts",
     "build:cf": "vp build && printf 'ffmpeg-core/\\n.DS_Store\\n' > dist/.assetsignore",
     "cf:r2:create": "pnpm --filter @be-music/worker-play exec cf r2 buckets create --name play && pnpm --filter @be-music/worker-play exec cf r2 buckets create --name play-preview",
     "cf:r2:push": "node scripts/sync-ffmpeg-core.ts --force",
@@ -50,6 +51,7 @@
   },
   "devDependencies": {
     "@be-music/chart-writer": "workspace:*",
+    "@be-music/service-link-preview": "workspace:*",
     "@fontsource/m-plus-1p": "5.3.1",
     "@fontsource/orbitron": "6.0.0",
     "@lit-labs/ssr": "^4.1.0",

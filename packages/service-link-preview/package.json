@@ -1,0 +1,30 @@
+{
+  "name": "@be-music/service-link-preview",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Draws the link-preview pictures (og:image) of the Be-Music services' pages",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker.ts",
+    "./node": "./src/node.ts"
+  },
+  "scripts": {
+    "prepare": "node --experimental-strip-types scripts/build-fonts.ts",
+    "build:fonts": "node scripts/build-fonts.ts"
+  },
+  "dependencies": {
+    "@be-music/shared-utils": "workspace:*",
+    "@jsquash/webp": "1.5.0",
+    "@resvg/resvg-wasm": "2.6.2",
+    "fast-png": "^8.0.0"
+  },
+  "devDependencies": {
+    "@fontsource/inter-tight": "^5.3.1",
+    "@fontsource/noto-sans-jp": "^6.0.2",
+    "@fontsource/noto-sans-kr": "^6.0.0",
+    "wawoff2": "^2.0.1"
+  }
+}
