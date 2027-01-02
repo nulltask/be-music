@@ -26,6 +26,8 @@ import { searchCourses, type CourseView } from '../courses/courses.ts';
 import { searchTables } from '../tables/tables.ts';
 import { MAX_PAGE_SIZE } from '../publishers/publishers.ts';
 import type { TrackListing } from '../browse/browse.ts';
+import { isTrackSort, MODIFIED_KEY, sortByModified, type TrackSort } from '../browse/track-sort.ts';
+import { filesModifiedAtOf } from '../releases/files-modified.ts';
 import { pageSlug } from '../browse/page-subject.ts';
 import { summarizeCharts } from '../browse/chart-summary.ts';
 import { formatBytes } from './format.ts';
@@ -47,7 +49,6 @@ import {
   publicBody,
   trackBody,
   tracksBody,
-  type LibraryStatus,
   type PackageDownloads,
   type PackageRowActions,
   type TrackRowItem,
@@ -57,6 +58,7 @@ import type { PublicEntry, PublicPageInput } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { moderatedStudioPath } from './layout.ts';
 import { previewFacts } from './link-preview.ts';
+import type { LibraryStatus } from './library-button.ts';
 import { libraryReasons, libraryTrackIds, type LibraryTarget } from '../library/contains.ts';
 import {
   authorOrSignIn,
@@ -218,6 +220,23 @@ export function listQuery(c: AppContext): Record<string, string> {
   return query;
 }
 
+/** The order a page's `sort` names (`TRACK_SORTS`); any other value is the list's own order. */
+function sortQuery(c: AppContext): TrackSort | undefined {
+  const sort = c.req.query('sort');
+  return isTrackSort(sort) ? sort : undefined;
+}
+
+/** When the files of each Release last changed, and the time each stands at in an order by it. */
+async function modifiedTimes(c: AppContext, releaseIds: readonly string[]) {
+  const { results } = await c.env.DB.prepare(
+    `select r.id, r.files_modified_at, ${MODIFIED_KEY} as sort_key from releases r
+     where r.id in (select value from json_each(?))`,
+  )
+    .bind(JSON.stringify(releaseIds))
+    .all<Row<'releases', 'id' | 'files_modified_at'> & { sort_key: number }>();
+  return new Map(results.map((row) => [row.id, row]));
+}
+
 async function catalogEntries(c: AppContext, target: CatalogTarget) {
   const snapshot = await readNativeCatalog({ env: c.env, now: c.get('deps').now }, target);
   return snapshot?.entries ?? [];
@@ -284,7 +303,8 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
   });
 
   pages.get('/tracks', async (c) => {
-    const result = await browseTracks(c, listQuery(c), undefined, true);
+    const sort = sortQuery(c);
+    const result = await browseTracks(c, { ...listQuery(c), sort }, undefined, true);
     const frame = await frameFor(c, await visitor(c));
     const items = await trackRowItems(c, result.items);
     return page(
@@ -293,6 +313,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       browseText(frame.locale).tracks,
       tracksBody(frame.locale, {
         ...listState(c, result.nextCursor),
+        sort,
         items,
         total: result.total!,
         page: result.page!,
@@ -440,7 +461,8 @@ async function publisherProfilePage(c: AppContext, kind: 'artist' | 'team') {
   const publisher = await publisherOfPath(c, kind, slug);
   if (publisher instanceof Response) return publisher;
   const actor = await visitor(c);
-  const [entries, artist, members, teams, library, publications] = await Promise.all([
+  const sort = sortQuery(c);
+  const [published, artist, members, teams, library, publications] = await Promise.all([
     catalogEntries(c, { kind, id: publisher.id }),
     kind === 'artist' ? loadPublicArtist(c, publisher.id) : undefined,
     kind === 'team' ? teamMemberArtists(c, [publisher.id]) : undefined,
@@ -456,8 +478,13 @@ async function publisherProfilePage(c: AppContext, kind: 'artist' | 'team') {
     libraryStatus(c, actor, { kind, id: publisher.id }),
     publicationsOf(c, publisher.id),
   ]);
-  const releaseIds = entries.map((entry) => entry.releaseId);
-  const [archives, proxies] = await Promise.all([releaseArchives(c, releaseIds), proxyUploadedReleases(c, releaseIds)]);
+  const releaseIds = published.map((entry) => entry.releaseId);
+  const [archives, proxies, modified] = await Promise.all([
+    releaseArchives(c, releaseIds),
+    proxyUploadedReleases(c, releaseIds),
+    sort === undefined ? undefined : modifiedTimes(c, releaseIds),
+  ]);
+  const entries = sortByModified(published, sort, (entry) => modified?.get(entry.releaseId)?.sort_key ?? 0);
   return publicPage(
     c,
     actor,
@@ -474,6 +501,7 @@ async function publisherProfilePage(c: AppContext, kind: 'artist' | 'team') {
       library,
       catalogURL: `${origin(c)}/v0/catalogs/${kind}/${publisher.id}`,
       bemuseURL: `${origin(c)}/bemuse/${kind}s/${publisher.id}/index.json`,
+      sort,
       entries: entries.map((entry): PublicEntry => ({
         trackId: entry.trackId,
         title: entry.title,
@@ -482,6 +510,7 @@ async function publisherProfilePage(c: AppContext, kind: 'artist' | 'team') {
         href: trackPath({ kind, slug }, entry.trackId),
         addURL: libraryAddURL(c, 'track', entry.trackId),
         tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `creator:${publisher.id}` }),
+        filesModifiedAt: filesModifiedAtOf(modified?.get(entry.releaseId)?.files_modified_at ?? null),
         archives: archives.get(entry.releaseId),
         proxyUpload: proxies.has(entry.releaseId),
         charts: summarizeCharts(entry.charts ?? []),
@@ -491,6 +520,7 @@ async function publisherProfilePage(c: AppContext, kind: 'artist' | 'team') {
       path: publisherPath({ kind, slug }),
       // Every Account has an Artist: one that publishes nothing is not listed (`browseArtists`), here either.
       listed:
+        sort === undefined &&
         entries.length + publications.packages.length + publications.courses.length + publications.tables.length > 0,
       facts: (t) => [t.profileTracks(entries.length), t.profilePackages(publications.packageCount)],
     },

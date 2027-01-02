@@ -82,6 +82,7 @@ const candidates: Awaited<ReturnType<typeof resolveCharts>> = {
         revision: 1,
         manifestURL: `${REGISTRY}/v0/releases/${uuid(2)}/manifest`,
         publishedAt: AT,
+        filesModifiedAt: null,
       },
     },
   ],

@@ -37,6 +37,7 @@ import { R2_CONCURRENCY } from '../jobs/runner.ts';
 import { blobKey } from '../prepare/run.ts';
 import { archiveSizeOf, readArchiveIndex } from '../prepare/archive-run.ts';
 import { isArchiveRole } from './archive-rights.ts';
+import { filesModifiedAtOf, filesModifiedAtSQL } from './files-modified.ts';
 import { latestPrepareJob } from '../prepare/start.ts';
 import { matchCarriedCharts, type ReleasedChart } from './carried-charts.ts';
 import { holdsOn, requireNoHold } from './holds.ts';
@@ -72,6 +73,8 @@ export interface ReleaseView {
   manifestURL: string;
   manifestDigest: string;
   publishedAt: string;
+  /** When its chart files last changed, which for an older work is long before its publication here. */
+  filesModifiedAt: string | null;
   yankedAt: string | null;
   /** Whether a moderator holds the Release for review: nothing serves or lists it meanwhile. */
   held: boolean;
@@ -89,6 +92,7 @@ export function releaseView(c: AppContext, row: ReleaseRow): ReleaseView {
     manifestURL: releaseManifestURL(c, row.distributionId, row.revision, row.metadataManifestDigest),
     manifestDigest: row.metadataManifestDigest ?? row.manifestDigest,
     publishedAt: new Date(row.publishedAt).toISOString(),
+    filesModifiedAt: filesModifiedAtOf(row.filesModifiedAt),
     yankedAt: row.yankedAt === null ? null : new Date(row.yankedAt).toISOString(),
     held: row.heldAt !== null,
   };
@@ -376,8 +380,9 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
     // The compare-and-set: the draft unchanged and the revision still free.
     DB.prepare(
       `insert into releases (id, distribution_id, draft_id, revision, manifest_key, manifest_digest, bemuse_prefix,
-         state, visibility, rights_json, published_at, catalog_charts_json)
-       select ?4, ?5, ?1, ?6, ?7, ?8, ?9, 'published', ?10, ?11, ?12, ?14 where ${draftReady}
+         state, visibility, rights_json, published_at, catalog_charts_json, files_modified_at)
+       select ?4, ?5, ?1, ?6, ?7, ?8, ?9, 'published', ?10, ?11, ?12, ?14,
+         ${filesModifiedAtSQL('?1', 'select value from json_each(?15)', '?12')} where ${draftReady}
          and (select next_revision from distributions where id = ?5 and publisher_id = ?13) = ?6`,
     ).bind(
       draftId,
@@ -394,6 +399,7 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
       now,
       publisherId,
       JSON.stringify(catalogCharts),
+      JSON.stringify(manifest.charts.map((chart) => chart.sourcePath)),
     ),
     DB.prepare(
       `insert or ignore into charts (id, track_id, owner_publisher_id, logical_label)

@@ -3,7 +3,8 @@ import { publisherLabel, artistAvatar, teamAvatar } from './publisher-label.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { type AddOnPolicy } from '../db/schema.ts';
-import type { LibraryReason } from '../library/contains.ts';
+import { libraryButton, type LibraryStatus } from './library-button.ts';
+import { sortLinks } from './track-sort-links.ts';
 import { chartsInOrder } from '../browse/chart-summary.ts';
 import { keysLabel, termsNote, uploadControls } from './draft-pages.ts';
 import type { ChartSummary } from '../browse/chart-summary.ts';
@@ -23,10 +24,11 @@ import {
   type TrackChart,
   type TrackListing,
 } from '../browse/browse.ts';
+import type { TrackSort } from '../browse/track-sort.ts';
 import type { PackageView } from '../packages/packages.ts';
 import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
-import { formatBytes, formatRecent } from './format.ts';
+import { formatBytes, formatDate, formatRecent, withValue } from './format.ts';
 import { moderatedStudioLink } from './publisher-search.ts';
 import { browseText, type BrowseText } from './browse-text.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
@@ -217,6 +219,9 @@ interface ListPage extends ListState {
   lead: string;
   searchLabel: string;
   totalLabel?: string;
+  /** The list's own parameters, which a new search keeps. */
+  more?: Readonly<Record<string, string>>;
+  sorting?: TemplateResult;
   pagination?: TemplateResult | typeof nothing;
   /** The list of results, or `undefined` when there are none. */
   results: TemplateResult | undefined;
@@ -236,6 +241,7 @@ function listBody(t: BrowseText, input: ListPage): TemplateResult {
         action=${input.path}
         role="search"
       >
+        ${Object.entries(input.more ?? {}).map(([name, value]) => html`<input type="hidden" name=${name} value=${value} />`)}
         ${input.kind === 'track' ? html`<label for="list-search" class="col-span-2 text-sm sm:hidden">${input.searchLabel}</label>` : nothing}
         <input
           id="list-search"
@@ -249,6 +255,7 @@ function listBody(t: BrowseText, input: ListPage): TemplateResult {
         />
         <button class=${wideSearch ? 'btn h-10' : 'btn'} type="submit">${actionIcon('Search')} ${t.search}</button>
       </form>
+      ${input.sorting ?? nothing}
     </div>
     ${input.results ?? html`<p class="text-muted-foreground" role="status">${t.noResults}</p>`}
     ${
@@ -374,8 +381,15 @@ function chartBadges(summary: ChartSummary | undefined) {
   `;
 }
 
-export function trackRow(locale: Locale, track: TrackRowItem, issuer?: string): TemplateResult {
+/** `dated` says which time the row shows: the publication, or for a list in that order when the files last changed. */
+export function trackRow(
+  locale: Locale,
+  track: TrackRowItem,
+  issuer?: string,
+  dated: 'published' | 'modified' = 'published',
+): TemplateResult {
   const t = browseText(locale);
+  const date = (dated === 'modified' ? track.filesModifiedAt : null) ?? track.publishedAt;
   const publisher = publisherAnchor(track.publisher, issuer);
   const separate = track.proxyUpload === true || track.artist.trim() !== track.publisher.name.trim();
 
@@ -393,8 +407,8 @@ export function trackRow(locale: Locale, track: TrackRowItem, issuer?: string): 
       </div>
       <div class="mt-1 flex flex-wrap items-center gap-1 text-xs">
         ${chartBadges(track.charts)}
-        <time class="text-muted-foreground ms-auto hidden tabular-nums sm:inline" datetime=${track.publishedAt}
-          >${formatRecent(track.publishedAt, locale)}</time
+        <time class="text-muted-foreground ms-auto hidden tabular-nums sm:inline" datetime=${date}
+          >${formatRecent(date, locale)}</time
         >
       </div>`,
     end: html`<div class="flex items-center justify-end gap-2 sm:min-w-44">${trackRowActions(t, track)}</div>`,
@@ -416,15 +430,21 @@ function emptyList(t: BrowseText, input: ListState, path: '/tracks' | '/packages
       </div>`;
 }
 
-/** `/tracks`: every public track, newest first, with a search and a link that tries each one. */
-export function tracksBody(locale: Locale, input: PagedList & { items: TrackRowItem[] }): TemplateResult {
+/** `/tracks`: every public track, newest first or in the order chosen, with a search and a link that tries each one. */
+export function tracksBody(
+  locale: Locale,
+  input: PagedList & { items: TrackRowItem[]; sort?: TrackSort | undefined },
+): TemplateResult {
   const t = browseText(locale);
+  const { sort } = input;
+  const sorted = { ...input, ...(sort === undefined ? {} : { more: { sort } }) };
   return listBody(t, {
-    ...input,
+    ...sorted,
     path: '/tracks',
     kind: 'track',
     heading: t.tracks,
-    pagination: listPagination(t, input, '/tracks'),
+    pagination: listPagination(t, sorted, '/tracks'),
+    sorting: sortLinks(t, { path: '/tracks', q: input.q, sort, own: t.sortNewest }),
     totalLabel: t.trackTotal(input.total, input.q !== undefined),
     lead: t.tracksLead,
     searchLabel: t.searchLabel.tracks,
@@ -433,7 +453,9 @@ export function tracksBody(locale: Locale, input: PagedList & { items: TrackRowI
         ? emptyList(t, input, '/tracks')
         : compactList(
             t.tracks,
-            input.items.map((track) => trackRow(locale, track, input.issuer)),
+            input.items.map((track) =>
+              trackRow(locale, track, input.issuer, sort === undefined ? 'published' : 'modified'),
+            ),
           ),
   });
 }
@@ -660,46 +682,6 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
   });
 }
 
-/** Where a subject is added to the library in Be-Music Play, and why the signed-in Account has it there already. */
-export interface LibraryStatus {
-  /** `https://play…/library/add?type=…&id=…` (section 3.5). */
-  addURL: string;
-  /** Why it is in the library (`libraryReasons`); empty when it is not, and always for a visitor. */
-  reasons: readonly LibraryReason[];
-}
-
-/**
- * The "Add to library" button of a subject's page: it opens Be-Music Play's confirmation, which adds it so its new
- * releases arrive there. Once the subject is in the library, it says so and why ("In your library (Artist “…”)"), and
- * leads to the same page, where it can be removed. A `wide` button fills a narrow column, such as the one under an
- * avatar, so it puts the reasons on a line of their own instead of running out of the button.
- */
-export function libraryButton(locale: Locale, status: LibraryStatus, options: { wide?: boolean } = {}) {
-  const t = browseText(locale);
-  const inLibrary = status.reasons.length > 0;
-  const reasons = status.reasons
-    .map((reason) => t.libraryReason(reason.kind, reason.name))
-    .join(t.libraryReasonSeparator);
-  const wide = options.wide === true;
-  const label = !inLibrary
-    ? t.addToLibrary
-    : wide
-      ? html`<span class="grid gap-0.5 text-left"
-          ><span>${t.inLibrary('')}</span
-          ><span class="text-muted-foreground text-xs font-normal" data-library-reasons>${reasons}</span></span
-        >`
-      : t.inLibrary(reasons);
-  return html`<a
-    class=${wide ? 'btn h-auto w-full justify-start py-2 whitespace-normal' : 'btn'}
-    data-variant=${inLibrary ? 'secondary' : 'outline'}
-    href=${status.addURL}
-    data-library=${inLibrary ? 'in' : 'add'}
-    data-tooltip=${t.libraryHint}
-    data-side="bottom"
-    >${actionIcon(inLibrary ? 'Check' : 'Plus')} ${label}</a
-  >`;
-}
-
 /** A track as a public page lists it: where its page is and the link that tries it. */
 export interface PublicEntry {
   inLibrary?: boolean;
@@ -718,6 +700,8 @@ export interface PublicEntry {
   proxyUpload?: boolean;
   /** The key modes and level span of the charts the entry lists. */
   charts?: ChartSummary;
+  /** When the Release's files last changed, for a list in that order. */
+  filesModifiedAt?: string | null;
 }
 
 /** The subject of a public page: what it is, its name, and where players follow it. */
@@ -754,6 +738,8 @@ export interface PublicPageInput {
   collected?: PackageDownloads | undefined;
   /** A Package's Be-Music Play embed listing every entry, shown on the page and offered as embed code. */
   embedURL?: string;
+  /** The order of a Publisher's tracks, when one other than the publication's was chosen. */
+  sort?: TrackSort | undefined;
   entries: PublicEntry[];
 }
 
@@ -1058,6 +1044,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
     }
   </div>`;
   const tracks = html` ${input.slug && input.entries.length ? html`<h2 class="font-semibold">${browse.tracks} · ${input.entries.length}</h2>` : nothing}
+  ${profile && input.entries.length > 1 ? sortLinks(browse, { path: publisherPath({ kind: input.kind as 'artist' | 'team', slug: input.slug! }), sort: input.sort, own: browse.sortPublished }) : nothing}
   ${input.embedURL === undefined ? nothing : embedPreview(browse, input.name, input.embedURL, 'package')}
   ${
     input.entries.length === 0
@@ -1076,6 +1063,9 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
                     ? html`${proxyUploadRowBadge(browse, 'details')}${entry.artist}`
                     : entry.artist,
                   ...chartSummaryDetails(browse, entry.charts),
+                  input.sort !== undefined && entry.filesModifiedAt
+                    ? formatRecent(entry.filesModifiedAt, locale)
+                    : null,
                   entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : null,
                 ],
                 end: trackRowActions(browse, entry),
@@ -1359,6 +1349,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                 <time datetime=${main.publishedAt}
                   >${t.publishedOn(new Intl.DateTimeFormat(locale === 'ja' ? 'ja-JP' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(main.publishedAt)))}</time
                 >
+                ${main.filesModifiedAt === null ? nothing : html`· ${withValue(t.filesModifiedOn, formatDate(main.filesModifiedAt, locale, true))}`}
                 · ${t.chartCount(main.charts.length)}
               </p>`
           : nothing

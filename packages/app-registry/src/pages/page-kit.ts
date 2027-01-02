@@ -97,7 +97,7 @@ export const listFrame = (c: AppContext, frame: PageFrame, path: string, descrip
   publicFrame(c, frame, {
     path,
     description,
-    listed: !c.req.query('q')?.trim() && c.req.query('cursor') === undefined,
+    listed: !c.req.query('q')?.trim() && c.req.query('cursor') === undefined && c.req.query('sort') === undefined,
   });
 
 export const page = (

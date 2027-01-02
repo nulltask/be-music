@@ -1,3 +1,4 @@
+import { TRACK_SORTS } from '../browse/track-sort.ts';
 import { CATALOG_JSON_SCHEMA_PATH, MANIFEST_JSON_SCHEMA_PATH } from '@be-music/registry-schema';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -26,6 +27,7 @@ const releaseProperties = {
   revision: { type: 'integer', minimum: 1 },
   manifestURL: reference,
   publishedAt: dateTime,
+  filesModifiedAt: { type: ['string', 'null'], format: 'date-time' },
 };
 const releaseDetails = {
   type: 'object',
@@ -38,6 +40,7 @@ const releaseDetails = {
     'manifestURL',
     'manifestDigest',
     'publishedAt',
+    'filesModifiedAt',
     'held',
     'yankedAt',
   ],
@@ -118,7 +121,12 @@ export function registryOpenAPI(origin: string) {
       '/v0/tracks': {
         get: {
           summary: 'Search public tracks',
-          parameters: [query('q'), query('cursor'), query('limit', { type: 'integer', minimum: 1, maximum: 100 })],
+          parameters: [
+            query('q'),
+            query('cursor'),
+            query('limit', { type: 'integer', minimum: 1, maximum: 100 }),
+            query('sort', { enum: [...TRACK_SORTS] }),
+          ],
           responses: {
             '200': success('Track search page', {
               type: 'object',

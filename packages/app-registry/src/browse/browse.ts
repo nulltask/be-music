@@ -11,7 +11,9 @@ import { notFound, Problem } from '../http/problem.ts';
 import { DEFAULT_PAGE_SIZE } from '../publishers/publishers.ts';
 import { releaseManifestURL, type ReleaseView } from '../releases/publish.ts';
 import { trackSearchText } from '../releases/stamp.ts';
+import { filesModifiedAtOf } from '../releases/files-modified.ts';
 import { releaseArchives } from '../releases/read.ts';
+import { afterCursor, orderTerms, TRACK_SORTS, trackOrder } from './track-sort.ts';
 
 /**
  * What the public pages list (docs/registry-spec.md section 3.5): Artists that publish something, public tracks, and
@@ -119,6 +121,7 @@ const artistQuerySchema = v.object({ q: text, cursor: v.optional(v.pipe(v.string
 const trackQuerySchema = v.object({
   q: text,
   cursor: v.optional(v.pipe(v.string(), v.regex(/^\d{1,16}\.[0-9a-f-]{36}$/))),
+  sort: v.optional(v.picklist(TRACK_SORTS)),
 });
 
 function parseQuery<const Schema extends v.GenericSchema>(
@@ -263,10 +266,12 @@ export interface TrackListing {
   charts: ChartSummary;
   manifestURL: string;
   publishedAt: string;
+  /** When the current Release's chart files last changed; null when their uploads gave no time. */
+  filesModifiedAt: string | null;
 }
 
 type TrackRow = Row<'tracks', 'id' | 'title' | 'artist' | 'genre' | 'created_at'> &
-  Row<'releases', 'revision' | 'published_at'> & {
+  Row<'releases', 'revision' | 'published_at' | 'files_modified_at'> & {
     publisher_id: Cell<'publishers', 'id'>;
     publisher_kind: Cell<'publishers', 'kind'>;
     publisher_slug: Cell<'publishers', 'slug'>;
@@ -277,11 +282,23 @@ type TrackRow = Row<'tracks', 'id' | 'title' | 'artist' | 'genre' | 'created_at'
 
 // `cross join` keeps SQLite reading the tracks first, newest first, so a page stops once it is full; starting from the
 // Releases or the Publishers it would gather and sort every track.
-const TRACK_SELECT = `select t.id, t.title, t.artist, t.genre, p.id as publisher_id, p.kind as publisher_kind,
+const TRACK_COLUMNS = `t.id, t.title, t.artist, t.genre, p.id as publisher_id, p.kind as publisher_kind,
     p.slug as publisher_slug, p.display_name as publisher_name, d.id as distribution_id, r.id as release_id,
-    r.revision, r.published_at, t.created_at
-  from tracks t cross join publishers p on p.id = t.publisher_id cross join distributions d on d.track_id = t.id
+    r.revision, r.published_at, r.files_modified_at, t.created_at`;
+const TRACK_TABLES = `tracks t cross join publishers p on p.id = t.publisher_id cross join distributions d on d.track_id = t.id
     cross join releases r on r.id = d.current_release_id`;
+const TRACK_SELECT = `select ${TRACK_COLUMNS} from ${TRACK_TABLES}`;
+// The same for an order the Releases have an index for (`MODIFIED_KEY`), which SQLite would not pick by itself.
+const RELEASE_TABLES = `releases r indexed by releases_modified_idx
+    cross join distributions d on d.current_release_id = r.id
+    cross join tracks t on t.id = d.track_id cross join publishers p on p.id = t.publisher_id`;
+const NEWEST_TRACK = { key: 't.created_at', id: 't.id', direction: 'desc' } as const;
+
+/** What a list's cursor is made of. */
+interface SortedRow {
+  sort_key: number;
+  sort_id: string;
+}
 
 const publisherOf = (row: TrackRow): PublisherLink => ({
   id: row.publisher_id,
@@ -293,6 +310,7 @@ const publisherOf = (row: TrackRow): PublisherLink => ({
 /**
  * Public tracks, newest first by when the track was created, as `GET /v0/tracks` finds them: `q` matches part of the
  * title, artist or genre after the stored normalization, and the cursor is the last item's creation time and track ID.
+ * `sort` orders them by when their files last changed instead (`TRACK_SORTS`), with a cursor of that time and Release ID.
  */
 export async function browseTracks(
   c: AppContext,
@@ -307,7 +325,8 @@ export async function browseTracks(
   pages?: number;
   previousCursor?: string | null;
 }> {
-  const { q, cursor } = parseQuery(trackQuerySchema, query);
+  const { q, cursor, sort } = parseQuery(trackQuerySchema, query);
+  const order = trackOrder(sort, NEWEST_TRACK);
   const conditions = [
     LISTED_RELEASE,
     'not exists (select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null)',
@@ -319,17 +338,20 @@ export async function browseTracks(
     conditions.push(search.sql);
     params.push(search.param);
   }
-  const matches = `${TRACK_SELECT} where ${conditions.join(' and ')}`;
+  // A search reads the few tracks it finds and sorts them, whatever the order.
+  const tables = sort === undefined || normalized !== '' ? TRACK_TABLES : RELEASE_TABLES;
+  const matches = `select ${TRACK_COLUMNS}, ${order.key} as sort_key, ${order.id} as sort_id
+    from ${tables} where ${conditions.join(' and ')}`;
   const pageParams = [...params];
   let pageSQL = matches;
   if (cursor !== undefined) {
     const [time, id] = cursor.split('.') as [string, string];
-    pageSQL += ' and (t.created_at < ? or (t.created_at = ? and t.id < ?))';
+    pageSQL += ` and ${afterCursor(order)}`;
     pageParams.push(Number(time), Number(time), id);
   }
-  const rows = await c.env.DB.prepare(`${pageSQL} order by t.created_at desc, t.id desc limit ${limit + 1}`)
+  const rows = await c.env.DB.prepare(`${pageSQL} order by ${orderTerms(order)} limit ${limit + 1}`)
     .bind(...pageParams)
-    .all<TrackRow>();
+    .all<TrackRow & SortedRow>();
   const items = rows.results.slice(0, limit);
   const last = items.at(-1);
   const charts = await releaseChartSummaries(
@@ -338,6 +360,7 @@ export async function browseTracks(
   );
   let pagination;
   if (includeTotal) {
+    const upTo = order.direction === 'desc' ? '>=' : '<=';
     let total: number;
     let skipped = 0;
     let previousCursor: string | null = null;
@@ -347,7 +370,7 @@ export async function browseTracks(
       // Count from the same public matches, including the cursor row on the preceding page.
       const [time, id] = cursor.split('.');
       const counts = await c.env.DB.prepare(
-        `select count(*) as total, count(*) filter (where (created_at, id) >= (?, ?)) as skipped from (${matches})`,
+        `select count(*) as total, count(*) filter (where (sort_key, sort_id) ${upTo} (?, ?)) as skipped from (${matches})`,
       )
         .bind(Number(time), id, ...params)
         .first<{ total: number; skipped: number }>();
@@ -356,11 +379,11 @@ export async function browseTracks(
       skipped = counts.skipped;
       if (skipped > limit) {
         const before = await c.env.DB.prepare(
-          `${matches} and (t.created_at, t.id) >= (?, ?) order by t.created_at, t.id limit 1 offset ?`,
+          `${matches} and (${order.key}, ${order.id}) ${upTo} (?, ?) order by ${orderTerms(order, true)} limit 1 offset ?`,
         )
           .bind(...params, Number(time), id, limit)
-          .first<Row<'tracks', 'created_at' | 'id'>>();
-        if (before) previousCursor = `${before.created_at}.${before.id}`;
+          .first<SortedRow>();
+        if (before) previousCursor = `${before.sort_key}.${before.sort_id}`;
       }
     }
     const pages = Math.max(1, Math.ceil(total / limit));
@@ -378,8 +401,9 @@ export async function browseTracks(
       charts: charts.get(row.release_id) ?? summarizeCharts([]),
       manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
       publishedAt: new Date(row.published_at).toISOString(),
+      filesModifiedAt: filesModifiedAtOf(row.files_modified_at),
     })),
-    nextCursor: rows.results.length > limit && last !== undefined ? `${last.created_at}.${last.id}` : null,
+    nextCursor: rows.results.length > limit && last !== undefined ? `${last.sort_key}.${last.sort_id}` : null,
   };
 }
 
@@ -433,6 +457,8 @@ export interface TrackRelease {
   revision: number;
   manifestURL: string;
   publishedAt: string;
+  /** When its chart files last changed; null when their uploads gave no time. */
+  filesModifiedAt: string | null;
   charts: TrackChart[];
   summary: ChartSummary;
   bpm: string | null;
@@ -540,6 +566,7 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
       revision: row.revision,
       manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
       publishedAt: new Date(row.published_at).toISOString(),
+      filesModifiedAt: filesModifiedAtOf(row.files_modified_at),
       ...chartsOf(row.release_id),
       ...archiveOf(row.release_id),
     })),

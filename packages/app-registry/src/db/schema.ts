@@ -510,6 +510,8 @@ export const releases = sqliteTable(
     visibility: text('visibility', { enum: RELEASE_VISIBILITIES }).notNull(),
     rightsJSON: text('rights_json').notNull(),
     publishedAt: integer('published_at').notNull(),
+    /** When its chart files last changed (`filesModifiedAtSQL`); null when their uploads gave no usable time. */
+    filesModifiedAt: integer('files_modified_at'),
     yankedAt: integer('yanked_at'),
     /** Set while a moderator holds the Release over a report, for review: nothing serves or lists it meanwhile. */
     heldAt: integer('held_at'),
@@ -519,6 +521,8 @@ export const releases = sqliteTable(
     index('releases_distribution_state_idx').on(table.distributionId, table.state, table.revision),
     index('idx_releases_state_rights').on(table.state, table.publishedAt, table.id),
     index('releases_listing_idx').on(table.state, table.visibility, table.publishedAt),
+    // The expression of `MODIFIED_KEY` (src/browse/track-sort.ts).
+    index('releases_modified_idx').on(sql`coalesce(${table.filesModifiedAt}, ${table.publishedAt})`, table.id),
     index('releases_draft_idx').on(table.draftId),
     index('releases_bemuse_prefix_idx').on(table.bemusePrefix),
     check('releases_state_check', sql`${table.state} in (${inList(RELEASE_STATES)})`),

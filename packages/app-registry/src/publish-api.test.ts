@@ -531,6 +531,62 @@ describe('search, resolution and reports', () => {
     expect((await registry.request('/v0/tracks?cursor=nope')).status).toBe(400);
   });
 
+  test('keeps when the chart files last changed, and lists tracks by it', async () => {
+    const work = (title: string, dates: Record<string, string>) =>
+      published('sort-ann', { dates, config: { track: { title: `Sortable ${title}`, artist: 'Sorter' } } });
+    // The newest chart file counts, not a sound that was added later.
+    const y2008 = await work('2008', {
+      'song/a.bms': '2008-05-01T21:30:12+09:00',
+      'song/kick.wav': '2020-01-01T00:00:00+00:00',
+    });
+    expect(y2008.release.filesModifiedAt).toBe('2008-05-01T12:30:12.000Z');
+    const y2003 = await work('2003', { 'song/a.bms': '2003-02-01T00:00:00+00:00' });
+    expect(y2003.release.filesModifiedAt).toBe('2003-02-01T00:00:00.000Z');
+    // No time, the clocks' zero and a time after the publication say nothing; such a track stands at its publication.
+    const undated = await work('undated', {});
+    const zero = await work('zero', { 'song/a.bms': '1970-01-01T00:00:00+00:00' });
+    const future = await work('future', { 'song/a.bms': '2999-01-01T00:00:00+00:00' });
+    for (const { release } of [undated, zero, future]) expect(release.filesModifiedAt).toBeNull();
+
+    const titles = async (sort: string) => {
+      const found: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: Record<string, any> = await json(
+          await registry.request(`/v0/tracks?q=sortable&limit=2${sort}${cursor === null ? '' : `&cursor=${cursor}`}`),
+        );
+        found.push(...page.items.map((item: { title: string }) => item.title.replace('Sortable ', '')));
+        cursor = page.nextCursor;
+      } while (cursor !== null);
+      return found;
+    };
+    expect(await titles('')).toEqual(['future', 'zero', 'undated', '2003', '2008']);
+    expect(await titles('&sort=modified-asc')).toEqual(['2003', '2008', 'undated', 'zero', 'future']);
+    expect(await titles('&sort=modified')).toEqual(['future', 'zero', 'undated', '2008', '2003']);
+    expect((await registry.request('/v0/tracks?sort=nope')).status).toBe(400);
+
+    // The last publication reaches the Artist's catalog, which its page lists.
+    await registry.runBackground();
+    // The pages offer the same orders, and a search keeps the one chosen.
+    const order = (page: string) => [...page.matchAll(/title="Sortable (\w+)"/g)].map((match) => match[1]);
+    const list = await (await registry.request('/tracks?q=sortable&sort=modified-asc')).text();
+    expect(order(list)).toEqual(['2003', '2008', 'undated', 'zero', 'future']);
+    expect(list).toMatch(/<input type="hidden" name="sort" value="modified-asc"/);
+    expect(list).toContain('2003-02-01T00:00:00.000Z');
+    const artist = async (query: string) => (await registry.request(`/artists/sort-ann${query}`)).text();
+    expect(order(await artist('?sort=modified-asc'))).toEqual(['2003', '2008', 'undated', 'zero', 'future']);
+    expect(order(await artist('?sort=modified'))).toEqual(['future', 'zero', 'undated', '2008', '2003']);
+    expect(order(await artist(''))).toEqual(['2008', '2003', 'undated', 'zero', 'future']);
+
+    // An update carries the times of the files it keeps.
+    const next = await published('sort-ann', {
+      distributionId: y2003.release.distributionId,
+      dates: { 'song/a.bms': '2004-02-01T00:00:00+00:00' },
+      config: { track: { title: 'Sortable 2003', artist: 'Sorter' } },
+    });
+    expect(next.release).toMatchObject({ revision: 2, filesModifiedAt: '2004-02-01T00:00:00.000Z' });
+  });
+
   test("lists each of a track's Distributions with its own charts, by path", async () => {
     const chart = (title: string) => `#TITLE ${title}\n#WAV01 kick.wav\n#00315:01`;
     const a = await published('dist-ann', { files: { 'z.bms': chart('Z'), 'a.bms': chart('A'), 'kick.wav': 'RIFF' } });
