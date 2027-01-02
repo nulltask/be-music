@@ -10,7 +10,7 @@ Commands run from the repository root with `.env.cloudflare` filled in, unless a
 
 Do this once per environment, preview first. The official instance now runs both: production opened on 2026-12-29 at `registry.be-music.app`, with published files on `usercontent.be-music.app`. The steps remain for a new environment.
 
-1. Create the D1 databases and R2 buckets, and set the secrets (package README, "Setup"): `SESSION_SECRET` and `MODERATOR_SUBS` for each Worker.
+1. Create the D1 databases and R2 buckets, and set the secrets (package README, "Setup"): `SESSION_SECRET` and `MODERATOR_SUBS` for each Worker, and `VAPID_KEY` for pushes ([Services §8](./services.md#8-notifications)).
 2. Turn off `r2.dev` and any public custom domain on `registry-staging*` and `registry-artifacts*`. Only the Worker reads them (spec §9.1).
 3. Apply the migrations: `pnpm --filter @be-music/app-registry run db:migrate:preview`.
 4. Deploy the Dashboard first: the Registry binds its Accounts, and the Dashboard registers the `registry` OIDC client. Then deploy the Registry: `pnpm --filter @be-music/app-registry run deploy:preview`. The first deployment of a Worker also takes the secrets: add `--secrets-file <file>`, and delete the file afterwards. The rate limiter namespaces (`2101` to `2106` on preview, `1101` to `1106` in production) must be unused in the account.
@@ -254,9 +254,9 @@ Start every incident by writing down when it began, what users see and what you 
 
 ### 6.2 A release must come down now
 
-Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The Registry stops serving the release at once, though a client may reuse a response it already has for up to 60 seconds, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
+A report does not stop the release: it stays public until a moderator decides, so read new reports promptly. From the report on the admin page, a moderator holds the release while the review goes on, or takes it down; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The Registry stops serving the release at once, though a client may reuse a response it already has for up to 60 seconds, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
 
-Until the rights report is decided, the release's distribution takes no new revision and nobody publishes the same chart file (spec §10.1), so decide it promptly: a registration that waits for the decision is published within a minute of a dismissal, or once the intake resumes. After a takedown the same files can be registered again, because the review for that is not built; watch for it and take the new release down too.
+While a release is on hold, its distribution takes no new revision and nobody publishes the same chart file (spec §10.1), so do not leave it on hold: dismissing the report lifts the hold, unless the release is also held over another open report. A registration that waits for the decision is published within a minute of a dismissal, or once the intake resumes. After a takedown the same files can be registered again, because the review for that is not built; watch for it and take the new release down too.
 
 The hold covers the reported release alone. Other revisions of the distribution, and other publishers' releases, that already contain the same chart file stay available. List them, and take down those that infringe as well:
 
@@ -282,6 +282,7 @@ If the catalogs still list it a few minutes later, check the outbox: `select id,
 ### 6.4 A secret leaked
 
 - **`SESSION_SECRET`**: set a new one with `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text "$(openssl rand -base64 32)"` _(unverified)_. The shell makes the value in place, so it reaches neither the screen nor the shell history. Every Registry session ends; authors sign in again. Preview links signed with it stop working.
+- **`VAPID_KEY`**: make and store a new one ([Services §8](./services.md#8-notifications)). Every push subscription ends, and people turn pushes on again.
 - **OIDC or Accounts secrets**: follow the Dashboard's procedure; the Registry needs no change.
 - **A moderator's account**: remove its `sub` from `MODERATOR_SUBS`, then check `audit_events` for what it did.
 

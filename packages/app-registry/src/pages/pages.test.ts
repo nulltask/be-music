@@ -299,14 +299,20 @@ describe('author pages', () => {
     expect(ja).toContain('BMS をアップロードして公開したり、登録済みの楽曲を更新したりできます。');
     expect(ja).toContain('最初の楽曲を登録しましょう');
     expect(ja).toContain('BMS をアップロードすると、ここに表示されます。');
-    expect(ja).toMatch(/commandfor="new-track-dialog"[^>]*>[^]*?lucide-upload[^]*?BMS をアップロード\s*<\/button>/);
+    expect(ja).toMatch(
+      /data-empty-registrations[^]*?commandfor="new-track-dialog"[^>]*>[^]*?lucide-upload[^]*?BMS をアップロード\s*<\/button>/,
+    );
+    expect(ja.match(/commandfor="new-track-dialog"/g)).toHaveLength(1);
     const en = await read('en');
     expect(en).toMatch(/Upload and publish your BMS, or update tracks you(?:'|&#39;|&#x27;)ve already registered\./);
     expect(en).toContain('Register your first track');
     expect(en).toContain('Upload a BMS and it will appear here.');
     expect(en).not.toContain('data-registration-total');
     await draftThroughPage(as, 'Only one');
-    expect(await read('ja')).toMatch(/data-registration-total>全1曲</);
+    const filled = await read('ja');
+    expect(filled).toMatch(/data-registration-total>全1曲</);
+    expect(filled).not.toContain('data-empty-registrations');
+    expect(filled.match(/commandfor="new-track-dialog"/g)).toHaveLength(1);
     expect(await read('en')).toMatch(/data-registration-total>1 track</);
     expect(await read('en')).not.toContain('Pages of your tracks');
   });

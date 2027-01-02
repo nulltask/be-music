@@ -152,3 +152,50 @@ test('hands the host’s playlist to the video controls', async () => {
   await hud.updateComplete;
   expect(controls.data!.playlist).toBe(hud.playlist);
 });
+
+test('marks the clear threshold on the preview gauge and keeps an accessible meter', async () => {
+  const { root, hud } = await mount(frame({ runtime: { playVariant: '7', clearThreshold: 80 } }));
+  const panel = root.querySelector('be-music-gauge-panel')!;
+  await panel.updateComplete;
+  expect(panel.hasAttribute('data-preview')).toBe(true);
+  expect(panel.shadowRoot!.querySelector('meter')!.value).toBe(80);
+  expect(panel.shadowRoot!.querySelector<HTMLElement>('.threshold')!.style.left).toBe('80%');
+  hud.frame = frame({ runtime: { playVariant: '7', gaugeSurvival: true, clearThreshold: 80 } });
+  await hud.updateComplete;
+  await panel.updateComplete;
+  expect(panel.shadowRoot!.querySelector('.threshold')).toBeNull();
+});
+
+test('shows the double-play score at 320 CSS pixels and the judgment counts at 480', async () => {
+  const { hud, root } = await mount(frame({ runtime: { playVariant: '14' } }));
+  const visible = (selector: string) => getComputedStyle(root.querySelector(selector)!).display !== 'none';
+  hud.style.width = '569px';
+  for (const height of [199, 319, 320, 479, 480, 556]) {
+    hud.style.height = height + 'px';
+    expect(visible('.score')).toBe(height >= 320);
+    expect(visible('be-music-gauge-panel')).toBe(height >= 320);
+    expect(visible('.judgments')).toBe(height >= 480);
+  }
+});
+
+test('keeps the BPM visible below the 48 KEY monitor in a phone-sized iframe', async () => {
+  const initial = frame({ runtime: { playVariant: '48' } });
+  const { hud, root } = await mount({
+    ...initial,
+    layout: {
+      ...initial.layout,
+      stage: { width: 859, height: 480 },
+      playfield: { ...initial.layout.playfield, right: 584, judgementY: 330 },
+      bga: { x: 620, y: 16, w: 207, h: 207 },
+    },
+  });
+  hud.style.width = '356px';
+  hud.style.height = '199px';
+  const info = root.querySelector<HTMLElement>('.info')!;
+  const facts = info.querySelector<HTMLElement>('.facts')!;
+  expect(info.hasAttribute('data-keyboard')).toBe(true);
+  expect(facts.textContent).toContain('48 KEY · Lv. 12 · BPM 150');
+  expect(facts.scrollWidth).toBeLessThanOrEqual(facts.clientWidth);
+  expect(info.scrollHeight).toBeLessThanOrEqual(info.clientHeight);
+  expect(getComputedStyle(info.querySelector('.score')!).display).toBe('none');
+});

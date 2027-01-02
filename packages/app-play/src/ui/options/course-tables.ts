@@ -84,6 +84,7 @@ export function mountCourseTableManager(
           <h3 id="course-tables-heading">${localized('courseTables')}</h3>
           <p>${localized('courseTablesHint')}</p>
           ${sourceSyncStatus()}
+          ${tables.length === 0 ? html`<p class="source-list-empty">${localized('noSources')}</p>` : null}
           <ul class="remembered-folder-list library-source-list">
             ${tables.map(
               (url) => html`

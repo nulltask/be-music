@@ -340,3 +340,34 @@ test('names each icon button in a tooltip', async () => {
     ['Full screen', 'Full screen'],
   ]);
 });
+
+test('heads the sections of the playlist, and opens it on the one playing clear of the heading', async () => {
+  const charts = Array.from({ length: 40 }, (_, index) => ({
+    id: String(index),
+    title: `Song ${Math.floor(index / 20)}`,
+    artist: 'Artist',
+    playLevel: 7,
+    totalNotes: 1,
+    chart: parseBMS('#DIFFICULTY 3\n#BPM 150\n#00111:01'),
+  })) as LibraryChart[];
+  const sections = [0, 1].map((song) => ({
+    title: `Song ${song}`,
+    artist: 'Artist',
+    chartIds: charts.slice(song * 20, song * 20 + 20).map(({ id }) => id),
+  }));
+  const { controls, host, button } = await mount({
+    ...playing,
+    playlist: { heading: 'Pack', charts, sections, current: 30 },
+  });
+  Object.assign(host.style, { containerType: 'size', height: '300px', width: '600px', paddingTop: '240px' });
+  button('Playlist').click();
+  await controls.updateComplete;
+  const menu = controls.shadowRoot!.querySelector<HTMLElement>('[part=playlist-menu]')!;
+  expect([...menu.querySelectorAll('h3')].map((heading) => heading.textContent)).toEqual(['Song 0', 'Song 1']);
+  const row = menu.querySelector<HTMLElement>('[aria-current=true]')!;
+  expect(row.textContent!.replace(/\s+/g, ' ').trim()).toBe('HYPER Lv. 7 5 KEYS · BPM 150 · 1 note · 0:02');
+  const header = menu.querySelectorAll('.section-header')[1]!.getBoundingClientRect();
+  expect(header.top).toBeCloseTo(menu.querySelector('.rows')!.getBoundingClientRect().top, 0);
+  expect(row.getBoundingClientRect().top).toBeGreaterThanOrEqual(header.bottom);
+  expect(row.getBoundingClientRect().bottom).toBeLessThanOrEqual(menu.getBoundingClientRect().bottom);
+});

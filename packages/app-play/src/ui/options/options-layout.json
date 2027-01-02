@@ -3,6 +3,10 @@
   "tabs": "options",
   "pages": [
     {
+      "title": "Language",
+      "items": [{ "option": "playerLanguage", "kind": "element" }]
+    },
+    {
       "title": "Play",
       "items": [
         {
@@ -370,53 +374,65 @@
             { "option": "skinFamilyOverride", "kind": "select", "default": "auto" },
             { "option": "confirmDroppedSkin", "kind": "toggle", "default": true },
             {
-              "tabs": "skinPages",
-              "pages": [
+              "folder": "skinCustomization",
+              "title": "Customize by skin system",
+              "items": [
                 {
-                  "title": "Built-in",
-                  "items": [
-                    { "option": "builtInSkin", "kind": "select", "default": { "use": "builtInSkin" } },
-                    { "option": "skinEffects", "kind": "select", "default": { "use": "skinEffects" } },
+                  "tabs": "skinPages",
+                  "pages": [
                     {
-                      "folder": "skinSettings",
-                      "title": "Skin settings",
-                      "items": [{ "group": "skinSettingRows", "reset": true }]
+                      "title": "Built-in",
+                      "items": [
+                        { "option": "builtInSkin", "kind": "select", "default": { "use": "builtInSkin" } },
+                        { "option": "skinEffects", "kind": "select", "default": { "use": "skinEffects" } },
+                        {
+                          "folder": "skinSettings",
+                          "title": "Skin settings",
+                          "items": [{ "group": "skinSettingRows", "reset": true }]
+                        },
+                        {
+                          "folder": "addSkin",
+                          "title": "Add skin",
+                          "items": [
+                            { "option": "addSkinURL", "kind": "text", "default": "" },
+                            { "option": "addSkinFromURL", "kind": "button" }
+                          ]
+                        }
+                      ]
                     },
                     {
-                      "folder": "addSkin",
-                      "title": "Add skin",
+                      "title": "LR2",
                       "items": [
-                        { "option": "addSkinURL", "kind": "text", "default": "" },
-                        { "option": "addSkinFromURL", "kind": "button" }
+                        { "option": "loadLR2Skin", "kind": "button" },
+                        { "option": "lr2Theme", "kind": "select", "default": { "use": "lr2Theme" } }
                       ]
-                    }
-                  ]
-                },
-                {
-                  "title": "LR2",
-                  "items": [
-                    { "option": "loadLR2Skin", "kind": "button" },
-                    { "option": "lr2Theme", "kind": "select", "default": { "use": "lr2Theme" } }
-                  ]
-                },
-                {
-                  "title": "beatoraja",
-                  "items": [
-                    { "option": "loadBeatorajaSkin", "kind": "button" },
+                    },
                     {
-                      "folder": "beatorajaSkins",
-                      "title": "Beatoraja skins",
-                      "items": [{ "group": "beatorajaSkinPickers", "reset": true }]
+                      "title": "beatoraja",
+                      "items": [
+                        { "option": "loadBeatorajaSkin", "kind": "button" },
+                        {
+                          "folder": "beatorajaSkins",
+                          "title": "Beatoraja skins",
+                          "items": [{ "group": "beatorajaSkinPickers", "reset": true }]
+                        }
+                      ]
                     }
                   ]
                 }
               ]
             },
-            { "option": "renderResolution", "kind": "select", "default": { "use": "renderResolution" } },
-            { "option": "autoDetectResolution", "kind": "button" },
-            { "option": "renderer", "kind": "select", "default": "webgl" },
-            { "option": "playLayout", "kind": "select", "default": "auto" },
-            { "option": "toggleFullscreen", "kind": "button" }
+            {
+              "folder": "screenRendering",
+              "title": "Screen rendering",
+              "items": [
+                { "option": "renderResolution", "kind": "select", "default": { "use": "renderResolution" } },
+                { "option": "autoDetectResolution", "kind": "button" },
+                { "option": "renderer", "kind": "select", "default": "webgl" },
+                { "option": "playLayout", "kind": "select", "default": "auto" },
+                { "option": "toggleFullscreen", "kind": "button" }
+              ]
+            }
           ]
         }
       ]
@@ -489,48 +505,64 @@
           "title": "Library & records",
           "items": [
             {
-              "tabs": "librarySources",
-              "pages": [
+              "folder": "chartSources",
+              "title": "Chart sources",
+              "items": [
                 {
-                  "title": "Local folders",
-                  "items": [
-                    { "option": "localFolders", "kind": "element" },
-                    { "option": "reloadFolders", "kind": "button" }
+                  "tabs": "librarySources",
+                  "pages": [
+                    {
+                      "title": "Local folders",
+                      "items": [
+                        { "option": "localFolders", "kind": "element" },
+                        { "option": "reloadFolders", "kind": "button" }
+                      ]
+                    },
+                    {
+                      "title": "Bemuse servers",
+                      "items": [
+                        { "option": "bemuseServers", "kind": "element" },
+                        { "option": "bemuseReplayGain", "kind": "toggle", "default": true }
+                      ]
+                    },
+                    { "title": "Difficulty tables", "items": [{ "option": "courseTables", "kind": "element" }] },
+                    { "title": "Catalogs", "items": [{ "option": "externalSources", "kind": "element" }] }
                   ]
-                },
-                {
-                  "title": "Bemuse servers",
-                  "items": [
-                    { "option": "bemuseServers", "kind": "element" },
-                    { "option": "bemuseReplayGain", "kind": "toggle", "default": true }
-                  ]
-                },
-                {
-                  "title": "Difficulty tables",
-                  "items": [{ "option": "courseTables", "kind": "element" }]
-                },
-                {
-                  "title": "Catalogs",
-                  "items": [{ "option": "externalSources", "kind": "element" }]
                 }
               ]
             },
-            { "option": "musicURL", "kind": "text", "default": "" },
-            { "option": "skinURL", "kind": "text", "default": "" },
-            { "option": "loadFromURLs", "kind": "button" },
-            { "option": "autoSaveReplay", "kind": "toggle", "default": false },
-            { "option": "replayDeviceNames", "kind": "toggle", "default": false },
             {
-              "folder": "replaySlots",
-              "title": "Replay slots",
+              "folder": "zipImport",
+              "title": "Load ZIP files from URLs",
               "items": [
-                { "option": "replaySlotAutoSave1", "kind": "select", "default": "score-update" },
-                { "option": "replaySlotAutoSave2", "kind": "select", "default": "clear-update" },
-                { "option": "replaySlotAutoSave3", "kind": "select", "default": "miss-count-update" },
-                { "option": "replaySlotAutoSave4", "kind": "select", "default": "always" }
+                { "option": "musicURL", "kind": "text", "default": "" },
+                { "option": "skinURL", "kind": "text", "default": "" },
+                { "option": "loadFromURLs", "kind": "button" }
               ]
             },
-            { "option": "localData", "kind": "button" }
+            {
+              "folder": "replaySaving",
+              "title": "Replay saving",
+              "items": [
+                { "option": "autoSaveReplay", "kind": "toggle", "default": false },
+                { "option": "replayDeviceNames", "kind": "toggle", "default": false },
+                {
+                  "folder": "replaySlots",
+                  "title": "Replay slots",
+                  "items": [
+                    { "option": "replaySlotAutoSave1", "kind": "select", "default": "score-update" },
+                    { "option": "replaySlotAutoSave2", "kind": "select", "default": "clear-update" },
+                    { "option": "replaySlotAutoSave3", "kind": "select", "default": "miss-count-update" },
+                    { "option": "replaySlotAutoSave4", "kind": "select", "default": "always" }
+                  ]
+                }
+              ]
+            },
+            {
+              "folder": "deviceData",
+              "title": "Device storage",
+              "items": [{ "option": "localData", "kind": "button" }]
+            }
           ]
         },
         {

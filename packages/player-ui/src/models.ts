@@ -65,10 +65,12 @@ export interface BeMusicSettingsData {
 
 /** Lane backgrounds, key beams and held long-note markers, in stage design pixels. */
 export interface BeMusicLanesData {
+  readonly dividers?: boolean;
   readonly lanes: readonly BeMusicLaneFrame[];
 }
 /** Everything that scrolls down the lanes, in stage design pixels. */
 export interface BeMusicNotesData {
+  readonly previewHeight?: number;
   readonly notes: readonly BeMusicNote[];
   readonly longNotes: readonly BeMusicLongNote[];
   /** FREE ZONEs, drawn under the notes. */
@@ -97,6 +99,7 @@ export interface BeMusicLaneCoversData {
 }
 /** The judge line, drawn once per lane run so it never crosses the gap between double-play sides. */
 export interface BeMusicJudgeLineData {
+  readonly previewHeight?: number;
   readonly runs: readonly (LaneRun & { readonly y?: number })[];
   readonly y: number;
 }
@@ -166,10 +169,19 @@ export interface BeMusicPlaybackData {
   /** Set, a button opens this playlist. */
   readonly playlist?: BeMusicPlaylist;
 }
+/** The charts of one release in a list, under a heading of their own. */
+export interface BeMusicPreviewSection {
+  readonly title: string;
+  readonly artist: string;
+  /** The ids of its charts, which stand together in the list. */
+  readonly chartIds: readonly string[];
+}
 /** The charts, or the courses, that the playback controls' playlist lists beside the one playing. */
 export interface BeMusicPlaylist {
   readonly heading: string;
   readonly charts?: readonly LibraryChart[];
+  /** The headings over the charts; a chart in none stands on its own. */
+  readonly sections?: readonly BeMusicPreviewSection[];
   /** When set, the playlist lists these courses instead of charts. */
   readonly courses?: readonly LibraryCourse[];
   /** The index of the one playing now. */

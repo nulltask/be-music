@@ -1,6 +1,6 @@
 import { RivalStatus } from './components/lists.ts';
 import { Card } from './components/cards.ts';
-import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
+import { dialogCloseTemplate, html, nothing, renderHTML } from '@be-music/service-web-theme/server';
 import { ArrowDown, ArrowUp } from 'lucide-static';
 import { openDatabase } from '../db/client.ts';
 import {
@@ -252,6 +252,7 @@ export async function rivalsPage(c: PageContext<'/rivals'>) {
                           ${t.disallow}
                         </button>
                       </footer>
+                      ${dialogCloseTemplate(t.cancel)}
                     </div>
                   </dialog>`
                 : nothing

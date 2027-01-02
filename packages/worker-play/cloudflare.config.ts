@@ -40,11 +40,13 @@ export default defineConfig(({ mode }) => {
       observability: { enabled: true, issues: { enabled: true } },
       // Static Assets host the built SPA. They answer a path they do not have with a 404, and the Worker answers the
       // pages among those with the player's one page (src/static-files.ts), so a missing file stays a 404.
-      // All requests pass through the Worker for automatic Accounts SSO. The FFmpeg and URL proxy routes ensure
+      // Requests pass through the Worker for automatic Accounts SSO. The FFmpeg and URL proxy routes ensure
       // the oversized ffmpeg core streams from R2 and URL auto-load archives bypass browser CORS, and send the
       // Scoreboard's API to it through the Service Binding.
+      // The web fonts alone skip the Worker: they need none of its headers, and the service worker fetches over two
+      // hundred of them on the first visit, each of which would be a billed request.
       assets: {
-        runWorkerFirst: ['/*'],
+        runWorkerFirst: ['/*', '!/assets/*.woff2'],
       },
       env: {
         ASSETS: bindings.assets(),

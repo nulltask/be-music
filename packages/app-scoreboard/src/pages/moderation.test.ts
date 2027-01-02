@@ -67,7 +67,9 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
       ).status,
     ).toBe(204);
     expect((await (await queue()).text()).match(/please review &lt;script/g)).toHaveLength(1);
-    expect((await post(reporter, review, { action: 'hold' })).status).toBe(403);
+    expect((await post(reporter, review, { action: 'hold' })).status).toBe(404);
+    expect((await post('', review, { action: 'hold' })).status).toBe(404);
+    expect((await post(moderator, review, { action: 'hold' }, 'https://other.example')).status).toBe(403);
     const reporterId = (await env.DB.prepare('select reporter_id from score_report').first<string>('reporter_id'))!;
     expect((await post(moderator, review, { action: 'dismiss' })).status).toBe(400);
     expect((await post(moderator, review, { action: 'dismiss', reporter: reporterId })).status).toBe(303);

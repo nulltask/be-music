@@ -79,7 +79,7 @@ flowchart LR
   `https://preview.be-music.app/api/auth/callback/google` in preview.
 - **Visibility**: preview hosts sit behind Cloudflare Access (section 2.1), which also keeps search engines out. The
   Player and the Registry, parts of which stay public, send `X-Robots-Tag: noindex` on every preview response,
-  including the user content host's.
+  including the user content host's; the Player's web fonts, which skip the Worker (section 6), are the exception.
 - **Certificates**: hosts two levels below `be-music.app` (`play.preview.be-music.app`) are not covered by the zone's
   universal certificate (`*.be-music.app`). Worker custom domains issue one certificate per hostname; check this on the
   first preview host.
@@ -282,7 +282,7 @@ The account ID and the D1 database IDs are not in the repository. `cloudflare.co
 
 The services link to each other through the origins their bindings carry, not by guessing from their own host, because `workers.dev` hosts share no parent domain: the Dashboard and Accounts use `PLAY_ORIGIN`, `SCOREBOARD_ORIGIN` and `OIDC_CLIENTS`, the Scoreboard uses `AUTH_ISSUER`, `PLAY_ORIGIN` and `REGISTRY_ORIGIN`, and the Registry uses `SCOREBOARD_ORIGIN` for its links to the Scoreboard ([ADR 0055](./adr/0055-registry-scoreboard-bindings.md)). One Player build serves every deployment, so the `play` Worker writes the origins into each page it serves as a `<meta name="be-music-service-origins">` element (`packages/worker-play/src/service-origins.ts`), and `PLAY_ENVIRONMENT` gives the preview its title on any host. A page without them, such as one from a local dev server, derives its siblings from its host and falls back to `be-music.app`.
 
-The Player is an installable web app with a service worker ([player-browser.md](./player-browser.md#installing-the-player)). The `play` Worker serves the service worker (`/sw.js`) with `Cache-Control: no-cache` and the web app manifest (`/manifest.webmanifest`) with `application/manifest+json`, whatever the Static Assets defaults are (`packages/worker-play/src/pwa-assets.ts`). A path that names a page the build does not have answers with the player's one page, and a missing file with a 404 (`packages/worker-play/src/static-files.ts`), so neither the browser nor the service worker keeps HTML as a script of an earlier deployment. The service worker never caches the Worker's own routes (`/api/*`, `/__url-load-proxy`), so sign-in, player settings and the Scoreboard API always reach the Worker; it keeps the ffmpeg core from R2 once a transcode has loaded it, and the default SoundFont from R2 once a `.bmd` chart has loaded it.
+The Player is an installable web app with a service worker ([player-browser.md](./player-browser.md#installing-the-player)). The `play` Worker serves the service worker (`/sw.js`) with `Cache-Control: no-cache` and the web app manifest (`/manifest.webmanifest`) with `application/manifest+json`, whatever the Static Assets defaults are (`packages/worker-play/src/pwa-assets.ts`). A path that names a page the build does not have answers with the player's one page, and a missing file with a 404 (`packages/worker-play/src/static-files.ts`), so neither the browser nor the service worker keeps HTML as a script of an earlier deployment. The web fonts (`/assets/*.woff2`) come straight from Static Assets without running the Worker (`runWorkerFirst` in `packages/worker-play/cloudflare.config.ts`): a first visit caches over two hundred of them, and requests to static assets are free where requests to the Worker are billed. Every other file passes through the Worker, which adds the cross-origin isolation headers the scripts and pages need. The service worker never caches the Worker's own routes (`/api/*`, `/__url-load-proxy`), so sign-in, player settings and the Scoreboard API always reach the Worker; it keeps the ffmpeg core from R2 once a transcode has loaded it, and the default SoundFont from R2 once a `.bmd` chart has loaded it.
 
 Every response from the `play` Worker carries `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (`packages/worker-play/src/cross-origin-isolation.ts`; the dev server sends the same), so the player is cross-origin isolated. Isolation makes the browser coarsen `performance.now()` and input event timestamps less (Chromium: 5 µs instead of 100 µs), so key presses are judged and recorded in replays more finely, and gives the BGA transcode `SharedArrayBuffer`. `credentialless` rather than `require-corp` keeps cross-origin resources that send no `Cross-Origin-Resource-Policy` (avatars on the providers' CDNs) loading, without cookies. Sign-in navigates the whole page, so `same-origin` opener isolation does not affect it. A browser without `credentialless` support (Safari) ignores the header and runs unisolated, as before.
 
@@ -329,6 +329,23 @@ Some issues are expected. A `5xx` response cannot be kept out of the list as a l
 | `503` `sync-paused`                         | Settings sync is turned off in the `play` Worker                                                                                               |
 | `502` from `/__url-load-proxy`              | The address a player asked Play to load did not answer                                                                                         |
 | "There is no container instance" (Registry) | The container is starting or being replaced after a deployment. The job runs again; if jobs keep failing, see section 6.1 of the same document |
+
+## 8. Notifications
+
+The Registry and the Scoreboard tell people of what concerns them. Every notification is listed under the bell in the service's header and stays there for 90 days. The bell opens the latest ones in place, which marks them as read, and links to the page of all of them and the push settings. An account can also have them pushed to a browser, which shows them while the page is closed. Each service keeps its own ([ADR 0080](./adr/0080-notifications-per-service.md)); `@be-music/service-notifications` holds the shared code. What each one tells of is in the [Registry specification](./registry-spec.md#38-notifications) and the [Scoreboard](./scoreboard.md#92-notifications).
+
+- **Turning pushes on**: on the notifications page, once for each service and browser. A browser asks for permission only once, so the page first says what will arrive and how to stop it, and asks when the person goes on. It then offers a sample notification, which shows whether the device lets them appear, and says what to do when the browser blocks them. The bell's list mentions pushes until the person chooses “Not now” or the browser has an answer. An account gets pushes on up to 10 browsers of each service. Safari on iPhone and iPad offers them only after the site is added to the Home Screen and opened from there.
+- **Choosing the kinds**: the account picks which kinds are pushed, for all its browsers at once. This changes the pushes alone: the bell lists every kind.
+- **Delivery**: a Cron Trigger pushes what is due, every minute on the Registry and every five minutes on the Scoreboard. A notification that was read meanwhile is not pushed. Clicking a push marks that notification alone as read. When no browser was reached, two more attempts follow; a push a day late is not sent.
+- **Signing out** of a service stops its pushes to that browser. An expired session does not, and neither does signing out on another service. Another account that turns pushes on in the same browser takes them over.
+
+Pushes are signed with the Worker secret `VAPID_KEY`, a P-256 private key. Give each service and environment a key of its own. Without one, the bell works as usual and the page offers no pushes. This command makes a key and stores it, here for the Registry's preview; the value reaches neither the screen nor the shell history:
+
+```bash
+pnpm --filter @be-music/app-registry exec cf workers secrets update VAPID_KEY --worker registry-preview --type secret_text --text "$(node packages/service-notifications/scripts/generate-key.ts)"
+```
+
+Replacing a key ends every subscription made with it: people have to turn pushes on again. Do so only if the key leaked.
 
 ## Storage ownership
 

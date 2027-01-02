@@ -1,5 +1,11 @@
 # @be-music/player-skin-sdk
 
+## 0.21.0
+
+### Minor Changes
+
+- 822f314: Fluid stages can opt into `viewportAware` to receive the screen height in CSS pixels and the play variant. Skins can also specify the keyboard span, bank gap and relative widths of black keys and wheels for 24 and 48 KEY.
+
 ## 0.20.0
 
 ### Minor Changes

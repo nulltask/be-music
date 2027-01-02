@@ -35,6 +35,7 @@ import {
   defineBeMusicElements,
   resolveSeekTarget,
   type BeMusicPlaylist,
+  type BeMusicPreviewSection,
   type BeMusicPreviewSelectElement,
   type BeMusicUIEvent,
 } from '@be-music/player-ui';
@@ -42,6 +43,8 @@ import { basecoatTheme } from '@be-music/player-ui/themes/basecoat';
 import { progressTemplate } from '@be-music/service-web-theme/client';
 import { previewArtworkPath } from './artwork.ts';
 import { findEmbedChart } from './chart-match.ts';
+import { orderChartsByDifficulty } from './chart-order.ts';
+import { embedChartSections, type EmbedListedRelease } from './chart-sections.ts';
 import { applyPlaybackOption, DEFAULT_EMBED_PLAYBACK_OPTIONS, playbackOptionSettings } from './playback-options.ts';
 import { createPreviewSkin, type PreviewChrome, type PreviewChromeState } from './preview-skin.ts';
 import {
@@ -55,7 +58,7 @@ import {
   type EmbedRelease,
   type EmbedTrack,
 } from './track-url.ts';
-import { readRegistryReleaseFiles } from '../services/registry-releases.ts';
+import { readRegistryReleaseFiles, registryReleaseFolder } from '../services/registry-releases.ts';
 import { readCatalog } from '../services/registry-library.ts';
 import { RegistryCatalogCharts } from '../services/registry-catalog-charts.ts';
 import { catalogReleaseEntries, orderChartsByFolder, readCatalogReleases } from './catalog-releases.ts';
@@ -101,7 +104,12 @@ export class PreviewApp {
   private releaseChartPaths = new Map<string, string>();
   /** A catalog's release folders in its order, which the list follows; `undefined` for one track. */
   private releaseFolders: readonly string[] | undefined;
+  /** The list's charts, ordered once: a chart read for its play may change what it sorts by, but not its index. */
   private orderedCharts: readonly LibraryChart[] | undefined;
+  /** A catalog's releases, which head their charts in the list. */
+  private listedReleases: readonly EmbedListedRelease[] = [];
+  /** The list's headings, worked out with {@link orderedCharts}; `undefined` for a list without them. */
+  private sections: readonly BeMusicPreviewSection[] | undefined;
   private scene: PlayScene | undefined;
   /** The chart the scene plays, and whether it has started (its play button was pressed, or it was picked). */
   /** The play shown, with what `prepare` made it from, so the AUTO checkbox can make it again in the other mode. */
@@ -125,9 +133,15 @@ export class PreviewApp {
   }
 
   private get charts(): readonly LibraryChart[] {
-    const charts = this.collection?.charts ?? [];
-    if (this.releaseFolders === undefined) return charts;
-    this.orderedCharts ??= orderChartsByFolder(charts, this.releaseFolders);
+    if (this.collection === undefined) return [];
+    if (this.orderedCharts === undefined) {
+      this.orderedCharts = orderChartsByDifficulty(
+        this.releaseFolders === undefined
+          ? this.collection.charts
+          : orderChartsByFolder(this.collection.charts, this.releaseFolders),
+      );
+      this.sections = embedChartSections(this.orderedCharts, this.listedReleases);
+    }
     return this.orderedCharts;
   }
 
@@ -228,8 +242,14 @@ export class PreviewApp {
     if (track.course === undefined && entries.every((entry) => entry.charts !== undefined)) {
       this.registryCharts.replace(entries.map((entry) => ({ entry, issuer: snapshot.issuer })));
       this.trackName = snapshot.target.name;
+      this.listedReleases = entries.map((entry) => ({
+        folder: registryReleaseFolder({ releaseId: entry.releaseId, track: entry }),
+        title: entry.title,
+        artist: entry.artist,
+      }));
       return [];
     }
+    const releases = new Map<string, EmbedListedRelease>();
     const catalog = await readCatalogReleases(track.catalogURL, {
       readCatalog: async () => snapshot,
       readRelease: async (url, entry) => {
@@ -242,6 +262,7 @@ export class PreviewApp {
           },
         });
         for (const { path, reason } of release.skipped) console.warn(`Registry release: skipped ${path}: ${reason}`);
+        releases.set(release.folder, { folder: release.folder, title: entry.title, artist: entry.artist });
         return release;
       },
       onProgress: (done, total) => progress.releases(done, total),
@@ -251,6 +272,7 @@ export class PreviewApp {
       console.warn(`Registry catalog: listed only the first releases, ${catalog.omitted} left out`);
     this.trackName = catalog.name;
     this.releaseFolders = catalog.folders;
+    this.listedReleases = catalog.folders.map((folder) => releases.get(folder)!);
     return catalog.files;
   }
 
@@ -293,6 +315,7 @@ export class PreviewApp {
     this.picked = undefined;
     list.charts = this.courses === undefined ? this.charts : [];
     list.courses = this.courses;
+    list.sections = this.sections;
     list.heading = this.trackName;
     list.autoPlay = this.mode === 'preview';
     list.addEventListener('auto-play-change', (event) => {
@@ -308,12 +331,17 @@ export class PreviewApp {
     if (this.courses === undefined) void this.fillArtwork(list, images);
   }
 
-  /** Loads each chart's `#STAGEFILE`, or its `#BANNER`, and puts the picture on its row. */
+  /**
+   * Loads each chart's `#STAGEFILE`, or its `#BANNER`, and puts the picture on its row; a section needs one for its
+   * heading.
+   */
   private async fillArtwork(list: BeMusicPreviewSelectElement, images: Map<string, string>): Promise<void> {
     const collection = this.collection;
     if (collection === undefined) return;
     for (const chart of this.charts) {
       if (this.elements.overlay.firstElementChild !== list) return;
+      const section = this.sections?.find(({ chartIds }) => chartIds.includes(chart.id));
+      if (section?.chartIds.some((id) => images.has(id))) continue;
       const path = previewArtworkPath(chart);
       const source = path === undefined ? undefined : resolveChartSource(collection, chart);
       if (path === undefined || source === undefined) continue;
@@ -347,7 +375,7 @@ export class PreviewApp {
     return {
       heading: this.trackName,
       current: this.picked,
-      ...(this.courses === undefined ? { charts: this.charts } : { courses: this.courses }),
+      ...(this.courses === undefined ? { charts: this.charts, sections: this.sections } : { courses: this.courses }),
     };
   }
 

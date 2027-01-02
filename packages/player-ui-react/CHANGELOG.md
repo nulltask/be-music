@@ -1,5 +1,11 @@
 # @be-music/player-ui-react
 
+## 0.4.4
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-ui@0.13.0`
+
 ## 0.4.3
 
 ### Patch Changes

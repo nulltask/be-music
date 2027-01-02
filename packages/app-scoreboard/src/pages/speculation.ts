@@ -23,6 +23,8 @@ export const SPECULATION_EXCLUDED_PATHS: readonly string[] = [
   '/lang/*',
   '/settings',
   '/settings/*',
+  '/notifications',
+  '/sw.js',
   '/assets/*',
   '/api-reference',
   '/api/*',

@@ -50,7 +50,7 @@ async function released(as: string, files: Record<string, string>, distributionI
   return json(response);
 }
 
-/** Files a rights report, which holds the Release; returns the report's ID. */
+/** Files a report and holds the Release over it; returns the report's ID. */
 async function hold(releaseId: string): Promise<string> {
   const filed = await registry.request('/v0/reports', {
     method: 'POST',
@@ -59,10 +59,12 @@ async function hold(releaseId: string): Promise<string> {
     json: { releaseId, category: 'rights', details: 'This is my chart.', ...RIGHTS_REPORT },
   });
   expect(filed.status).toBe(201);
-  return (await json(filed)).id;
+  const { id } = await json(filed);
+  await decide(id, 'hold');
+  return id;
 }
 
-async function decide(reportId: string, decision: 'dismiss' | 'takedown') {
+async function decide(reportId: string, decision: 'hold' | 'dismiss' | 'takedown') {
   const decided = await registry.request(`/v0/admin/reports/${reportId}/decision`, {
     method: 'POST',
     as: MODERATOR,
@@ -82,7 +84,7 @@ async function expectHeld(response: Response) {
   }
 }
 
-describe('while a rights report holds a Release', () => {
+describe('while a moderator holds a Release over a report', () => {
   test('its Distribution takes no new revision, even once its author takes it down', async () => {
     const as = 'held-ann';
     const release = await released(as, song('Held Revision'));
@@ -156,7 +158,7 @@ describe('while a rights report holds a Release', () => {
     expect((await setVisibility(as, earlier.id, 'public')).status).toBe(200);
   });
 
-  test('a report that arrives while a draft is being published stops it', async () => {
+  test('a hold made while a draft is being published stops it', async () => {
     const files = song('Held Meanwhile');
     const release = await released('held-eve', files);
     const draft = await steps.readyDraft('held-fay', { files });
@@ -190,6 +192,23 @@ describe('while a rights report holds a Release', () => {
     await expectHeld(published);
     const tracks = env.DB.prepare(`select count(*) as count from tracks where title = 'Held Meanwhile'`);
     expect(await tracks.first('count')).toBe(1);
+  });
+});
+
+describe('a report no moderator has held the Release over', () => {
+  test('leaves the Release served and its chart file free to be published', async () => {
+    const files = song('Only Reported');
+    const release = await released('held-oda', files);
+    const copy = await steps.readyDraft('held-pam', { files });
+    const filed = await registry.request('/v0/reports', {
+      method: 'POST',
+      as: 'held-reporter',
+      key: steps.key(),
+      json: { releaseId: release.id, category: 'rights', details: 'This is my chart.', ...RIGHTS_REPORT },
+    });
+    expect(filed.status).toBe(201);
+    expect((await registry.request(new URL(release.manifestURL).pathname)).status).toBe(200);
+    expect((await publish('held-pam', copy)).status).toBe(201);
   });
 });
 

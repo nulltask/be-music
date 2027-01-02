@@ -282,7 +282,7 @@ async function recomputeCourses(c: AppContext, actor: Actor, input: Input<'cours
     if (fingerprint === row.course_fingerprint) continue;
     result.changed.push({ courseId: row.id, from: row.course_fingerprint, to: fingerprint });
     statements.push(
-      ...changeStatements({
+      ...changeStatements(DB, {
         change: DB.prepare(
           'update course_revisions set course_fingerprint = ?2, definition_json = ?3 where id = ?1',
         ).bind(row.revision_id, fingerprint, JSON.stringify(updated)),

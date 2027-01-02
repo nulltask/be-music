@@ -123,3 +123,45 @@ describe('resolvePreviewInfoBox', () => {
     });
   });
 });
+
+describe('Registry previews', () => {
+  it.each(['5', '7', '9', '10', '14'])('places the %s KEY facts clear of the BGA and controls', (playVariant) => {
+    const dp = playVariant === '10' || playVariant === '14';
+    for (const height of [180, 199, 320, 479, 480, 556, 1080]) {
+      const viewport = { height, playVariant };
+      const right = dp ? 403 : 227;
+      const judgementY = stage.height - previewJudgementInset(stage, viewport);
+      const bga = resolvePreviewBGARect(stage, right, viewport);
+      const info = resolvePreviewInfoBox({ stage, bga, playfield: { right, judgementY } }, playVariant);
+      expect(info.placement).toBe(dp ? 'below' : 'beside');
+      expect(info.bottom).toBe(judgementY);
+      expect(info.right - info.left).toBeGreaterThan(200);
+      expect(info.bottom - info.top).toBeGreaterThan(0);
+      if (dp) {
+        expect(info.top).toBeGreaterThan(bga.y + bga.h);
+        expect(info.left).toBeLessThan(bga.x);
+      } else expect(info.left).toBeGreaterThan(bga.x + bga.w);
+    }
+  });
+  it.each(['24', '48'])('places %s KEY facts below the monitor on a wide screen', (playVariant) => {
+    const right = stage.width * (playVariant === '24' ? 0.51 : 0.68);
+    for (const height of [199, 320, 480, 556]) {
+      const viewport = { height, playVariant };
+      const judgementY = stage.height - previewJudgementInset(stage, viewport);
+      const bga = resolvePreviewBGARect(stage, right, viewport);
+      const info = resolvePreviewInfoBox({ stage, bga, playfield: { right, judgementY } }, playVariant);
+      expect(info.placement).toBe('below');
+      expect(info.left).toBeGreaterThan(right);
+      expect(info.top).toBeGreaterThan(bga.y + bga.h);
+      expect(info.bottom).toBe(judgementY);
+      expect(info.bottom).toBeGreaterThan(info.top);
+      expect(bga.x + bga.w / 2).toBeCloseTo((info.left + info.right) / 2);
+    }
+  });
+  it.each(['24', '48'])('keeps the previous %s KEY layout on a narrow stage', (playVariant) => {
+    const stage = { width: 640, height: 480 };
+    const viewport = { height: 199, playVariant };
+    expect(previewJudgementInset(stage, viewport)).toBe(previewJudgementInset(stage));
+    expect(resolvePreviewBGARect(stage, 403, viewport)).toEqual(resolvePreviewBGARect(stage, 403));
+  });
+});

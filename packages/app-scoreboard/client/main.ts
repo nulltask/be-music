@@ -1,11 +1,14 @@
 import { normalizeDisplayName, normalizeHandle } from '@be-music/service-avatar';
 import { parseProfileLinks } from '../src/pages/profile-links.ts';
-import { html, render } from 'lit';
 import './references.ts';
+import { defineNotificationUI, stopPushForSignOut } from '@be-music/service-notifications/client';
 import {
   defineServiceUI,
   holdControls,
+  showActivity,
+  startAction,
   watchInPlaceUpdates,
+  watchPageLoads,
   type BeMusicStatusElement,
 } from '@be-music/service-web-theme/client';
 /**
@@ -19,12 +22,15 @@ import htmx from 'htmx.org';
 import type { CourseCardData } from '../src/pages/course-card-data.ts';
 import { PARTIAL_SELECT_OOB, PARTIAL_SWAP, PARTIAL_TARGET } from '../src/pages/partial-swap.ts';
 import type { ScoreCardData } from '../src/pages/score-card-data.ts';
+import { confirmAction } from './confirm-dialog.ts';
 import { drawCourseCard } from './course-card.ts';
 import { clientMessages } from './messages.ts';
 import { centerSquare, describeAccountError } from './profile.ts';
 import { CARD_HEIGHT, CARD_WIDTH, drawScoreCard } from './score-card.ts';
 
 defineServiceUI();
+defineNotificationUI();
+watchPageLoads();
 
 const AVATAR_SIZE = 256;
 /** Messages in the page's language. */
@@ -60,6 +66,7 @@ watchInPlaceUpdates(document, ({ source, method, action }) => {
   const menu = source?.closest<HTMLElement>('[popover]');
   if (menu?.matches(':popover-open')) menu.hidePopover();
   return {
+    finished: showActivity(),
     // An update that does not arrive (the network, a server that fails) opens the page the plain way.
     failed() {
       if (method === 'GET' && action !== '') location.assign(action);
@@ -77,10 +84,13 @@ class RequestFailure extends Error {
 
 async function request(path: string, init: RequestInit) {
   let response: Response;
+  const finish = showActivity();
   try {
     response = await fetch(path, init);
   } catch (error) {
     throw new RequestFailure(t.errors.network, error instanceof Error ? error.message : 'Network error');
+  } finally {
+    finish();
   }
   if (response.status >= 500) throw new RequestFailure(t.errors.server, `HTTP ${response.status}`);
   return response;
@@ -113,38 +123,6 @@ function openAccountDialog(id: string): void {
   if (dialog instanceof HTMLDialogElement && !dialog.open) dialog.showModal();
 }
 
-async function confirmBlock(name: string): Promise<boolean> {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'dialog';
-  dialog.setAttribute('aria-labelledby', 'block-title');
-  dialog.setAttribute('aria-describedby', 'block-description');
-  render(
-    html`<div>
-      <header>
-        <h2 id="block-title" class="break-all">${t.blockTitle(name)}</h2>
-        <p id="block-description">${t.blockDescription}</p>
-      </header>
-      <footer>
-        <button class="btn" data-variant="outline" type="button" autofocus @click=${() => dialog.close()}>
-          ${t.blockCancel}
-        </button>
-        <button class="btn" data-variant="destructive" type="button" @click=${() => dialog.close('block')}>
-          ${t.blockConfirm}
-        </button>
-      </footer>
-    </div>`,
-    dialog,
-  );
-  document.body.append(dialog);
-  try {
-    dialog.showModal();
-    await new Promise<void>((resolve) => dialog.addEventListener('close', () => resolve(), { once: true }));
-    return dialog.returnValue === 'block';
-  } finally {
-    dialog.remove();
-  }
-}
-
 const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
   async 'sign-in'() {
     location.assign(accountSignInPath(returnHere()));
@@ -159,6 +137,8 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
     openAccountDialog('guest-sign-out');
   },
   async 'sign-out'() {
+    // This browser's pushes end with the session, so whoever signs in next does not get them.
+    await stopPushForSignOut();
     const response = await request('/api/auth/sign-out', { method: 'POST' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     await refresh();
@@ -198,7 +178,14 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
   },
   async 'block-player'(button) {
     const name = button.dataset.blockName || button.dataset.playerHandle;
-    if (name && (await confirmBlock(name))) await changeRival(button, 'blocks', 'PUT');
+    if (!name) return;
+    const confirmed = await confirmAction({
+      title: t.blockTitle(name),
+      description: t.blockDescription,
+      cancel: t.cancel,
+      confirm: t.blockConfirm,
+    });
+    if (confirmed) await changeRival(button, 'blocks', 'PUT');
   },
   async 'unblock-player'(button) {
     await changeRival(button, 'blocks', 'DELETE');
@@ -210,7 +197,13 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
     await changeEvent(button, 'DELETE', '/entry');
   },
   async 'delete-event'(button) {
-    if (!confirm(t.confirmDeleteEvent)) return;
+    const confirmed = await confirmAction({
+      title: t.deleteEventTitle,
+      description: t.deleteEventDescription,
+      cancel: t.cancel,
+      confirm: t.deleteConfirm,
+    });
+    if (!confirmed) return;
     if (await changeEvent(button, 'DELETE', '', false)) location.assign('/events');
   },
   async 'reorder-rivals'(button) {
@@ -338,6 +331,20 @@ async function saveRivalChange(button: HTMLButtonElement, path: string, init: Re
   }
 }
 
+/** The actions that wait for a server or open another page, and whose button nothing else marks as busy. */
+const WAITING_ACTIONS = new Set([
+  'sign-in',
+  'sign-in-google',
+  'sign-in-discord',
+  'sign-up',
+  'sign-up-google',
+  'sign-up-discord',
+  'sign-out',
+  'create-passkey',
+  'join-event',
+  'leave-event',
+]);
+
 document.addEventListener('click', (event) => {
   const button =
     event.target instanceof Element
@@ -357,7 +364,7 @@ document.addEventListener('click', (event) => {
   const dialog = button.closest('dialog');
   const statusSelector = dialog === null ? undefined : `#${dialog.id} [data-auth-status]`;
   say(undefined, statusSelector);
-  const release = holdControls([button]);
+  const release = WAITING_ACTIONS.has(action) ? startAction(button) : holdControls([button]);
   void actions[action](button)
     .catch((error: unknown) => unexpected(error, statusSelector))
     .finally(release);
@@ -399,7 +406,7 @@ document.addEventListener('submit', (event) => {
     return;
   }
   const values = { handle: handle.value, displayName: name.value };
-  const release = holdControls(submit === null ? [] : [submit]);
+  const release = submit === null ? () => {} : startAction(submit);
   void callAccountAPI('/api/v0/me', {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
@@ -433,7 +440,7 @@ document.addEventListener('submit', (event) => {
   event.preventDefault();
   const data = new FormData(form);
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-  const release = holdControls(submit === null ? [] : [submit]);
+  const release = submit === null ? () => {} : startAction(submit);
   say(undefined, '[data-event-status]');
   void request('/api/v0/events', {
     method: 'POST',

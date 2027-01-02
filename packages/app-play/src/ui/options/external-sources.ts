@@ -233,6 +233,7 @@ export function mountExternalSourceManager(
           <h3 id="external-sources-heading">${localized('externalSources')}</h3>
           <p>${localized('externalSourcesHint')}</p>
           ${sourceSyncStatus()}
+          ${sources.length === 0 ? html`<p class="source-list-empty">${localized('noSources')}</p>` : null}
           <ul class="remembered-folder-list library-source-list">
             ${sources.map((source) => sourceRow(source, folders.has(source.url), remove, saveSettings))}
           </ul>

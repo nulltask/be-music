@@ -155,6 +155,8 @@ export interface ResolveFallbackLaneLayoutOptions {
   w: number;
   gap?: number;
   sideGap?: number;
+  /** Relative widths for 24 and 48 KEY when sharing a span. A white key weighs one. */
+  keyboardWeights?: { blackWeight: number; wheelWeight: number } | undefined;
   /**
    * Keep one side at the requested width and let additional DP-side lanes extend the fallback playfield horizontally.
    */
@@ -269,11 +271,17 @@ export function resolveFallbackLaneLayout(options: ResolveFallbackLaneLayoutOpti
   const hasBothSides = sideFlags.includes('1P') && sideFlags.includes('2P');
   const sideGap = Math.max(0, options.sideGap ?? (hasBothSides ? FALLBACK_DP_SIDE_GAP : 0));
   // The keyboard modes' wheel lanes stand in for the scratch on the outer edge, so they are as wide as one.
-  const laneWeights = channels.map((channel, index) =>
-    scratchFlags[index] || (channel !== undefined && resolveWheelLaneDirection(channel, playVariant) !== undefined)
+  const laneWeights = channels.map((channel, index) => {
+    if (channel !== undefined && options.keyboardWeights && (playVariant === '24' || playVariant === '48')) {
+      const lane = findPlayModeLane(playVariant, channel);
+      if (lane?.kind === 'wheel-up' || lane?.kind === 'wheel-down') return options.keyboardWeights.wheelWeight;
+      return lane?.tone === 'black' ? options.keyboardWeights.blackWeight : 1;
+    }
+    return scratchFlags[index] ||
+      (channel !== undefined && resolveWheelLaneDirection(channel, playVariant) !== undefined)
       ? FALLBACK_SCRATCH_LANE_WEIGHT
-      : 1,
-  );
+      : 1;
+  });
   const referenceLaneCount = options.preserveSideWidth ? Math.max(1, Math.ceil(channels.length / 2)) : channels.length;
   const referenceWeights = laneWeights.slice(0, referenceLaneCount);
   const referenceWeight = referenceWeights.reduce((sum, weight) => sum + weight, 0);

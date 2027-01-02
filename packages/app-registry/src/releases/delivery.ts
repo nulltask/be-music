@@ -8,6 +8,14 @@ import { Problem } from '../http/problem.ts';
 import { publicRead } from '../http/public-read.ts';
 import { blobKey } from '../prepare/run.ts';
 import { archiveSizeOf, archiveStream, readArchiveIndex, type ArchiveIndex } from '../prepare/archive-run.ts';
+import { ORIGINAL_ARCHIVE_MEDIA_TYPE } from '../prepare/original-archive.ts';
+import {
+  loadPackageArchive,
+  PACKAGE_ARCHIVE_FORMATS,
+  packageArchiveDigest,
+  packageArchiveLayout,
+  packageArchiveStream,
+} from '../packages/archive.ts';
 import { ARCHIVE_ALLOWED, isArchiveRole } from './archive-rights.ts';
 import type { Row } from '../db/rows.ts';
 
@@ -94,7 +102,10 @@ async function serveBytes(
 ): Promise<Response> {
   const headers = new Headers({ ...contentHeaders(file.contentType, file.etag), ...file.extraHeaders });
   if (etagMatches(c.req.header('if-none-match'), file.etag)) return new Response(null, { status: 304, headers });
-  const range = parseByteRange(c.req.header('range'), file.size);
+  // A download resumed after the file changed (a Package's ZIP does) starts over (RFC 9110 section 13.1.5).
+  const condition = c.req.header('if-range');
+  const resumable = condition === undefined || condition.trim() === file.etag;
+  const range = resumable ? parseByteRange(c.req.header('range'), file.size) : null;
   if (range === 'unsatisfiable') {
     headers.set('content-range', `bytes */${file.size}`);
     return new Response(null, { status: 416, headers });
@@ -237,6 +248,27 @@ export function createDeliveryRoutes() {
           ? archiveStream(bucket, blobKey, migrated, range ?? undefined)
           : null;
       },
+    );
+  });
+
+  // Under /releases/, the one path the content host answers.
+  publicRead(delivery, '/releases/packages/:packageId/:format', async (c) => {
+    const format = PACKAGE_ARCHIVE_FORMATS.find((name) => `${name}.zip` === c.req.param('format'));
+    const bucket = c.env.ARTIFACTS;
+    const pkg = format && bucket ? await loadPackageArchive(c.env.DB, c.req.param('packageId'), format) : null;
+    if (!bucket || pkg === null) throw new Problem(404, 'not-found', 'No such file.');
+    const layout = await packageArchiveLayout(bucket, pkg.sources);
+    return serveBytes(
+      c,
+      {
+        size: layout.size,
+        etag: `"${await packageArchiveDigest(pkg.sources)}"`,
+        contentType: ORIGINAL_ARCHIVE_MEDIA_TYPE,
+        extraHeaders: {
+          'content-disposition': attachmentDisposition(`${pkg.title}${format === 'compact' ? ' (compact)' : ''}.zip`),
+        },
+      },
+      async (range) => packageArchiveStream(bucket, layout, range ?? undefined),
     );
   });
 

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { auditRecord } from '../audit.ts';
 import { outboxRecord } from '../catalogs/events.ts';
-import { requireAccount, type Actor, type AppContext } from '../context.ts';
+import { currentActor, signInRequired, type Actor, type AppContext } from '../context.ts';
 import { NextChange, runChange } from '../db/change.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import { trackPath, type PublisherLink } from '../browse/browse.ts';
@@ -11,24 +11,20 @@ import type { Env } from '../env.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { releaseManifestURL, takeDown } from '../releases/publish.ts';
 import type { ReportCategory } from '../releases/reports.ts';
-
-/** The Accounts (OIDC `sub`) that moderate this Registry, from `MODERATOR_SUBS` (comma-separated). */
-export function moderatorsOf(env: Env): ReadonlySet<string> {
-  return new Set(
-    (env.MODERATOR_SUBS ?? '')
-      .split(',')
-      .map((sub) => sub.trim())
-      .filter((sub) => sub !== ''),
-  );
-}
+import { moderationNoticeOf } from '../notifications/notices.ts';
+import { moderatorsOf } from './moderators.ts';
 
 export const isModerator = (env: Env, actor: Actor | null) =>
   actor !== null && !actor.anonymous && moderatorsOf(env).has(actor.sub);
 
-/** A moderator, or 404 for anyone else, so the admin routes never show that they exist. */
+/**
+ * A moderator, or 404 for anyone else, signed in or not, so the admin routes never show that they exist. A sign-in that
+ * Accounts could not confirm may be a moderator's, so it gets the 503 of {@link signInRequired}.
+ */
 export async function requireModerator(c: AppContext): Promise<Actor> {
-  const actor = await requireAccount(c);
-  if (!isModerator(c.env, actor)) throw new Problem(404, 'not-found', 'No such resource.');
+  const actor = await currentActor(c);
+  if (c.get('accountsUnavailable')) throw signInRequired(c);
+  if (actor === null || !isModerator(c.env, actor)) throw new Problem(404, 'not-found', 'No such resource.');
   return actor;
 }
 
@@ -44,6 +40,8 @@ export interface ReportListing {
   contact: string | null;
   work: string | null;
   basis: string | null;
+  /** Whether a moderator held the Release over this report. */
+  holding: boolean;
   release: {
     id: string;
     distributionId: string;
@@ -61,8 +59,8 @@ export interface QueuedReport extends ReportListing {
   publisher: PublisherLink;
   /** The public track page, or why the reported Release has none to open. */
   trackPage: { href: string } | { href: null; because: 'yanked' | 'held' | 'private' };
-  /** The other open rights reports on the Release, which keep it held when this one is dismissed. */
-  otherRightsReports: number;
+  /** The other open reports the Release is held over, which keep it held when this one is dismissed. */
+  otherHolds: number;
 }
 
 /** The oldest open reports, and how many are open in all. */
@@ -106,7 +104,7 @@ export async function moderationQueue(c: AppContext): Promise<ModerationQueue> {
             : row.visibility === 'private'
               ? { href: null, because: 'private' }
               : { href: trackPath(publisher, row.track_id) },
-      otherRightsReports: row.rights_reports - (row.category === 'rights' ? 1 : 0),
+      otherHolds: row.holds - (listing.holding ? 1 : 0),
     };
   });
   return { reports, open: count?.open ?? reports.length };
@@ -119,8 +117,9 @@ type ReportRow = Row<'reports', 'id' | 'category' | 'status' | 'created_at' | 'r
     release_id: Cell<'releases', 'id'>;
     track_id: Cell<'tracks', 'id'>;
     publisher_id: Cell<'publishers', 'id'>;
-    /** The open rights reports on the Release. */
-    rights_reports: number;
+    report_held_at: Cell<'reports', 'held_at'>;
+    /** The open reports the Release is held over. */
+    holds: number;
   };
 
 async function readReports(
@@ -128,11 +127,12 @@ async function readReports(
   status: (typeof REPORT_STATUSES)[number],
 ): Promise<{ row: ReportRow; listing: ReportListing }[]> {
   const rows = await c.env.DB.prepare(
-    `select rp.id, rp.category, rp.status, rp.created_at, rp.reporter_sub, rp.evidence_key, r.id as release_id,
+    `select rp.id, rp.category, rp.status, rp.created_at, rp.reporter_sub, rp.evidence_key,
+       rp.held_at as report_held_at, r.id as release_id,
        r.distribution_id, r.revision, r.state, r.visibility, r.held_at, t.id as track_id, t.title,
        p.id as publisher_id, p.kind, p.slug, p.display_name,
-       (select count(*) from reports o where o.release_id = r.id and o.category = 'rights' and o.status = 'open')
-         as rights_reports
+       (select count(*) from reports o where o.release_id = r.id and o.held_at is not null and o.status = 'open')
+         as holds
      from reports rp join releases r on r.id = rp.release_id join distributions d on d.id = r.distribution_id
        join tracks t on t.id = d.track_id join publishers p on p.id = d.publisher_id
      where rp.status = ? order by rp.created_at, rp.id limit ?`,
@@ -159,6 +159,7 @@ async function readReports(
       contact: evidence?.contact ?? null,
       work: evidence?.work ?? null,
       basis: evidence?.basis ?? null,
+      holding: row.report_held_at !== null,
       release: {
         id: row.release_id,
         distributionId: row.distribution_id,
@@ -174,7 +175,7 @@ async function readReports(
   return listings;
 }
 
-export const REPORT_DECISIONS = ['takedown', 'dismiss'] as const;
+export const REPORT_DECISIONS = ['hold', 'takedown', 'dismiss'] as const;
 export const decisionSchema = v.strictObject({
   decision: v.picklist(REPORT_DECISIONS),
   note: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(1000))),
@@ -183,9 +184,50 @@ export const decisionSchema = v.strictObject({
 const alreadyDecided = () => new Problem(409, 'invalid-state', 'The report was already decided.');
 
 /**
- * A moderator's decision on an open report (section 10.1). `takedown` takes the Release down for good (republishing
- * needs a new review); `dismiss` lifts the hold a rights report put on it, once no rights report on the Release is
- * open any more. Either closes the report, and both are audited under the moderator's Account.
+ * Holds the Release of an open report until the report is closed (section 10.1): nothing serves or lists it meanwhile.
+ * The report stays open. Only a published Release can be held.
+ */
+async function holdRelease(
+  c: AppContext,
+  actor: Actor,
+  reportId: string,
+  release: { id: string; draftId: string },
+  note: string | undefined,
+) {
+  const releaseId = release.id;
+  const DB = c.env.DB;
+  const now = c.get('deps').now();
+  return runChange(DB, {
+    change: DB.prepare(
+      `update reports set held_at = ?2 where id = ?1 and status = 'open' and held_at is null
+         and exists (select 1 from releases r where r.id = release_id and r.state = 'published')`,
+    ).bind(reportId, now),
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        action: 'moderation.report.hold',
+        targetId: reportId,
+        detail: { reportId, releaseId, note: note ?? null },
+      }),
+    ],
+    // Another report may hold it already.
+    next: new NextChange(
+      DB,
+      `update releases set held_at = ?2 where id = ?1 and state = 'published' and held_at is null`,
+      [releaseId, now],
+      {
+        records: [outboxRecord(c, 'release.held', { releaseId, reportId })],
+        notice: await moderationNoticeOf(DB, release, 'held', now),
+      },
+    ),
+  });
+}
+
+/**
+ * A moderator's decision on an open report (section 10.1). `hold` stops the Release's distribution and leaves the report
+ * open ({@link holdRelease}); `takedown` takes the Release down for good (republishing needs a new review); `dismiss`
+ * lifts the hold, once the Release is held over no other open report. The last two close the report, and all are audited
+ * under the moderator's Account.
  */
 export async function decideReport(
   c: AppContext,
@@ -193,13 +235,23 @@ export async function decideReport(
   reportId: string,
   input: v.InferOutput<typeof decisionSchema>,
 ): Promise<{ id: string; status: string }> {
-  const report = await c.env.DB.prepare('select release_id, status from reports where id = ?')
+  const report = await c.env.DB.prepare('select release_id, status, held_at from reports where id = ?')
     .bind(reportId)
-    .first<Row<'reports', 'release_id' | 'status'>>();
+    .first<Row<'reports', 'release_id' | 'status' | 'held_at'>>();
   if (report === null) throw notFound('The report');
   if (report.status !== 'open') throw alreadyDecided();
   const release = await c.get('db').query.releases.findFirst({ where: eq(releases.id, report.release_id) });
   if (release === undefined) throw notFound('The release');
+  if (input.decision === 'hold') {
+    if (report.held_at === null && !(await holdRelease(c, actor, reportId, release, input.note))) {
+      throw new Problem(
+        409,
+        'invalid-state',
+        'The report was already decided or held, or its release is no longer published.',
+      );
+    }
+    return { id: reportId, status: 'open' };
+  }
   const status = input.decision === 'takedown' ? 'resolved' : 'dismissed';
   const DB = c.env.DB;
   const takedown = input.decision === 'takedown';
@@ -214,24 +266,25 @@ export async function decideReport(
       }),
     ],
   };
+  const notice = await moderationNoticeOf(DB, release, takedown ? 'taken-down' : 'restored', c.get('deps').now());
   const closed = await (takedown
     ? takeDown(
         c,
         release,
-        { actorSub: actor.sub, publisherId: null, action: 'moderation.takedown', reason: input.note },
+        { actorSub: actor.sub, publisherId: null, action: 'moderation.takedown', reason: input.note, notice },
         closing,
       )
     : runChange(DB, {
         ...closing,
-        // The hold belongs to the rights reports (section 10.1): it lifts only when this decision closed the report
-        // and no other rights report on the Release is still open.
+        // The hold belongs to the reports it was made over (section 10.1): it lifts only when this decision closed the
+        // report and the Release is held over no other open one.
         next: new NextChange(
           DB,
           `update releases set held_at = null
            where id = ?1 and held_at is not null
-             and not exists (select 1 from reports where release_id = ?1 and category = 'rights' and status = 'open')`,
+             and not exists (select 1 from reports where release_id = ?1 and held_at is not null and status = 'open')`,
           [release.id],
-          { records: [outboxRecord(c, 'release.restored', { releaseId: release.id })] },
+          { records: [outboxRecord(c, 'release.restored', { releaseId: release.id })], notice },
         ),
       }));
   // Another moderator decided meanwhile, and that decision stands.
@@ -248,7 +301,14 @@ export async function moderatorTakedown(c: AppContext, actor: Actor, releaseId: 
   const release = await c.get('db').query.releases.findFirst({ where: eq(releases.id, releaseId) });
   if (release === undefined) throw notFound('The release');
   if (release.state === 'published') {
-    await takeDown(c, release, { actorSub: actor.sub, publisherId: null, action: 'moderation.takedown', reason });
+    const notice = await moderationNoticeOf(c.env.DB, release, 'taken-down', c.get('deps').now());
+    await takeDown(c, release, {
+      actorSub: actor.sub,
+      publisherId: null,
+      action: 'moderation.takedown',
+      reason,
+      notice,
+    });
   }
   return { id: releaseId, state: 'yanked' as const };
 }

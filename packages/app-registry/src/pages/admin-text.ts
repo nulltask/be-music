@@ -2,6 +2,7 @@ import type { Locale } from '@be-music/service-web-theme';
 
 /** What a moderator just did, which the page says once (`?notice=`). */
 export const ADMIN_NOTICES = [
+  'held',
   'taken-down',
   'dismissed',
   'already-decided',
@@ -15,9 +16,10 @@ export type AdminNotice = (typeof ADMIN_NOTICES)[number];
 const en = {
   heading: 'Moderation',
   notices: {
+    held: 'Distribution of the track is on hold. The report stays open.',
     'taken-down': 'The track was taken down and the report closed.',
     dismissed: 'The report was dismissed.',
-    'already-decided': 'This report was already decided. Nothing was changed.',
+    'already-decided': 'This report or its track was already dealt with. Nothing was changed.',
     paused: 'Uploads are paused.',
     resumed: 'Uploads are open again.',
     'quota-saved': 'The registration limit was saved.',
@@ -27,12 +29,12 @@ const en = {
   open: (count: number) => `${count} open`,
   oldest: (shown: number) => `Showing the ${shown} oldest reports.`,
   none: 'No open reports.',
-  held: 'Distribution paused',
+  held: 'Distribution on hold',
   yanked: 'Taken down',
   revision: (revision: number) => `Revision ${revision}`,
   openTrack: 'Open track page',
   noTrackPage: {
-    held: 'The track page is closed while distribution is paused.',
+    held: 'The track page is closed while distribution is on hold.',
     yanked: 'This revision was taken down, so it has no track page.',
     private: 'This track is private, so it has no public page.',
   },
@@ -49,6 +51,14 @@ const en = {
   cancel: 'Cancel',
   note: 'Note (optional)',
   noteHint: 'Kept only in the moderation records.',
+  hold: {
+    open: 'Hold distribution…',
+    title: 'Hold distribution of this track?',
+    warning: (revision: number) =>
+      `Revision ${revision} will stop being served until you dismiss the report or take the track down. Meanwhile the track takes no new revision, and nobody can publish the same chart file.`,
+    submit: 'Hold distribution',
+    busy: 'Putting on hold…',
+  },
   takeDown: {
     open: 'Take down…',
     title: 'Take down this track?',
@@ -63,7 +73,7 @@ const en = {
     open: 'Dismiss report…',
     title: 'Dismiss this report?',
     resumes: 'Distribution of this track will resume.',
-    staysHeld: 'Distribution stays paused, because another rights report on this track is still open.',
+    staysHeld: 'Distribution stays on hold, because the track is also on hold over another open report.',
     unchanged: 'The track stays as it is.',
     submit: 'Dismiss report',
     busy: 'Dismissing…',
@@ -128,9 +138,10 @@ export type AdminText = typeof en;
 const ja: AdminText = {
   heading: '運営',
   notices: {
+    held: '楽曲の配信を保留しました。通報は未対応のまま残ります。',
     'taken-down': '楽曲を取り下げ、通報を対応済みにしました。',
     dismissed: '通報を却下しました。',
-    'already-decided': 'この通報はすでに対応済みです。変更は行っていません。',
+    'already-decided': 'この通報か楽曲は、すでに対応済みです。変更は行っていません。',
     paused: 'アップロードの受け付けを停止しました。',
     resumed: 'アップロードの受け付けを再開しました。',
     'quota-saved': '登録上限を保存しました。',
@@ -140,12 +151,12 @@ const ja: AdminText = {
   open: (count) => `未対応 ${count} 件`,
   oldest: (shown) => `古い順に ${shown} 件を表示しています。`,
   none: '未対応の通報はありません。',
-  held: '配信停止中',
+  held: '配信保留中',
   yanked: '取り下げ済み',
   revision: (revision) => `リビジョン ${revision}`,
   openTrack: '楽曲ページを開く',
   noTrackPage: {
-    held: '配信停止中のため、楽曲ページは開けません。',
+    held: '配信を保留しているため、楽曲ページは開けません。',
     yanked: '取り下げ済みのため、楽曲ページはありません。',
     private: '非公開の楽曲のため、楽曲ページはありません。',
   },
@@ -162,6 +173,14 @@ const ja: AdminText = {
   cancel: 'キャンセル',
   note: 'メモ（任意）',
   noteHint: '運営の記録にだけ残ります。',
+  hold: {
+    open: '配信を保留する…',
+    title: 'この楽曲の配信を保留しますか？',
+    warning: (revision) =>
+      `通報を却下するか楽曲を取り下げるまで、リビジョン ${revision} の配信を止めます。その間は、この楽曲の新しいリビジョンも、同じ譜面ファイルを含む楽曲も公開できません。`,
+    submit: '保留する',
+    busy: '保留しています…',
+  },
   takeDown: {
     open: '公開を取り下げる…',
     title: 'この楽曲を取り下げますか？',
@@ -176,7 +195,7 @@ const ja: AdminText = {
     open: '通報を却下する…',
     title: 'この通報を却下しますか？',
     resumes: 'この楽曲の配信が再開します。',
-    staysHeld: 'この楽曲には未対応の権利侵害の通報がほかにもあるため、配信は停止したままです。',
+    staysHeld: 'ほかの未対応の通報でも保留しているため、配信は保留したままです。',
     unchanged: '楽曲の公開状態は変わりません。',
     submit: '却下する',
     busy: '却下しています…',

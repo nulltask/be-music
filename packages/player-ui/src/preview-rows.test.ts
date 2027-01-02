@@ -1,7 +1,7 @@
 import { parseBMS } from '@be-music/chart-parser';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-skin-sdk';
 import { describe, expect, it } from 'vite-plus/test';
-import { resolvePreviewRows } from './preview-rows.ts';
+import { resolvePreviewGroups, resolvePreviewRows } from './preview-rows.ts';
 
 const SEVEN_KEYS = '#00111:01\n#00118:01\n#00119:01';
 
@@ -107,5 +107,44 @@ describe('resolvePreviewRows', () => {
 
   it('has no rows without a list', () => {
     expect(resolvePreviewRows({})).toEqual([]);
+  });
+});
+
+describe('resolvePreviewGroups', () => {
+  const section = { title: 'Song', artist: 'Artist', chartIds: ['a', 'b', 'c'] };
+
+  it('leaves out of a row the title and the artist its heading says, and shows the ones that differ', () => {
+    const groups = resolvePreviewGroups({
+      charts: [
+        chart({ artist: 'Artist' }),
+        chart({ id: 'b', artist: 'Artist', subtitle: '[HYPER]' }),
+        chart({ id: 'c', title: 'Song -remix-', artist: 'Artist / obj: Other', subtitle: '[EX]' }),
+      ],
+      sections: [section],
+    });
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.section).toBe(section);
+    expect(groups[0]!.rows.map(({ row }) => [row.title, row.artist])).toEqual([
+      ['', ''],
+      ['[HYPER]', ''],
+      ['Song -remix- [EX]', 'Artist / obj: Other'],
+    ]);
+  });
+
+  it('keeps the index in the whole list, and a chart in no section as it is', () => {
+    const groups = resolvePreviewGroups({
+      charts: [chart({ id: 'x', artist: 'Artist' }), chart({}), chart({ id: 'b' })],
+      sections: [section],
+    });
+    expect(groups.map(({ section: heading, rows }) => [heading?.title, rows.map(({ index }) => index)])).toEqual([
+      [undefined, [0]],
+      ['Song', [1, 2]],
+    ]);
+    expect(groups[0]!.rows[0]!.row).toMatchObject({ title: 'Song', artist: 'Artist' });
+  });
+
+  it('puts courses under no heading', () => {
+    const groups = resolvePreviewGroups({ courses: [course({ id: 'a' })], sections: [section] });
+    expect(groups.map((group) => group.section)).toEqual([undefined]);
   });
 });

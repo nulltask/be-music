@@ -114,6 +114,9 @@ const TEXT = {
     addPackage: 'Add all tracks to your library',
     chooseTrack: 'Choose a track to download',
     downloadTracks: 'Select a track to download',
+    downloadAll: (n: number) => (n === 1 ? 'Download the track' : `Download all ${n} tracks`),
+    downloadPartial: (n: number, listed: number) =>
+      `The ZIP holds ${n} of the ${listed} tracks. The others do not allow downloads.`,
     addCourse: 'Add the course',
     addTable: 'Register the table',
     inLibrary: (reasons: string) => (reasons === '' ? 'In your library' : `In your library (${reasons})`),
@@ -294,6 +297,9 @@ const TEXT = {
     addPackage: '収録曲をまとめてライブラリに追加',
     chooseTrack: 'ダウンロードする楽曲を選ぶ',
     downloadTracks: 'ダウンロードする楽曲を選択',
+    downloadAll: (n: number) => (n === 1 ? '収録曲をダウンロード' : `${n}曲をまとめてダウンロード`),
+    downloadPartial: (n: number, listed: number) =>
+      `ZIP に入るのは、${listed}曲のうちダウンロードが許可されている${n}曲です。`,
     addCourse: 'コースを追加',
     addTable: '難易度表を登録',
     inLibrary: (reasons: string) => (reasons === '' ? 'ライブラリにあります' : `ライブラリにあります（${reasons}）`),

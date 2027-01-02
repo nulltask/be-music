@@ -25,14 +25,14 @@ const FILES = {
   'song/kick.wav': wavText(202, 'k'),
 };
 
-async function published(as: string) {
+async function published(as: string, visibility: 'public' | 'unlisted' | 'private' = 'public') {
   const draft = await steps.readyDraft(as, { rights: WEB_ONLY, files: FILES });
   const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
     method: 'POST',
     as,
     key: steps.key(),
     headers: { 'if-match': `"${draft.generation}"` },
-    json: { visibility: 'public' },
+    json: { visibility },
   });
   expect(response.status).toBe(201);
   await registry.runBackground();
@@ -152,5 +152,92 @@ describe('the files of an update', () => {
     // A draft with files keeps them.
     expect((await post('carry-cat', `/drafts/${id}/files/carry`)).status).toBe(303);
     expect(await uploadsOf('carry-cat', id)).toHaveLength(3);
+  });
+});
+
+describe('the publication settings of an update', () => {
+  const checkedVisibility = (html: string) =>
+    [...html.matchAll(/<input(?=[^>]*name="releaseVisibility")(?=[^>]*\schecked)[^>]*value="(\w+)"/g)].map(
+      ([, value]) => value,
+    );
+  const packageAllowed = (html: string) => /<input(?=[^>]*name="publicPackageAllowed")[^>]*\schecked/.test(html);
+  /** The registration of an update with one changed chart. */
+  async function changedUpdate(as: string, draftId: string) {
+    const id = await startUpdate(as, draftId);
+    await send(as, id, { 'song/h.bms': chart('Rain [HYPER] fixed') });
+    await check(as, id);
+    expect(await draftOf(as, id)).toMatchObject({ state: 'SCANNED' });
+    return id;
+  }
+
+  test.each(['private', 'unlisted', 'public'] as const)('start from a %s release', async (visibility) => {
+    const as = `settings-${visibility}`;
+    const { draftId } = await published(as, visibility);
+    const id = await changedUpdate(as, draftId);
+    expect(checkedVisibility(await page(as, id))).toEqual([visibility]);
+    // Only a registration the author sent holds a visibility: the sweeps prepare and keep a draft by it.
+    expect((await draftOf(as, id)).config).not.toHaveProperty('releaseVisibility');
+  });
+
+  test('follow a change made to the release after the update began, until the author sends their own', async () => {
+    const as = 'settings-later';
+    const { draftId, release } = await published(as);
+    const id = await changedUpdate(as, draftId);
+    const changed = await registry.request(`/v0/releases/${release.id}/visibility`, {
+      method: 'PUT',
+      as,
+      json: { visibility: 'private' },
+    });
+    expect(changed.status).toBe(200);
+    expect(checkedVisibility(await page(as, id))).toEqual(['private']);
+
+    const { generation, rights } = await draftOf(as, id);
+    const sent = await post(as, `/drafts/${id}/settings`, {
+      generation: String(generation),
+      intent: 'save',
+      role: 'author',
+      uses: 'webPlayback',
+      termsVersion: rights.termsVersion,
+      releaseVisibility: 'unlisted',
+    });
+    expect(sent.status).toBe(303);
+    expect(checkedVisibility(await page(as, id))).toEqual(['unlisted']);
+  });
+
+  test('stay as they were when the release was taken down', async () => {
+    const as = 'settings-down';
+    const { draftId, release } = await published(as, 'private');
+    const id = await changedUpdate(as, draftId);
+    const down = await post(as, `/drafts/${draftId}/take-down`, { releaseId: release.id, confirm: 'yes' });
+    expect(down.status).toBe(303);
+    expect(checkedVisibility(await page(as, id))).toEqual(['private']);
+  });
+
+  test('keep the permission for public Packages and the add-on policy', async () => {
+    const as = 'settings-options';
+    const { draftId, release } = await published(as);
+    const before = await changedUpdate(as, draftId);
+    expect(packageAllowed(await page(as, before))).toBe(false);
+    const changed = await post(as, `/drafts/${draftId}/visibility`, {
+      releaseId: release.id,
+      visibility: 'public',
+      editPublicSettings: 'yes',
+      publicPackageAllowed: 'yes',
+      addOnPolicy: 'closed',
+    });
+    expect(changed.status).toBe(303);
+    const html = await page(as, before);
+    expect(packageAllowed(html)).toBe(true);
+    expect(html).toMatch(/name="addOnPolicy"[^]*?value="closed" selected/);
+    const grants = await json(await registry.request(`/v0/releases/${release.id}/package-grants`, { as }));
+    expect(grants.items).toHaveLength(1);
+  });
+
+  test('a first registration starts as public, without the permission for Packages', async () => {
+    const as = 'settings-first';
+    const draft = await steps.readyDraft(as, { rights: WEB_ONLY, files: FILES });
+    const html = await page(as, draft.id);
+    expect(checkedVisibility(html)).toEqual(['public']);
+    expect(packageAllowed(html)).toBe(false);
   });
 });

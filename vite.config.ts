@@ -25,6 +25,7 @@ const workspacePackages = [
   'chart-editor',
   'player-browser',
   'service-auth-client',
+  'service-notifications',
   'app-dashboard',
   'app-registry',
   'worker-play',
@@ -311,7 +312,7 @@ const generatedTestSetups: Partial<Record<(typeof workspacePackages)[number], st
   'app-registry': 'packages/app-registry/scripts/test-global-setup.ts',
 };
 /** Packages with a browser client next to `src/`, whose node tests run with the package's. */
-const clientTestPackages = new Set<string>(['app-registry']);
+const clientTestPackages = new Set<string>(['app-registry', 'service-notifications']);
 /**
  * Packages whose API tests start a workerd process (Miniflare) for real D1 and R2 bindings. Every statement is a round
  * trip to that process, so on a busy runner such a test outlasts Vitest's default timeout of 5 s.

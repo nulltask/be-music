@@ -154,6 +154,7 @@ const en = {
     loadOptions: 'More options',
     closeDropCard: 'Close drop card',
     openFolder: 'Open folder',
+    noSources: 'No entries yet.',
     savedFolders: 'Folders to load',
     savedFoldersHint:
       'Changes apply the next time you open the player. Removing a folder only removes its registration.',
@@ -821,6 +822,7 @@ const ja: typeof en = {
     loadOptions: 'その他の設定',
     closeDropCard: 'ドロップカードを閉じる',
     openFolder: 'フォルダを開く',
+    noSources: 'まだ登録されていません。',
     savedFolders: '読み込み対象フォルダ',
     savedFoldersHint: '変更はプレイヤーの次回起動時に反映されます。削除しても元のフォルダは残ります。',
     sessionFolders: '今回読み込んだフォルダ',

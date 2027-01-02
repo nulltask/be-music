@@ -260,6 +260,13 @@
       "when": 1798794000000,
       "tag": "0037_dx_mode_first_id",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798859449741,
+      "tag": "0038_notifications",
+      "breakpoints": true
     }
   ]
 }

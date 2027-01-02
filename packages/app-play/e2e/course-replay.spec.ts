@@ -48,7 +48,7 @@ test('a dropped GRADE course replay plays the run back to where it failed, with 
   // Four stages played: the run recorded, then its replay.
   test.setTimeout(360_000);
   await openWithLibrary(player);
-  await player.setOption(['Library & records'], 'Auto-download replays', true);
+  await player.setOption(['Library & records', 'Replay saving'], 'Auto-download replays', true);
   // A manual run with no input: Fixture A clears, the dense Fixture D empties the course gauge, the run stops there.
   await startCourse(player, 'FIX GRADE FAIL', false);
   await player.waitForResult(0);
@@ -134,7 +134,7 @@ test('a dropped NONSTOP course replay plays its stitched run back as one chart, 
   player,
 }) => {
   await openWithLibrary(player);
-  await player.setOption(['Library & records'], 'Auto-download replays', true);
+  await player.setOption(['Library & records', 'Replay saving'], 'Auto-download replays', true);
   const downloaded = nextCourseReplayDownload(player);
   await startCourse(player, 'FIX NONSTOP', true);
   await player.waitForResult(0);

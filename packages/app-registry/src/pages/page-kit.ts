@@ -1,4 +1,5 @@
 import { loggableError } from '@be-music/service-auth-client/error-log';
+import { countUnread, NOTIFICATIONS_PATH } from '@be-music/service-notifications';
 import { localeFromCookie, resolveLocale, type Locale } from '@be-music/service-web-theme';
 import * as v from 'valibot';
 import { currentActor, type Actor, type AppContext } from '../context.ts';
@@ -40,12 +41,17 @@ export const CLIENT_SCRIPT = `/assets/client.js?v=${CLIENT_JS_HASH}`;
 export async function frameFor(c: AppContext, actor: Actor | null, extra: Partial<PageFrame> = {}): Promise<PageFrame> {
   let account: PageFrame['account'];
   let context: PublisherContext | undefined;
+  let notifications: PageFrame['notifications'];
   if (actor !== null) {
     try {
       const found = actor.anonymous ? undefined : await ensureArtistWithAvatar(c, actor);
       const artist = found?.artist;
       // After `ensureArtist`, so a new Account's Artist is among its Publishers.
-      if (!actor.anonymous) context = await publisherContextOf(c, actor);
+      if (!actor.anonymous) {
+        const [acting, unread] = await Promise.all([publisherContextOf(c, actor), countUnread(c.env.DB, actor.sub)]);
+        context = acting;
+        notifications = { href: NOTIFICATIONS_PATH, unread };
+      }
       account =
         artist === undefined
           ? // A guest has no Artist: its Accounts profile names it, and an internal ID never does.
@@ -70,6 +76,7 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
     account,
     moderator: isModerator(c.env, actor),
     ...(context === undefined ? {} : { context }),
+    ...(notifications === undefined ? {} : { notifications }),
     buildInfo:
       c.env.BUILD_REVISION === undefined
         ? undefined

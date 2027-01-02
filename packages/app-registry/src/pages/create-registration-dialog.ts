@@ -1,10 +1,10 @@
 import { actionIcon } from './action-icon.ts';
 import type { Locale } from '@be-music/service-web-theme';
-import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { dialogCloseTemplate, html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { publisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
-interface DialogOpener {
+export interface DialogOpener {
   icon: 'Plus' | 'Upload';
   label: string;
   variant?: 'outline';
@@ -85,6 +85,7 @@ export function registrationDialog(
                 ${submit ?? nothing}
               </footer>`
         }
+        ${wide ? nothing : dialogCloseTemplate(closeLabel)}
       </div>
     </dialog>`;
 }
@@ -97,7 +98,8 @@ export function createRegistrationDialog(
     title: string;
     action: string;
     fields: TemplateResult;
-    opener?: { icon: 'Plus' | 'Upload'; label: string };
+    /** As in `registrationDialog`. */
+    opener?: DialogOpener | null;
   },
 ): TemplateResult {
   const { id, title, action, fields, opener } = input;

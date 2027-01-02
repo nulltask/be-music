@@ -1,4 +1,11 @@
-import { defineServiceUI, type BeMusicStatusElement } from '@be-music/service-web-theme/client';
+import {
+  defineServiceUI,
+  holdControls,
+  showActivity,
+  startAction,
+  watchPageLoads,
+  type BeMusicStatusElement,
+} from '@be-music/service-web-theme/client';
 import { clientMessages, describeClientError } from './client-messages.ts';
 import { createAuthClient } from 'better-auth/client';
 import { anonymousClient } from 'better-auth/client/plugins';
@@ -17,6 +24,7 @@ const query =
     ? location.search.slice(1)
     : '';
 defineServiceUI();
+watchPageLoads();
 const status = document.querySelector<BeMusicStatusElement>('#status')!;
 const profileStatus = document.querySelector<BeMusicStatusElement>('#profile-status') ?? status;
 const avatarStatus = document.querySelector<BeMusicStatusElement>('#avatar-status') ?? status;
@@ -102,7 +110,7 @@ document.addEventListener('click', (event) => {
     location.assign(repeatOAuthRequestPath(query, { signedIn: action === 'continue' }));
     return;
   }
-  button.disabled = true;
+  const finish = startAction(button);
   status.message = '';
   void (async () => {
     switch (action) {
@@ -162,9 +170,7 @@ document.addEventListener('click', (event) => {
       if (action === 'remove-avatar') avatarStatus.message = error instanceof Error ? error.message : messages.tryAgain;
       else status.message = messages.tryAgain;
     })
-    .finally(() => {
-      button.disabled = false;
-    });
+    .finally(finish);
 });
 
 // Keep the signed request intact while switching between the two server-rendered panels.
@@ -246,8 +252,8 @@ document.querySelector<HTMLFormElement>('#profile-form')?.addEventListener('subm
   event.preventDefault();
   const form = event.currentTarget as HTMLFormElement;
   const data = new FormData(form);
-  const button = form.querySelector<HTMLButtonElement>('button')!;
-  button.disabled = true;
+  const finish = startAction(form.querySelector<HTMLButtonElement>('button')!);
+  profileStatus.message = '';
   void saveProfile('/api/profile', {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
@@ -257,15 +263,18 @@ document.querySelector<HTMLFormElement>('#profile-form')?.addEventListener('subm
     .catch((error: Error) => {
       profileStatus.message = error.message;
     })
-    .finally(() => {
-      button.disabled = false;
-    });
+    .finally(finish);
 });
 document.querySelector<HTMLInputElement>('#avatar-input')?.addEventListener('change', (event) => {
   const input = event.currentTarget as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) return;
-  input.disabled = true;
+  const release = holdControls([input]);
+  const hide = showActivity();
+  // The label is what the player pressed: it looks like the button, and the field inside it is not seen.
+  const label = input.closest('label');
+  label?.setAttribute('data-pending', '');
+  avatarStatus.message = '';
   void (async () => {
     const image = await createImageBitmap(file);
     try {
@@ -286,7 +295,11 @@ document.querySelector<HTMLInputElement>('#avatar-input')?.addEventListener('cha
       avatarStatus.message = error.message;
     })
     .finally(() => {
-      input.disabled = false;
+      label?.removeAttribute('data-pending');
+      // The same file can be chosen again after a failure.
+      input.value = '';
+      release();
+      hide();
     });
 });
 
@@ -383,8 +396,7 @@ if (welcome !== null) {
   form?.addEventListener('submit', (event) => {
     event.preventDefault();
     const data = new FormData(form);
-    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    button.disabled = true;
+    const finish = startAction(form.querySelector<HTMLButtonElement>('button[type="submit"]')!);
     const entered = data.get('displayName');
     const displayName = typeof entered === 'string' ? entered.trim() : '';
     void fetch('/api/profile', {
@@ -404,8 +416,6 @@ if (welcome !== null) {
       .catch((error: Error) => {
         status.message = error.message;
       })
-      .finally(() => {
-        button.disabled = false;
-      });
+      .finally(finish);
   });
 }

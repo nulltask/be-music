@@ -4,6 +4,7 @@ import { OPTIONS_LAYOUT } from './folders.ts';
 describe('Options dialog folder layout', () => {
   it('has the tabs in the order a session uses them', () => {
     expect(OPTIONS_LAYOUT.pages.map((page) => page.title)).toEqual([
+      'Language',
       'Play',
       'View',
       'Keys',

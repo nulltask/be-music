@@ -65,6 +65,28 @@ describe('resolveGameplayLayout', () => {
     expect(seven.some((lane) => 'button' in lane)).toBe(false);
   });
 
+  it.each(['24', '48'] as const)('fits %s KEY into a weighted keyboard span in channel order', (playVariant) => {
+    const bank = (side: string) => Array.from('123456789ABCDEFGHIJKLMNOPQ', (key) => side + key);
+    const laneChannels = playVariant === '24' ? bank('1') : [...bank('1'), ...bank('2')];
+    const keyboard = { left: 16, right: 580, sideGap: 12, blackWeight: 0.84, wheelWeight: 1.65 };
+    const stage = { ...wideStage, playfield: { standard: { keyboard, top: 0, judgementY: 400 } } };
+    const { lanes, playfield } = resolveGameplayLayout({ laneChannels, playVariant }, stage);
+    expect(lanes.map((l) => l.channel)).toEqual(laneChannels);
+    expect(playfield).toMatchObject({ left: 16, right: 580, judgementY: 400 });
+    const byX = [...lanes].sort((a, b) => a.x - b.x);
+    expect(byX[0]!.kind).toBe('wheel-up');
+    expect(byX[0]!.x).toBe(16);
+    expect(byX[0]!.w).toBeCloseTo(lanes[0]!.w * 1.65);
+    expect(lanes[1]!.w).toBeCloseTo(lanes[0]!.w * 0.84);
+    expect(byX.at(-1)!.x + byX.at(-1)!.w).toBeCloseTo(580);
+    const runs = resolveLaneRuns(lanes);
+    expect(runs).toHaveLength(playVariant === '24' ? 1 : 2);
+    if (playVariant === '48') {
+      expect(runs[1]!.left - runs[0]!.right).toBeCloseTo(12);
+      expect(byX.at(-1)!.kind).toBe('wheel-down');
+    }
+  });
+
   it('puts the 24 KEY wheel on the outer edge as wheel-up / wheel-down lanes, as wide as a scratch', () => {
     const keys = Array.from('123456789ABCDEFGHIJKLMNO', (lane) => `1${lane}`);
     // Channels arrive in any order; the layout places the wheel left of the 1P keys.

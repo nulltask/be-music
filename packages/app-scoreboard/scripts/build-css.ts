@@ -27,6 +27,7 @@ const BASECOAT_COMPONENTS: readonly BasecoatComponent[] = [
   'button',
   'button-group',
   'card',
+  'checkbox',
   'dialog',
   'empty',
   'field',

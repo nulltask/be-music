@@ -1,5 +1,17 @@
 # @be-music/app-dashboard
 
+## 0.6.0
+
+### Minor Changes
+
+- 2a91916: Browse enlarged screenshots of the same service with the side buttons or arrow keys. Screenshots open against a darker backdrop with a white close button. Thumbnail icons appear on hover or keyboard focus.
+
+  Account settings start with the avatar, handle and display name. Profile links to Scoreboard and Registry settings, and “Open with this account” uses the Dashboard’s service cards. A progress bar shows page loads and buttons show a spinner during actions.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/service-web-theme@0.10.0`
+
 ## 0.5.4
 
 ### Patch Changes

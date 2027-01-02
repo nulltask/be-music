@@ -109,6 +109,25 @@ describe('limitClassOf', () => {
   });
 });
 
+test('the admin routes answer anyone but a moderator as a route that does not exist', async () => {
+  const form = new URLSearchParams({ paused: 'true' });
+  const guest = { 'x-test-guest': '1' };
+  const readers = [{}, { as: 'ann' }, { as: 'guest', headers: guest }, { as: 'mod', headers: guest }];
+  for (const reader of readers) {
+    const answer = async (path: string, init: object = {}) => {
+      const response = await registry.request(path, { ...reader, ...init });
+      const { requestId: _, ...problem } = await json(response);
+      return { status: response.status, problem };
+    };
+    const missing = await answer('/v0/admin/nope');
+    expect(missing.status).toBe(404);
+    expect(await answer('/v0/admin/reports')).toEqual(missing);
+    expect(await answer('/v0/admin/intake', { method: 'PUT', json: { paused: true } })).toEqual(missing);
+    expect((await registry.request('/admin/intake', { ...reader, method: 'POST', body: form })).status).toBe(404);
+  }
+  expect(await json(await registry.request('/v0/admin/intake', { as: 'mod' }))).toEqual({ paused: false });
+});
+
 describe('intake', () => {
   test('only moderators read or change it', async () => {
     expect((await registry.request('/v0/admin/intake', { as: 'ann' })).status).toBe(404);

@@ -31,12 +31,42 @@ const NARROWEST_CSS_SHORT_SIDE = 320;
 /** Between the bottom of the lanes and the top of the seek bar on the smallest phone, in stage px. */
 const CONTROLS_GAP = 16;
 
+/** Minimum aspect ratio for a preview with a dedicated column beside the lanes. */
+export const PREVIEW_WIDE_RATIO = 1.55;
+const LANE_GAP = 20;
+const INFO_SIDE_GAP = 18;
+const INFO_BELOW_GAP = 10;
+
+type PreviewViewport = { height: number; playVariant?: string | undefined };
+
+function previewPlacement(stage: PreviewLayout['stage'], variant?: string): 'beside' | 'below' | undefined {
+  if (!variant || stage.width < stage.height * PREVIEW_WIDE_RATIO) return undefined;
+  switch (variant) {
+    case '5':
+    case '7':
+    case '9':
+      return 'beside';
+    case '10':
+    case '14':
+    case '24':
+    case '48':
+      return 'below';
+    default:
+      return undefined;
+  }
+}
+
 /**
  * How far the bottom of the lanes (the judgement line) sits above the bottom of a stage that fills the screen: the
  * video controls as tall as they get in stage pixels on the smallest phone, and a gap, so the lanes reach down to the
  * controls without running under them in either orientation.
  */
-export function previewJudgementInset(stage: PreviewLayout['stage']): number {
+export function previewJudgementInset(stage: PreviewLayout['stage'], viewport?: PreviewViewport): number {
+  if (viewport && viewport.height > 0 && previewPlacement(stage, viewport.playVariant)) {
+    // A 16:9 Registry iframe can be much shorter than a phone's short side.
+    const scale = viewport.height / stage.height;
+    return Math.min(stage.height * 0.55, Math.max(68, Math.ceil((PREVIEW_CONTROLS_CSS_HEIGHT + 8) / scale)));
+  }
   const shortSide = Math.min(stage.width, stage.height);
   return Math.ceil((PREVIEW_CONTROLS_CSS_HEIGHT * shortSide) / NARROWEST_CSS_SHORT_SIDE) + CONTROLS_GAP;
 }
@@ -56,11 +86,12 @@ export interface PreviewPortraitPlacement {
 export interface PreviewLayout {
   readonly stage: { readonly width: number; readonly height: number };
   readonly bga?: BeMusicRect | undefined;
-  readonly playfield: { readonly right: number };
+  readonly playfield: { readonly right: number; readonly judgementY?: number };
 }
 
 /** Where a preview puts the chart's facts, in stage pixels. */
 export interface PreviewInfoBox {
+  readonly placement?: 'beside' | 'below';
   readonly left: number;
   readonly top: number;
   readonly right: number;
@@ -113,7 +144,31 @@ export function resolvePreviewPortrait(stage: PreviewLayout['stage']): PreviewPo
  * lanes leave room for them there, and under it otherwise, whichever gives the larger BGA. A stage taller than it is
  * wide puts that square across the top instead ({@link resolvePreviewPortrait}).
  */
-export function resolvePreviewBGARect(stage: PreviewLayout['stage'], playfieldRight: number): BeMusicRect {
+export function resolvePreviewBGARect(
+  stage: PreviewLayout['stage'],
+  playfieldRight: number,
+  viewport?: PreviewViewport,
+): BeMusicRect {
+  const placement = previewPlacement(stage, viewport?.playVariant);
+  if (viewport && viewport.height > 0 && placement) {
+    const scale = viewport.height / stage.height;
+    const bottom = stage.height - previewJudgementInset(stage, viewport);
+    const left = playfieldRight + LANE_GAP;
+    const width = stage.width - STAGE_MARGIN - left;
+    const height = bottom - STAGE_MARGIN;
+    if (placement === 'beside') {
+      const infoWidth = Math.max(228, Math.min(width * 0.52, 120 / scale));
+      const size = Math.max(0, Math.min(height, width - INFO_SIDE_GAP - infoWidth));
+      return { x: left, y: STAGE_MARGIN, w: size, h: size };
+    }
+    // On short screens keep just the title and chart facts below the monitor.
+    // Match the height breakpoints of the preview HUD. Its type stops growing at 15 CSS px.
+    const compactHeight = viewport.playVariant === '48' ? 40 : 34;
+    const infoHeight = viewport.height < 320 ? compactHeight : viewport.height < 480 ? 100 : 160;
+    const reserved = INFO_BELOW_GAP + infoHeight / scale;
+    const size = Math.max(0, Math.min(width, height - reserved));
+    return { x: left + (width - size) / 2, y: STAGE_MARGIN, w: size, h: size };
+  }
   const portrait = resolvePreviewPortrait(stage);
   if (portrait) return portrait.bga;
   const left = Math.max(STAGE_MARGIN, playfieldRight + PREVIEW_GUTTER);
@@ -133,13 +188,24 @@ export function resolvePreviewBGARect(stage: PreviewLayout['stage'], playfieldRi
  * out for narrow lanes), under it otherwise, and right of the lanes when there is no BGA. A tall stage gives them their
  * own band or column ({@link resolvePreviewPortrait}).
  */
-export function resolvePreviewInfoBox(layout: PreviewLayout): PreviewInfoBox {
+export function resolvePreviewInfoBox(layout: PreviewLayout, variant?: string): PreviewInfoBox {
   const { stage, bga, playfield } = layout;
   const portrait = resolvePreviewPortrait(stage);
   if (portrait) return portrait.info;
   const bottom = previewContentBottom(stage.height);
   const right = stage.width - STAGE_MARGIN;
   if (bga === undefined) return { left: playfield.right + PREVIEW_GUTTER, top: STAGE_MARGIN, right, bottom };
+  const placement = previewPlacement(stage, variant);
+  if (placement && playfield.judgementY !== undefined) {
+    const below = placement === 'below';
+    return {
+      placement,
+      left: below ? playfield.right + LANE_GAP : bga.x + bga.w + INFO_SIDE_GAP,
+      top: below ? bga.y + bga.h + INFO_BELOW_GAP : bga.y,
+      right,
+      bottom: playfield.judgementY,
+    };
+  }
   const bgaRight = bga.x + bga.w;
   if (right - bgaRight >= PREVIEW_GUTTER + PREVIEW_INFO_MIN_WIDTH) {
     return { left: bgaRight + PREVIEW_GUTTER, top: bga.y, right, bottom };

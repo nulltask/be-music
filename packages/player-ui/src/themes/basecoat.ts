@@ -64,6 +64,28 @@ export const basecoatTheme: BeMusicTheme = [
     .search-error {
       color: var(--destructive, #f87171);
     }
+    /* A list with sections: each one a panel, its heading a brighter band that its rows scroll under. */
+    :host(be-music-preview-select) .sectioned > li {
+      background: var(--card, #171717);
+    }
+    :host(be-music-preview-select) .section-header {
+      background: var(--accent, #3f3f46);
+    }
+    :host(be-music-preview-select) .section-header .artist {
+      color: color-mix(in srgb, var(--foreground, #edf2fa) 85%, transparent);
+    }
+    :host(be-music-preview-select) .section-header .thumb {
+      background: var(--background, #0c1018);
+    }
+    :host(be-music-preview-select) .sectioned ul > li + li {
+      border-top: 1px solid var(--border, #ffffff1a);
+    }
+    :host(be-music-preview-select) .sectioned [part~='row'] {
+      border-radius: 0;
+    }
+    :host(be-music-preview-select) .sectioned [part~='row']:not(:hover) {
+      background: none;
+    }
     /* The preview's list: the level as bright as the title, beside the muted genre. */
     :host(be-music-preview-select) .level {
       color: var(--foreground, #edf2fa);

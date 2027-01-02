@@ -1,0 +1,174 @@
+import { listNotifications, type StoredNotification } from '@be-music/service-notifications';
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { DEFAULT_TERMS_VERSION } from './drafts/rights-model.ts';
+import type { Env } from './env.ts';
+import { describeNotification, kindLabels } from './notifications/describe.ts';
+import { NOTIFICATION_KINDS } from './notifications/notices.ts';
+import { draftSteps, RIGHTS_REPORT } from './test-support/drafts.ts';
+import { createTestRegistry, ORIGIN, startTestBindings } from './test-support/support.ts';
+
+const MODERATOR = 'note-moderator';
+
+let env: Env;
+let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
+let steps: ReturnType<typeof draftSteps>;
+
+beforeAll(async () => {
+  const bindings = await startTestBindings();
+  env = { ...bindings.env, MODERATOR_SUBS: MODERATOR };
+  dispose = bindings.dispose;
+  registry = createTestRegistry(env);
+  steps = draftSteps(registry);
+}, 60_000);
+afterAll(async () => dispose());
+
+const json = async (response: Response) => (await response.json()) as Record<string, any>;
+const stored = async (sub: string): Promise<StoredNotification[]> =>
+  (await listNotifications(env.DB, sub)).notifications;
+/** What an Account was told, in words, the latest first. */
+const told = async (sub: string) =>
+  (await stored(sub)).map(({ kind, items }) => describeNotification(kind, items, 'en').title);
+const song = (title: string) => ({
+  'song/a.bms': `#TITLE ${title}\n#ARTIST Ann\n#WAV01 kick.wav\n#00111:01\n#00118:01`,
+  'song/kick.wav': `RIFF ${title}`,
+});
+const form = (path: string, as: string, fields: Record<string, string>) =>
+  registry.request(path, {
+    method: 'POST',
+    as,
+    headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN },
+    body: new URLSearchParams(fields).toString(),
+  });
+
+/** Sends a registration to be published, as its page does, and lets its preparation end. */
+async function register(as: string, files: Record<string, string>) {
+  const draft = await steps.scannedDraft(as, { files });
+  const sent = await form(`/drafts/${draft.id}/settings`, as, {
+    generation: String(draft.generation),
+    intent: 'process',
+    role: 'author',
+    uses: 'webPlayback',
+    termsVersion: DEFAULT_TERMS_VERSION,
+    releaseVisibility: 'public',
+  });
+  expect(sent.status).toBe(303);
+  await registry.runBackground();
+  return draft;
+}
+
+describe('a registration', () => {
+  test('tells its sender once that it was published, and not that it was ready on the way', async () => {
+    const draft = await register('note-ann', song('Note One'));
+    expect(await told('note-ann')).toEqual(['“Note One” was registered']);
+    const [{ kind, items }] = (await stored('note-ann')) as [StoredNotification];
+    expect(describeNotification(kind, items, 'en').href).toBe(`/drafts/${draft.id}`);
+    // One that ends before the push joins it.
+    await register('note-ann', song('Note Two'));
+    expect(await told('note-ann')).toEqual(['2 tracks were registered']);
+  });
+
+  test('that waits for its author to publish it says that it is ready', async () => {
+    await steps.readyDraft('note-bea', { files: song('Note Ready') });
+    const titles = await told('note-bea');
+    expect(titles).toHaveLength(1);
+    expect(titles[0]).toContain('is ready to publish');
+  });
+});
+
+test('a report tells the moderators, and holding, restoring and taking down the Release its Publisher', async () => {
+  await register('note-cid', song('Note Reported'));
+  const { id: releaseId } = (await env.DB.prepare(
+    `select r.id from releases r join distributions d on d.id = r.distribution_id join tracks t on t.id = d.track_id
+     where t.title = 'Note Reported'`,
+  ).first<{ id: string }>())!;
+  const report = async () => {
+    const filed = await registry.request('/v0/reports', {
+      method: 'POST',
+      as: 'note-reporter',
+      key: steps.key(),
+      json: { releaseId, category: 'rights', details: 'This is mine.', ...RIGHTS_REPORT },
+    });
+    expect(filed.status).toBe(201);
+    return (await json(filed)).id as string;
+  };
+  const decide = async (id: string, decision: string) => {
+    const path = `/v0/admin/reports/${id}/decision`;
+    expect((await registry.request(path, { method: 'POST', as: MODERATOR, json: { decision } })).status).toBe(200);
+  };
+  const first = await report();
+  expect(await told(MODERATOR)).toEqual(['New report on “Note Reported”']);
+  // A report alone changes nothing for the Publisher, and neither does dismissing it.
+  const before = await told('note-cid');
+  await decide(first, 'dismiss');
+  expect(await told('note-cid')).toEqual(before);
+  const second = await report();
+  await decide(second, 'hold');
+  await decide(second, 'dismiss');
+  await decide(await report(), 'takedown');
+  const titles = await told('note-cid');
+  expect(titles).toContain('“Note Reported” is available again after the review');
+  expect(titles).toContain('“Note Reported” was taken down by a moderator');
+  expect(titles.some((title) => title.includes('on hold while'))).toBe(true);
+  expect(await told('note-reporter')).toEqual([]);
+  // Nobody learns who reported it, or what they wrote.
+  const { results } = await env.DB.prepare('select items_json from notification').all<{ items_json: string }>();
+  for (const secret of ['note-reporter', 'This is mine.', ...Object.values(RIGHTS_REPORT)])
+    expect(results.map(({ items_json }) => items_json).join()).not.toContain(secret);
+});
+
+test('an invitation tells the invitee, whose link works for them alone', async () => {
+  for (const name of ['note-dee', 'note-eve']) await registry.artistOf(name);
+  const created = await form('/teams', 'note-dee', { slug: 'note-team', displayName: 'Note Team' });
+  const id = created.headers.get('location')!.split('/')[2]!;
+  await form(`/teams/${id}/invitations`, 'note-dee', { artist: 'note-eve', role: 'editor' });
+  const [{ kind, items }] = (await stored('note-eve')) as [StoredNotification];
+  const { title, href } = describeNotification(kind, items, 'en');
+  expect(title).toBe('You are invited to join Note Team');
+  // The token is not stored: it opens the invitation from the link its sender shares.
+  expect(JSON.stringify(items)).not.toContain('token');
+  expect((await registry.request(href, { as: 'note-dee' })).status).toBe(404);
+  const page = await (await registry.request(href, { as: 'note-eve' })).text();
+  expect(page).toContain('Invitation to Note Team');
+  expect((await form(`${href}/accept`, 'note-dee', {})).status).toBe(404);
+  expect((await form(`${href}/accept`, 'note-eve', {})).status).toBe(303);
+});
+
+describe('the notifications page', () => {
+  test('shows what the bell counts, and asks anyone signed out to sign in', async () => {
+    await register('note-fay', song('Note Page'));
+    const studio = await (await registry.request('/studio/tracks', { as: 'note-fay' })).text();
+    expect(studio).toContain('aria-label="Notifications (1 unread)"');
+    const response = await registry.request('/notifications', { as: 'note-fay' });
+    expect(response.headers.get('cache-control')).toContain('private');
+    expect(await response.text()).toContain('“Note Page” was registered');
+    expect(await (await registry.request('/notifications')).text()).not.toContain('Note Page');
+    const read = await registry.request('/notifications/read', {
+      method: 'POST',
+      as: 'note-fay',
+      json: { through: registry.state.clock },
+      headers: { 'content-length': '30' },
+    });
+    expect(read.status).toBe(204);
+    expect(await (await registry.request('/studio/tracks', { as: 'note-fay' })).text()).toContain(
+      'aria-label="Notifications"',
+    );
+  });
+
+  test('takes no change from another site or from anyone signed out', async () => {
+    const send = (init: { as?: string; headers?: Record<string, string> }) =>
+      registry.request('/notifications/read', { method: 'POST', json: { through: 1 }, ...init });
+    expect((await send({ as: 'note-fay', headers: { origin: 'https://example.com' } })).status).toBe(403);
+    expect((await send({})).status).toBe(401);
+  });
+
+  test('has its service worker at the root, and a manifest that opens as an app', async () => {
+    expect((await registry.request('/sw.js')).headers.get('content-type')).toContain('text/javascript');
+    expect(await json(await registry.request('/manifest.webmanifest'))).toMatchObject({ display: 'standalone' });
+  });
+});
+
+test('only moderators choose whether reports are pushed', () => {
+  expect(kindLabels('en', true).map(({ kind }) => kind)).toEqual([...NOTIFICATION_KINDS]);
+  expect(kindLabels('ja', false).map(({ kind }) => kind)).not.toContain('report');
+});

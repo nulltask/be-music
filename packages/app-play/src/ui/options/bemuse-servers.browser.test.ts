@@ -57,3 +57,20 @@ test('a Bemuse server added through the Catalogs field survives an edit of the B
     sources.remove();
   }
 });
+
+test('the empty message follows the registered servers', () => {
+  bemuseServerList.change(() => [KEPT]);
+  const root = document.createElement('div');
+  try {
+    mountBemuseServerManager(root, {
+      library: { loadBemuseServers: vi.fn(async () => {}) },
+      setStatus: vi.fn(),
+      saveSettings: vi.fn(),
+    });
+    expect(root.querySelector('.source-list-empty')).toBeNull();
+    root.querySelector<HTMLButtonElement>('li button')!.click();
+    expect(root.querySelector('.source-list-empty')?.textContent).toBeTruthy();
+  } finally {
+    render(nothing, root);
+  }
+});

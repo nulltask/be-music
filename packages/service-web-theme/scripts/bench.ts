@@ -63,6 +63,7 @@ for (const [name, run] of [
 }
 
 const { authButtonTemplate, authPanelTemplate } = await import('../src/auth-template.ts');
+const { dialogCloseTemplate } = await import('../src/dialog-template.ts');
 const { resolveAccountIdentity } = await import('../src/account-model.ts');
 const { accountIdentityTemplate, avatarTemplate } = await import('../src/account-identity-template.ts');
 const { serviceSwitcherTemplate, popoverTemplate, languageMenuTemplate, languageLinksTemplate } =
@@ -79,6 +80,7 @@ for (const [name, run] of [
     () => authButtonTemplate({ action: 'google', method: 'google', label: 'Sign in with Google' }),
   ],
   ['authPanelTemplate', () => authPanelTemplate({ id: 'signup', mode: 'sign-up', locale: 'en' })],
+  ['dialogCloseTemplate', () => dialogCloseTemplate('Cancel')],
   ['resolveAccountIdentity', () => resolveAccountIdentity(identity, 'en')],
   ['accountIdentityTemplate', () => accountIdentityTemplate({ account: identity, locale: 'en' })],
   ['avatarTemplate', () => avatarTemplate({ src: '/avatar', size: 24 })],

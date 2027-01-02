@@ -2,7 +2,7 @@ import { localOnly } from './local-only.ts';
 import { LOCAL_OWNER, readLibraryOwner, setLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 import { takeOverLinkedGuests } from './services/linked-guests.ts';
 import { onPlayerLangChange } from './player-copy.ts';
-import { defineServiceUI } from '@be-music/service-web-theme/client';
+import { defineServiceUI, watchPageLoads } from '@be-music/service-web-theme/client';
 import { render } from 'lit';
 import {
   configureBGAVideoWorkers,
@@ -21,7 +21,8 @@ import { defaultStorage } from './player-storage.ts';
 import { checkBrowserCompat } from '@be-music/player-browser/collection';
 import { PlayApp } from './app/app.ts';
 import { renderStartAccountLoading } from './scoreboard-ui.ts';
-import { wireHelpModal, applyPlayerLanguage } from './help-modal.ts';
+import { wireHelpModal } from './help-modal.ts';
+import { applyPlayerLanguage } from './player-language.ts';
 import { wireInstallButton } from './install-button.ts';
 import { installDialogShortcuts } from './ui/dialog-shortcuts.ts';
 import { bindPlayerHeader, mountPlayerHeader } from './player-header.ts';
@@ -57,6 +58,7 @@ if (!app) {
 }
 
 defineServiceUI();
+watchPageLoads();
 render(PLAYER_APP_TEMPLATE, app);
 renderStartAccountLoading(app);
 

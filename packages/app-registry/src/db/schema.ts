@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+export { notification, pushMute, pushSubscription } from '@be-music/service-notifications/schema';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /**
@@ -491,7 +492,7 @@ export const releases = sqliteTable(
     rightsJSON: text('rights_json').notNull(),
     publishedAt: integer('published_at').notNull(),
     yankedAt: integer('yanked_at'),
-    /** Set while a moderator holds the Release for review (a rights report): nothing serves or lists it meanwhile. */
+    /** Set while a moderator holds the Release over a report, for review: nothing serves or lists it meanwhile. */
     heldAt: integer('held_at'),
   },
   (table) => [
@@ -583,6 +584,8 @@ export const reports = sqliteTable(
     reporterSub: text('reporter_sub'),
     category: text('category', { enum: REPORT_CATEGORIES }).notNull(),
     status: text('status', { enum: REPORT_STATUSES }).notNull().default('open'),
+    /** When a moderator held the Release over this report; the hold lasts while the report is open (section 10.1). */
+    heldAt: integer('held_at'),
     evidenceKey: text('evidence_key').notNull(),
     createdAt: integer('created_at').notNull(),
   },

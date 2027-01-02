@@ -5,6 +5,8 @@ import { ADD_ON_MAY_PUBLISH } from '../drafts/add-ons.ts';
 import type { StoredDraftConfig } from '../drafts/drafts.ts';
 import { Problem, type ProblemCode } from '../http/problem.ts';
 import type { JobRunner } from '../jobs/runner.ts';
+import { runChange } from '../db/change.ts';
+import { registrationNoticeOf } from '../notifications/notices.ts';
 import { ReleaseHeld } from './holds.ts';
 import { commitRelease } from './publish.ts';
 import type { Row } from '../db/rows.ts';
@@ -15,7 +17,7 @@ export const PUBLICATION_PENDING = `json_extract(config_json, '$.publication.gen
 
 /** A moderator has yet to decide on a Release that stopped the publication ({@link awaitDecision}). */
 const AWAITS_DECISION = `exists (select 1 from json_each(d.config_json, '$.publication.heldBy') held
-  join reports rp on rp.release_id = held.value where rp.status = 'open' and rp.category = 'rights')`;
+  join reports rp on rp.release_id = held.value where rp.status = 'open' and rp.held_at is not null)`;
 
 /** A publication that waits for a decision is tried this often all the same, so its draft never counts as abandoned. */
 const HELD_RETRY_MS = 24 * 60 * 60 * 1000;
@@ -68,13 +70,14 @@ export async function publishRegistration(
   const { publication, releaseVisibility } = JSON.parse(row.config_json) as StoredDraftConfig;
   if (publication === undefined || releaseVisibility === undefined) return;
 
-  const block = (code: ProblemCode) =>
-    env.DB.prepare(
-      `update drafts set config_json = json_set(config_json, '$.publication.blocked', ?3), updated_at = ?4
-       where id = ?1 and generation = ?2 and state = 'READY' and ${PUBLICATION_PENDING}`,
-    )
-      .bind(draftId, generation, code, runner.now())
-      .run();
+  const block = async (code: ProblemCode) =>
+    runChange(env.DB, {
+      change: env.DB.prepare(
+        `update drafts set config_json = json_set(config_json, '$.publication.blocked', ?3), updated_at = ?4
+         where id = ?1 and generation = ?2 and state = 'READY' and ${PUBLICATION_PENDING}`,
+      ).bind(draftId, generation, code, runner.now()),
+      notice: await registrationNoticeOf(env.DB, { id: draftId, generation }, 'blocked', runner.now()),
+    });
   // The same work was judged to be taken down, so it does not come back by itself; its author has to send it again.
   if (publication.heldBy !== undefined && (await tookDown(env.DB, publication.heldBy))) {
     await block('release-taken-down');

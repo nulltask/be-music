@@ -15,6 +15,7 @@ import type { AppContext, AppEnv, RegistryDependencies } from './context.ts';
 import { openDatabase } from './db/client.ts';
 import { Problem, problemResponse } from './http/problem.ts';
 import { createPages, problemPage } from './pages/routes.ts';
+import { mountNotificationAssets } from './pages/notification-routes.ts';
 import { servePreviewBemuseFile, servePreviewFile, servePreviewManifest } from './prepare/preview.ts';
 import { servePackagePreviewCatalog } from './packages/preview.ts';
 import { createBemuseCatalogRoutes } from './catalogs/serve.ts';
@@ -131,6 +132,8 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
 
   // The pages' stylesheet, before the sign-in checks: it is the same for everyone.
   app.get(SERVICE_STYLESHEET_PATH, (c) => c.body(SERVICE_CSS, 200, SERVICE_STYLESHEET_HEADERS));
+
+  mountNotificationAssets(app);
 
   app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
     const response = await oidcRoutes(c.req.raw, c.env);

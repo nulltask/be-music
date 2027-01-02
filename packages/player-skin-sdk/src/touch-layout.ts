@@ -168,6 +168,26 @@ function resolve1PSideLaneGeometry(
       top: TOUCH_PLAYFIELD.top,
       judgementY: TOUCH_PLAYFIELD.judgementY,
     };
+  } else if ((playVariant === '24' || playVariant === '48') && stage?.playfield?.standard?.keyboard) {
+    const { keyboard, top, judgementY } = stage.playfield.standard;
+    const { left, right, sideGap } = keyboard;
+    geometry = {
+      mode: 'standard',
+      orientation: 'landscape',
+      left,
+      right,
+      top,
+      judgementY,
+      lanes: resolveFallbackLaneLayout({
+        channels,
+        laneCount,
+        playVariant,
+        x: left,
+        w: right - left,
+        sideGap,
+        keyboardWeights: keyboard,
+      }),
+    };
   } else {
     geometry = {
       mode: 'standard',

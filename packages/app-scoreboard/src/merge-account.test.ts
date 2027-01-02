@@ -26,16 +26,21 @@ afterAll(async () => {
   await dispose();
 });
 
-/** Every column of the schema with a foreign key to `user`, as `table.column`. */
-const accountColumns = Object.values(schema)
-  .filter((value) => is(value, SQLiteTable))
-  .flatMap((table) => {
-    const { name, foreignKeys } = getTableConfig(table);
-    return foreignKeys
-      .map((key) => key.reference())
-      .filter(({ foreignTable }) => foreignTable === schema.user)
-      .flatMap(({ columns }) => columns.map((column) => `${name}.${column.name}`));
-  });
+/** Every column of the schema that refers to an account, as `table.column`: the shared tables have no foreign key. */
+const accountColumns = [
+  ...[schema.notification, schema.pushSubscription, schema.pushMute].map(
+    (table) => `${getTableConfig(table).name}.account_id`,
+  ),
+  ...Object.values(schema)
+    .filter((value) => is(value, SQLiteTable))
+    .flatMap((table) => {
+      const { name, foreignKeys } = getTableConfig(table);
+      return foreignKeys
+        .map((key) => key.reference())
+        .filter(({ foreignTable }) => foreignTable === schema.user)
+        .flatMap(({ columns }) => columns.map((column) => `${name}.${column.name}`));
+    }),
+];
 
 const run = (statement: string, ...values: unknown[]) =>
   env.DB.prepare(statement)
@@ -53,6 +58,16 @@ const addEvent = (id: string, owner: Player) =>
   );
 const enter = (event: string, player: Player, at: number) =>
   run('insert into event_entry (event_id, user_id, created_at) values (?, ?, ?)', event, player.userId, at);
+
+const addNotification = (id: string, { userId }: Player, pushAfter: number | null, group = 'g') =>
+  run(
+    `insert into notification (id, account_id, kind, group_key, items_json, created_at, push_after)
+     values (?, ?, 'overtaken', ?, '[{"key":"k"}]', 1, ?)`,
+    id,
+    userId,
+    group,
+    pushAfter,
+  );
 
 const handles = (players: readonly { handle: string }[]) => players.map(({ handle }) => handle);
 
@@ -99,6 +114,13 @@ describe('mergeAccount', () => {
     await run('insert into handle_history (handle, user_id) values (?, ?)', 'guest_before', guest.userId);
     await run(`insert into oidc_identity (issuer, subject, user_id) values ('i', 'guest', ?)`, guest.userId);
 
+    await addNotification('n', guest, null);
+    await run(
+      `insert into push_subscription (endpoint, account_id, p256dh, auth, locale, created_at) values ('e', ?, 'p', 'a', 'en', 1)`,
+      guest.userId,
+    );
+    await run(`insert into push_mute (account_id, kind) values (?, 'overtaken')`, guest.userId);
+
     const rowsOf = async (columns: readonly string[]) => {
       const counts: Record<string, number> = {};
       for (const name of columns) {
@@ -139,6 +161,27 @@ describe('mergeAccount', () => {
     const db = openDatabase(env.DB);
     await mergeAccount(db, me.userId, me.userId, { retire: true });
     expect(handles(await listRivals(db, me.userId))).toEqual([rival.handle]);
+  });
+
+  test('keeps both accounts’ notifications, and pushes one of a group that waits in both', async () => {
+    const [guest, kept] = [await signIn(), await signIn()];
+    await addNotification('guest-same', guest, 5, 'same');
+    await addNotification('guest-own', guest, 6, 'own');
+    await addNotification('kept-same', kept, 7, 'same');
+    await run(`insert into push_mute (account_id, kind) values (?, 'rival-added')`, kept.userId);
+    await run(`insert into push_mute (account_id, kind) values (?, 'overtaken')`, guest.userId);
+    await mergeAccount(openDatabase(env.DB), guest.userId, kept.userId);
+    const { results } = await env.DB.prepare('select id, push_after from notification where account_id = ? order by id')
+      .bind(kept.userId)
+      .all();
+    expect(results).toEqual([
+      { id: 'guest-own', push_after: 6 },
+      { id: 'guest-same', push_after: null },
+      { id: 'kept-same', push_after: 7 },
+    ]);
+    expect(
+      (await env.DB.prepare('select kind from push_mute where account_id = ?').bind(kept.userId).all()).results,
+    ).toEqual([{ kind: 'rival-added' }]);
   });
 
   test('puts the guest’s rivals after those of the account kept, up to the limit', async () => {

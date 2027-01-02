@@ -79,7 +79,7 @@ flowchart LR
   `https://preview.be-music.app/api/auth/callback/google` です。
 - **公開範囲**: プレビューのホストは Cloudflare Access で保護します（2.1 節）。検索エンジンも Access の内側には入れません。
   一部を公開したままにする Player と Registry は、配信ホストを含むプレビューのすべての応答に `X-Robots-Tag: noindex`
-  を付けます。
+  を付けます。例外は、Worker を通らない Player の Web フォント（6 節）だけです。
 - **証明書**: `play.preview.be-music.app` のように `be-music.app` の 2 階層下のホストは、ゾーンのユニバーサル証明書
   （`*.be-music.app`）の対象外です。Worker のカスタムドメインはホスト名ごとに証明書を発行するので、最初のプレビューの
   ホストで確認します。
@@ -279,7 +279,7 @@ Be-Music の分だけです。`workers.dev` のサブドメインは `be-music.w
 
 `workers.dev` のホストには共通の親ドメインがないので、各サービスは自分のホスト名から推測せず、バインディングで渡された URL で互いにリンクします。Dashboard と Accounts は `PLAY_ORIGIN`、`SCOREBOARD_ORIGIN`、`OIDC_CLIENTS` を、Scoreboard は `AUTH_ISSUER`、`PLAY_ORIGIN`、`REGISTRY_ORIGIN` を、Registry は Scoreboard へのリンクに `SCOREBOARD_ORIGIN` を使います（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。Player は 1 つのビルドをすべてのデプロイで配るので、`play` Worker が配信する各ページに `<meta name="be-music-service-origins">` 要素として URL を書き込みます（`packages/worker-play/src/service-origins.ts`）。プレビューのタイトルは、どのホストでも `PLAY_ENVIRONMENT` で付きます。ローカルの開発サーバーのページなど、この要素がないページは自分のホストから兄弟サービスを推測し、わからなければ `be-music.app` を使います。
 
-Player は Service Worker を持つインストール可能な Web アプリです（[player-browser.ja.md](./player-browser.ja.md#プレイヤーのインストール)）。`play` Worker は Static Assets の既定にかかわらず、Service Worker（`/sw.js`）を `Cache-Control: no-cache` で、Web アプリマニフェスト（`/manifest.webmanifest`）を `application/manifest+json` で配信します（`packages/worker-play/src/pwa-assets.ts`）。ビルドにないパスは、ページを指すものならプレイヤーのページを、ファイルを指すものなら 404 を返します（`packages/worker-play/src/static-files.ts`）。そのため、ブラウザーや Service Worker が、以前のデプロイのスクリプトとして HTML を保存することはありません。Service Worker は Worker 自身のルート（`/api/*`、`/__url-load-proxy`）を一切キャッシュしないので、サインイン、プレイヤー設定、Scoreboard API は常に Worker に届きます。R2 の ffmpeg core は、transcode が一度読み込んだあとは Service Worker が保持します。R2 の既定の SoundFont も、`.bmd` 譜面が一度読み込んだあとは同じく保持します。
+Player は Service Worker を持つインストール可能な Web アプリです（[player-browser.ja.md](./player-browser.ja.md#プレイヤーのインストール)）。`play` Worker は Static Assets の既定にかかわらず、Service Worker（`/sw.js`）を `Cache-Control: no-cache` で、Web アプリマニフェスト（`/manifest.webmanifest`）を `application/manifest+json` で配信します（`packages/worker-play/src/pwa-assets.ts`）。ビルドにないパスは、ページを指すものならプレイヤーのページを、ファイルを指すものなら 404 を返します（`packages/worker-play/src/static-files.ts`）。そのため、ブラウザーや Service Worker が、以前のデプロイのスクリプトとして HTML を保存することはありません。Web フォント（`/assets/*.woff2`）は、Worker を実行せずに Static Assets から直接配信します（`packages/worker-play/cloudflare.config.ts` の `runWorkerFirst`）。初回アクセスで 200 個以上のフォントをキャッシュしますが、Worker へのリクエストが課金対象なのに対し、静的アセットへのリクエストは無料だからです。ほかのファイルはすべて Worker を通り、スクリプトやページに必要なクロスオリジン分離のヘッダーが付きます。Service Worker は Worker 自身のルート（`/api/*`、`/__url-load-proxy`）を一切キャッシュしないので、サインイン、プレイヤー設定、Scoreboard API は常に Worker に届きます。R2 の ffmpeg core は、transcode が一度読み込んだあとは Service Worker が保持します。R2 の既定の SoundFont も、`.bmd` 譜面が一度読み込んだあとは同じく保持します。
 
 `play` Worker はすべてのレスポンスに `Cross-Origin-Opener-Policy: same-origin` と `Cross-Origin-Embedder-Policy: credentialless` を付けます（`packages/worker-play/src/cross-origin-isolation.ts`。開発サーバーも同じヘッダーを送ります）。これで player は cross-origin isolated になります。isolated なページでは、ブラウザーが `performance.now()` と入力イベントの時刻を粗くする度合いが小さくなり（Chromium では 100 µs ではなく 5 µs）、キー入力をより細かく判定してリプレイに記録できます。BGA の transcode も `SharedArrayBuffer` を使えます。`require-corp` ではなく `credentialless` にしているのは、`Cross-Origin-Resource-Policy` を送らないクロスオリジンのリソース（各プロバイダーの CDN にあるアバター）を、Cookie なしで読み込めるようにするためです。サインインはページ全体の遷移なので、`same-origin` の opener 分離の影響を受けません。`credentialless` に対応しないブラウザー（Safari）はこのヘッダーを無視し、これまでどおり isolated でないまま動きます。
 
@@ -326,6 +326,23 @@ Workers Issues は、捕捉されなかった例外、失敗した実行、`5xx`
 | `503` `sync-paused`                          | `play` Worker で設定の同期を止めている                                                                       |
 | `/__url-load-proxy` の `502`                 | プレイヤーが読み込もうとした URL の配信元が応答しなかった                                                    |
 | "There is no container instance"（Registry） | デプロイのあとで Container が起動中か入れ替え中。ジョブは再試行される。失敗が続くときは同じ文書の 6.1 を見る |
+
+## 8. 通知
+
+Registry と Scoreboard は、利用者に関わる出来事を通知します。通知はすべて、そのサービスのヘッダーにあるベルから見られ、90 日間残ります。ベルを押すと、最新の通知がその場に開いて既読になります。すべての通知と Push の設定は、そこからリンクしている通知ページにあります。ブラウザへの Push を有効にすると、ページを閉じていても届きます。通知はサービスごとに持ち（[ADR 0080](./adr/0080-notifications-per-service.ja.md)）、共通のコードは `@be-music/service-notifications` にあります。何を通知するかは、[Registry 仕様](./registry-spec.ja.md#38-通知)と [Scoreboard](./scoreboard.ja.md#92-通知) にまとめています。
+
+- **Push の有効化**: 通知ページで、サービスとブラウザごとに 1 回行います。ブラウザが許可を求めるのは 1 回だけなので、先に何が届くかと止め方を説明し、利用者が進んだところで許可を求めます。有効にしたあとは見本の通知を表示でき、端末側で通知が止められていないかを確かめられます。ブラウザでブロックされているときは、解除の手順を案内します。ベルの一覧にも Push の案内を出します。「今はしない」を選ぶか、ブラウザの許可を求める画面で回答すると、案内は出なくなります。1 つのアカウントで Push を受け取れるブラウザは、サービスごとに 10 個までです。iPhone と iPad の Safari では、サイトをホーム画面に追加し、そこから開いたときだけ有効にできます。
+- **種類の選択**: Push で受け取る種類を選べます。設定は、そのアカウントのすべてのブラウザに適用されます。変わるのは Push だけで、ベルの一覧にはすべての種類が並びます。
+- **配信**: Cron Trigger が、送る時刻になったものを Push します。間隔は、Registry が 1 分、Scoreboard が 5 分です。それまでに読まれた通知は Push しません。Push をクリックすると、その通知だけが既読になります。どのブラウザにも届かなかったときは、あと 2 回まで送り直します。1 日以上遅れた Push は送りません。
+- **ログアウト**: サービスからログアウトすると、そのブラウザへの Push は止まります。セッションの期限が切れただけのときや、別のサービスでログアウトしたときは止まりません。同じブラウザで別のアカウントが Push を有効にすると、それ以降はそのアカウントの通知が届きます。
+
+Push の署名には、Worker シークレットの `VAPID_KEY`（P-256 の秘密鍵）を使います。鍵はサービスと環境ごとに分けてください。鍵がなくてもベルはふだんどおり使え、通知ページに Push の設定が出ないだけです。次のコマンドは、鍵を作ってそのまま保存します（Registry のプレビューの例）。値は画面にもシェルの履歴にも残りません。
+
+```bash
+pnpm --filter @be-music/app-registry exec cf workers secrets update VAPID_KEY --worker registry-preview --type secret_text --text "$(node packages/service-notifications/scripts/generate-key.ts)"
+```
+
+鍵を替えると、以前の鍵で作った購読はすべて無効になり、利用者は Push を有効にし直す必要があります。替えるのは、鍵が漏れたときだけにしてください。
 
 ## データの管理先
 

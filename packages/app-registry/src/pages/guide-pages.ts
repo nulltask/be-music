@@ -119,7 +119,7 @@ const TEXT: Record<Locale, GuideText> = {
     after: [
       {
         title: 'Update a track',
-        text: 'To fix a mistake, upload only the files you changed and register them as a new revision. The current revision stays available until the new one is published.',
+        text: 'To fix a mistake, upload only the files you changed and register them as a new revision. Its visibility starts as that of the current revision. The current revision stays available until the new one is published.',
       },
       {
         title: 'Stop for a while',
@@ -176,7 +176,7 @@ const TEXT: Record<Locale, GuideText> = {
       },
       {
         title: 'What if someone publishes my track without permission?',
-        text: 'Report it from the track’s page. You need an account to report. When a rights report arrives, distribution stops and the operators review the report.',
+        text: 'Report it from the track’s page. You need an account to report. The operators review the report, and may hold or end the track’s distribution.',
       },
       {
         title: 'What happens to files people already downloaded?',
@@ -271,7 +271,7 @@ const TEXT: Record<Locale, GuideText> = {
     after: [
       {
         title: '楽曲を更新する',
-        text: 'ファイルに誤りがあったときは、変更したファイルだけをアップロードして、新しいリビジョン（更新した版）として登録できます。新しいリビジョンが公開されるまでは、今のリビジョンを配信します。',
+        text: 'ファイルに誤りがあったときは、変更したファイルだけをアップロードして、新しいリビジョン（更新した版）として登録できます。公開範囲は、今のリビジョンと同じものが最初に選ばれています。新しいリビジョンが公開されるまでは、今のリビジョンを配信します。',
       },
       {
         title: '一時的に公開を止める',
@@ -328,7 +328,7 @@ const TEXT: Record<Locale, GuideText> = {
       },
       {
         title: '自分の楽曲が無断で公開されていたら？',
-        text: '楽曲のページから通報してください。通報にはアカウントが必要です。権利侵害の通報があると配信が止まり、運営が内容を確認します。',
+        text: '楽曲のページから通報してください。通報にはアカウントが必要です。運営が内容を確認し、必要に応じて配信を保留するか、楽曲を取り下げます。',
       },
       {
         title: 'ダウンロード済みのファイルはどうなりますか？',

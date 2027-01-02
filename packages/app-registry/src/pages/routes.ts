@@ -29,6 +29,7 @@ import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
 import { earlierRevisions, publishedTitleOf } from '../drafts/tracks.ts';
+import { previousSettingsOf } from '../drafts/previous-settings.ts';
 import { previousRoleOf } from '../drafts/rights-model.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES, termsVersionOf } from '../drafts/rights.ts';
 import { setDraftArchived } from '../drafts/archive.ts';
@@ -56,6 +57,7 @@ import { mountPackagePages } from './package-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
 import { mountHomePages } from './home-routes.ts';
 import { mountStudioPages } from './studio-routes.ts';
+import { mountNotificationPages } from './notification-routes.ts';
 import { mountMyTracksPages } from './my-tracks-routes.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
@@ -228,6 +230,7 @@ const PAGE_GROUPS = [
   mountTablePages,
   mountBrowsePages,
   mountPublisherPages,
+  mountNotificationPages,
   mountReportPages,
   mountAuthorInformation,
   mountAdminPages,
@@ -279,29 +282,37 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   const trackId = draft.addOnReleaseId === null ? await trackOfDistribution(c, draft.distributionId) : null;
   // Tracks of the same work, as the Scoreboard files the charts: only a main registration names its track. Asked
   // alongside the add-on policy, so a slow Scoreboard adds no wait of its own.
-  const [earlier, updateId, trackAddOnPolicy, permissions, work, changes, previousRole, publishedTitle] =
-    await Promise.all([
-      release && draft.distributionId ? earlierRevisions(c, draft.distributionId, release.revision) : [],
-      release?.state === 'published' && draft.distributionId
-        ? activeUpdateId(c, publisher.id, draft.distributionId)
-        : null,
-      trackId === null ? null : addOnPolicyOf(c.env.DB, trackId),
-      release?.state === 'published' ? releasePermissions(c, draft.id, release.id) : undefined,
-      report === null || draft.addOnReleaseId !== null
-        ? undefined
-        : sameWork(
-            c.env,
-            report.charts.map((chart) => chart.chartFingerprint),
-            trackId,
-          ),
-      draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) || JOB_HELD_DRAFT_STATES.has(draft.state)
-        ? undefined
-        : updateChanges(c, draft, report),
-      draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) ? undefined : previousRoleOf(c, draft),
-      draft.distributionId === null || view.config.track?.title
-        ? null
-        : publishedTitleOf(c.env.DB, draft.distributionId),
-    ]);
+  const [
+    earlier,
+    updateId,
+    trackAddOnPolicy,
+    permissions,
+    work,
+    changes,
+    previousRole,
+    previousSettings,
+    publishedTitle,
+  ] = await Promise.all([
+    release && draft.distributionId ? earlierRevisions(c, draft.distributionId, release.revision) : [],
+    release?.state === 'published' && draft.distributionId
+      ? activeUpdateId(c, publisher.id, draft.distributionId)
+      : null,
+    trackId === null ? null : addOnPolicyOf(c.env.DB, trackId),
+    release?.state === 'published' ? releasePermissions(c, draft.id, release.id) : undefined,
+    report === null || draft.addOnReleaseId !== null
+      ? undefined
+      : sameWork(
+          c.env,
+          report.charts.map((chart) => chart.chartFingerprint),
+          trackId,
+        ),
+    draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) || JOB_HELD_DRAFT_STATES.has(draft.state)
+      ? undefined
+      : updateChanges(c, draft, report),
+    draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) ? undefined : previousRoleOf(c, draft),
+    draft.distributionId === null || FINAL_DRAFT_STATES.has(draft.state) ? undefined : previousSettingsOf(c, draft),
+    draft.distributionId === null || view.config.track?.title ? null : publishedTitleOf(c.env.DB, draft.distributionId),
+  ]);
   return {
     draft: view,
     showArchive: c.env.SHOW_REGISTRATION_ARCHIVE === 'true',
@@ -325,6 +336,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     ...(permissions === undefined ? {} : { permissions }),
     ...(changes === undefined ? {} : { changes }),
     ...(previousRole === undefined ? {} : { previousRole }),
+    ...(previousSettings === undefined ? {} : { previousSettings }),
     ...(publishedTitle === null ? {} : { publishedTitle }),
     earlier,
     ...(share === undefined ? {} : { share }),

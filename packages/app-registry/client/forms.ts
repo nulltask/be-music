@@ -1,4 +1,5 @@
 import { html, render } from 'lit';
+import { showActivity } from '@be-music/service-web-theme/client';
 import { messages } from './messages.ts';
 import { ensureSession, renewInFrame, sessionExpiry, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
 
@@ -88,6 +89,15 @@ export function guardForms(root: Document) {
     },
     true,
   );
+  // The dialog's close button sits outside the form being sent, so it is held like Escape.
+  root.addEventListener(
+    'submit',
+    (event) => {
+      if (!(event.target instanceof HTMLFormElement) || !event.target.matches('[data-dialog-close]')) return;
+      if (event.target.closest('dialog')?.querySelector('[data-confirm-action][aria-busy]')) event.preventDefault();
+    },
+    true,
+  );
   root.addEventListener(
     'cancel',
     (event) => {
@@ -137,6 +147,7 @@ export function guardForms(root: Document) {
         busyButton.disabled = true;
         busyButton.setAttribute('aria-busy', 'true');
       }
+      const finish = showActivity();
       void ensureSession(sessionExpiry, renewSession, Date.now())
         .catch(() => false)
         .then((ready) => {
@@ -155,7 +166,10 @@ export function guardForms(root: Document) {
             checked.delete(form);
           }
         })
-        .finally(() => waiting.delete(form));
+        .finally(() => {
+          waiting.delete(form);
+          finish();
+        });
     },
     true,
   );

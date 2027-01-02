@@ -36,6 +36,36 @@ export class BeMusicGaugePanelElement extends DataElement<BeMusicGaugeData> {
         width: 100%;
         margin-top: 4px;
       }
+      :host([data-preview]) .compact {
+        font-variant-numeric: tabular-nums;
+        font-size: 0.95em;
+      }
+      /* Keep the native meter accessible and let forced colors use the system renderer. */
+      @media (forced-colors: none) {
+        :host([data-preview]) .compact meter {
+          position: absolute;
+          opacity: 0;
+          height: 6px;
+        }
+        :host([data-preview]) .compact::after {
+          content: '';
+          display: block;
+          height: 6px;
+          margin-top: 4px;
+          border-radius: 2px;
+          background: linear-gradient(to right, var(--fill) var(--value), #303846 var(--value));
+          mask: repeating-linear-gradient(to right, black 0 calc(5% - 1px), transparent calc(5% - 1px) 5%);
+        }
+        :host([data-preview]) .threshold {
+          position: absolute;
+          z-index: 1;
+          bottom: -1px;
+          width: 2px;
+          height: 8px;
+          transform: translateX(-50%);
+          background: #fff;
+        }
+      }
       :host([data-cabinet]) .compact {
         height: 100%;
       }
@@ -68,9 +98,13 @@ export class BeMusicGaugePanelElement extends DataElement<BeMusicGaugeData> {
       ><meter min="0" max="100" .value=${value} aria-label=${d.label ?? 'Gauge'}></meter
     ></label>`;
     if (this.compact)
-      return html`<label class="compact" part="meter"
-        ><span class="name">${d.label ?? 'Gauge'}</span><span class="value">${value.toFixed(1)}%</span
-        ><meter min="0" max="100" .value=${value} aria-label=${d.label ?? 'Gauge'}></meter
+      return html`<label
+        class="compact"
+        part="meter"
+        style=${this.hasAttribute('data-preview') ? `--value:${value}%;--fill:${d.cleared ? '#65d9ca' : '#82b6ff'}` : nothing}
+        ><span class="name">${d.label ?? 'Gauge'}</span><span class="value">${value.toFixed(1)}%</span>
+        ${this.hasAttribute('data-preview') && !d.survival && d.threshold !== undefined ? html`<span class="threshold" aria-hidden="true" style=${`left:${d.threshold}%`}></span>` : nothing}
+        <meter min="0" max="100" .value=${value} aria-label=${d.label ?? 'Gauge'}></meter
       ></label>`;
     const count = Math.min(96, d.history.length);
     const points = Array.from({ length: count }, (_, i) => {

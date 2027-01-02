@@ -173,7 +173,7 @@ describe('profile and Team pages', () => {
     const wrong = [
       registry.request(link.page, { as: 'inv-cat' }),
       registry.request(`${link.path}?token=${'A'.repeat(43)}`, { as: 'inv-bob' }),
-      registry.request(link.path, { as: 'inv-bob' }),
+      registry.request(link.path, { as: 'inv-cat' }),
       registry.request('/invitations/nothing?token=x', { as: 'inv-bob' }),
       accept(link, 'inv-cat'),
       accept({ path: link.path, token: 'x' }),
@@ -184,6 +184,8 @@ describe('profile and Team pages', () => {
       expect(page).toContain('Invitation not found');
       expect(page).not.toContain('Inv Team');
     }
+    // The notification of the invitation links to it without the token, which the invitee's own session stands in for.
+    expect(await text(link.path, 'inv-bob')).toContain('Invitation to Inv Team');
     const signedOut = await (await registry.request(link.page)).text();
     expect(signedOut).toContain('Sign in to see the invitation.');
     expect(signedOut).not.toContain('Inv Team');

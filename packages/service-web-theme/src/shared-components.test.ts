@@ -55,7 +55,9 @@ test('auth panels share localized providers, fallback status, and action intents
   expect(signIn).toContain('Sign in with a passkey');
   expect(signIn).toContain('<be-music-status');
   expect(signIn).toContain('data-auth-status role="status" hidden');
-  expect(signIn).not.toContain('<form');
+  // The close button's form sends nothing: it only closes the dialog.
+  expect(signIn.match(/<form[^>]*>/g)).toEqual(['<form method="dialog" data-dialog-close>']);
+  expect(signIn).toMatch(/data-dialog-close>.*?aria-label="Cancel"/s);
   const signUp = compact(authPanelTemplate({ id: 'register', locale: 'ja', mode: 'sign-up' }));
   expect(signUp).toMatch(
     /新規登録.*?プレイ記録を保存.*?ランキングに参加.*?パスキーで登録.*?メールアドレスは不要です。.*?Google で登録/s,

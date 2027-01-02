@@ -153,7 +153,9 @@ export function mountModeration(app: Hono<AppEnv>) {
   });
   app.post('/moderation/:id', async (c) => {
     const viewer = c.get('viewer');
-    if (!viewer?.moderator || !validOrigin(c)) return c.body(null, 403);
+    // As for a page that does not exist, like the queue above.
+    if (!viewer?.moderator) return notFound(c, 'page');
+    if (!validOrigin(c)) return c.body(null, 403);
     const { action, reporter } = await c.req.parseBody();
     const id = c.req.param('id');
     const db = openDatabase(c.env.DB);

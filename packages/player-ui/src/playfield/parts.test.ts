@@ -110,6 +110,27 @@ describe('resolvePlayfieldParts', () => {
     expect(parts.judgmentDisplay.rect).toEqual({ x: 20, y: 308, w: 320, h: 96 });
   });
 
+  it('fits the preview line above each judgment position at the white key note height', () => {
+    const input = frame();
+    input.layout.playfield.sides['2P']!.judgementY = 350;
+    const parts = resolvePlayfieldParts(input, true);
+    expect(parts.judgeLine.rect).toEqual({ x: 20, y: 344, w: 320, h: 120 });
+    expect(parts.judgeLine.data.y).toBe(458);
+    expect(parts.judgeLine.data.runs[1]?.y).toBe(344);
+    expect(parts.judgeLine.data.previewHeight).toBe(6);
+    expect(parts.notes.data.previewHeight).toBe(6);
+    expect(parts.lanes.data.dividers).toBe(true);
+  });
+
+  it('centers the 9 KEY preview line on the note stripe without clipping either half', () => {
+    const lanes = [
+      { channel: '11', kind: 'white', button: 'white', x: 20, w: 24, top: 8, bottom: 464, beam: 0 },
+    ] satisfies PartsInput['lanes'];
+    const { judgeLine } = resolvePlayfieldParts(frame({ lanes }), true);
+    expect(judgeLine.rect).toEqual({ x: 20, y: 458, w: 24, h: 12 });
+    expect(judgeLine.data).toMatchObject({ y: 458, previewHeight: 12 });
+  });
+
   it('draws the judge line once per lane run', () => {
     expect(resolvePlayfieldParts(frame()).judgeLine.data).toEqual({
       runs: [

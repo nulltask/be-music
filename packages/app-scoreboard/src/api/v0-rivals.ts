@@ -1,6 +1,7 @@
 import type { Hono } from 'hono';
 import { describeRoute, resolver, validator } from 'hono-openapi';
 import type { AppEnv } from '../app.ts';
+import { tellRivalAdded } from '../notifications.ts';
 import {
   addRival,
   blockPlayer,
@@ -49,7 +50,7 @@ const rivalsOf = async (
 
 /**
  * The rival routes of the version 0 API (docs/scoreboard.md section 9): a player's rivals, the setting that lets
- * others add them, and their blocks. Following is one way and needs no approval; the rival is not told.
+ * others add them, and their blocks. Following is one way and needs no approval; the rival is told of it once (src/notifications.ts).
  */
 export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
   const { now } = options;
@@ -114,7 +115,7 @@ function mountRivalListRoutes(v0: Hono<AppEnv>, options: { now: () => number }):
       tags: ['Rivals'],
       summary: 'Add a rival',
       description:
-        'One way, without approval; the player is not told. A player who does not allow rivals and one who blocks me answer alike.',
+        'One way, without approval; the player gets a notification. A player who does not allow rivals and one who blocks me answer alike.',
       responses: {
         200: json('The player was my rival already.', rivalsResponse),
         201: json('The player is now my rival.', rivalsResponse),
@@ -133,6 +134,7 @@ function mountRivalListRoutes(v0: Hono<AppEnv>, options: { now: () => number }):
         now: now(),
       });
       if (!result.ok) return c.json({ error: result.error }, result.status);
+      if (result.created) await tellRivalAdded(c.env.DB, userId, c.req.param('handle'), now());
       return c.json(await rivalsOf(c, userId), result.created ? 201 : 200, noStore);
     },
   );

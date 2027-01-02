@@ -20,6 +20,7 @@ import type {
   BeMusicJudgmentDisplayData,
   BeMusicRect,
   BeMusicPlaybackData,
+  BeMusicPreviewSection,
   LibraryChart,
   LibraryCourse,
   ChartScoreLayout,
@@ -283,6 +284,7 @@ export const BeMusicPreviewHUD: DefineComponent<BeMusicPreviewHUDProps, BeMusicV
 export type BeMusicPreviewSelectProps = {
   charts?: readonly LibraryChart[];
   courses?: readonly LibraryCourse[];
+  sections?: readonly BeMusicPreviewSection[];
   heading?: string;
   images?: ReadonlyMap<string, string>;
 } & BeMusicVueEventHandlers<'activate-request'>;
@@ -290,11 +292,17 @@ export const BeMusicPreviewSelect: DefineComponent<BeMusicPreviewSelectProps, Be
   {
     charts?: readonly LibraryChart[];
     courses?: readonly LibraryCourse[];
+    sections?: readonly BeMusicPreviewSection[];
     heading?: string;
     images?: ReadonlyMap<string, string>;
   },
   'activate-request'
->('BeMusicPreviewSelect', 'be-music-preview-select', ['charts', 'courses', 'heading', 'images'], ['activate-request']);
+>(
+  'BeMusicPreviewSelect',
+  'be-music-preview-select',
+  ['charts', 'courses', 'sections', 'heading', 'images'],
+  ['activate-request'],
+);
 
 export type BeMusicPreviewStartProps = {
   mode?: 'play' | 'replay';

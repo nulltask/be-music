@@ -4,7 +4,12 @@ import { actionIcon } from './action-icon.ts';
 import { listPagination } from './list-pagination.ts';
 import { ownWorkState, updatedDetail, visibilityBadge, wrappedTitle } from './studio-row.ts';
 import { compactList, compactRow, numberedTitle } from './compact-list.ts';
-import { createRegistrationDialog, registrationDialog } from './create-registration-dialog.ts';
+import {
+  createRegistrationDialog,
+  dialogOpener,
+  registrationDialog,
+  type DialogOpener,
+} from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { PackageDraftView, PackageView } from '../packages/packages.ts';
@@ -44,6 +49,8 @@ const visibilityOptions = (t: PackageText, selected: string) =>
       html`<option value=${visibility} ?selected=${visibility === selected}>${t.visibilities[visibility]}</option>`,
   );
 
+const NEW_PACKAGE_DIALOG = 'new-package-dialog';
+
 /** The Account's Packages and a form to start one (docs/registry-spec.md section 3.4). */
 export function packagesBody(
   locale: Locale,
@@ -51,6 +58,8 @@ export function packagesBody(
 ): TemplateResult {
   const t = packageText(locale);
   const { list } = input;
+  const empty = list.packages.length === 0;
+  const opener: DialogOpener = { icon: 'Plus', label: t.newPackage };
   return html`<div class="grid gap-2">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).mine.packages}</h1>
@@ -62,9 +71,10 @@ export function packagesBody(
       input.context === undefined
         ? nothing
         : createRegistrationDialog(locale, {
-            id: 'new-package-dialog',
+            id: NEW_PACKAGE_DIALOG,
             title: t.newPackage,
-            opener: { icon: 'Plus', label: t.newPackage },
+            // Without Packages, the button stands in the middle of the page instead.
+            opener: empty ? null : opener,
             action: '/packages',
             fields: html`
               ${contextPublisherField(t.owner, 'ownerPublisherId', input.context, input.issuer)}
@@ -81,10 +91,11 @@ export function packagesBody(
           })
     }
     ${
-      list.packages.length === 0
+      empty
         ? html`<div class="grid justify-items-center gap-1 py-8 text-center" data-empty-packages>
             <p class="font-semibold">${t.none}</p>
             <p class="text-muted-foreground text-sm">${t.noneLead}</p>
+            ${input.context === undefined ? nothing : html`<div class="mt-3">${dialogOpener(NEW_PACKAGE_DIALOG, opener)}</div>`}
           </div>`
         : compactList(
             browseText(locale).mine.packages,
@@ -432,7 +443,7 @@ function previewDialog(t: PackageText, input: PackageEditInput, disabled: boolea
                   </button>
                 </form>
               </header>
-              <section class="grid gap-3">
+              <section class="grid min-h-0 gap-3 overflow-y-auto">
                 <p class="text-muted-foreground text-sm">${t.previewLead}</p>
                 ${playEmbedFrame(`/packages/${pkg.id}/preview-embed`, t.previewTitle(draft.title))}
               </section>

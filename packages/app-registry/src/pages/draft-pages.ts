@@ -29,7 +29,7 @@ import { formatDate, formatRecent, withValue } from './format.ts';
 import { termsVersionLabel } from './terms-pages.ts';
 import { openView, shareView } from './share-view.ts';
 import { informationFields } from './information-fields.ts';
-import { registrationDialog } from './create-registration-dialog.ts';
+import { registrationDialog, type DialogOpener } from './create-registration-dialog.ts';
 import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel } from './entity-icon.ts';
 import { draftRing, earlierRevisionsView, stateBadge } from './my-track-rows.ts';
@@ -47,6 +47,7 @@ import {
 import { fileText } from './file-text.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { publicTrackSettings, visibilityControl } from './visibility-control.ts';
+import type { PreviousSettings } from '../drafts/previous-settings.ts';
 import type { PreviousRole } from '../drafts/rights-model.ts';
 import { OUTCOME_GROUP, registerLabel, registerNote } from './register-outcome.ts';
 import { roleChoice } from './rights-role.ts';
@@ -88,13 +89,20 @@ const section = (id: string, title: string, body: TemplateResult | typeof nothin
     <section class="grid grid-cols-1 gap-4">${body}</section>
   </section>`;
 
-/** The dialog that uploads BMS files as new registrations, with the button that opens it. `lead` comes before the rest. */
+/** What the button that opens an upload dialog titled `title` shows. */
+export const uploadOpener = (title: string): DialogOpener => ({ icon: 'Upload', label: title });
+
+/**
+ * The dialog that uploads BMS files as new registrations, with the button that opens it unless `opener` is null. `lead`
+ * comes before the rest.
+ */
 export function uploadDialog(
   locale: Locale,
   input: {
     id: string;
     title: string;
     variant?: 'outline';
+    opener?: null | undefined;
     lead?: string;
     target: Omit<NewUploadTarget, 'locale'>;
   },
@@ -104,7 +112,7 @@ export function uploadDialog(
   return registrationDialog(locale, {
     id,
     title,
-    opener: { icon: 'Upload', label: title, ...(variant === undefined ? {} : { variant }) },
+    opener: input.opener === null ? null : { ...uploadOpener(title), ...(variant === undefined ? {} : { variant }) },
     body: html`<div
       class="grid h-full content-start gap-3 has-[[data-batch-list]]:grid-rows-[minmax(0,1fr)] has-[[data-batch-list]]:[&>[data-upload-note]]:hidden has-[[data-bulk-form]:not([hidden])]:grid-rows-[minmax(0,1fr)] has-[[data-bulk-form]:not([hidden])]:[&>[data-upload-note]]:hidden"
     >
@@ -263,6 +271,8 @@ export interface DraftPageInput {
   changes?: UpdateChanges;
   /** For an update under way: the role its published revision was declared with. */
   previousRole?: PreviousRole;
+  /** For an update under way: the publication settings of its current Release. */
+  previousSettings?: PreviousSettings;
   /** Whether every public Package may list the Release; `undefined` when the actor cannot manage that. */
   publicGranted?: boolean;
   /** Where others reach the published Release: its public track page and Be-Music Play, when its visibility allows. */
@@ -673,11 +683,16 @@ export function registrationOptions(
   const publicPackageAllowed =
     form?.section === 'settings'
       ? form.values.publicPackageAllowed === 'yes'
-      : (input?.publicGranted ?? input?.draft.config.publicPackageAllowed === true);
+      : (input?.publicGranted ??
+        input?.draft.config.publicPackageAllowed ??
+        input?.previousSettings?.publicPackageAllowed === true);
+  // An update starts from who reaches its current Release, so that updating a hidden track does not publish it.
   const visibility =
-    form?.section === 'settings'
+    (form?.section === 'settings'
       ? form.values.releaseVisibility
-      : (input?.release?.visibility ?? input?.draft.config.releaseVisibility);
+      : (input?.release?.visibility ?? input?.draft.config.releaseVisibility)) ??
+    input?.previousSettings?.visibility ??
+    'public';
   const addOnPolicy =
     (form?.section === 'settings' ? form.values.addOnPolicy : input?.draft.config.addOnPolicy) ??
     input?.trackAddOnPolicy ??
@@ -763,7 +778,7 @@ export function registrationOptions(
                       class="input shrink-0"
                       name="releaseVisibility"
                       value=${value}
-                      ?checked=${(visibility ?? 'public') === value}
+                      ?checked=${visibility === value}
                       required
                       aria-invalid=${invalid('releaseVisibility')}
                     />
@@ -778,7 +793,7 @@ export function registrationOptions(
               )}
             </fieldset>`
       }
-      ${visibilities.length === 0 ? nothing : publicTrackSettings(locale, t, (visibility ?? 'public') === 'public', publicPackageAllowed, addOn === undefined && !(input && FINAL_DRAFT_STATES.has(input.draft.state)) ? addOnPolicy : undefined)}
+      ${visibilities.length === 0 ? nothing : publicTrackSettings(locale, t, visibility === 'public', publicPackageAllowed, addOn === undefined && !(input && FINAL_DRAFT_STATES.has(input.draft.state)) ? addOnPolicy : undefined)}
     </div>
   `;
 }
@@ -792,7 +807,7 @@ function bulkForm(
 ) {
   return html`<form hidden data-bulk-form data-publishes=${publishes ? '' : nothing} class="min-h-0">
     <div class="flex h-full min-h-0 flex-col gap-2 sm:gap-3">
-      <div class="grid min-h-0 content-start gap-1.5 overflow-y-auto sm:gap-3" data-bulk-content>
+      <div class="scroll-fade grid min-h-0 content-start gap-1.5 overflow-y-auto sm:gap-3" data-bulk-content>
         <div data-bulk-folders></div>
         <input type="hidden" name="termsVersion" value=${termsVersion} />
         <input type="hidden" name="intent" value="process" />

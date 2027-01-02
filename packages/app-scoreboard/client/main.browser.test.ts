@@ -67,6 +67,8 @@ test('submits both profile fields and refreshes the current page after the save 
   form.requestSubmit(button);
 
   expect(button.disabled).toBe(true);
+  expect(button.hasAttribute('data-pending')).toBe(true);
+  await vi.waitFor(() => expect(document.querySelector('.be-music-activity')).not.toBeNull());
   expect(line.hidden).toBe(true);
   expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/v0/me', {
     credentials: 'same-origin',
@@ -492,8 +494,10 @@ test('a failed guest sign-out is explained inside its dialog', async () => {
   dialog.append(button, line);
   document.body.append(dialog);
   dialog.showModal();
-  const { respond } = startRequest();
+  const { fetch, respond } = startRequest();
   button.click();
+  // The browser's pushes stop first.
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/auth/sign-out', expect.anything()));
   respond(new Response(null, { status: 503 }));
   await vi.waitFor(() => expect(button.disabled).toBe(false));
   expect(dialog.open).toBe(true);

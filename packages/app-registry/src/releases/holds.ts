@@ -2,8 +2,8 @@ import { Problem } from '../http/problem.ts';
 import type { Row } from '../db/rows.ts';
 
 /**
- * An SQL query for the held Releases that stop a publication (docs/registry-spec.md section 10.1). A rights report
- * holds one Release, and until a moderator decides it nothing brings the same work back: the held Release's
+ * An SQL query for the held Releases that stop a publication (docs/registry-spec.md section 10.1). A moderator
+ * holds one Release over a report, and until that report is decided nothing brings the same work back: the held Release's
  * Distribution takes no new revision, and no Publisher publishes one of its chart files, byte for byte. The hold lasts
  * as long as the report, so the author who takes the Release down does not end it.
  *
@@ -11,7 +11,7 @@ import type { Row } from '../db/rows.ts';
  */
 export const holdsOn = (distributionId: string, charts: string) => `select hr.id
   from reports rp join releases hr on hr.id = rp.release_id
-  where rp.status = 'open' and rp.category = 'rights' and hr.held_at is not null
+  where rp.status = 'open' and rp.held_at is not null
     and (hr.distribution_id = ${distributionId} or exists (
       select 1 from release_charts hc join chart_revisions hcr on hcr.id = hc.chart_revision_id
       where hc.release_id = hr.id and hcr.sha256 in (${charts})))`;

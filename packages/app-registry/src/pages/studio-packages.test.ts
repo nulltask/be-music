@@ -25,7 +25,10 @@ describe('Studio’s Packages', () => {
     await registry.artistOf(as);
     const ja = await read('/studio/packages?lang=ja', as);
     expect(ja).toContain('楽曲を集めて、プレイヤーがまとめてライブラリに追加できるパッケージを作成できます。');
-    expect(ja).toMatch(/commandfor="new-package-dialog"[^]*?lucide-plus[^]*?パッケージを作成\s*<\/button>/);
+    expect(ja).toMatch(
+      /data-empty-packages[^]*?commandfor="new-package-dialog"[^]*?lucide-plus[^]*?パッケージを作成\s*<\/button>/,
+    );
+    expect(ja.match(/commandfor="new-package-dialog"/g)).toHaveLength(1);
     expect(ja).toContain('最初のパッケージを作成しましょう');
     expect(ja).toContain('作成すると、ここに表示されます。');
     expect(ja).not.toContain('data-package-total');
@@ -56,7 +59,9 @@ describe('Studio’s Packages', () => {
       expect((await post(edit.replace('edit', action), as, { generation, ...fields })).status).toBe(303);
     };
     const list = () => read('/studio/packages?lang=ja', as);
-    expect(await list()).toContain('title="0曲"');
+    const filled = await list();
+    expect(filled).toContain('title="0曲"');
+    expect(filled.match(/commandfor="new-package-dialog"/g)).toHaveLength(1);
     await change('entries', { op: 'add', releaseId });
     expect(await list()).toContain('title="1曲"');
     expect(await list()).toContain('下書き');

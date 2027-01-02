@@ -32,7 +32,7 @@ test(
     // Skin system swaps the drawing family under the running play; the other skin controls wait for it to end.
     expect(await player.optionEnabled(SKIN, 'Skin system')).toBe(true);
     for (const name of ['Built-in skin', 'Skin effects']) {
-      expect(await player.optionEnabled(SKIN, name)).toBe(false);
+      expect(await player.optionEnabled([...SKIN, 'Customize by skin system'], name)).toBe(false);
     }
 
     // A skin dropped during the play draws it in the new family and keeps the chart and the course run.
@@ -51,7 +51,7 @@ test(
       'the LR2 select screen',
     );
     expect(state.results).toHaveLength(0);
-    expect(await player.optionEnabled(SKIN, 'Built-in skin')).toBe(true);
+    expect(await player.optionEnabled([...SKIN, 'Customize by skin system'], 'Built-in skin')).toBe(true);
 
     // A chart started now is a single play: no course stage, and a single play's result.
     await player.browseTo(SONGS, 'Fixture A');

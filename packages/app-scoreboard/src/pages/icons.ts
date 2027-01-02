@@ -20,7 +20,8 @@ export function webManifest() {
     short_name: 'Scoreboard',
     start_url: '/',
     scope: '/',
-    display: 'browser',
+    // Safari on iPhone and iPad takes pushes only for a site on the Home Screen that opens as an app.
+    display: 'standalone',
     background_color: '#0a0e18',
     theme_color: '#0a0e18',
     icons: [ICONS.manifest192, ICONS.manifest512].map((icon) => ({

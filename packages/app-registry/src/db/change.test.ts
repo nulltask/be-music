@@ -85,10 +85,25 @@ describe('runChange', () => {
   });
 });
 
+test('a notice is stored with the change alone, and never stands between it and a next one', async () => {
+  const notice = (key: string) => ({ kind: 'k', groupKey: key, item: { key }, recipients: 'ann', now: 5 });
+  await runChange(DB, { change: move('a', 7), records: [record('1')], notice: notice('not made') });
+  await runChange(DB, { change: move('a', 0), records: [record('2')], notice: notice('made') });
+  await runChange(DB, {
+    change: move('a', 1),
+    next: new NextChange(DB, 'update steps set n = n + 1 where id = ? and n = ?', ['b', 0], { notice: notice('next') }),
+  });
+  const { results } = await DB.prepare('select group_key from notification order by group_key').all();
+  expect(results).toEqual([{ group_key: 'made' }, { group_key: 'next' }]);
+  expect(() => changeStatements(DB, { change: move('a', 0), next: next('b', 0), notice: notice('x') })).toThrow(
+    TypeError,
+  );
+});
+
 test('changeStatements keep two changes of one batch apart', async () => {
   await DB.batch([
-    ...changeStatements({ change: move('a', 7), records: [record('1')] }),
-    ...changeStatements({ change: move('b', 0), records: [record('2')] }),
+    ...changeStatements(DB, { change: move('a', 7), records: [record('1')] }),
+    ...changeStatements(DB, { change: move('b', 0), records: [record('2')] }),
   ]);
   expect(await recorded()).toEqual(['2']);
 });

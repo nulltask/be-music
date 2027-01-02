@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+export { notification, pushMute, pushSubscription } from '@be-music/service-notifications/schema';
 import { PLAYED_RULESET_IDS, RESULT_OUTCOMES } from '../rulesets.ts';
 import type { CourseStageFigures } from '../courses/figures.ts';
 import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';

@@ -54,6 +54,8 @@ const READS: Readonly<Record<string, (subject: Subject) => readonly string[]>> =
       (query) => `/charts/${chartFingerprint}${query}`,
     ),
   '/chartsets/:id': ({ chartsetId }) => [`/chartsets/${chartsetId}`],
+  '/notifications': () => ['/notifications'],
+  '/notifications/*': () => ['/notifications/recent'],
   '/players/:handle': ({ handles }) => handles.map((handle) => `/players/${handle}`),
   '/embed/charts/:chartFingerprint': ({ chartFingerprint }) => [`/embed/charts/${chartFingerprint}`],
   '/api/public/v0/charts/:chartFingerprint': ({ chartFingerprint }) => [`/api/public/v0/charts/${chartFingerprint}`],
@@ -126,6 +128,7 @@ const NOT_ABOUT_CHART_PLAYS: Readonly<Record<string, readonly string[]>> = {
     '/help',
     '/manifest.webmanifest',
     '/references',
+    '/sw.js',
   ],
 };
 

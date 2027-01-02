@@ -52,6 +52,12 @@ test('a destructive action requires fresh confirmation and submits only once', a
     expect(button.disabled).toBe(true);
     toggle();
     dialog.dispatchEvent(new Event('close'));
+    const close = root.createElement('form');
+    close.method = 'dialog';
+    close.dataset['dialogClose'] = '';
+    dialog.append(close);
+    const leave = () => close.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }));
+    expect(leave()).toBe(true);
     expect(button.disabled).toBe(true);
     expect(input.checked).toBe(false);
     toggle();
@@ -63,6 +69,7 @@ test('a destructive action requires fresh confirmation and submits only once', a
     expect(button.getAttribute('aria-busy')).toBe('true');
     expect(new FormData(form).get('confirm')).toBe('yes');
     expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
+    expect(leave()).toBe(false);
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
   } finally {
     vi.unstubAllGlobals();

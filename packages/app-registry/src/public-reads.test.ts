@@ -50,6 +50,12 @@ describe('a read from another origin', () => {
       method: 'OPTIONS',
       headers: { origin: ORIGIN, 'access-control-request-method': 'GET', 'access-control-request-headers': 'range' },
     });
+    // The moderators' routes answer as ones that do not exist, which no other origin can read either.
+    if (path.startsWith('/v0/admin/')) {
+      const missing = await readElsewhere('/v0/admin/nope');
+      expect([answer.status, allowed(answer), allowed(preflight)]).toEqual([missing.status, allowed(missing), null]);
+      return;
+    }
     if (answer.status === 401) {
       expect([allowed(answer), allowed(preflight)]).toEqual([null, null]);
       return;

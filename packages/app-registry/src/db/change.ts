@@ -1,5 +1,6 @@
 import { getTableColumns } from 'drizzle-orm';
 import { getTableConfig, type SQLiteTable } from 'drizzle-orm/sqlite-core';
+import { noticeStatement, type Notice } from '@be-music/service-notifications';
 
 /**
  * A guarded change and what goes with it: the audit event, the outbox event, the job it starts. They belong in one
@@ -49,13 +50,8 @@ export class ChangeRecord {
 export class NextChange {
   readonly #statements: readonly D1PreparedStatement[];
   /** `sql` is an update, an insert or a delete that ends in its `where`, whose conditions are joined by `and`. */
-  constructor(
-    DB: D1Database,
-    sql: string,
-    params: readonly Value[],
-    follows: { readonly records?: readonly ChangeRecord[]; readonly next?: NextChange } = {},
-  ) {
-    this.#statements = changeStatements({
+  constructor(DB: D1Database, sql: string, params: readonly Value[], follows: Omit<Change, 'change'> = {}) {
+    this.#statements = changeStatements(DB, {
       change: DB.prepare(`${sql} and ${CHANGED}`).bind(...params),
       ...follows,
     });
@@ -71,15 +67,22 @@ export interface Change {
   readonly change: D1PreparedStatement;
   readonly records?: readonly ChangeRecord[];
   /** Comes last, as it may find nothing to change. */
-  readonly next?: NextChange;
+  readonly next?: NextChange | undefined;
+  /** Who to tell of the change. Comes last too, as there may be nobody to tell, so a change has this or `next`. */
+  readonly notice?: Notice | undefined;
 }
 
 /** The statements of a change, for a batch that holds more than one. Use {@link runChange} for a single one. */
-export function changeStatements({ change, records = [], next }: Change): D1PreparedStatement[] {
+export function changeStatements(
+  DB: D1Database,
+  { change, records = [], next, notice }: Change,
+): D1PreparedStatement[] {
+  if (next !== undefined && notice !== undefined) throw new TypeError('A change has a next one or a notice.');
   return [
     change,
     ...records.map((record) => ChangeRecord.statementOf(record)),
     ...(next === undefined ? [] : NextChange.statementsOf(next)),
+    ...(notice === undefined ? [] : [noticeStatement(DB, notice, { sql: CHANGED, params: [] })]),
   ];
 }
 
@@ -95,6 +98,6 @@ export async function runChange(
     ...change
   }: Change & { readonly before?: readonly D1PreparedStatement[]; readonly after?: readonly D1PreparedStatement[] },
 ): Promise<boolean> {
-  const results = await DB.batch([...before, ...changeStatements(change), ...after]);
+  const results = await DB.batch([...before, ...changeStatements(DB, change), ...after]);
   return results[before.length]!.meta.changes > 0;
 }
