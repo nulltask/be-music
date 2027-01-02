@@ -81,6 +81,13 @@ describe('renderIntroduction', () => {
         expect(more.split(`<span class="sr-only">${INTRODUCTION_COPY[locale].enlarged.open}</span>`)).toHaveLength(4);
         expect(more.split(`aria-label="${INTRODUCTION_COPY[locale].enlarged.close}"`)).toHaveLength(4);
         for (const id of popovers) expect(more.split(`popovertarget="${id}"`)).toHaveLength(3);
+        // The buttons beside an enlarged screenshot lead around the three of this service.
+        const targets = (direction: string) =>
+          [...more.matchAll(new RegExp(`data-enlarged-step="${direction}" data-enlarged-target="([^"]+)"`, 'g'))].map(
+            ([, id]) => id,
+          );
+        expect(targets('next')).toEqual([popovers[1], popovers[2], popovers[0]]);
+        expect(targets('previous')).toEqual([popovers[2], popovers[0], popovers[1]]);
         expect(new Set(INTRODUCTION_COPY[locale].services[service].moreAlts).size).toBe(3);
         expect(more.match(/ loading="lazy"/g)).toHaveLength(6);
       }

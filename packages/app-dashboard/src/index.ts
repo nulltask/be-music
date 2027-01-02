@@ -17,6 +17,7 @@ import { createProfile, needsOnboarding } from './accounts/profiles.ts';
 import { openDatabase } from './accounts/db/client.ts';
 import { DASHBOARD_JS } from './dashboard-client.generated.ts';
 import { imageResponse } from './images.ts';
+import { INTRODUCTION_JS } from './introduction-client.generated.ts';
 import { renderIntroduction } from './introduction.ts';
 import { registryLink, renderDashboard, type DashboardAccount } from './page.ts';
 
@@ -117,6 +118,7 @@ async function introduction(request: Request, env: Env): Promise<Response> {
       account: reader?.account,
       userAgent: request.headers.get('user-agent') ?? '',
     }),
+    `script-src 'self'; `,
   );
 }
 
@@ -185,6 +187,11 @@ async function page(request: Request, env: Env): Promise<Response | undefined> {
   if (pathname === SERVICE_STYLESHEET_PATH) return new Response(SERVICE_CSS, { headers: SERVICE_STYLESHEET_HEADERS });
   if (pathname === '/assets/dashboard.js') {
     return new Response(DASHBOARD_JS, {
+      headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' },
+    });
+  }
+  if (pathname === '/assets/introduction.js') {
+    return new Response(INTRODUCTION_JS, {
       headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' },
     });
   }

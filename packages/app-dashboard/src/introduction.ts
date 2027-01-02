@@ -102,55 +102,73 @@ interface MoreScreenshot {
   large: unknown;
 }
 
+/** A white control over the dark backdrop of an enlarged screenshot, at the edge of the window. */
+const ENLARGED_CONTROL_CLASS =
+  'fixed grid size-12 cursor-pointer place-items-center rounded-full text-white outline-none hover:bg-white/15 focus-visible:ring-3 focus-visible:ring-white/70 [&>svg]:size-7';
+
 /**
  * More screens of a service, side by side under its main one. Each opens enlarged in a popover, which needs no script:
- * the browser closes it on Escape and on a click outside, and loads its lazy image only once it is open.
+ * the browser closes it on Escape and on a click outside, and loads its lazy image only once it is open. The buttons to
+ * the screens beside it stay hidden until the page's script (introduction-client.ts) makes them work.
  */
 function moreScreenshots(images: readonly MoreScreenshot[], widthClass: string, copy: IntroductionCopy['enlarged']) {
+  const step = (direction: 'previous' | 'next', index: number) =>
+    html`<button
+      class=${`${ENLARGED_CONTROL_CLASS} bottom-2 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 ${direction === 'previous' ? 'left-2' : 'right-2'}`}
+      type="button"
+      aria-label=${copy[direction]}
+      data-enlarged-step=${direction}
+      data-enlarged-target=${images[(index + (direction === 'next' ? 1 : images.length - 1)) % images.length]!.id}
+      hidden
+    >
+      ${buttonIcon(direction)}
+    </button>`;
   return html`<div class="mt-4 grid grid-cols-3 gap-2 sm:gap-4" data-more-screenshots>
     ${images.map(
-      ({ id, small, large }) =>
+      ({ id, small, large }, index) =>
         html`<div>
           <button
-            class="focus-visible:ring-ring/50 relative block w-full cursor-zoom-in overflow-hidden rounded-md border outline-none focus-visible:ring-3"
+            class="group focus-visible:ring-ring/50 relative block w-full cursor-zoom-in overflow-hidden rounded-md border outline-none focus-visible:ring-3"
             type="button"
             popovertarget=${id}
           >
             ${small}
             <span
-              class="bg-background/80 text-foreground absolute right-1 bottom-1 grid size-5 place-items-center rounded-sm border sm:right-2 sm:bottom-2 sm:size-7 sm:rounded-md [&>svg]:size-3 sm:[&>svg]:size-4"
+              class="bg-background/80 text-foreground absolute right-1 bottom-1 grid size-5 place-items-center rounded-sm border opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 sm:right-2 sm:bottom-2 sm:size-7 sm:rounded-md [&>svg]:size-3 sm:[&>svg]:size-4"
               >${buttonIcon('enlarge')}<span class="sr-only">${copy.open}</span></span
             >
           </button>
           <div
-            class="text-foreground m-auto bg-transparent backdrop:bg-black/10 backdrop:backdrop-blur-xs"
+            class="m-auto bg-transparent backdrop:bg-black/90"
             id=${id}
             popover
             role="dialog"
             aria-label=${copy.title}
+            data-enlarged
           >
-            <div class=${widthClass}>
-              <div class="mb-3 flex justify-end">
-                <button
-                  class="btn"
-                  data-variant="secondary"
-                  data-size="icon"
-                  type="button"
-                  aria-label=${copy.close}
-                  popovertarget=${id}
-                  popovertargetaction="hide"
-                  autofocus
-                >
-                  ${buttonIcon('close')}
-                </button>
-              </div>
-              <div class="bg-background overflow-hidden rounded-lg border shadow-lg">${large}</div>
-            </div>
+            <div class=${widthClass}>${large}</div>
+            ${step('previous', index)} ${step('next', index)}
+            <button
+              class=${`${ENLARGED_CONTROL_CLASS} top-2 right-2`}
+              type="button"
+              aria-label=${copy.close}
+              popovertarget=${id}
+              popovertargetaction="hide"
+              autofocus
+            >
+              ${buttonIcon('close')}
+            </button>
           </div>
         </div>`,
     )}
   </div>`;
 }
+
+/**
+ * An enlarged 16:9 screenshot on a wide screen, between the controls at its sides. On a narrow one they are above and
+ * below it, so each width there leaves out their height.
+ */
+const ENLARGED_WIDE_CLASS = 'sm:w-[min(calc(100vw-8rem),75rem,calc((100svh-2rem)*16/9))]';
 
 /** Three screens of Play. Its skin looks the same in both colour schemes. */
 function morePlayScreenshots(locale: Locale, copy: IntroductionCopy) {
@@ -173,7 +191,7 @@ function morePlayScreenshots(locale: Locale, copy: IntroductionCopy) {
         large: image(IMAGES[`${screen}-large`]),
       };
     }),
-    'w-[min(calc(100vw-2rem),75rem,calc((100svh-6rem)*16/9))]',
+    `w-[min(100vw,calc((100svh-8rem)*16/9))] ${ENLARGED_WIDE_CLASS}`,
     copy.enlarged,
   );
 }
@@ -190,7 +208,7 @@ function morePageScreenshots(
       const image = pageScreenshot({ page, locale, alt: alts[index]! });
       return { id: `${page}-enlarged`, small: image, large: image };
     }),
-    'w-[min(calc(100vw-2rem),calc((100svh-6rem)*3/4))] sm:w-[min(calc(100vw-2rem),75rem,calc((100svh-6rem)*16/9))]',
+    `w-[min(100vw,calc((100svh-8rem)*3/4))] ${ENLARGED_WIDE_CLASS}`,
     copy.enlarged,
   );
 }
@@ -537,6 +555,7 @@ export function renderIntroduction(input: {
             buildInfo: input.buildInfo,
             locale: input.locale,
           })}
+          <script type="module" src="/assets/introduction.js"></script>
         </body>
       </html>`,
   );
