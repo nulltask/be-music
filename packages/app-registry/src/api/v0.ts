@@ -19,6 +19,7 @@ import {
   invitationAcceptSchema,
   invitationCreateSchema,
   listInvitations,
+  revokeInvitation,
 } from '../publishers/invitations.ts';
 import {
   changeMemberRole,
@@ -158,6 +159,12 @@ export function createV0API() {
       const { token: _token, ...shown } = invitation;
       return { status: 201, body: invitation, replayBody: shown };
     });
+  });
+
+  v0.delete('/teams/:id/invitations/:invitationId', async (c) => {
+    const actor = await requireAccount(c);
+    await revokeInvitation(c, actor, uuidParam(c, 'id'), uuidParam(c, 'invitationId'));
+    return c.body(null, 204);
   });
 
   v0.post('/invitations/:id/accept', async (c) => {

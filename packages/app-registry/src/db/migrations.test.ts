@@ -416,3 +416,68 @@ test('resumes from a restored legacy subscription snapshot and compares all acco
     await mf.dispose();
   }
 }, 30000);
+
+describe('0030_open_invitations', () => {
+  let mf: Miniflare;
+  let db: D1Database;
+
+  beforeAll(async () => {
+    mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: 'export default {}',
+        compatibilityDate: '2026-10-01',
+        d1Databases: ['DB'],
+      }),
+    );
+    db = (await mf.getD1Database('DB')) as unknown as D1Database;
+    const files = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql')).sort();
+    for (const file of files.filter((name) => name < '0030')) await applyMigration(db, file);
+  });
+
+  afterAll(async () => {
+    await mf.dispose();
+  });
+
+  test('keeps the invitations, and takes one without an invitee', async () => {
+    await db.batch(
+      [
+        `insert into publishers (id, kind, slug, display_name, created_at, updated_at)
+           values ('p-team', 'team', 'crew', 'Crew', 1, 1)`,
+        `insert into teams (publisher_id, created_by_account_sub, created_at) values ('p-team', 'sub-alice', 1)`,
+        `insert into team_invitations
+           (id, team_id, invitee_account_sub, role, token_hash, invited_by_account_sub, created_at, expires_at, status)
+           values ('i-1', 'p-team', 'sub-bob', 'admin', 'hash', 'sub-alice', 2, 3, 'accepted')`,
+      ].map((statement) => db.prepare(statement)),
+    );
+
+    await applyMigration(db, '0030_open_invitations.sql');
+
+    const insert = (id: string, status: string) =>
+      db
+        .prepare(
+          `insert into team_invitations
+             (id, team_id, role, token_hash, invited_by_account_sub, created_at, expires_at, status)
+             values (?, 'p-team', 'editor', 'hash', 'sub-alice', 4, 5, ?)`,
+        )
+        .bind(id, status)
+        .run();
+    await insert('i-2', 'pending');
+    await expect(insert('i-3', 'unknown')).rejects.toThrow();
+    const rows = await db
+      .prepare('select id, invitee_account_sub, role, token_hash, expires_at, status from team_invitations order by id')
+      .all();
+    expect(rows.results).toEqual([
+      {
+        id: 'i-1',
+        invitee_account_sub: 'sub-bob',
+        role: 'admin',
+        token_hash: 'hash',
+        expires_at: 3,
+        status: 'accepted',
+      },
+      { id: 'i-2', invitee_account_sub: null, role: 'editor', token_hash: 'hash', expires_at: 5, status: 'pending' },
+    ]);
+    expect((await db.prepare('pragma foreign_key_check').all()).results).toEqual([]);
+  });
+});
