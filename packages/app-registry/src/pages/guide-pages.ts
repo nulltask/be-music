@@ -119,7 +119,7 @@ const TEXT: Record<Locale, GuideText> = {
     after: [
       {
         title: 'Update a track',
-        text: 'To fix a mistake, upload only the files you changed and register them as a new revision. The current revision stays available until the new one is published.',
+        text: 'To fix a mistake, upload only the files you changed and register them as a new revision. Its visibility starts as that of the current revision. The current revision stays available until the new one is published.',
       },
       {
         title: 'Stop for a while',
@@ -271,7 +271,7 @@ const TEXT: Record<Locale, GuideText> = {
     after: [
       {
         title: '楽曲を更新する',
-        text: 'ファイルに誤りがあったときは、変更したファイルだけをアップロードして、新しいリビジョン（更新した版）として登録できます。新しいリビジョンが公開されるまでは、今のリビジョンを配信します。',
+        text: 'ファイルに誤りがあったときは、変更したファイルだけをアップロードして、新しいリビジョン（更新した版）として登録できます。公開範囲は、今のリビジョンと同じものが最初に選ばれています。新しいリビジョンが公開されるまでは、今のリビジョンを配信します。',
       },
       {
         title: '一時的に公開を止める',
