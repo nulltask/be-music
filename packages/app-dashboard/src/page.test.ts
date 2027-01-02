@@ -91,6 +91,7 @@ describe('renderDashboard', () => {
   test('tells anonymous and signed-out visitors apart', () => {
     const anonymous = renderDashboard({
       account: { handle: 'x1', displayName: 'x1', anonymous: true },
+      providers: { google: true, discord: true },
       hostname: 'preview.be-music.app',
       locale: 'ja',
     });
@@ -99,11 +100,15 @@ describe('renderDashboard', () => {
     expect(anonymous).toContain('data-service-header="sign-out"');
     expect(anonymous).toContain('ログアウト');
     expect(anonymous).toContain('ゲスト');
+    expect(anonymous).toContain('パスキーを追加するか');
+    expect(anonymous).toContain('href="/account">アカウント設定を開く</a>');
     expect(anonymous).toContain('/players/x1');
     expect(anonymous).not.toContain('/artists/x1');
     const signedOut = renderDashboard({ account: undefined, hostname: 'be-music.app', locale: 'en' });
     expect(signedOut).toContain('data-state="signed-out"');
     expect(signedOut).not.toContain('/sign-out');
+    expect(signedOut).not.toContain('>Play now</a>');
+    expect(anonymous).toContain('>プレイする</a>');
   });
 
   test('keeps the skip target and localized service navigation', () => {
@@ -144,7 +149,9 @@ describe('renderDashboard', () => {
     expect(html).toContain('>Be-Music Dashboard</a><span class="badge" data-variant="outline">Beta</span>');
     expect(html).not.toContain('>beta</span>');
     expect(html.slice(html.lastIndexOf('<footer'))).not.toContain('>Beta</span>');
-    expect(html).toContain('class="btn no-underline" data-size="sm" href="/sign-in"');
+    expect(html.slice(html.indexOf('<main'), html.indexOf('</main>'))).toContain(
+      'href="/sign-in">新規登録・ログイン</a>',
+    );
   });
 
   test('hides Donate unless explicitly enabled', () => {

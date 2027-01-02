@@ -444,7 +444,9 @@ export function tracksBody(
     kind: 'track',
     heading: t.tracks,
     pagination: listPagination(t, sorted, '/tracks'),
-    sorting: sortLinks(t, { path: '/tracks', q: input.q, sort, own: t.sortNewest }),
+    ...(input.total > 1 || sort !== undefined
+      ? { sorting: sortLinks(t, { path: '/tracks', q: input.q, sort, own: t.sortNewest }) }
+      : {}),
     totalLabel: t.trackTotal(input.total, input.q !== undefined),
     lead: t.tracksLead,
     searchLabel: t.searchLabel.tracks,

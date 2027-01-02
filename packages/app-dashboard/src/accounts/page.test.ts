@@ -272,7 +272,11 @@ describe('Accounts page', () => {
     });
     expect(guest.indexOf('id="methods-title"')).toBeLessThan(guest.indexOf('id="basics-title"'));
     expect(guest).not.toContain('id="profile-title"');
-    expect(guest).toContain(locale === 'ja' ? 'ログアウトする前に' : 'Add a sign-in method first');
+    expect(guest).toContain(
+      locale === 'ja'
+        ? 'このゲストアカウントに戻れなくなります'
+        : 'you won’t be able to sign back in to this guest account',
+    );
     expect(guest).not.toContain('data-action="remove-avatar"');
     expect(guest).not.toContain('/players/haru_77');
   });
@@ -308,7 +312,9 @@ describe('Accounts page', () => {
     const guest = page({ anonymous: true });
     expect(field(guest)).toContain('disabled');
     expect(guest).toContain(
-      locale === 'ja' ? 'ログイン方法を追加すると、ユーザー名を選べます' : 'Add a sign-in method to choose your handle',
+      locale === 'ja'
+        ? 'ユーザー名を選ぶには、「ログイン方法」でパスキーを追加'
+        : 'To choose your handle, add a passkey',
     );
     expect(guest).not.toContain(rule);
   });
@@ -328,7 +334,8 @@ test('explains a failed provider link without echoing the query', () => {
   expect(accountNotice(null)).toBe('');
   expect(accountNotice('account_already_linked_to_different_user')).toContain('another Be-Music account');
   expect(accountNotice('passkey_not_created')).toContain('signed in as a guest');
-  expect(accountNotice('passkey_not_created', 'ja')).toContain('ゲストアカウント');
+  expect(accountNotice('passkey_not_created', 'ja')).toContain('ゲストとしてログインしました');
+  expect(accountNotice('passkey_not_created', 'ja')).toContain('もう一度パスキーを追加');
   expect(accountNotice('<script>')).toBe('Could not link that account.');
   expect(accountNotice('access_denied', 'ja')).toBe('連携を取り消しました。');
   expect(accountNotice('account_already_linked_to_different_user', 'ja')).toContain('別の Be-Music アカウント');
@@ -460,6 +467,7 @@ describe('Welcome page', () => {
     expect(finish).toContain(locale === 'ja' ? 'プレイする' : 'Play now');
     expect(finish).toContain('href="https://play.example/api/auth/sign-in"');
     expect(finish).toContain('data-guest-methods');
+    expect(finish).toContain(locale === 'ja' ? 'このアカウントを引き続き使う' : 'Keep using this account');
     expect(finish).not.toContain('data-guest-methods open');
     expect(finish).toContain('data-auth-action="link-discord"');
     for (const request of [{ continuing: true }, { next: '/dashboard' }, { apps: {} }]) {

@@ -249,6 +249,7 @@ describe('about and help pages', () => {
     const about = await page('/about');
     expect(about.status).toBe(200);
     expect(about.html).toContain('How scoring works');
+    expect(about.html).toContain('If you enable score submission in Be-Music Play');
     const replays = about.html.split('id="replays"')[1]!.split('id="open"')[0]!;
     expect(replays).toContain('drag and drop');
     expect(replays).toContain('save it to your device');

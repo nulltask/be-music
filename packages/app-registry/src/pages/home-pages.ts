@@ -48,7 +48,8 @@ const TEXT = {
     empty: 'No tracks have been published yet.',
     about: 'Build your collection',
     aboutLead:
-      'Add creators to your library to get their new releases. You can also save tracks to your device when downloads are available.',
+      'Add a creator to your library and their new tracks will appear there automatically. You can also save tracks to your device when downloads are available.',
+    intakePaused: 'Submissions are currently paused. You can still browse published work.',
     publishTitle: 'Publish your BMS',
     publishLead: 'Publish tracks and packages in Studio on your own or as a team.',
     signInStudio: 'Sign in to open Studio',
@@ -84,6 +85,7 @@ const TEXT = {
     about: 'お気に入りの作品を集めよう',
     aboutLead:
       '気になるクリエイターをライブラリに追加すると、新しい作品を受け取れます。ダウンロードに対応した作品は、手元に保存することもできます。',
+    intakePaused: '現在、作品の新規受付を停止しています。公開済みの作品は引き続き閲覧できます。',
     publishTitle: 'あなたの BMS を公開しよう',
     publishLead: '個人でもチームでも、Studio から楽曲やパッケージを公開できます。',
     signInStudio: 'ログインして Studio を開く',
@@ -255,7 +257,12 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
       ...(empty === undefined ? {} : { empty }),
     });
   };
-  // Beside the way in to publish, or while the intake is paused and there is none, with what the Registry is.
+  const sideLists = [
+    section('artists', t.newArtists),
+    section('tables', t.newTables),
+    section('courses', t.newCourses),
+  ];
+  const hasSideLists = sideLists.some((list) => list !== nothing);
   const guide = html`<p class="text-sm"><a class="underline underline-offset-4" href=${GUIDE_PATH}>${t.guide}</a></p>`;
   return html`<div class="grid gap-4" data-landing>
       <div class="grid gap-1">
@@ -264,20 +271,23 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
       </div>
       ${searchForm(t)} ${countLinks(locale, t, input.counts, input.showCoursesAndTables)}
     </div>
-    <div class="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div class=${hasSideLists ? 'grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid'}>
       <div class="grid min-w-0 content-start gap-8">
         ${section('tracks', t.newTracks, t.empty)} ${section('packages', t.newPackages)}
       </div>
-      <div class="grid min-w-0 content-start gap-8">
-        ${section('artists', t.newArtists)} ${section('tables', t.newTables)} ${section('courses', t.newCourses)}
-      </div>
+      ${hasSideLists ? html`<div class="grid min-w-0 content-start gap-8">${sideLists}</div>` : nothing}
     </div>
     <div class=${input.intakePaused ? 'grid' : 'grid gap-4 md:grid-cols-2'}>
       <section class="card" data-size="sm" aria-labelledby="about-heading" data-home-about>
         <header><h2 id="about-heading">${t.about}</h2></header>
         <section class="grid gap-3">
           <p class="text-muted-foreground text-sm">${t.aboutLead}</p>
-          ${input.intakePaused ? guide : nothing}
+          ${
+            input.intakePaused
+              ? html`<p class="text-muted-foreground text-sm">${t.intakePaused}</p>
+                  ${guide}`
+              : nothing
+          }
         </section>
       </section>
       ${
