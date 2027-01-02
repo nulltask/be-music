@@ -18,6 +18,7 @@ import {
   type ServiceAccountMenu,
   type ServiceAccountMenuLink,
 } from '@be-music/service-web-theme';
+import { guestAction } from './accounts/guest-action.ts';
 import { buttonIcon } from './button-icon.ts';
 import { IMAGES } from './images.generated.ts';
 import { serviceCards } from './service-cards.ts';
@@ -50,8 +51,9 @@ const TEXT = {
   ja: {
     title: 'ダッシュボード',
     guest: 'ゲスト',
-    guestHint: 'ログイン方法を追加すると、ほかの端末でもこのアカウントを使えます。',
-    signedOut: 'ログインすると、プレイの記録やライブラリを確認できます。',
+    guestHint: 'ほかの端末でもこのアカウントを使うには、',
+    guestSettings: 'アカウント設定を開く',
+    signedOut: 'ログインすると、Scoreboard のプレイ記録や Registry のライブラリをここで確認できます。',
     signIn: '新規登録・ログイン',
     play: 'プレイする',
     history: 'プレイの記録',
@@ -61,8 +63,9 @@ const TEXT = {
   en: {
     title: 'Dashboard',
     guest: 'Guest',
-    guestHint: 'Add a sign-in method to use this account on other devices.',
-    signedOut: 'Sign in to see your play history and library.',
+    guestHint: 'To use this account on other devices, open account settings. ',
+    guestSettings: 'Open account settings',
+    signedOut: 'Sign in to see your Scoreboard play history and Registry library here.',
     signIn: 'Sign up or sign in',
     play: 'Play now',
     history: 'Play history',
@@ -149,6 +152,7 @@ export function renderDashboard(input: {
   account: DashboardAccount | undefined;
   /** The Accounts `sub` of the signed-in account; the Registry and Scoreboard cards show this account's summary only. */
   accountId?: string;
+  providers?: { google: boolean; discord: boolean };
   hostname: string;
   locale: Locale;
   showDonateLink?: boolean;
@@ -235,18 +239,25 @@ export function renderDashboard(input: {
                                 </div>`
                               : nothing
                           }
-                          ${account.anonymous ? html`<p class="text-muted-foreground mt-1 text-sm">${t.guestHint}</p>` : nothing}
+                          ${
+                            account.anonymous
+                              ? html`<p class="text-muted-foreground mt-1 text-sm">
+                                    ${t.guestHint}${guestAction(input.locale, input.providers ?? { google: false, discord: false })}
+                                  </p>
+                                  <a class="mt-2 inline-block text-sm underline underline-offset-4" href=${accountHref}
+                                    >${t.guestSettings}</a
+                                  >`
+                              : nothing
+                          }
                         </div>
                       </div>
                     `
                   : html`<div class="grid justify-items-start gap-3">
                       <p class="text-muted-foreground text-sm">${t.signedOut}</p>
-                      <a class="btn no-underline" data-size="sm" href="/sign-in">${t.signIn}</a>
+                      <a class="btn min-h-11 no-underline" href="/sign-in">${t.signIn}</a>
                     </div>`
               }
-              <a class="btn min-h-11 w-full no-underline sm:w-auto sm:min-w-36" href=${links.play}
-                >${buttonIcon('play')}${t.play}</a
-              >
+              ${account ? html`<a class="btn min-h-11 w-full no-underline sm:w-auto sm:min-w-36" href=${links.play}>${buttonIcon('play')}${t.play}</a>` : nothing}
             </div>
             ${account && input.accountId ? dashboardActivity({ locale: input.locale, accountId: input.accountId, ...destinations }) : nothing}
             <section class="mt-9" aria-labelledby="services-heading">

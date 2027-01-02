@@ -147,6 +147,10 @@ async function dashboard(request: Request, env: Env): Promise<Response> {
       ...input,
       hostname: new URL(request.url).hostname,
       account: reader?.account,
+      providers: {
+        google: !!env.GOOGLE_CLIENT_ID && !!env.GOOGLE_CLIENT_SECRET,
+        discord: !!env.DISCORD_CLIENT_ID && !!env.DISCORD_CLIENT_SECRET,
+      },
       ...(reader === undefined ? {} : { accountId: reader.id }),
     }),
     `script-src 'self'; connect-src ${connect}; `,

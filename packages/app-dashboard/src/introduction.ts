@@ -35,7 +35,7 @@ const COLUMN_CLASS = 'mx-auto max-w-5xl px-4';
 
 /** A section's heading on the left and its contents on the right. */
 const SECTION_CLASS = 'grid lg:grid-cols-[17.5rem_1fr] lg:gap-0';
-const SECTION_SPACE_CLASS = 'mt-24 sm:mt-32';
+const SECTION_SPACE_CLASS = 'mt-16 sm:mt-24';
 
 /** A section's left side. It stays in view beside contents taller than the screen. */
 function sectionHead(contents: unknown) {
@@ -134,7 +134,7 @@ function moreScreenshots(images: readonly MoreScreenshot[], widthClass: string, 
           >
             ${small}
             <span
-              class="bg-background/80 text-foreground absolute right-1 bottom-1 grid size-5 place-items-center rounded-sm border opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 sm:right-2 sm:bottom-2 sm:size-7 sm:rounded-md [&>svg]:size-3 sm:[&>svg]:size-4"
+              class="bg-background/80 text-foreground absolute right-1 bottom-1 grid size-5 place-items-center rounded-sm border opacity-100 motion-safe:transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-visible:opacity-100 sm:right-2 sm:bottom-2 sm:size-7 sm:rounded-md [&>svg]:size-3 sm:[&>svg]:size-4"
               >${buttonIcon('enlarge')}<span class="sr-only">${copy.open}</span></span
             >
           </button>
@@ -266,8 +266,12 @@ function accountTable(account: IntroductionCopy['account']) {
     <thead>
       <tr class="border-b">
         <th class="py-3 pe-4 text-start font-medium" scope="col">${feature}</th>
-        <th class="w-24 py-3 text-center text-xs font-medium sm:w-32 sm:text-sm" scope="col">${without}</th>
-        <th class="w-24 py-3 text-center text-xs font-medium sm:w-32 sm:text-sm" scope="col">${withAccount}</th>
+        <th class="w-22 py-3 text-center text-xs min-[360px]:w-24 font-medium sm:w-32 sm:text-sm" scope="col">
+          ${without}
+        </th>
+        <th class="w-22 py-3 text-center text-xs min-[360px]:w-24 font-medium sm:w-32 sm:text-sm" scope="col">
+          ${withAccount}
+        </th>
       </tr>
     </thead>
     <tbody class="divide-y">
@@ -290,7 +294,7 @@ function questions(copy: IntroductionCopy) {
         (item) =>
           html`<details class="group">
             <summary
-              class="w-full list-none justify-between gap-4 py-4 font-medium lg:group-first:pt-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              class="flex w-full cursor-pointer list-none items-center justify-between gap-4 py-4 text-start font-medium outline-none lg:group-first:pt-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"
             >
               ${item.title}
               <span

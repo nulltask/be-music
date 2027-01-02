@@ -120,7 +120,8 @@ const ja: IntroductionCopy = {
     },
     scoreboard: {
       lead: 'ライバルと競う。自己ベストを更新する。毎日のプレイが記録に残る、IR（インターネットランキング）です。',
-      submissionNote: '※ スコアの送信は、Play の設定で有効にした場合のみ行われます。',
+      submissionNote:
+        'スコアを送信するには、Play の設定でスコア送信を有効にしてください。ランキングへの掲載はプレイ条件によって異なります。',
       open: 'Scoreboard を開く',
       screenshotAlt:
         'Scoreboard の譜面ごとのランキング。順位、クリアランプ、プレイヤー名、BP、EX スコアとランクが 1 行ずつ並ぶ。',
@@ -131,7 +132,7 @@ const ja: IntroductionCopy = {
       ],
       items: [
         {
-          title: 'ひとつのプレイで、3\u00a0つのランキングに',
+          title: '3\u00a0つの判定ルールでスコアを比べる',
           text: 'リプレイをサーバーで再判定し、LR2、beatoraja、DX Mode それぞれのルールでスコアを記録します。',
         },
         {
@@ -294,7 +295,7 @@ const en: IntroductionCopy = {
       items: [
         {
           title: 'Play your own charts',
-          text: 'Open a folder or ZIP file containing BMS, PMS or bmson charts. Your files stay on your device.',
+          text: 'Open a folder or ZIP file containing BMS, PMS or bmson charts. Play reads the files on your device.',
         },
         {
           title: 'Discover new tracks',
@@ -320,7 +321,8 @@ const en: IntroductionCopy = {
     },
     scoreboard: {
       lead: 'Compete with rivals. Beat your personal best. Track your progress day by day on this Internet Ranking (IR).',
-      submissionNote: 'Play only sends your scores if you enable score submission in its settings.',
+      submissionNote:
+        'Enable score submission in Play settings to send scores. Whether a play appears in the rankings depends on how it was played.',
       open: 'Open the Scoreboard',
       screenshotAlt:
         "A chart's ranking on the Scoreboard: each row has a position, clear lamp, player, bad and poor count, EX score and rank.",
@@ -331,8 +333,8 @@ const en: IntroductionCopy = {
       ],
       items: [
         {
-          title: 'One play, three rankings',
-          text: 'The server scores your replay under the LR2, beatoraja and DX Mode rules and records a score for each.',
+          title: 'Compare your score under three rulesets',
+          text: 'The server scores your replay under each supported ruleset. Your gauge and other settings can limit which rulesets apply.',
         },
         {
           title: 'Compete with rivals',
@@ -360,7 +362,7 @@ const en: IntroductionCopy = {
           items: [
             {
               title: 'Play a track on the spot',
-              text: 'Listen to a preview on the track page. If you like it, open it in Play without downloading it first.',
+              text: 'On supported tracks, open Be-Music Play from the track page without saving a ZIP file first.',
             },
             {
               title: 'Keep up with your favorite artists',
@@ -434,7 +436,7 @@ const en: IntroductionCopy = {
       },
       {
         title: 'Do I need an account?',
-        text: 'You can play without an account. You need one to join the rankings, add Registry tracks to your library or publish your work.',
+        text: 'You can play without an account and save plays as a guest. You need an account to add Registry tracks to your library or publish your work.',
       },
       {
         title: 'Can I play on a smartphone?',
