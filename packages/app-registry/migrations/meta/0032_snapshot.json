@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "6d7b266a-3ea6-472f-ba6a-d729101dc5d9",
-  "prevId": "bc63d74b-e430-460d-b70d-d441d8678db7",
+  "id": "506c9801-db22-4be5-924b-1814c9529fdc",
+  "prevId": "9f916edf-886f-4963-b38b-3edd637e8dee",
   "tables": {
     "artists": {
       "name": "artists",
@@ -2666,70 +2666,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "registry_counts": {
-      "name": "registry_counts",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "tracks": {
-          "name": "tracks",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "packages": {
-          "name": "packages",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "courses": {
-          "name": "courses",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "tables": {
-          "name": "tables",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "artists": {
-          "name": "artists",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "counted_at": {
-          "name": "counted_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "registry_counts_single_row": {
-          "name": "registry_counts_single_row",
-          "value": "\"registry_counts\".\"id\" = 1"
-        }
-      }
-    },
     "registry_settings": {
       "name": "registry_settings",
       "columns": {
@@ -3896,6 +3832,149 @@
         "tracks_add_on_policy_check": {
           "name": "tracks_add_on_policy_check",
           "value": "\"tracks\".\"add_on_policy\" in ('closed', 'approval', 'open')"
+        }
+      }
+    },
+    "transfers": {
+      "name": "transfers",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_id": {
+          "name": "target_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_publisher_id": {
+          "name": "from_publisher_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_publisher_id": {
+          "name": "to_publisher_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'pending'"
+        },
+        "offered_by_account_sub": {
+          "name": "offered_by_account_sub",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "decided_by_account_sub": {
+          "name": "decided_by_account_sub",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "transfers_pending_unique": {
+          "name": "transfers_pending_unique",
+          "columns": [
+            "kind",
+            "target_id"
+          ],
+          "isUnique": true,
+          "where": "status = 'pending'"
+        },
+        "transfers_to_idx": {
+          "name": "transfers_to_idx",
+          "columns": [
+            "to_publisher_id",
+            "status"
+          ],
+          "isUnique": false
+        },
+        "transfers_from_idx": {
+          "name": "transfers_from_idx",
+          "columns": [
+            "from_publisher_id",
+            "status"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "transfers_from_publisher_id_publishers_id_fk": {
+          "name": "transfers_from_publisher_id_publishers_id_fk",
+          "tableFrom": "transfers",
+          "tableTo": "publishers",
+          "columnsFrom": [
+            "from_publisher_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transfers_to_publisher_id_publishers_id_fk": {
+          "name": "transfers_to_publisher_id_publishers_id_fk",
+          "tableFrom": "transfers",
+          "tableTo": "publishers",
+          "columnsFrom": [
+            "to_publisher_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "transfers_kind_check": {
+          "name": "transfers_kind_check",
+          "value": "\"transfers\".\"kind\" in ('track', 'package')"
+        },
+        "transfers_status_check": {
+          "name": "transfers_status_check",
+          "value": "\"transfers\".\"status\" in ('pending', 'accepted', 'declined', 'cancelled')"
         }
       }
     },

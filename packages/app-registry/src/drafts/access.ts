@@ -44,6 +44,8 @@ export async function publisherAllows(
   return role !== undefined && TEAM_ROLES_FOR[action].includes(role) ? view : undefined;
 }
 
+const PUBLISHING_ROLES = TEAM_ROLES_FOR.publish.map((role) => `'${role}'`).join(', ');
+
 /**
  * The SQL condition that the Account may publish for the Publisher, as `publisherAllows` decides it; both are SQL
  * expressions of the statement around it.
@@ -52,7 +54,14 @@ export const mayPublishFor = (publisherId: string, accountSub: string) =>
   `exists (select 1 from publishers p where p.id = ${publisherId} and p.status = 'active'
     and (exists (select 1 from artists a where a.publisher_id = p.id and a.account_sub = ${accountSub})
       or exists (select 1 from team_members m where m.team_id = p.id and m.account_sub = ${accountSub}
-                 and m.role in (${TEAM_ROLES_FOR.publish.map((role) => `'${role}'`).join(', ')}))))`;
+                 and m.role in (${PUBLISHING_ROLES}))))`;
+
+/** An SQL query for the IDs of the Publishers the Account may publish for, as {@link mayPublishFor} decides it. */
+export const publishersOf = (accountSub: string) =>
+  `select p.id from publishers p where p.status = 'active' and p.id in (
+    select publisher_id from artists where account_sub = ${accountSub}
+    union select team_id from team_members where account_sub = ${accountSub}
+      and role in (${PUBLISHING_ROLES}))`;
 
 /**
  * Who reads a Publisher's works as Studio lists them: an Account that may author for it, or a moderator, who may read

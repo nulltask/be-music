@@ -5,7 +5,7 @@ import { outbox } from '../db/schema.ts';
 /**
  * The changes that alter what catalogs list or say, and which catalogs each has the outbox build again
  * (docs/registry-spec.md section 8): every one a Release is in, only the native ones among them, a Package's, or those
- * that name a Publisher or a Track. The writers and `processOutbox` both read this table, so no event is written that nothing handles.
+ * that name a Publisher or a Track, or those a Track's transfer moves it between. The writers and `processOutbox` both read this table, so no event is written that nothing handles.
  */
 export const OUTBOX_EVENTS = {
   'release.published': 'release',
@@ -19,9 +19,14 @@ export const OUTBOX_EVENTS = {
   'package.published': 'package',
   'package.yanked': 'package',
   'package.visibility-changed': 'package',
+  'package.transferred': 'package',
   'publisher.renamed': 'publisher',
   'track.renamed': 'track',
-} as const satisfies Record<string, 'release' | 'native-release' | 'package' | 'publisher' | 'track'>;
+  'track.transferred': 'track-transfer',
+} as const satisfies Record<
+  string,
+  'release' | 'native-release' | 'package' | 'publisher' | 'track' | 'track-transfer'
+>;
 
 export type OutboxEvent = keyof typeof OUTBOX_EVENTS;
 
@@ -34,6 +39,11 @@ interface OutboxSubjects {
   package: { readonly packageId: string };
   publisher: { readonly publisherId: string };
   track: { readonly trackId: string };
+  'track-transfer': {
+    readonly trackId: string;
+    readonly fromPublisherId: string;
+    readonly toPublisherId: string;
+  };
 }
 
 /** What an event says: at least the Release, the Package, the Publisher or the Track that changed. */

@@ -117,3 +117,4 @@
 - [0078: リプレイを、プレイと同じ判定で判定する](./0078-one-judge-for-plays-and-replays.ja.md)
 - [0079: 許可する利用方法を、リビジョンを変えずに変更できるようにする](./0079-uses-change-within-a-revision.ja.md)
 - [0080: 通知は各サービスに保存し、オフにできるのは Push だけにする](./0080-notifications-per-service.ja.md)
+- [0081: 転送では ID を変えずに持ち主を移し、転送先が承認したときだけ完了する](./0081-transfers-move-ownership.ja.md)

@@ -6,6 +6,7 @@ import { termsVersionOf } from '../drafts/rights-model.ts';
 import { listMyTracks } from '../drafts/tracks.ts';
 import { Problem } from '../http/problem.ts';
 import { changeReleaseVisibilities } from '../releases/visibility.ts';
+import { incomingTransferCount } from '../transfers/transfers.ts';
 import { browseText } from './browse-text.ts';
 import { STUDIO_TRACKS_PATH } from './layout.ts';
 import { listHref } from './list-pagination.ts';
@@ -40,7 +41,10 @@ export function mountMyTracksPages(pages: Hono<AppEnv>): void {
     const cursor = c.req.query('cursor') || undefined;
     const q = c.req.query('q')?.trim().slice(0, 64) || undefined;
     const takenDown = c.req.query(TAKEN_DOWN_PARAM) === '1';
-    const list = await listMyTracks(c, author.actor, { publisherId: context?.current.id, cursor, q, takenDown });
+    const [list, incomingTransfers] = await Promise.all([
+      listMyTracks(c, author.actor, { publisherId: context?.current.id, cursor, q, takenDown }),
+      incomingTransferCount(c, author.actor),
+    ]);
     const notice = c.req.query('notice');
     const showArchive = c.env.SHOW_REGISTRATION_ARCHIVE === 'true';
     const archivedId = showArchive ? c.req.query('archived') : undefined;
@@ -49,6 +53,7 @@ export function mountMyTracksPages(pages: Hono<AppEnv>): void {
       context,
       showArchive,
       list,
+      incomingTransfers,
       q,
       takenDown,
       cursor: list.paged ? cursor : undefined,

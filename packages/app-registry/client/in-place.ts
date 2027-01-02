@@ -4,7 +4,7 @@ import { BREADCRUMBS_ID, IN_PLACE_SWAP, IN_PLACE_TARGET, POLL_ATTRIBUTE } from '
 import { messages } from './messages.ts';
 import { forgetRegistration, isRegistrationAction } from './registration.ts';
 import { formsOnTheirWay, reloadLoses } from './reload.ts';
-import { opensElsewhere } from './submit-target.ts';
+import { leavesPage } from './submit-target.ts';
 
 /** The buttons of `form`, also those outside it that name it (`form="…"`), as a dialog's footer does. */
 const buttonsOf = (form: HTMLFormElement) =>
@@ -40,13 +40,14 @@ function loadPlainly(): void {
 export function mountInPlaceUpdates(updated: (opensDialog: boolean) => void): void {
   htmx.config.morphIgnore = [...htmx.config.morphIgnore, 'open'];
   htmx.config.morphSkip = `${htmx.config.morphSkip}, [data-upload]`;
-  // A form sent to another window (a "Try it" button's `formtarget`) opens there the plain way, outside htmx.
+  // A form sent to another window (a "Try it" button's `formtarget`) opens there the plain way, outside htmx, as does a page
+  // that a button opens with what the form selects (`formmethod="get"`).
   document.addEventListener(
     'submit',
     (event) => {
       const { submitter, target } = event as SubmitEvent;
       if (!(target instanceof HTMLFormElement)) return;
-      if (opensElsewhere(submitter?.getAttribute('formtarget') ?? null, target.target)) event.stopPropagation();
+      if (leavesPage(submitter, target.target)) event.stopPropagation();
     },
     true,
   );
