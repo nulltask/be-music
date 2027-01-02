@@ -163,6 +163,59 @@ test('arranges a landscape play as the cabinet, with the details behind Info', a
   expect(root.querySelector('.hud-extra')).not.toBeNull();
 });
 
+test.each([
+  [1280, 720],
+  [1920, 1080],
+])('keeps every button of the 48 KEY stage band whole and within reach at %i x %i', async (width, height) => {
+  const side = (prefix: string) => Array.from('123456789ABCDEFGHIJKLMNOPQ', (lane) => `${prefix}${lane}`);
+  const layout = resolveGameplayLayout({ laneChannels: [...side('1'), ...side('2')], playVariant: '48' }, cabinetStage);
+  // AUTO PLAY is the longest label, and Resume longer than Pause.
+  const parts = { layout, autoPlay: true };
+  const { hud, root, events, button } = await mount(frame(cabinetStage, parts), true);
+  // The band is in the stage's top right corner: keep that corner in the window, which may be smaller than the stage.
+  hud.style.cssText = `position:fixed;inset:0 0 auto auto;width:${width}px;height:${height}px`;
+  for (const [stage, names] of [
+    ['playing', ['Pause', 'Retry', 'Back', 'Info']],
+    ['paused', ['Resume', 'Retry', 'Back', 'Info']],
+  ] as const) {
+    hud.frame = frame(cabinetStage, { ...parts, stage });
+    await hud.updateComplete;
+    const band = root.querySelector('[part=stage]')!;
+    const bounds = band.getBoundingClientRect();
+    const label = band.querySelector('.eyebrow')!;
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    expect(text.getBoundingClientRect().width).toBeLessThanOrEqual(label.getBoundingClientRect().width);
+    let left = label.getBoundingClientRect().right;
+    expect([...band.querySelectorAll('button')].map((each) => each.textContent!.trim())).toEqual(names);
+    for (const name of names) {
+      const each = button(name);
+      const rect = each.getBoundingClientRect();
+      expect(each.scrollWidth, name).toBeLessThanOrEqual(each.clientWidth);
+      expect(rect.left, name).toBeGreaterThanOrEqual(left);
+      expect(rect.right, name).toBeLessThan(bounds.right);
+      expect(rect.top, name).toBeGreaterThan(bounds.top);
+      expect(rect.bottom, name).toBeLessThan(bounds.bottom);
+      for (const x of [rect.left + 2, rect.right - 2])
+        expect(root.elementFromPoint(x, rect.top + rect.height / 2), name).toBe(each);
+      left = rect.right;
+    }
+  }
+  button('Back').click();
+  expect(events).toEqual(['quit-request']);
+  button('Info').click();
+  await hud.updateComplete;
+  expect(root.querySelector('[part=details]')).not.toBeNull();
+});
+
+test('keeps the stage name and the full-size buttons in a band with room for them', async () => {
+  const { hud, root } = await mount(frame(cabinetStage), true);
+  hud.style.cssText = 'width:1280px;height:720px';
+  const band = root.querySelector('[part=stage]')!;
+  expect(band.hasAttribute('data-narrow')).toBe(false);
+  expect(band.querySelector('strong')!.getBoundingClientRect().width).toBeGreaterThan(0);
+});
+
 test("draws round keys in the buttons' colours under the 9 KEY lanes, and square ones under the others", async () => {
   const laneChannels = ['11', '12', '13', '14', '15', '22', '23', '24', '25'];
   const nine = frame(cabinetStage, {

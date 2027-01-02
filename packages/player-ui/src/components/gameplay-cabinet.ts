@@ -17,6 +17,12 @@ import type { BeMusicGameplayPanels } from '../gameplay-data.ts';
 
 type BeMusicSecondPlayerPanels = Pick<BeMusicGameplayPanels, 'score' | 'gauge' | 'judgments'>;
 
+/**
+ * A stage band narrower than this has no room for the stage name, nor for its buttons at their usual size. Of the
+ * built-in play modes that is 48 KEY.
+ */
+const NARROW_STAGE_BAND = 240;
+
 /** DJ level lines on the score graph, as fractions of the maximum EX score. */
 const RANK_LINES = [
   ['AAA', 8 / 9],
@@ -150,7 +156,12 @@ export function renderGameplayCabinet({
         : nothing
     }
     ${cabinet.graph ? renderGraph(cabinet.graph, pace, r.random1P, place, !!cabinet.secondSide) : nothing}
-    <div class="cab panel stage-band" part="stage" style=${place(cabinet.stage)}>
+    <div
+      class="cab panel stage-band"
+      part="stage"
+      ?data-narrow=${!cabinet.controls && cabinet.stage.w < NARROW_STAGE_BAND}
+      style=${place(cabinet.stage)}
+    >
       ${mode}
       <strong>${resolveStageLabel(f.course, r.practice)}</strong>
       ${cabinet.controls ? nothing : actions}
