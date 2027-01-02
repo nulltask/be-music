@@ -251,8 +251,7 @@ export function handleSharedEngineExitKey(ctx: PlayInputContext, event: Keyboard
   // START and SELECT, alone or with a key: a lane key goes on to the lane as well.
   if (handleStartSelect(ctx, trackPlayKey(ctx, 'down', event))) return;
   // A key one of the chart's lanes takes is the lane's, whatever the play's keys say.
-  const laneTokens = resolveLaneInputTokens(ctx.preparedChart?.laneBindings);
-  if (keyboardEventToTokens(event).some((token) => laneTokens.has(token))) return;
+  if (isLaneKey(ctx, event)) return;
   // A held cover key keeps moving its cover, so the cover keys come before the repeat filter. A chart's M-SUDDEN takes F3
   // / F4 on every play screen (#931).
   if (handleChartManualSuddenKey(ctx, event, actions)) {
@@ -588,6 +587,12 @@ function controlButtonsOfPlayKey(ctx: PlayInputContext, event: KeyboardEvent): C
   return controlButtonsOfKey(event, map);
 }
 
+/** Whether `event`'s key plays one of the chart's lanes. */
+function isLaneKey(ctx: PlayInputContext, event: KeyboardEvent): boolean {
+  const laneTokens = resolveLaneInputTokens(ctx.preparedChart?.laneBindings);
+  return keyboardEventToTokens(event).some((token) => laneTokens.has(token));
+}
+
 /** Takes a key going down or up into the buttons the play holds and the quit key's hold; returns the buttons' changes. */
 export function trackPlayKey(ctx: PlayInputContext, type: 'down' | 'up', event: KeyboardEvent): ControlButtonChange[] {
   if (/^Digit\d$/u.test(event.code) && !event.repeat) {
@@ -616,12 +621,19 @@ export function trackPlayKey(ctx: PlayInputContext, type: 'down' | 'up', event: 
     else quitKeyDownAtByPlay.delete(ctx);
   }
   const tracker = controlButtonsHeld(ctx);
+  let buttons = controlButtonsOfPlayKey(ctx, event);
+  // A lane keeps its key, as in beatoraja, where a key that is both plays the lane and START does not see it. The default
+  // 24 / 48 KEY and generic lane keys include START's and SELECT's, and the key config lets a 9 KEY lane share one. Only
+  // the press is taken: a button that went down before the chart was ready must still come up.
+  if (type === 'down' && buttons.some(isStartOrSelect) && isLaneKey(ctx, event)) {
+    buttons = buttons.filter((button) => !isStartOrSelect(button));
+  }
   const changes = tracker.handle({
     type,
     code: event.code,
     repeat: event.repeat,
     timeStamp: event.timeStamp,
-    buttons: controlButtonsOfPlayKey(ctx, event),
+    buttons,
   });
   if (!isStartAndSelectDown(tracker)) cancelStartSelectHold(ctx);
   return changes;
@@ -670,6 +682,7 @@ function stepPlayHiSpeed(ctx: PlayInputContext, steps: 1 | -1): void {
  * - START and SELECT held for {@link START_SELECT_QUIT_MS} quit; after the last note either one alone ends the play.
  * - beatoraja's WINDOW HOLD takes START as held until the last note ({@link windowHoldsStart}): every key press runs the
  *   START + key controls, and START pressed twice no longer switches the lane cover, since START never comes up.
+ * - A key that plays one of the chart's lanes is neither button ({@link trackPlayKey}).
  *
  * Returns whether the key was START or SELECT (a lane key goes on to the lane either way).
  */
@@ -811,9 +824,7 @@ export function recordControlKey(ctx: PlayInputContext, action: 'down' | 'up', e
   const target = (event.composedPath?.()[0] ?? event.target) as HTMLElement | null;
   if (target?.isContentEditable === true || /^(INPUT|SELECT|TEXTAREA)$/u.test(target?.tagName ?? '')) return;
   const buttons = controlButtonsOfPlayKey(ctx, event).filter(isStartOrSelect);
-  if (buttons.length === 0) return;
-  const laneTokens = resolveLaneInputTokens(ctx.preparedChart?.laneBindings);
-  if (keyboardEventToTokens(event).some((token) => laneTokens.has(token))) return;
+  if (buttons.length === 0 || isLaneKey(ctx, event)) return;
   for (const button of buttons) signals.pushCommand({ kind: 'control-input', button, action, code: event.code });
 }
 
