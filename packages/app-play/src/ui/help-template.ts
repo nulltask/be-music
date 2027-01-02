@@ -167,23 +167,23 @@ export const PLAYER_HELP_TEMPLATE = html`
             <h3 class="help-section-title">Searching charts</h3>
             <ul class="help-list">
               <li>
-                Press / or 0 and type part of a title, subtitle, artist, genre or file name. Press Esc to clear the
-                search.
+                Press / or 0 and type part of a title, subtitle, artist, sub-artist, genre or file name. Press Esc to
+                clear the search.
               </li>
               <li>
                 Search covers all charts at the top level and only the current folder inside a folder. MODE and
                 difficulty filters still apply.
               </li>
               <li>Start with <code>?</code> to filter by level, BPM or other properties.</li>
-              ${HELP_SEARCH_EXAMPLES.slice(0, 3).map((example) => html`<li><code>${example.query}</code> — ${example.en}</li>`)}
+              ${HELP_SEARCH_EXAMPLES.slice(0, 4).map((example) => html`<li><code>${example.query}</code> — ${example.en}</li>`)}
             </ul>
             <details class="help-details">
               <summary>More examples and filter syntax</summary>
               <ul class="help-list">
-                ${HELP_SEARCH_EXAMPLES.slice(3).map((example) => html`<li><code>${example.query}</code> — ${example.en}</li>`)}
+                ${HELP_SEARCH_EXAMPLES.slice(4).map((example) => html`<li><code>${example.query}</code> — ${example.en}</li>`)}
                 <li>
-                  Plain text matches one phrase, including spaces, quotes and OR. Letter case is ignored. Character
-                  width and hiragana versus katakana matter.
+                  Plain text is split at spaces into words, and every word must match. Quotes and OR are ordinary text.
+                  Letter case is ignored. Character width and hiragana versus katakana matter.
                 </li>
                 <li>
                   Text that starts with <code>?</code> is a chart filter, written like an SQL <code>WHERE</code> clause
@@ -519,7 +519,8 @@ export const PLAYER_HELP_TEMPLATE = html`
             <h3 class="help-section-title">譜面の検索</h3>
             <ul class="help-list">
               <li>
-                / または 0 を押して、タイトル、サブタイトル、アーティスト、ジャンル、ファイル名の一部を入力します。Esc
+                / または 0
+                を押して、タイトル、サブタイトル、アーティスト、サブアーティスト、ジャンル、ファイル名の一部を入力します。Esc
                 で検索条件をクリアできます。
               </li>
               <li>
@@ -527,15 +528,15 @@ export const PLAYER_HELP_TEMPLATE = html`
                 や難易度で絞り込めます。
               </li>
               <li>レベルや BPM などを指定して絞り込むには、先頭に <code>?</code> を付けます。</li>
-              ${HELP_SEARCH_EXAMPLES.slice(0, 3).map((example) => html`<li><code>${example.query}</code> — ${example.ja}</li>`)}
+              ${HELP_SEARCH_EXAMPLES.slice(0, 4).map((example) => html`<li><code>${example.query}</code> — ${example.ja}</li>`)}
             </ul>
             <details class="help-details">
               <summary>その他の検索例とフィルターの書き方</summary>
               <ul class="help-list">
-                ${HELP_SEARCH_EXAMPLES.slice(3).map((example) => html`<li><code>${example.query}</code> — ${example.ja}</li>`)}
+                ${HELP_SEARCH_EXAMPLES.slice(4).map((example) => html`<li><code>${example.query}</code> — ${example.ja}</li>`)}
                 <li>
-                  通常の検索では、空白や引用符、OR
-                  も含めて入力どおりに検索します。大文字と小文字は区別しませんが、全角と半角、ひらがなとカタカナは区別します。
+                  通常の検索では、空白で区切ったすべての語を含むものを探します。引用符や OR
+                  は通常の文字として扱います。大文字と小文字は区別しませんが、全角と半角、ひらがなとカタカナは区別します。
                 </li>
                 <li>
                   <code>?</code> で始めると譜面フィルターになり、SQL の <code>WHERE</code> 句 (beatoraja
