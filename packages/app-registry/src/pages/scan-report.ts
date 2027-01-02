@@ -70,9 +70,15 @@ export function reportBody(
   scoreboardOrigin: string | undefined,
   work: SameWork | undefined,
   published: boolean,
+  missingSoundsAccepted = false,
 ) {
   const t = pageText(locale);
-  const { files, charts, errors, warnings } = report.summary;
+  const { files, charts, warnings } = report.summary;
+  // The author has the charts that miss sounds delivered, so there are charts to distribute.
+  const issues = missingSoundsAccepted
+    ? report.issues.filter(({ code }) => code !== 'no-playable-charts')
+    : report.issues;
+  const errors = issues.filter(({ severity }) => severity === 'error').length;
   const missing = (issue: ScanIssue) => {
     const chart = report.charts.find(({ path }) => path === issue.path);
     if (chart === undefined) return nothing;
@@ -90,18 +96,18 @@ export function reportBody(
       ${t.scanCounts(files, charts, errors, warnings).map((count) => html`<li>${count}</li>`)}
     </ul>
     ${
-      report.issues.length === 0
+      issues.length === 0
         ? nothing
         : html`<ul class="grid gap-2 text-sm wrap-anywhere">
-            ${report.issues.map(
+            ${issues.map(
               (issue) =>
                 html`<li data-severity=${issue.severity}>
                   <strong
                     class=${issue.severity === 'error' ? 'text-destructive' : 'text-amber-700 dark:text-amber-400'}
                     >${t.severity[issue.severity]}</strong
                   >
-                  ${t.issueCodes[issue.code]} ${issue.path ? html`<code>${issue.path}</code>` : nothing}
-                  ${missing(issue)}
+                  ${missingSoundsAccepted && issue.code === 'missing-audio' ? t.missingAudioAccepted : t.issueCodes[issue.code]}
+                  ${issue.path ? html`<code>${issue.path}</code>` : nothing} ${missing(issue)}
                   <details class="text-muted-foreground text-xs">
                     <summary class="cursor-pointer">${t.publish.technical}</summary>
                     ${issue.message}

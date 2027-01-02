@@ -1,23 +1,27 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import type { DraftState } from '../db/schema.ts';
-import type { ScanChart, ScanIssue, ScanReport } from '../scan/analyze.ts';
+import { onlyMissesSounds, type ScanChart, type ScanIssue, type ScanReport } from '../scan/analyze.ts';
 import { actionIcon } from './action-icon.ts';
 import { dialogOpener } from './create-registration-dialog.ts';
+import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
 import { fileText, type FileText } from './file-text.ts';
 import { pageText } from './text.ts';
 
 /**
  * What the scan found that keeps charts from being delivered (docs/registry-spec.md section 5.2): `blocked` when the
- * draft cannot go on until its files change, `partial` when only some charts are left out of the release.
+ * draft cannot go on until its files change or its author accepts the missing sounds, `partial` when only some charts
+ * are left out of the release, `accepted` when the author has the charts that miss sounds delivered too.
  */
 export interface FileProblems {
-  kind: 'blocked' | 'partial';
+  kind: 'blocked' | 'partial' | 'accepted';
   /** The errors with a message of their own; charts without all of their sounds are in `silent`. */
   errors: ScanIssue[];
-  /** The charts some of whose sounds are missing, which a release leaves out. */
+  /** The charts some of whose sounds are missing, which a release leaves out unless the author accepts that. */
   silent: ScanChart[];
   charts: number;
+  /** Whether the author can go on by accepting the missing sounds. */
+  acceptable: boolean;
 }
 
 /** The states whose files wait for the author: uploaded, scanned, and held by no job. */
@@ -27,15 +31,17 @@ const PROBLEM_STATES: ReadonlySet<DraftState> = new Set(['NEEDS_FIX', 'SCANNED',
  * The problems of a draft's files for its page, or `undefined` without any. They come from the charts as well as from
  * the errors, so a draft scanned before the scan refused one without a playable chart is stopped here too.
  */
-export function fileProblems(state: DraftState, report: ScanReport | null): FileProblems | undefined {
+export function fileProblems(state: DraftState, report: ScanReport | null, accepted = false): FileProblems | undefined {
   if (report === null || !PROBLEM_STATES.has(state)) return undefined;
   const failures = report.issues.filter((issue) => issue.severity === 'error');
   const errors = failures.filter((issue) => issue.code !== 'no-playable-charts');
   const silent = report.charts.filter((chart) => !chart.resolutionComplete);
   const charts = report.charts.length;
+  const acceptable = onlyMissesSounds(report);
+  if (accepted && acceptable) return { kind: 'accepted', errors, silent, charts, acceptable: false };
   const blocked = failures.length > 0 || (charts > 0 && silent.length === charts);
   if (!blocked && silent.length === 0) return undefined;
-  return { kind: blocked ? 'blocked' : 'partial', errors, silent, charts };
+  return { kind: blocked ? 'blocked' : 'partial', errors, silent, charts, acceptable };
 }
 
 /** How many names, and how many charts, a list shows before it folds the rest. */
@@ -89,7 +95,13 @@ function silentCharts(locale: Locale, charts: readonly ScanChart[]): TemplateRes
 }
 
 const heading = (t: FileText, { kind, errors, silent, charts }: FileProblems) =>
-  kind === 'partial' ? t.partial(silent.length, charts) : errors.length === 0 ? t.noSound : t.fix;
+  kind === 'accepted'
+    ? t.accepted(silent.length)
+    : kind === 'partial'
+      ? t.partial(silent.length, charts)
+      : errors.length === 0
+        ? t.noSound
+        : t.fix;
 
 export const FILES_DIALOG_ID = 'files-dialog';
 
@@ -101,28 +113,54 @@ export const replaceFilesButton = (locale: Locale, variant?: 'outline') =>
     ...(variant === undefined ? {} : { variant }),
   });
 
-/** What is wrong with the files, which ones, and the button that fixes it. */
+const ACCEPT_FORM_ID = 'accept-missing-sounds';
+
+/** The form that accepts the missing sounds. Its button can be anywhere on the page (`acceptButton`). */
+const acceptForm = (draft: { id: string; generation: number }) => {
+  const action = `/drafts/${draft.id}/accept-missing-sounds`;
+  return html`<form
+    id=${ACCEPT_FORM_ID}
+    hidden
+    method="post"
+    action=${action}
+    hx-post=${action}
+    hx-target=${IN_PLACE_TARGET}
+    hx-select=${IN_PLACE_TARGET}
+    hx-swap=${IN_PLACE_SWAP}
+  >
+    <input type="hidden" name="generation" value=${String(draft.generation)} />
+  </form>`;
+};
+
+const acceptButton = (t: FileText) =>
+  html`<button class="btn" data-variant="outline" type="submit" form=${ACCEPT_FORM_ID}>${t.accept}</button>`;
+
+/** What is wrong with the files, which ones, and the buttons that go on from it. */
 function problemBody(locale: Locale, problems: FileProblems): TemplateResult {
   const t = fileText(locale);
-  const { kind, errors, silent } = problems;
+  const { kind, errors, silent, acceptable } = problems;
   return html`${
-    errors.length === 0
-      ? nothing
-      : html`<ul class="grid gap-2 wrap-anywhere">
-          ${errors.map(
-            (issue) =>
-              html`<li>
-                ${pageText(locale).issueCodes[issue.code]} ${issue.path ? html`<code>${issue.path}</code>` : nothing}
-                ${issue.code === 'no-charts' ? html`<p class="text-muted-foreground">${t.noChartsHint}</p>` : nothing}
-              </li>`,
-          )}
-        </ul>`
-  }
-  ${kind === 'partial' ? html`<p>${t.partialLead}</p>` : nothing}
-  ${errors.length > 0 && silent.length > 0 ? html`<p class="font-medium">${t.silent}</p>` : nothing}
-  ${silent.length === 0 ? nothing : silentCharts(locale, silent)}
-  ${kind === 'blocked' && silent.length > 0 ? html`<p class="text-muted-foreground">${t.addOnly}</p>` : nothing}
-  ${replaceFilesButton(locale, kind === 'partial' ? 'outline' : undefined)}`;
+      errors.length === 0
+        ? nothing
+        : html`<ul class="grid gap-2 wrap-anywhere">
+            ${errors.map(
+              (issue) =>
+                html`<li>
+                  ${pageText(locale).issueCodes[issue.code]} ${issue.path ? html`<code>${issue.path}</code>` : nothing}
+                  ${issue.code === 'no-charts' ? html`<p class="text-muted-foreground">${t.noChartsHint}</p>` : nothing}
+                </li>`,
+            )}
+          </ul>`
+    }
+    ${kind === 'partial' ? html`<p>${t.partialLead}</p>` : kind === 'accepted' ? html`<p>${t.acceptedLead}</p>` : nothing}
+    ${errors.length > 0 && silent.length > 0 ? html`<p class="font-medium">${t.silent}</p>` : nothing}
+    ${silent.length === 0 ? nothing : silentCharts(locale, silent)}
+    ${kind === 'blocked' && silent.length > 0 ? html`<p class="text-muted-foreground">${t.addOnly}</p>` : nothing}
+    ${acceptable ? html`<p class="text-muted-foreground">${t.acceptLead}</p>` : nothing}
+    <div class="flex flex-wrap gap-2">
+      ${replaceFilesButton(locale, kind === 'blocked' ? undefined : 'outline')}
+      ${acceptable ? acceptButton(t) : nothing}
+    </div>`;
 }
 
 const headingLine = (t: FileText, problems: FileProblems) =>
@@ -134,7 +172,11 @@ const headingLine = (t: FileText, problems: FileProblems) =>
   >`;
 
 /** The problems at the top of the draft page, before its progress: what the author does next. */
-export const fileProblemSection = (locale: Locale, problems: FileProblems): TemplateResult =>
+export const fileProblemSection = (
+  locale: Locale,
+  problems: FileProblems,
+  draft: { id: string; generation: number },
+): TemplateResult =>
   html`<section
     class="card"
     data-size="sm"
@@ -144,9 +186,10 @@ export const fileProblemSection = (locale: Locale, problems: FileProblems): Temp
   >
     <header><h2 id="file-problems-heading">${headingLine(fileText(locale), problems)}</h2></header>
     <section class="grid grid-cols-1 gap-3 text-sm">${problemBody(locale, problems)}</section>
+    ${problems.acceptable ? acceptForm(draft) : nothing}
   </section>`;
 
-/** The charts a release will leave out, in the registration before it is sent. */
+/** The charts a release will leave out, or deliver without some sounds, in the registration before it is sent. */
 export const fileProblemNote = (locale: Locale, problems: FileProblems): TemplateResult =>
   html`<div class="bg-muted/50 mt-3 grid gap-2 rounded-md border p-3 text-sm" role="note" data-excluded-note>
     <p class="font-medium">${headingLine(fileText(locale), problems)}</p>

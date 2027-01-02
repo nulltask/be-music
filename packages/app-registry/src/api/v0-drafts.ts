@@ -17,6 +17,7 @@ import { registrationStartSchema, startRegistration } from '../drafts/start.ts';
 import { createUploadBundle } from '../drafts/upload-bundles.ts';
 import { claimUploads, uploadClaimSchema } from '../drafts/upload-claims.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
+import { acceptMissingSounds } from '../drafts/missing-sounds.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
 import { declareRights, listRightsDeclarations, rightsDeclarationSchema } from '../drafts/rights.ts';
@@ -167,6 +168,12 @@ export function mountDraftRoutes(v0: Hono<AppEnv>): void {
       status: 201,
       body: await declareRights(c, actor, draftId, input),
     }));
+  });
+
+  v0.post('/drafts/:id/accept-missing-sounds', async (c) => {
+    const actor = await requireAccount(c);
+    const generation = requireIfMatch(c.req.header('if-match'));
+    return draftResponse(c, await acceptMissingSounds(c, actor, uuidParam(c, 'id'), generation));
   });
 
   v0.post('/drafts/:id/prepare', async (c) => {

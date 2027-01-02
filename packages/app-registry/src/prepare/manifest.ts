@@ -238,6 +238,14 @@ export function selectionStats(chart: Pick<ScanReport['charts'][number], 'bpm' |
   };
 }
 
+/** Whether a chart is delivered, and how many sounds it misses when it is because its author accepted that. */
+function resolutionOf({ resolutionComplete, missingAudio }: ScanReport['charts'][number]) {
+  return {
+    resolutionComplete,
+    ...(resolutionComplete && missingAudio.length > 0 ? { missingSoundCount: missingAudio.length } : {}),
+  };
+}
+
 /**
  * The manifest of a prepared draft (docs/registry-spec.md section 4). Every file of the scan is a source file. The
  * charts are delivered by each of `input.profiles`, which map a source file to its converted file or to itself. A chart
@@ -291,7 +299,7 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
       features: chart.features,
       requiredCapabilities: chart.requiredCapabilities,
       assetRefs: chart.assetRefs,
-      resolutionComplete: chart.resolutionComplete,
+      ...resolutionOf(chart),
       ...(preview === undefined && banner === undefined
         ? {}
         : {

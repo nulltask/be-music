@@ -21,7 +21,7 @@ import { NextChange, runChange } from '../db/change.ts';
 import { registrationNoticeOf } from '../notifications/notices.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import { blobKey } from '../storage/blob-key.ts';
-import type { DraftConfig } from '../drafts/drafts.ts';
+import type { StoredDraftConfig } from '../drafts/drafts.ts';
 import { queuePrepareAfterScan } from '../prepare/auto.ts';
 import { analyzeDraftFiles, chartPathsToRead, type ScanFileInput, type ScanReport } from './analyze.ts';
 import { fillTrackInformation, inferTrackInformation } from './infer.ts';
@@ -146,15 +146,16 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
   // The author may save the settings while the scan runs, so the update only lands on the settings it read: when they
   // changed meanwhile it reads them again.
   let draft: Row<'drafts', 'config_json' | 'publisher_id'> | null = null;
-  let config: DraftConfig | undefined;
+  let config: StoredDraftConfig | undefined;
   for (let attempt = 0; config === undefined; attempt += 1) {
     draft = await DB.prepare(`select config_json, publisher_id from drafts where id = ?`)
       .bind(job.draft_id)
       .first<Row<'drafts', 'config_json' | 'publisher_id'>>();
     if (draft === null) return 'superseded';
-    const saved = JSON.parse(draft.config_json) as DraftConfig;
+    // The author accepted the missing sounds of the scan before this one.
+    const { missingSoundsAccepted: _accepted, ...saved } = JSON.parse(draft.config_json) as StoredDraftConfig;
     const track = fillTrackInformation(saved.track, inferTrackInformation(report.charts));
-    const next: DraftConfig = track === undefined ? saved : { ...saved, track };
+    const next: StoredDraftConfig = track === undefined ? saved : { ...saved, track };
     const scanned = { id: job.draft_id, generation: job.generation };
     const notice =
       nextState === 'NEEDS_FIX' ? await registrationNoticeOf(DB, scanned, 'needs-fix', finished) : undefined;

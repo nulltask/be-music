@@ -438,6 +438,7 @@ interface Chart {
   requiredCapabilities: string[];
   assetRefs: string[]; // logical source paths, union of supported branches
   resolutionComplete: boolean;
+  missingSoundCount?: number; // sounds the chart plays that the publisher released it without
   presentation?: { preview?: BlobDescriptor; banner?: BlobDescriptor };
 }
 interface Credit {
@@ -538,7 +539,7 @@ interface BMSReleaseManifestV0 {
 - Paths are case-sensitive and unique. On a collision under NFC or case folding, never overwrite: ask the user to fix it. Alternative resolution by case and extension shares the existing player's rules (§5.2), and the result is recorded.
 - URIs follow the HTTP client's URL resolver: a URL relative to the manifest, or HTTPS only. `data:`, `file:`, `javascript:` and URLs with credentials are forbidden. Never confuse paths with URLs; encode per segment. File URLs in manifests the service issues are limited to the release's own Delivery Worker paths.
 - chartIds, profileIds, bundleIds and source paths are unique within their scope. Chart.sha256 equals SourceFile.sha256. chartFingerprint equals the value recomputed from the original. A profile's chartIds are a subset of charts. Assets reference only paths in sourceFiles. Every asset a chart needs resolves in each profile (a profile without BGA needs an explicit capability or constraint). Bundle slices satisfy `0 <= offset`, `0 < length`, `offset+length <= bundle.size`. Hashes match the actual bytes.
-- A chart is `resolutionComplete=false` when a sound that one of its objects plays, in any RANDOM branch, resolves to no file. A definition that no object uses does not count. Such a chart is not part of any published profile. Never publish while ignoring some RANDOM branches. When analysis fails, say why.
+- A chart is `resolutionComplete=false` when a sound that one of its objects plays, in any RANDOM branch, resolves to no file. A definition that no object uses does not count. Such a chart is not part of any published profile, unless the author accepts the missing sounds: the preparation then delivers it with `resolutionComplete=true` and counts them in `missingSoundCount`, and they stay silent. The acceptance covers the files as scanned, so a new scan drops it, and no other error can be accepted. Never publish while ignoring some RANDOM branches. When analysis fails, say why.
 - Sizes, times and offsets are nonnegative safe integers; BPM is a finite positive number; loudness values are finite. No NaN or Infinity. Refuse duplicate JSON keys. A manifest is at most 8 MiB (initial setting). Put per-string and per-array limits in the JSON Schema.
 - `requiredCapabilities` contains only strings whose meaning the implementation defines. Initial v0 candidates: `bms`, `bmson`, `lrx`, `audio-ogg-vorbis`, `audio-opus`, `event-bga`, `video-mp4`, `video-webm`, `dp`, `random`. Publish the capability dictionary with the specification, and refuse unknown required values. The player picks a supported profile and says why others are unsupported.
 - `rights` is the distributor's public summary of what they declare, not proof of rights. Never put rights evidence or personal data in a manifest. Rights are recorded per release; the current takedown state and Package permissions (mutable) are resolved by the Registry API. A release whose `originalDownload` or `bemuseDistribution` changed after publication is served with a copy of its manifest that has the new `rights` (§10.1). Package permissions stay separate from the immutable manifest's rights snapshot.
@@ -1075,6 +1076,7 @@ Use the existing authentication. As an OIDC client of Accounts (`@be-music/servi
 | POST           | `/v0/drafts/:id/upload-removals`                                                                      | Remove up to 1,000 of the draft's files at once (`uploads`, their IDs); an ID from elsewhere refuses them all                                                                                                                   |
 | POST           | `/v0/drafts/:id/inventory/commit`                                                                     | Commit the inventory after every upload completes; starts the scan                                                                                                                                                              |
 | GET            | `/v0/drafts/:id/scan-report`                                                                          | Scan results, warnings and errors                                                                                                                                                                                               |
+| POST           | `/v0/drafts/:id/accept-missing-sounds`                                                                | Deliver the charts that miss sounds too (`If-Match`); a draft only they stopped goes on to SCANNED                                                                                                                              |
 | POST           | `/v0/drafts/:id/prepare`                                                                              | Start conversion and delivery preparation                                                                                                                                                                                       |
 | GET            | `/v0/jobs/:id`                                                                                        | State, progress, whether it can be retried                                                                                                                                                                                      |
 | POST           | `/v0/jobs/:id/cancel`                                                                                 | Request cancellation                                                                                                                                                                                                            |
@@ -1268,6 +1270,7 @@ stateDiagram-v2
   UPLOADED --> SCANNING
   SCANNING --> NEEDS_FIX
   NEEDS_FIX --> UPLOADING: files replaced
+  NEEDS_FIX --> SCANNED: missing sounds accepted
   SCANNING --> SCANNED
   SCANNED --> PREPARING
   READY --> PREPARING: prepare again

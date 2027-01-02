@@ -94,7 +94,9 @@ describe('showsFileSection', () => {
   });
 
   test('gives way to the problems at the top of the page', () => {
-    expect(showsFileSection('NEEDS_FIX', { kind: 'blocked', errors: [], silent: [], charts: 0 })).toBe(false);
+    expect(
+      showsFileSection('NEEDS_FIX', { kind: 'blocked', errors: [], silent: [], charts: 0, acceptable: false }),
+    ).toBe(false);
   });
 
   test('hides the files once they are uploaded', () => {

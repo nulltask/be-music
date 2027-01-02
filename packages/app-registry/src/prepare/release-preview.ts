@@ -32,6 +32,7 @@ function previewCharts(charts: readonly ScanChart[]): ScanChart[] {
     .filter((chart) => chart.resolutionComplete)
     .sort(
       (a, b) =>
+        a.missingAudio.length - b.missingAudio.length ||
         fontless(a) - fontless(b) ||
         drawn(a) - drawn(b) ||
         (b.stats?.notes ?? 0) - (a.stats?.notes ?? 0) ||
@@ -40,8 +41,8 @@ function previewCharts(charts: readonly ScanChart[]): ScanChart[] {
 }
 
 /**
- * What the preview of a release is rendered from (docs/registry-spec.md section 5.3.4): of the charts whose sounds all
- * resolved, one without `#RANDOM` before one with it, then the one with the most notes, then the first path. A `.bmd`
+ * What the preview of a release is rendered from (docs/registry-spec.md section 5.3.4): of the delivered charts, the
+ * one that misses the fewest sounds, then one without `#RANDOM` before one with it, then the one with the most notes, then the first path. A `.bmd`
  * chart that names no SoundFont of the draft comes last, since the Container has no other font. Undefined when the
  * chart names no sound, or its files are larger than the Container renders.
  */

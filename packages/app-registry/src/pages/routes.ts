@@ -1,3 +1,4 @@
+import { acceptMissingSounds } from '../drafts/missing-sounds.ts';
 import { html } from '@be-music/service-web-theme/server';
 import { Hono } from 'hono';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
@@ -703,6 +704,17 @@ export function createPages() {
     const frame = await frameFor(c, actor, draftPageRefreshes(input) ? { refreshSeconds: DRAFT_RELOAD_SECONDS } : {});
     const t = pageText(frame.locale);
     return page(c, frame, draftPageName(t, input), draftBody(frame.locale, { ...input, issuer: c.env.AUTH_ISSUER }));
+  });
+
+  pages.post('/drafts/:id/accept-missing-sounds', async (c) => {
+    const author = await authorOrSignIn(c);
+    if ('response' in author) return author.response;
+    const draftId = idParam(c);
+    const form = await c.req.formData();
+    return draftForm(c, draftId, async () => {
+      await acceptMissingSounds(c, author.actor, draftId, generationOf(form));
+      await prepareAgain(c, author.actor, draftId);
+    });
   });
 
   pages.post('/drafts/:id/prepare', async (c) => {

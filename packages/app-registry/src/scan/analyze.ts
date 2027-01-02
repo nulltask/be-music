@@ -271,6 +271,14 @@ interface ChartAssets {
   missingMIDIFile?: string;
 }
 
+/** Whether missing sounds are all that keeps charts of the scan from being delivered. */
+export function onlyMissesSounds(report: Pick<ScanReport, 'charts' | 'issues'>): boolean {
+  return (
+    report.charts.some((chart) => !chart.resolutionComplete) &&
+    report.issues.every((issue) => issue.severity !== 'error' || issue.code === 'no-playable-charts')
+  );
+}
+
 /** The slots whose sound some object of the chart plays, in any branch of its control flow. */
 function playedSoundSlots(chart: BeMusicJSON): Set<string> {
   const branchEvents = chart.bms.controlFlow.flatMap((entry) => (entry.kind === 'object' ? entry.events : []));
