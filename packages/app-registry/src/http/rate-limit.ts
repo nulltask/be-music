@@ -19,6 +19,8 @@ const SEARCHED = /^\/v0\/(?:artists|teams|packages|courses|tables|tracks|charts\
 /** The public lists of the pages, which run the same searches. */
 const SEARCHED_PAGES = /^\/(?:artists|tracks|packages|courses|difficulty-tables)$/;
 const PUBLISHED = /^(?:\/v0)?\/(?:drafts|packages|courses|tables)\/[^/]+\/(?:publish|editions)$/;
+/** Offering works to another Publisher, which tells its people each time. */
+const OFFERED = '/studio/transfers';
 
 /** The API's report and the form of the report page. */
 const REPORTED = /^\/(?:v0\/reports|report\/[^/]+)$/;
@@ -31,7 +33,7 @@ export function limitClassOf(method: string, path: string): LimitClass | undefin
     return SEARCHED.test(path) || SEARCHED_PAGES.test(path) ? 'search' : undefined;
   if (method !== 'POST') return undefined;
   if (/^\/v0\/drafts\/[^/]+\/(?:uploads|upload-bundles|upload-claims|upload-removals)$/.test(path)) return 'upload';
-  if (PUBLISHED.test(path)) return 'publish';
+  if (PUBLISHED.test(path) || path === OFFERED) return 'publish';
   if (REPORTED.test(path)) return 'report';
   if (STARTED.test(path)) return 'draft';
   if (/^(?:\/v0)?\/jobs\/[^/]+\/retry$/.test(path)) return 'retry';

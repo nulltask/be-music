@@ -26,6 +26,7 @@ function showSelection(form: HTMLFormElement): void {
   }
   form.querySelector('[data-selected-count]')!.textContent = messages().selectedTracks(selected);
   form.querySelector<HTMLElement>('[data-selection-limit]')!.hidden = !overLimit;
+  form.querySelector<HTMLButtonElement>('[data-transfer-selected]')!.disabled = overLimit;
   form
     .querySelector<HTMLSelectElement>('select[name="visibility"]')!
     .setCustomValidity(overLimit ? form.querySelector('[data-selection-limit]')!.textContent!.trim() : '');

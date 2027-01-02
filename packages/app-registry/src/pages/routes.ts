@@ -64,6 +64,7 @@ import { mountMyTracksPages } from './my-tracks-routes.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
+import { mountTransferPages } from './transfer-routes.ts';
 import {
   EMBED_JS,
   EMBED_JS_HASH,
@@ -227,6 +228,7 @@ const PAGE_GROUPS = [
   mountHomePages,
   mountStudioPages,
   mountMyTracksPages,
+  mountTransferPages,
   mountPackagePages,
   mountCoursePages,
   mountTablePages,

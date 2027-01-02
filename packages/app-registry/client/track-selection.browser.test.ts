@@ -23,6 +23,7 @@ function open() {
     <label data-select-all hidden><input type="checkbox"></label>
     <ol data-compact-list>${row('a')}${row('b')}${row('c', false)}</ol>
     <span data-selected-count></span><select name="visibility"><option value=""></option></select>
+    <button type="submit" formmethod="get" formaction="/studio/transfers/new" data-transfer-selected>Transfer</button>
     <p data-selection-limit hidden>Too many</p>
   </form>`;
   document.addEventListener('click', navigate);

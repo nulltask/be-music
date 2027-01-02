@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 import { html } from '@be-music/service-web-theme/server';
-import { renderPage } from './layout.ts';
+import { authorSectionOf, renderPage } from './layout.ts';
 
 test.each([
   ['/tracks', '/studio/tracks', '/teams/band/tracks/x', '/drafts/x'],
@@ -91,4 +91,8 @@ test.each(['en', 'ja'] as const)('links to the guide and upload terms in the %s 
   expect(footer).toContain(
     `href="/terms">${locale === 'ja' ? 'アップロードの利用規約' : 'Terms of use for uploads'}</a>`,
   );
+});
+
+test('keeps transfers under Studio’s tracks', () => {
+  for (const path of ['/studio/transfers', '/studio/transfers/new']) expect(authorSectionOf(path)).toBe('tracks');
 });

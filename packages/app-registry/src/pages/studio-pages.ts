@@ -15,6 +15,7 @@ import { myPackageRow } from './package-pages.ts';
 import { myTableRow } from './table-pages.ts';
 import { AUTHOR_LINKS, type StudioLinks } from './studio-row.ts';
 import { pageText } from './text.ts';
+import { transfersLink } from './transfer-pages.ts';
 
 type Kind = (typeof CREATE_ITEMS)[number][0];
 
@@ -91,6 +92,8 @@ export interface StudioInput {
   tables: TableView[];
   /** Set where a moderator reads another's Studio: its rows lead to read-only pages, and nothing offers to create. */
   moderated?: StudioLinks;
+  /** How many transfers wait for the Account's answer, whichever of its Publishers they are to. */
+  incomingTransfers?: number;
 }
 
 const itemOf = (kind: Kind) => CREATE_ITEMS.find(([name]) => name === kind)!;
@@ -213,6 +216,7 @@ export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
       ? html`<div class="grid gap-2" data-studio>
           <h1 class="text-2xl font-semibold tracking-tight">${browseText(locale).nav.studio}</h1>
           <p class="text-muted-foreground text-sm">${t.lead}</p>
+          ${input.incomingTransfers ? transfersLink(locale, input.incomingTransfers) : nothing}
         </div>`
       : nothing
   }

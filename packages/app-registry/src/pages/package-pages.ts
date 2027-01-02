@@ -36,6 +36,8 @@ import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 import { visibilityControl } from './visibility-control.ts';
 import { pageText } from './text.ts';
+import { transferLink } from './transfer-pages.ts';
+import { transferText } from './transfer-text.ts';
 
 const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
   html`<section class="card" data-size="sm" aria-labelledby=${`${id}-heading`} id=${id}>
@@ -587,6 +589,11 @@ ${draft.description}</textarea
       </form>`,
     )}
     ${publishSection(t, input)}
+    ${
+      pkg.state !== 'yanked' && input.mayPublish
+        ? card('transfer', transferText(locale).offerHeading, transferLink(locale, { package: pkg.id }))
+        : nothing
+    }
     ${
       pkg.state === 'published' && input.mayPublish
         ? card(

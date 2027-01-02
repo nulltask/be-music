@@ -158,7 +158,7 @@ export const DRAFT_STATES = [
 export type DraftState = (typeof DRAFT_STATES)[number];
 
 /**
- * A registration in progress under one Publisher, fixed when it is created. `generation` advances with every edit, so
+ * A registration in progress under one Publisher, which only a transfer of its Track changes. `generation` advances with every edit, so
  * a stale job or upload never moves a newer draft on. `distribution_id` stays empty for a new registration until it is
  * first published. `package_id` names the Package of the same Publisher that a draft started from it joins
  * once published (section 3.4).
@@ -768,6 +768,46 @@ export const releasePackageGrants = sqliteTable(
 /** What an Account can subscribe to (section 3.5). */
 export const SUBSCRIPTION_KINDS = ['artist', 'team', 'package', 'track', 'chart'] as const;
 export type SubscriptionKind = (typeof SUBSCRIPTION_KINDS)[number];
+
+export const TRANSFER_KINDS = ['track', 'package'] as const;
+export type TransferKind = (typeof TRANSFER_KINDS)[number];
+
+export const TRANSFER_STATUSES = ['pending', 'accepted', 'declined', 'cancelled'] as const;
+
+/**
+ * An offer to hand a Track or a Package over to another Publisher (section 3.9, ADR 0081). It moves when somebody who
+ * may publish for that Publisher accepts; the row stays as the record of it.
+ */
+export const transfers = sqliteTable(
+  'transfers',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind', { enum: TRANSFER_KINDS }).notNull(),
+    /** The Track's or the Package's ID. */
+    targetId: text('target_id').notNull(),
+    fromPublisherId: text('from_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    toPublisherId: text('to_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    status: text('status', { enum: TRANSFER_STATUSES }).notNull().default('pending'),
+    offeredByAccountSub: text('offered_by_account_sub').notNull(),
+    createdAt: integer('created_at').notNull(),
+    decidedByAccountSub: text('decided_by_account_sub'),
+    decidedAt: integer('decided_at'),
+  },
+  (table) => [
+    // One offer of a work at a time.
+    uniqueIndex('transfers_pending_unique')
+      .on(table.kind, table.targetId)
+      .where(sql`status = 'pending'`),
+    index('transfers_to_idx').on(table.toPublisherId, table.status),
+    index('transfers_from_idx').on(table.fromPublisherId, table.status),
+    check('transfers_kind_check', sql`${table.kind} in (${inList(TRANSFER_KINDS)})`),
+    check('transfers_status_check', sql`${table.status} in (${inList(TRANSFER_STATUSES)})`),
+  ],
+);
 
 /** An Account's subscriptions, synced across its devices; subscribing never copies tracks (section 3.5). */
 export const subscriptions = sqliteTable(
