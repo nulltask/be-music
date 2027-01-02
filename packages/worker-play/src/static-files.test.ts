@@ -71,8 +71,9 @@ describe('serveStaticFile', () => {
   });
 
   // With the fallback of Static Assets a missing file is never a 404, and the function has nothing to go by.
+  // Only the web fonts skip the Worker: scripts and pages need its cross-origin isolation headers.
   test.each(['preview', 'production'])('%s leaves a miss to the Worker', (mode) => {
     const { worker } = config({ mode, isPreview: mode === 'preview' });
-    expect(worker).toHaveProperty('assets', { runWorkerFirst: ['/*'] });
+    expect(worker).toHaveProperty('assets', { runWorkerFirst: ['/*', '!/assets/*.woff2'] });
   });
 });
