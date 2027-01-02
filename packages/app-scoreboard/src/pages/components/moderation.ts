@@ -8,7 +8,7 @@ import type { score } from '../../db/schema.ts';
 import { chartTitle } from '../format.ts';
 import type { Messages } from '../i18n/index.ts';
 import type { PageContent } from '../template.ts';
-import { courseRunHref, LINK, LocalTime, playerHref, scoreHref } from './basics.ts';
+import { ADMIN_PATH, courseRunHref, LINK, LocalTime, playerHref, scoreHref } from './basics.ts';
 import { Icon } from './icon.ts';
 
 /** A viewer's report of what the page at `href` shows, or that it was sent. */
@@ -86,7 +86,7 @@ export function ActionForm(props: {
   const { kind, id } = props.subject;
   return html`<form
     method="post"
-    action=${`/moderation/${MODERATION_PATHS[kind]}/${encodeURIComponent(id)}`}
+    action=${`${ADMIN_PATH}/${MODERATION_PATHS[kind]}/${encodeURIComponent(id)}`}
     hx-boost="false"
     class=${props.class ?? 'flex flex-wrap gap-2'}
   >

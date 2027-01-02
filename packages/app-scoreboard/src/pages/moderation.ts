@@ -26,7 +26,7 @@ import {
 } from '../moderation/queue.ts';
 import { dismissReport, fileReport, hasOpenReport } from '../moderation/reports.ts';
 import { liftSuspension, suspendPlayer } from '../moderation/suspension.ts';
-import { courseRunHref, LINK, LocalTime, playerHref, scoreHref, Tag } from './components/basics.ts';
+import { ADMIN_PATH, courseRunHref, LINK, LocalTime, playerHref, scoreHref, Tag } from './components/basics.ts';
 import {
   ActionButton,
   ActionForm,
@@ -38,12 +38,12 @@ import {
 import { formatExScore, RULESET_LABELS } from './format.ts';
 import type { Messages } from './i18n/index.ts';
 import { Layout, PageHeader } from './layout.ts';
-import { accountsUnavailablePage, meta, notFound, pageMessages, withQuery, validOrigin } from './page.ts';
+import { meta, notFound, pageMessages, withQuery, validOrigin } from './page.ts';
 import type { PageContent } from './template.ts';
 
 const VIEWS = ['open', 'held', 'suspended', 'history'] as const;
 type View = (typeof VIEWS)[number];
-const viewHref = (view: View): string => (view === 'open' ? '/moderation' : `/moderation?view=${view}`);
+const viewHref = (view: View): string => (view === 'open' ? ADMIN_PATH : `${ADMIN_PATH}?view=${view}`);
 
 /** Takes a viewer's report of a subject, whose page is `href`. */
 async function takeReport(
@@ -267,10 +267,17 @@ export function mountModeration(app: Hono<AppEnv>) {
     return takeReport(c, db, 'player', player?.userId, playerHref(handle));
   });
 
-  app.get('/moderation', async (c) => {
+  // Anyone but a moderator, signed in or not, gets what a path without a route answers, before anything reads the
+  // request, so nothing here shows that it exists (as the Registry's `/admin`).
+  app.use(`${ADMIN_PATH}/*`, async (c, next) => {
+    if (!c.get('viewer')?.moderator) {
+      return ['GET', 'HEAD'].includes(c.req.method) ? notFound(c, 'page') : c.notFound();
+    }
+    await next();
+  });
+
+  app.get(ADMIN_PATH, async (c) => {
     c.header('cache-control', 'private, no-store');
-    if (c.get('accountsUnavailable')) return accountsUnavailablePage(c);
-    if (!c.get('viewer')?.moderator) return notFound(c, 'page');
     const view = VIEWS.find((value) => value === (c.req.query('view') ?? 'open'));
     const page = Number(c.req.query('page') ?? 1);
     if (view === undefined || !Number.isSafeInteger(page) || page < 1 || page > 100000) return notFound(c, 'page');
@@ -310,10 +317,7 @@ export function mountModeration(app: Hono<AppEnv>) {
   });
 
   for (const kind of Object.keys(MODERATION_PATHS) as ModerationSubject[]) {
-    app.post(`/moderation/${MODERATION_PATHS[kind]}/:id`, limit, async (c) => {
-      const viewer = c.get('viewer');
-      // As for a page that does not exist, like the lists above.
-      if (!viewer?.moderator) return notFound(c, 'page');
+    app.post(`${ADMIN_PATH}/${MODERATION_PATHS[kind]}/:id`, limit, async (c) => {
       if (!validOrigin(c)) return c.body(null, 403);
       const { action, reporter, note: typed, from } = await c.req.parseBody();
       const id = c.req.param('id')!;
@@ -327,7 +331,7 @@ export function mountModeration(app: Hono<AppEnv>) {
       ) {
         return c.text(pageMessages(c).moderation.noteRequired, 400);
       }
-      await act(db, id, { moderatorId: viewer.userId, note, now: Date.now() });
+      await act(db, id, { moderatorId: c.get('viewer')!.userId, note, now: Date.now() });
       if (from === 'page') {
         if (kind !== 'player') return c.redirect(kind === 'score' ? scoreHref(id) : courseRunHref(id), 303);
         const player = await db.query.profile.findFirst({ where: eq(profile.userId, id), columns: { handle: true } });

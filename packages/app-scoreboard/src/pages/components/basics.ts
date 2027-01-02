@@ -8,6 +8,9 @@ import { formatTimestamp, lampStyle } from '../format.ts';
 import { type Messages } from '../i18n/index.ts';
 import { partialLinkAttributes } from '../partial-swap.ts';
 
+/** The moderators' page, and the root of the paths its forms post to. */
+export const ADMIN_PATH = '/admin';
+
 export const scoreHref = (scoreId: string): string => `/scores/${encodeURIComponent(scoreId)}`;
 export const chartHref = (chartFingerprint: string): string => `/charts/${encodeURIComponent(chartFingerprint)}`;
 export const playerHref = (handle: string): string => `/players/${encodeURIComponent(handle)}`;

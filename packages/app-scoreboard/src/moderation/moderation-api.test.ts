@@ -37,7 +37,7 @@ const post = (who: Player, path: string, fields: Record<string, string>) =>
     body: new URLSearchParams(fields),
   });
 const act = async (path: string, fields: Record<string, string>) => {
-  const response = await post(moderator, `/moderation/${path}`, fields);
+  const response = await post(moderator, `/admin/${path}`, fields);
   expect(response.status).toBe(303);
   return response.headers.get('location');
 };
@@ -64,10 +64,10 @@ describe('a play', () => {
     expect(await text(`/scores/${id}`, other)).not.toContain('data-moderator-tools');
     expect(await text(`/scores/${id}`, moderator)).toContain('data-moderator-tools');
 
-    expect((await post(moderator, `/moderation/scores/${id}`, { action: 'hold', note: ' ' })).status).toBe(400);
-    expect((await post(moderator, `/moderation/scores/${id}`, { action: 'suspend', note: 'x' })).status).toBe(400);
-    expect((await post(moderator, `/moderation/scores/${id}`, { action: 'toString', note: 'x' })).status).toBe(400);
-    expect((await post(other, `/moderation/scores/${id}`, { action: 'hold', note: 'x' })).status).toBe(404);
+    expect((await post(moderator, `/admin/scores/${id}`, { action: 'hold', note: ' ' })).status).toBe(400);
+    expect((await post(moderator, `/admin/scores/${id}`, { action: 'suspend', note: 'x' })).status).toBe(400);
+    expect((await post(moderator, `/admin/scores/${id}`, { action: 'toString', note: 'x' })).status).toBe(400);
+    expect((await post(other, `/admin/scores/${id}`, { action: 'hold', note: 'x' })).status).toBe(404);
     expect(await bestOf(player)).toBe(50);
 
     expect(await act(`scores/${id}`, { action: 'hold', note: 'impossible inputs', from: 'page' })).toBe(
@@ -86,11 +86,11 @@ describe('a play', () => {
       { action: 'hold', note: 'impossible inputs', moderator_id: moderator.userId },
     ]);
 
-    const held = await text('/moderation?view=held', moderator);
+    const held = await text('/admin?view=held', moderator);
     expect(held).toContain('direct-hold');
     expect(held).toContain('50');
-    expect(await text('/moderation?view=history', moderator)).toContain('impossible inputs');
-    expect(await act(`scores/${id}`, { action: 'release' })).toBe('/moderation?view=held');
+    expect(await text('/admin?view=history', moderator)).toContain('impossible inputs');
+    expect(await act(`scores/${id}`, { action: 'release' })).toBe('/admin?view=held');
     // Hidden by the player alone now: no longer the moderator's to open, and the player's to show.
     expect((await get(`/scores/${id}`, moderator)).status).toBe(404);
     expect((await show(player, `scores/${id}`)).status).toBe(200);
@@ -125,13 +125,13 @@ test('a course run is reported, hidden and released as a play is', async () => {
   expect((await post(player, `/course-scores/${id}/report`, { reason: 'mine' })).status).toBe(404);
   expect((await post(other, `/course-scores/${id}/report`, { reason: 'odd carry' })).status).toBe(303);
   expect(await text(`/course-scores/${id}`, other)).toContain('Report received.');
-  const queue = await text('/moderation', moderator);
+  const queue = await text('/admin', moderator);
   expect(queue).toContain('odd carry');
   expect(queue).toContain(`@${other.handle}`);
 
   // The report is the reason.
-  expect(await act(`course-scores/${id}`, { action: 'hold' })).toBe('/moderation');
-  expect(await text('/moderation', moderator)).not.toContain('odd carry');
+  expect(await act(`course-scores/${id}`, { action: 'hold' })).toBe('/admin');
+  expect(await text('/admin', moderator)).not.toContain('odd carry');
   expect(await bestOf(player, 'course_best_score')).toBeNull();
   expect((await get(`/course-scores/${id}`, other)).status).toBe(404);
   expect((await get(`/course-scores/${id}`, moderator)).status).toBe(200);
@@ -159,10 +159,10 @@ describe('a player', () => {
     expect((await post(player, `${page}/report`, { reason: 'me' })).status).toBe(404);
     expect((await post(other, '/players/nobody_here/report', { reason: 'x' })).status).toBe(404);
     expect((await post(other, `${page}/report`, { reason: 'insults' })).status).toBe(303);
-    expect(await text('/moderation', moderator)).toContain('insults');
+    expect(await text('/admin', moderator)).toContain('insults');
 
     await act(`players/${player.userId}`, { action: 'hide-profile' });
-    expect(await text('/moderation', moderator)).not.toContain('insults');
+    expect(await text('/admin', moderator)).not.toContain('insults');
     for (const who of [other, undefined]) {
       const shown = await text(page, who);
       expect(shown).not.toContain('Rude name');
@@ -179,7 +179,7 @@ describe('a player', () => {
     await followProfile(db, player.userId, { handle: player.handle, displayName: 'Another name' });
     await act(`players/${player.userId}`, { action: 'hide-profile', note: 'again' });
     expect(await text(page)).not.toContain('Another name');
-    expect(await text('/moderation?view=held', moderator)).toContain(player.handle);
+    expect(await text('/admin?view=held', moderator)).toContain(player.handle);
 
     expect(await act(`players/${player.userId}`, { action: 'show-profile', from: 'page' })).toBe(page);
     const restored = await text(page);
@@ -213,7 +213,7 @@ describe('a player', () => {
         body: submissionBody(makeReplay(chart, { noteCount: 10, hits }), chart.playDocument, chart.chartDocument),
       });
 
-    expect((await post(moderator, `/moderation/players/${player.userId}`, { action: 'suspend' })).status).toBe(400);
+    expect((await post(moderator, `/admin/players/${player.userId}`, { action: 'suspend' })).status).toBe(400);
     expect(await act(`players/${player.userId}`, { action: 'suspend', note: 'cheats', from: 'page' })).toBe(page);
     expect(await bestOf(player)).toBeNull();
     expect((await get(`/scores/${shown}`, other)).status).toBe(404);
@@ -231,9 +231,9 @@ describe('a player', () => {
     const charts = [stageChart('14'), stageChart('15')];
     const run = await submitCourse(fetchApp, player.cookie, courseBody(courseRun(charts, [10, 8]), charts));
     expect(run.status).toBe(403);
-    expect(await text('/moderation?view=suspended', moderator)).toContain(player.handle);
+    expect(await text('/admin?view=suspended', moderator)).toContain(player.handle);
 
-    expect(await act(`players/${player.userId}`, { action: 'lift-suspension' })).toBe('/moderation?view=suspended');
+    expect(await act(`players/${player.userId}`, { action: 'lift-suspension' })).toBe('/admin?view=suspended');
     expect(await bestOf(player)).toBe(50);
     expect((await get(`/scores/${shown}`, other)).status).toBe(200);
     for (const id of [also, held, own]) expect((await get(`/scores/${id}`, other)).status).toBe(404);

@@ -17,20 +17,40 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
       user: { id: string };
     };
     env.MODERATOR_SUBS = session.user.id;
-    const queue = () => request('/moderation', { headers: { cookie: moderator } });
+    const queue = () => request('/admin', { headers: { cookie: moderator } });
     expect((await queue()).status).toBe(404);
     await env.DB.prepare('update user set is_anonymous=0').run();
     delete env.MODERATOR_SUBS;
     expect((await queue()).status).toBe(404);
     env.MODERATOR_SUBS = session.user.id;
-    expect((await request('/moderation', { headers: { cookie: reporter } })).status).toBe(404);
+    expect((await request('/admin', { headers: { cookie: reporter } })).status).toBe(404);
+    // To anyone else, every path under it answers as one without a route does, a form too large to read included.
+    const answer = async (path: string, init: RequestInit) => {
+      const response = await request(path, init);
+      const headers = [...response.headers].filter(([name]) => name !== 'server-timing');
+      return [
+        response.status,
+        headers,
+        (await response.text()).replaceAll(path, '').replaceAll(encodeURIComponent(path), ''),
+      ];
+    };
+    for (const who of ['', reporter])
+      for (const method of ['GET', 'HEAD', 'POST', 'PUT'])
+        for (const path of ['', '/scores/' + scoreId, '/players/unknown', '/unknown']) {
+          const init = {
+            method,
+            headers: { cookie: who, origin: 'https://other.example' },
+            ...(method === 'POST' ? { body: 'a'.repeat(9000) } : {}),
+          };
+          expect(await answer('/admin' + path, init)).toEqual(await answer('/nowhere' + path, init));
+        }
     const post = (who: string, path: string, fields: Record<string, string>, origin = ORIGIN) =>
       request(path, { method: 'POST', headers: { cookie: who, origin }, body: new URLSearchParams(fields) });
     const path = '/scores/' + scoreId;
     expect((await request(path + '/card')).headers.get('cache-control')).toContain('no-cache');
     expect((await request('/api/v0' + path + '/replay')).headers.get('cache-control')).toContain('no-cache');
     const report = path + '/report';
-    const review = '/moderation/scores/' + scoreId;
+    const review = '/admin/scores/' + scoreId;
     const reason = { reason: 'please review <script>' };
     expect((await post(cookie, report, reason)).status).toBe(404);
     expect((await post(reporter, report, { reason: 'a'.repeat(8200) })).status).toBe(413);
