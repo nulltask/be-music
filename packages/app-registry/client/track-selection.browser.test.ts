@@ -19,12 +19,11 @@ const navigate = (event: MouseEvent) => {
 
 function open() {
   opened = [];
-  document.body.innerHTML = `<form data-track-selection="50">
+  document.body.innerHTML = `<form data-track-selection>
     <label data-select-all hidden><input type="checkbox"></label>
     <ol data-compact-list>${row('a')}${row('b')}${row('c', false)}</ol>
     <span data-selected-count></span><select name="visibility"><option value=""></option></select>
-    <button type="submit" formmethod="get" formaction="/studio/transfers/new" data-transfer-selected>Transfer</button>
-    <p data-selection-limit hidden>Too many</p>
+    <button type="submit" formmethod="get" formaction="/studio/transfers/new">Transfer</button>
   </form>`;
   document.addEventListener('click', navigate);
   mountTrackSelection(document);

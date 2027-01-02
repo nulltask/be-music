@@ -3,7 +3,6 @@ import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/
 import { RELEASE_VISIBILITIES, type ReleaseVisibility } from '../db/schema.ts';
 import type { MyTrackPage } from '../drafts/tracks.ts';
 import type { PublisherContext } from '../publishers/context.ts';
-import { MAX_BULK_RELEASES } from '../releases/visibility.ts';
 import { actionIcon } from './action-icon.ts';
 import { ARCHIVED_REGISTRATIONS_PATH, restoreButton } from './archive-controls.ts';
 import { browseText } from './browse-text.ts';
@@ -33,7 +32,6 @@ const TEXT = {
     selectAll: 'Select all on this page',
     visibility: 'Choose visibility',
     change: 'Change visibility',
-    limit: (n: number) => `You can change up to ${n} tracks at a time.`,
     changed: (n: number, visibility: string) => `${n} ${n === 1 ? 'track is' : 'tracks are'} now ${visibility}.`,
     visibilities: { public: 'public', unlisted: 'unlisted', private: 'private' },
     failed: (titles: string) => `Couldn’t change these tracks: ${titles}. Open each track to check its status.`,
@@ -46,7 +44,6 @@ const TEXT = {
     selectAll: 'このページの楽曲をすべて選択',
     visibility: '公開範囲を選択',
     change: '公開範囲を変更',
-    limit: (n: number) => `一度に変更できるのは ${n} 曲までです。`,
     changed: (n: number, visibility: string) => `${n} 曲を「${visibility}」にしました。`,
     visibilities: { public: '公開', unlisted: '限定公開', private: '非公開' },
     failed: (titles: string) => `変更できなかった楽曲：${titles}。各楽曲のページで状態を確認してください。`,
@@ -156,7 +153,7 @@ function selectableList(locale: Locale, input: MyTracksInput, rows: TemplateResu
     hx-target=${IN_PLACE_TARGET}
     hx-select=${IN_PLACE_TARGET}
     hx-swap=${IN_PLACE_SWAP}
-    data-track-selection=${MAX_BULK_RELEASES}
+    data-track-selection
   >
     ${input.q ? html`<input type="hidden" name="q" value=${input.q} />` : nothing}
     ${input.cursor ? html`<input type="hidden" name="cursor" value=${input.cursor} />` : nothing}
@@ -187,11 +184,9 @@ function selectableList(locale: Locale, input: MyTracksInput, rows: TemplateResu
           formmethod="get"
           formaction=${NEW_TRANSFER_PATH}
           formnovalidate
-          data-transfer-selected
         >
           ${actionIcon('Send')} ${transferText(locale).offer}
         </button>
-        <p class="text-destructive w-full text-sm" hidden data-selection-limit>${t.limit(MAX_BULK_RELEASES)}</p>
       </div>
     </div>
   </form>`;

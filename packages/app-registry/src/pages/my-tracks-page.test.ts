@@ -63,6 +63,35 @@ const titles = (html: string) =>
     (match) => match[1],
   );
 
+/** `DB` that counts the requests made to it, as D1 limits them: a batch is one, however many statements it holds. */
+function counting(DB: D1Database): { DB: D1Database; requests: () => number } {
+  let requests = 0;
+  const originals = new WeakMap<object, D1PreparedStatement>();
+  const wrap = (statement: D1PreparedStatement): D1PreparedStatement => {
+    const wrapped = new Proxy(statement, {
+      get(target, key) {
+        const value: unknown = Reflect.get(target, key, target);
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => {
+          if (key === 'bind') return wrap(target.bind(...args));
+          requests += 1;
+          return value.apply(target, args) as unknown;
+        };
+      },
+    });
+    originals.set(wrapped, statement);
+    return wrapped;
+  };
+  const counted = {
+    prepare: (sql: string) => wrap(DB.prepare(sql)),
+    batch: (statements: D1PreparedStatement[]) => {
+      requests += 1;
+      return DB.batch(statements.map((statement) => originals.get(statement) ?? statement));
+    },
+  };
+  return { DB: counted as unknown as D1Database, requests: () => requests };
+}
+
 describe('Manage tracks', () => {
   const as = 'manage-many';
   let moon: string;
@@ -129,6 +158,43 @@ describe('Manage tracks', () => {
     const page = await (await registry.request(`${location}&lang=en`, { as })).text();
     expect(page).toContain('2 tracks are now public.');
     expect(page).toContain('Couldn’t change these tracks: Gone.');
+  });
+
+  test('takes every track of a full page, with few enough queries for one request', async () => {
+    const author = 'manage-full-page';
+    const ids = [await released(author, 'One', 'Ann', 'House')];
+    for (const title of ['Two', 'Three']) ids.push(await released(author, title, 'Ann', 'House'));
+    const requestsFor = async (selected: readonly string[], visibility: string) => {
+      const { DB } = env;
+      const counted = counting(DB);
+      env.DB = counted.DB;
+      try {
+        const response = await change(author, [
+          ...selected.map((id) => ['release', id] as const),
+          ['visibility', visibility],
+        ]);
+        expect(response.status).toBe(303);
+        expect(response.headers.get('location')).toContain(`changed=${selected.length}&`);
+      } finally {
+        env.DB = DB;
+      }
+      return counted.requests();
+    };
+    // Back from private is the costliest change, as it gives the track its names again.
+    await requestsFor(ids, 'private');
+    const one = await requestsFor(ids.slice(0, 1), 'public');
+    const two = await requestsFor(ids.slice(1), 'public');
+    expect(two - one).toBe(2);
+    expect(one + 2 * (MAX_BULK_RELEASES - 1)).toBeLessThan(500);
+
+    const full = Array.from(
+      { length: MAX_BULK_RELEASES - 1 },
+      (_, i) => ['release', `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`] as const,
+    );
+    const response = await change(author, [['release', ids[0]!], ...full, ['visibility', 'unlisted']]);
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toContain('changed=1&');
+    expect(await visibilities(ids.slice(0, 1))).toEqual(['unlisted']);
   });
 
   test('changes nothing of another author, without a selection, or beyond what one request takes', async () => {
