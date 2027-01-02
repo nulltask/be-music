@@ -31,6 +31,16 @@ OPENLR2_SOURCE=path/to/OpenLR2 pnpm run compare:lr2 path/to/charts
 
 OpenLR2 states no license, so keep its code out of the repository. `openlr2.ts` copies the functions of the chart loader into a temporary folder and builds them there with `DumpOpenLR2Charts.cpp`. `openlr2-shim.h` stands in for the Windows and DxLib names they use.
 
+## Edge cases
+
+`edge-cases/` holds small charts that each test one oddity: negative, zero, huge and non-numeric tempos, STOPs and measure lengths, malformed object data, long notes and mines that collide, unusual lanes, control flow and text encodings. The file name says what a chart tests. Charts players collect rarely contain these, so run both comparisons on the folder after changing the parser or the timing:
+
+```bash
+pnpm run compare:lr2 scripts/compatibility/edge-cases
+```
+
+Many of them differ on purpose, as the tables below and the compatibility notes describe. Compare the report with one from before the change.
+
 ## Reading the differences
 
 A difference is not automatically a bug. Look for the behavior in the [compatibility notes](../../docs/format-compat.md) first.
@@ -60,7 +70,10 @@ These are deliberate against LR2:
 | Notes of a line longer than 102,399 bytes         | LR2 reads no more of a line at once                                                                                           |
 | Anything by a command it does not read            | `#STP`, `#LNTYPE 2` and `#EXBPMxx`, for example                                                                               |
 
-One difference is open: in a `.pms` chart that uses `22`–`25`, LR2 plays `16`, `17`, `18` and `19` on keys 8, 9, 6 and 7. Be-Music gives each a lane of its own, and the comparison shows it as lane -1. beatoraja drops such notes.
+Two differences that the charts of `edge-cases/` show are open:
+
+- **A note and an `#LNOBJ` end at one position of a lane.** LR2 and beatoraja both keep a note there and make no long note of the note before, whichever line comes first. Be-Music keeps the object of the later line, so an `#LNOBJ` end there makes a long note.
+- **A `#BPMxx` that is no number.** LR2 reads 0 and beatoraja ignores the definition. Be-Music takes the slot as undefined, which reverses the scroll at 1 BPM.
 
 LR2 keeps the place of an object in its measure in single precision. Times may therefore differ by 100 µs and positions by 0.001 beats.
 

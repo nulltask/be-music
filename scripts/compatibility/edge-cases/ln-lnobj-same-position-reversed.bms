@@ -1,0 +1,12 @@
+#PLAYER 1
+#TITLE An #LNOBJ end and a later note at one position
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#LNOBJ ZZ
+#00111:01
+#00211:ZZ
+#00211:01
+#00718:01
+#00811:01

@@ -1,0 +1,12 @@
+#PLAYER 1
+#TITLE A long note over a negative BPM
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#BPM01 -240
+#00151:01
+#00208:01
+#00351:01
+#00718:01
+#00811:01

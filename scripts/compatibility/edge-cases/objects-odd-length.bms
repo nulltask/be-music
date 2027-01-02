@@ -1,0 +1,11 @@
+#PLAYER 1
+#TITLE Data of odd length
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00111:01
+#00211:01020
+#00312:0
+#00718:01
+#00811:01

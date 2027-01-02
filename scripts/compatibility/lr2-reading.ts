@@ -1,8 +1,11 @@
 import type { ResolvedChart } from '@be-music/chart-model';
 import { readBeMusicChart, type ChartReading, type ChartTolerance, type NoteRow } from './chart-diff.ts';
 
-/** `[lane, position, time, position of the end, time of the end, mine value]` in LR2's numbers, -1 where unset. */
-export type OpenLR2Note = readonly [number, number, number, number, number, number];
+/**
+ * `[lane, position, time, position of the end, time of the end, mine value]` in LR2's numbers, -1 where unset. A time
+ * is `null` where a tempo of 0 makes it infinite.
+ */
+export type OpenLR2Note = readonly [number, number, number | null, number, number | null, number];
 
 /** A line of `DumpOpenLR2Charts.cpp`. */
 export interface OpenLR2Dump {
@@ -33,10 +36,12 @@ export const LR2_TOLERANCE: ChartTolerance = { beat: 1e-3, timeUs: 100 };
 /** LR2's reading in beatoraja's lane numbers, counted from the chart's own first measure. */
 export function readOpenLR2Chart(dump: OpenLR2Dump): ChartReading {
   const keys = dump.keymode === 10 ? 5 : dump.keymode === 14 ? 7 : dump.keymode;
+  const microseconds = (timeMs: number | null): number =>
+    timeMs === null ? Infinity : Math.round((timeMs - dump.start[1]) * 1000);
   const row = ([lane, position, timeMs]: OpenLR2Note): [number, number, number] => [
     laneOf(lane, keys),
     (position - dump.start[0]) / POSITIONS_PER_BEAT,
-    Math.round((timeMs - dump.start[1]) * 1000),
+    microseconds(timeMs),
   ];
   return {
     mode: MODES[dump.keymode] ?? String(dump.keymode),
@@ -45,12 +50,7 @@ export function readOpenLR2Chart(dump: OpenLR2Dump): ChartReading {
     notes: dump.notes.map((note) =>
       note[3] < 0
         ? row(note)
-        : [
-            ...row(note),
-            (note[3] - dump.start[0]) / POSITIONS_PER_BEAT,
-            Math.round((note[4] - dump.start[1]) * 1000),
-            1,
-          ],
+        : [...row(note), (note[3] - dump.start[0]) / POSITIONS_PER_BEAT, microseconds(note[4]), 1],
     ),
     mines: dump.mines.map((note) => [...row(note), note[5]]),
     hidden: [...new Map(dump.hidden.map((note) => [`${note[0]}@${note[1]}`, row(note)])).values()],

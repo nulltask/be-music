@@ -66,9 +66,13 @@ static int dump(int index, const std::string& path) {
 
     line = "{\"index\":" + std::to_string(index) + ",\"keymode\":" + std::to_string(meta->keymode) +
            ",\"totalNotes\":" + std::to_string(play.player[0].totalnotes) + ",\"start\":[";
-    add(play.bmsobj_line.notes[0].bmsTiming);
+    // The lines are in the order of time, which an extreme tempo can turn around.
+    const LaneStruct& lines = play.bmsobj_line;
+    const NoteStruct& first = *std::min_element(lines.notes, lines.notes + lines.count,
+        [](const NoteStruct& a, const NoteStruct& b) { return a.bmsTiming < b.bmsTiming; });
+    add(first.bmsTiming);
     line += ',';
-    add(play.bmsobj_line.notes[0].realTiming);
+    add(first.realTiming);
     for (const char* family : {"notes", "mines"}) {
         line += std::string("],\"") + family + "\":[";
         for (int lane = 0; lane < 20; lane++)

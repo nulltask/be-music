@@ -1,0 +1,13 @@
+#PLAYER 1
+#TITLE A long note over an extreme BPM
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#BPM01 99999999
+#00108:01
+#00151:01000001
+#00208:02
+#BPM02 120
+#00718:01
+#00811:01

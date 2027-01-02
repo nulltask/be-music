@@ -1,0 +1,12 @@
+#PLAYER 1
+#TITLE Spaces within the data
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00111:01
+#00211:01 02 01
+#00312: 0102
+#00413:0102 ; comment
+#00718:01
+#00811:01

@@ -1,0 +1,10 @@
+﻿#PLAYER 1
+#TITLE UTF-8 with a BOM
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00111:01
+
+#00718:01
+#00811:01

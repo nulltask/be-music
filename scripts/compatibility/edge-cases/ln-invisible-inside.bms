@@ -1,0 +1,10 @@
+#PLAYER 1
+#TITLE An invisible object inside a long note
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00151:01000001
+#00131:00010000
+#00718:01
+#00811:01

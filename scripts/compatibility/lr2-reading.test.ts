@@ -37,6 +37,10 @@ describe('readOpenLR2Chart', () => {
     expect(reading.notes).toEqual([[0, 0, 0, 1, 500_000, 1]]);
   });
 
+  test('has no finite time after a tempo of 0', () => {
+    expect(readOpenLR2Chart(dump({ notes: [[1, 1920, null, -1, -1, -1]] })).notes).toEqual([[0, 4, Infinity]]);
+  });
+
   test('keeps the value of a mine, and one invisible object a position', () => {
     const reading = readOpenLR2Chart(dump({ mines: [[2, 1920, 2000, -1, -1, 10]], hidden: [note(3), note(3)] }));
     expect(reading.mines).toEqual([[1, 4, 2_000_000, 10]]);

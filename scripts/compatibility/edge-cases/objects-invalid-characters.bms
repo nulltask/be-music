@@ -1,0 +1,12 @@
+#PLAYER 1
+#TITLE Characters that are no digits
+#BPM 120
+#WAV01 a.wav
+#WAV02 b.wav
+
+#00111:01
+#00211:01--02!!
+#00312:0-
+#00413:-1
+#00718:01
+#00811:01
