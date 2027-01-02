@@ -147,11 +147,12 @@ export async function loadCourseReplayAccess(
   db: Database,
   courseScoreId: string,
   viewerId: string | undefined,
+  moderator = false,
 ): Promise<{ key: string; public: boolean } | undefined> {
   const found = await db.query.courseScore.findFirst({
     where: eq(courseScore.id, courseScoreId),
-    columns: { userId: true, replayKey: true, hidden: true },
+    columns: { userId: true, replayKey: true, hidden: true, moderated: true, withheld: true },
   });
-  if (found === undefined || !canSeeScore(found, viewerId)) return undefined;
+  if (found === undefined || !canSeeScore(found, viewerId, moderator)) return undefined;
   return { key: found.replayKey, public: !found.hidden };
 }

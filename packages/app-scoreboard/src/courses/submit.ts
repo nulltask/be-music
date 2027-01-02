@@ -39,7 +39,8 @@ import {
   type PlayVerification,
 } from '../scores/played-chart.ts';
 import { checkChartPlayOptions } from '../scores/chart-play-options.ts';
-import { identifyPlay, notSimulatedOf, type SubmissionDeps, outcomeOf } from '../scores/submit.ts';
+import { isSuspended, withholdStatements } from '../moderation/suspension.ts';
+import { ACCOUNT_SUSPENDED, identifyPlay, notSimulatedOf, type SubmissionDeps, outcomeOf } from '../scores/submit.ts';
 import type { NotSimulatedOutcome } from '../scores/simulate-play.ts';
 import { storeOnce } from '../scores/store-once.ts';
 import { improvedBests, recomputeBests } from '../scoring/bests.ts';
@@ -96,7 +97,7 @@ export type CourseSubmissionOutcome =
       /** Why the run was stored without ranking it; its results then carry rank and players 0. */
       unranked?: CourseReplayUnrankedReason;
     }
-  | { status: 'rejected'; httpStatus: 400 | 409 | 422; reason: string; stage?: number };
+  | { status: 'rejected'; httpStatus: 400 | 403 | 409 | 422; reason: string; stage?: number };
 
 /**
  * Accepts one course run (docs/scoreboard.md section 6.1). Each played stage passes the checks a single play does
@@ -114,6 +115,7 @@ export async function submitCourseScore(
   input: CourseSubmissionInput,
 ): Promise<CourseSubmissionOutcome> {
   const { db, blobs } = deps;
+  if (await isSuspended(db, input.userId)) return ACCOUNT_SUSPENDED;
   const { courseLog } = input;
   const eligibility = checkCourseReplayEligibility(courseLog);
   if (!eligibility.eligible) {
@@ -217,6 +219,8 @@ export async function submitCourseScore(
     replayKey,
   });
   if ('stored' in batch) return batch.stored;
+  // As `submitScore`: suspended since the first check.
+  if (await isSuspended(db, input.userId)) return ACCOUNT_SUSPENDED;
   const [bestsBefore] = batch.rows;
   const bestsAfter = batch.rows.at(-1) as typeof bestsBefore;
 
@@ -455,6 +459,7 @@ async function courseRunStatements(
         outcome: outcome ?? null,
       }),
     ),
+    ...withholdStatements(db, input.userId),
     ...recomputeBests(db, 'course', { playId: courseScoreId }, now),
   ];
   return statements;

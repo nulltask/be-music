@@ -65,12 +65,13 @@ export async function loadReplayAccess(
   db: Database,
   scoreId: string,
   viewerId: string | undefined,
+  moderator = false,
 ): Promise<{ key: string; public: boolean } | undefined> {
   const found = await db.query.score.findFirst({
     where: eq(score.id, scoreId),
-    columns: { userId: true, replayKey: true, replayVisibility: true, hidden: true },
+    columns: { userId: true, replayKey: true, replayVisibility: true, hidden: true, moderated: true, withheld: true },
   });
-  if (found === undefined || !canSeeScore(found, viewerId)) return undefined;
+  if (found === undefined || !canSeeScore(found, viewerId, moderator)) return undefined;
   const isPublic = found.replayVisibility === 'public';
   if (!isPublic && found.userId !== viewerId) return undefined;
   return { key: found.replayKey, public: isPublic && !found.hidden };

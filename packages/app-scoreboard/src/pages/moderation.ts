@@ -1,182 +1,339 @@
-import { Check } from 'lucide-static';
-import { Icon } from './components/icon.ts';
-import type { Hono } from 'hono';
+import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { html, renderHTML } from '@be-music/service-web-theme/server';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
+import { eq } from 'drizzle-orm';
 import type { AppEnv } from '../app.ts';
 import { openDatabase, type Database } from '../db/client.ts';
-import type { Cell, Row } from '../db/rows.ts';
-import { score, scoreReport } from '../db/schema.ts';
-import { holdReportedScore } from '../scores/hold.ts';
-import { scoreHref } from './components/basics.ts';
+import { profile } from '../db/schema.ts';
+import {
+  MAX_REASON_LENGTH,
+  type ModerationAction,
+  type ModerationSubject,
+  type PlaySubject,
+} from '../moderation/actions.ts';
+import type { Moderation } from '../moderation/history.ts';
+import { holdPlay, releasePlay } from '../moderation/plays.ts';
+import { hideProfile, showProfile } from '../moderation/profiles.ts';
+import {
+  listHeld,
+  listHistory,
+  listOpenReports,
+  listSuspended,
+  type ModeratedSubject,
+  type OpenReport,
+  type QueuePage,
+  type SuspendedPlayer,
+} from '../moderation/queue.ts';
+import { dismissReport, fileReport, hasOpenReport } from '../moderation/reports.ts';
+import { liftSuspension, suspendPlayer } from '../moderation/suspension.ts';
+import { courseRunHref, LINK, LocalTime, playerHref, scoreHref, Tag } from './components/basics.ts';
+import {
+  ActionButton,
+  ActionForm,
+  HistoryList,
+  MODERATION_PATHS,
+  subjectHref,
+  subjectName,
+} from './components/moderation.ts';
+import { formatExScore, RULESET_LABELS } from './format.ts';
 import type { Messages } from './i18n/index.ts';
 import { Layout, PageHeader } from './layout.ts';
 import { accountsUnavailablePage, meta, notFound, pageMessages, withQuery, validOrigin } from './page.ts';
+import type { PageContent } from './template.ts';
 
-/** Whether the viewer has reported the play. A play takes one report from each viewer, so they get no second form. */
-export async function hasReported(db: Database, scoreId: string, reporterId: string): Promise<boolean> {
-  const report = await db.query.scoreReport.findFirst({
-    where: and(eq(scoreReport.scoreId, scoreId), eq(scoreReport.reporterId, reporterId)),
-    columns: { scoreId: true },
-  });
-  return report !== undefined;
+const VIEWS = ['open', 'held', 'suspended', 'history'] as const;
+type View = (typeof VIEWS)[number];
+const viewHref = (view: View): string => (view === 'open' ? '/moderation' : `/moderation?view=${view}`);
+
+/** Takes a viewer's report of a subject, whose page is `href`. */
+async function takeReport(
+  c: Context<AppEnv>,
+  db: Database,
+  kind: ModerationSubject,
+  id: string | undefined,
+  href: string,
+) {
+  const viewer = c.get('viewer');
+  if (!viewer || !validOrigin(c)) return c.body(null, 403);
+  const body = await c.req.parseBody();
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+  if (!reason || reason.length > MAX_REASON_LENGTH) {
+    const t = pageMessages(c).moderation;
+    return c.text(reason ? t.reasonLong : t.reasonRequired, 400);
+  }
+  if (id === undefined || !(await fileReport(db, kind, id, viewer.userId, reason))) {
+    return notFound(c, kind === 'player' ? 'player' : 'score');
+  }
+  if (c.req.header('accept') === 'application/json') return c.body(null, 204);
+  return c.redirect(href, 303);
 }
 
-export function ReportForm(id: string, messages: Messages, sent: boolean) {
-  const t = messages.moderation;
-  const receipt = html`<p role="status" class="flex items-center gap-2 text-sm">${Icon({ svg: Check })}${t.sent}</p>`;
-  if (sent) return receipt;
-  return html`<div data-report>
-    <details class="card p-4">
-      <summary class="cursor-pointer">${t.report}</summary>
-      <form
-        method="post"
-        action=${scoreHref(id) + '/report'}
-        class="space-y-3"
-        data-report-form
-        data-required=${t.reasonRequired}
-        data-long=${t.reasonLong}
-        data-failed=${t.failed}
-        novalidate
-      >
-        <p class="text-muted-foreground text-sm leading-relaxed" id="report-help">${t.reportLead}</p>
-        <div class="space-y-2">
-          <label class="block text-sm font-medium" for="report-reason">${t.reason}</label>
-          <textarea
-            class="textarea w-full"
-            rows="4"
-            id="report-reason"
-            name="reason"
-            placeholder=${t.reasonExample}
-            aria-describedby="report-help report-error report-count"
-            required
-          ></textarea>
-          <div class="flex items-start justify-between gap-3 text-sm">
-            <be-music-status id="report-error" role="alert" hidden></be-music-status>
-            <span class="text-muted-foreground ms-auto shrink-0 tabular-nums" id="report-count"
-              ><span data-report-count></span> / 500</span
-            >
-          </div>
-        </div>
-        <button class="btn" type="submit">${t.send}</button>
-      </form>
-    </details>
-    <div hidden data-report-receipt>${receipt}</div>
+/** What a moderator's forms do about a play or a course run. */
+const PLAY_ACTIONS = {
+  hold: holdPlay,
+  release: releasePlay,
+} satisfies Partial<
+  Record<ModerationAction, (db: Database, kind: PlaySubject, id: string, moderation: Moderation) => Promise<void>>
+>;
+
+/** What they do about a player. */
+const PLAYER_ACTIONS = {
+  'hide-profile': hideProfile,
+  'show-profile': showProfile,
+  suspend: suspendPlayer,
+  'lift-suspension': liftSuspension,
+} satisfies Partial<Record<ModerationAction, (db: Database, userId: string, moderation: Moderation) => Promise<void>>>;
+
+/** The actions that take something away: they need a reason, from an open report or from the moderator. */
+const REASONED: ReadonlySet<string> = new Set<ModerationAction>(['hold', 'hide-profile', 'suspend']);
+
+/** The list an action is taken from, to go back to. */
+const LIST_OF: Partial<Record<string, View>> = {
+  release: 'held',
+  'show-profile': 'held',
+  'lift-suspension': 'suspended',
+};
+
+/** What the named action does to the subject; undefined for one that the subject does not take. */
+function findAction(
+  kind: ModerationSubject,
+  action: unknown,
+  reporter: unknown,
+): ((db: Database, id: string, moderation: Moderation) => Promise<void>) | undefined {
+  if (typeof action !== 'string') return undefined;
+  if (action === 'dismiss') {
+    if (typeof reporter !== 'string' || !reporter) return undefined;
+    return (db, id, moderation) => dismissReport(db, kind, id, reporter, moderation);
+  }
+  if (kind === 'player') {
+    return Object.hasOwn(PLAYER_ACTIONS, action) ? PLAYER_ACTIONS[action as keyof typeof PLAYER_ACTIONS] : undefined;
+  }
+  if (!Object.hasOwn(PLAY_ACTIONS, action)) return undefined;
+  return (db, id, moderation) => PLAY_ACTIONS[action as keyof typeof PLAY_ACTIONS](db, kind, id, moderation);
+}
+
+/** A labelled value of an entry. */
+const Fact = (label: string, value: PageContent) =>
+  html`<div class="flex gap-2">
+    <dt class="text-muted-foreground shrink-0">${label}</dt>
+    <dd class="min-w-0">${value}</dd>
   </div>`;
+
+/** An entry of a list: what it is about, `facts` of it, and what the moderator can do. */
+function Entry(
+  subject: ModeratedSubject,
+  more: { facts?: PageContent; body?: PageContent; actions: PageContent },
+  messages: Messages,
+) {
+  const t = messages.moderation;
+  const name = subjectName(subject);
+  return html`<section class="card gap-3 p-4">
+    <div class="flex flex-wrap items-center gap-2 px-0">
+      ${Tag({ children: t.kinds[subject.kind] })}
+      <h2 class="min-w-0 font-medium [overflow-wrap:anywhere]">
+        ${subject.closed ? name : html`<a class=${LINK} href=${subjectHref(subject)}>${name}</a>`}
+      </h2>
+      <span class="text-muted-foreground text-sm [overflow-wrap:anywhere]"
+        >${subject.display_name}${
+          subject.kind === 'player'
+            ? nothing
+            : html` · <a class=${LINK} href=${playerHref(subject.handle)}>@${subject.handle}</a>`
+        }</span
+      >
+    </div>
+    <dl class="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+      ${subject.played_at === null ? nothing : Fact(t.played, LocalTime({ at: subject.played_at }))}
+      ${
+        subject.ex_score === null || subject.note_count === null
+          ? nothing
+          : Fact(
+              t.score,
+              `${formatExScore(subject.ex_score, subject.note_count)} (${RULESET_LABELS[subject.played_ruleset!] ?? subject.played_ruleset})`,
+            )
+      }${more.facts ?? nothing}
+    </dl>
+    ${more.body ?? nothing}
+    ${subject.closed ? html`<p class="text-muted-foreground text-sm">${t.closed}</p>` : nothing}${more.actions}
+  </section>`;
 }
 
-export function mountModeration(app: Hono<AppEnv>) {
-  app.post('/scores/:id/report', bodyLimit({ maxSize: 8192 }), async (c) => {
-    const viewer = c.get('viewer');
-    if (!viewer || !validOrigin(c)) return c.body(null, 403);
-    const id = c.req.param('id');
-    const body = await c.req.parseBody();
-    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
-    if (!reason || reason.length > 500) {
-      const t = pageMessages(c).moderation;
-      return c.text(reason ? t.reasonLong : t.reasonRequired, 400);
+function OpenReportEntry(report: OpenReport, messages: Messages) {
+  const t = messages.moderation;
+  const actions =
+    report.kind === 'player'
+      ? [ActionButton('hide-profile', t.hideProfile, 'destructive'), ActionButton('suspend', t.suspend, 'destructive')]
+      : [ActionButton('hold', t.hold, 'destructive')];
+  return Entry(
+    report,
+    {
+      facts: html`${Fact(
+        t.reporter,
+        report.reporter_handle === null
+          ? t.unknownReporter
+          : html`<a class=${LINK} href=${playerHref(report.reporter_handle)}>@${report.reporter_handle}</a>`,
+      )}${Fact(t.reported, LocalTime({ at: report.reported_at }))}`,
+      body: html`<p class="bg-muted rounded-md p-3 text-sm break-words whitespace-pre-wrap">${report.reason}</p>`,
+      actions: ActionForm({
+        subject: report,
+        fields: { reporter: report.reporter_id },
+        children: html`${ActionButton('dismiss', t.dismiss)}${actions}`,
+      }),
+    },
+    messages,
+  );
+}
+
+const HeldEntry = (subject: ModeratedSubject, messages: Messages) =>
+  Entry(
+    subject,
+    {
+      actions: ActionForm({
+        subject,
+        children:
+          subject.kind === 'player'
+            ? ActionButton('show-profile', messages.moderation.showProfile)
+            : ActionButton('release', messages.moderation.release),
+      }),
+    },
+    messages,
+  );
+
+const SuspendedEntry = (player: SuspendedPlayer, messages: Messages) =>
+  Entry(
+    {
+      ...player,
+      kind: 'player',
+      title: null,
+      fingerprint: null,
+      closed: 0,
+      played_at: null,
+      played_ruleset: null,
+      ex_score: null,
+      note_count: null,
+    },
+    {
+      facts: Fact(messages.moderation.suspendedAt, LocalTime({ at: player.suspended_at })),
+      actions: ActionForm({
+        subject: { kind: 'player', id: player.id },
+        children: ActionButton('lift-suspension', messages.moderation.liftSuspension),
+      }),
+    },
+    messages,
+  );
+
+/** One page of a view, drawn. */
+async function loadView(
+  db: Database,
+  view: View,
+  page: number,
+  messages: Messages,
+): Promise<{ content: PageContent | undefined; more: boolean }> {
+  const draw = <Item>({ items, more }: QueuePage<Item>, entry: (item: Item, messages: Messages) => PageContent) => ({
+    content: items.length === 0 ? undefined : items.map((item) => entry(item, messages)),
+    more,
+  });
+  switch (view) {
+    case 'open':
+      return draw(await listOpenReports(db, page), OpenReportEntry);
+    case 'held':
+      return draw(await listHeld(db, page), HeldEntry);
+    case 'suspended':
+      return draw(await listSuspended(db, page), SuspendedEntry);
+    case 'history': {
+      const { items, more } = await listHistory(db, page);
+      return { content: items.length === 0 ? undefined : HistoryList(items, messages), more };
     }
+  }
+}
+
+/** The reports players send, and the moderators' lists and actions (docs/scoreboard.md section 12). */
+export function mountModeration(app: Hono<AppEnv>) {
+  const limit = bodyLimit({ maxSize: 8192 });
+  app.post('/scores/:id/report', limit, async (c) => {
+    const id = c.req.param('id');
+    return takeReport(c, openDatabase(c.env.DB), 'score', id, scoreHref(id));
+  });
+  app.post('/course-scores/:id/report', limit, async (c) => {
+    const id = c.req.param('id');
+    return takeReport(c, openDatabase(c.env.DB), 'course-score', id, courseRunHref(id));
+  });
+  app.post('/players/:handle/report', limit, async (c) => {
+    const handle = c.req.param('handle');
     const db = openDatabase(c.env.DB);
-    const found = await db.query.score.findFirst({
-      where: and(eq(score.id, id), eq(score.hidden, false)),
+    const player = await db.query.profile.findFirst({
+      where: eq(profile.handle, handle.toLowerCase()),
       columns: { userId: true },
     });
-    if (!found || found.userId === viewer.userId) return notFound(c, 'score');
-    await db.insert(scoreReport).values({ scoreId: id, reporterId: viewer.userId, reason }).onConflictDoNothing();
-    if (c.req.header('accept') === 'application/json') return c.body(null, 204);
-    return c.redirect(scoreHref(id), 303);
+    return takeReport(c, db, 'player', player?.userId, playerHref(handle));
   });
+
   app.get('/moderation', async (c) => {
     c.header('cache-control', 'private, no-store');
     if (c.get('accountsUnavailable')) return accountsUnavailablePage(c);
     if (!c.get('viewer')?.moderator) return notFound(c, 'page');
-    const held = c.req.query('held') === '1';
+    const view = VIEWS.find((value) => value === (c.req.query('view') ?? 'open'));
     const page = Number(c.req.query('page') ?? 1);
-    if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return notFound(c, 'page');
-    const t = pageMessages(c).moderation;
-    const rows = await openDatabase(c.env.DB).all<
-      Row<'score', 'id' | 'hidden'> &
-        Row<'chart', 'title'> &
-        Row<'profile', 'handle'> & {
-          reason: Cell<'score_report', 'reason'> | null;
-          reporter: Cell<'score_report', 'reporter_id'> | null;
-        }
-    >(sql`
- select s.id,c.title,p.handle,s.hidden,${held ? sql`null` : sql`r.reason`} as reason, ${held ? sql`null` : sql`r.reporter_id`} as reporter from score s
- join chart c on c.chart_fingerprint=s.chart_fingerprint join profile p on p.user_id=s.user_id
- ${held ? sql`where s.moderated=1 order by s.updated_at desc,s.id` : sql`join score_report r on r.score_id=s.id where r.resolved_at is null order by r.created_at,s.id,r.reporter_id`}
- limit 51 offset ${(page - 1) * 50}`);
+    if (view === undefined || !Number.isSafeInteger(page) || page < 1 || page > 100000) return notFound(c, 'page');
+    const messages = pageMessages(c);
+    const t = messages.moderation;
+    const { content, more } = await loadView(openDatabase(c.env.DB), view, page, messages);
     return c.html(
       renderHTML(
         Layout({
           meta: { ...meta(c, t.title, t.title, [{ label: t.title }]), noindex: true },
-          children: html` ${PageHeader({ title: t.title })}
-            <nav class="flex gap-2">
-              <a class="btn" href="/moderation">${t.open}</a><a class="btn" href="/moderation?held=1">${t.heldList}</a>
+          children: html`${PageHeader({ title: t.title })}
+            <nav class="flex flex-wrap gap-2" aria-label=${t.viewsLabel}>
+              ${VIEWS.map(
+                (value) =>
+                  html`<a
+                    class="btn"
+                    data-size="sm"
+                    data-variant=${value === view ? 'primary' : 'outline'}
+                    aria-current=${value === view ? 'page' : nothing}
+                    href=${viewHref(value)}
+                    >${t.views[value]}</a
+                  >`,
+              )}
             </nav>
+            ${content ?? html`<p>${t.empty}</p>`}
             ${
-              rows.length
-                ? rows.slice(0, 50).map(
-                    (row) =>
-                      html`<section class="card space-y-2 p-4">
-                        <h2>${row.title} · @${row.handle}</h2>
-                        <code>${row.id}</code>
-                        ${row.hidden ? null : html`<a class="underline" href=${scoreHref(row.id)}>${t.status}</a>`}
-                        ${row.reason ? html`<p class="break-words whitespace-pre-wrap">${row.reason}</p>` : null}
-                        <form
-                          method="post"
-                          action=${'/moderation/' + encodeURIComponent(row.id)}
-                          class="flex flex-wrap gap-2"
-                        >
-                          ${
-                            held
-                              ? html`<button class="btn" name="action" value="release">${t.release}</button>`
-                              : html` <input type="hidden" name="reporter" value=${row.reporter} /><button
-                                    class="btn"
-                                    name="action"
-                                    value="dismiss"
-                                  >
-                                    ${t.dismiss}
-                                  </button>
-                                  <button class="btn" name="action" value="hold">${t.hold}</button>`
-                          }
-                        </form>
-                      </section>`,
-                  )
-                : html`<p>${t.empty}</p>`
-            }
-            ${rows.length > 50 ? html`<a class="btn" href=${withQuery(c, 'page', String(page + 1))}>${t.next}</a>` : null}`,
+              page > 1 || more
+                ? html`<div class="flex gap-2">
+                    ${page > 1 ? html`<a class="btn" data-variant="outline" href=${withQuery(c, 'page', String(page - 1))}>${t.previous}</a>` : nothing}
+                    ${more ? html`<a class="btn" data-variant="outline" href=${withQuery(c, 'page', String(page + 1))}>${t.next}</a>` : nothing}
+                  </div>`
+                : nothing
+            }`,
         }),
       ),
     );
   });
-  app.post('/moderation/:id', async (c) => {
-    const viewer = c.get('viewer');
-    // As for a page that does not exist, like the queue above.
-    if (!viewer?.moderator) return notFound(c, 'page');
-    if (!validOrigin(c)) return c.body(null, 403);
-    const { action, reporter } = await c.req.parseBody();
-    const id = c.req.param('id');
-    const db = openDatabase(c.env.DB);
-    if (action === 'release') {
-      // Never publish on the player's behalf. The owner can now choose to show the score.
-      await db
-        .update(score)
-        .set({ moderated: false })
-        .where(and(eq(score.id, id), eq(score.moderated, true)));
-      return c.redirect('/moderation?held=1', 303);
-    }
-    if (action !== 'hold' && action !== 'dismiss') return c.body(null, 400);
-    if (action === 'dismiss') {
-      if (typeof reporter !== 'string' || !reporter) return c.body(null, 400);
-      await db
-        .update(scoreReport)
-        .set({ resolvedBy: viewer.userId, resolvedAt: new Date() })
-        .where(and(eq(scoreReport.scoreId, id), eq(scoreReport.reporterId, reporter), isNull(scoreReport.resolvedAt)));
-    } else {
-      await holdReportedScore(db, id, viewer.userId, Date.now());
-    }
-    return c.redirect('/moderation', 303);
-  });
+
+  for (const kind of Object.keys(MODERATION_PATHS) as ModerationSubject[]) {
+    app.post(`/moderation/${MODERATION_PATHS[kind]}/:id`, limit, async (c) => {
+      const viewer = c.get('viewer');
+      // As for a page that does not exist, like the lists above.
+      if (!viewer?.moderator) return notFound(c, 'page');
+      if (!validOrigin(c)) return c.body(null, 403);
+      const { action, reporter, note: typed, from } = await c.req.parseBody();
+      const id = c.req.param('id')!;
+      const note = typeof typed === 'string' ? typed.trim() : '';
+      const act = findAction(kind, action, reporter);
+      if (act === undefined) return c.body(null, 400);
+      const db = openDatabase(c.env.DB);
+      if (
+        note.length > MAX_REASON_LENGTH ||
+        (note === '' && REASONED.has(action as string) && !(await hasOpenReport(db, kind, id)))
+      ) {
+        return c.text(pageMessages(c).moderation.noteRequired, 400);
+      }
+      await act(db, id, { moderatorId: viewer.userId, note, now: Date.now() });
+      if (from === 'page') {
+        if (kind !== 'player') return c.redirect(kind === 'score' ? scoreHref(id) : courseRunHref(id), 303);
+        const player = await db.query.profile.findFirst({ where: eq(profile.userId, id), columns: { handle: true } });
+        if (player !== undefined) return c.redirect(playerHref(player.handle), 303);
+      }
+      return c.redirect(viewHref(LIST_OF[action as string] ?? 'open'), 303);
+    });
+  }
 }

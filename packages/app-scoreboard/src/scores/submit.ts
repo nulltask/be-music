@@ -15,6 +15,7 @@ import { isListableResult } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { bestScore, score, scoreResult } from '../db/schema.ts';
 import { rankOfExScore, countPlayers } from '../ranking.ts';
+import { isSuspended, withholdStatements } from '../moderation/suspension.ts';
 import { improvedBests, recomputeBests } from '../scoring/bests.ts';
 import { applyRecordPolicyLamp, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
@@ -79,7 +80,10 @@ export type SubmissionOutcome =
       /** Why the play was stored without ranking it; its results then carry rank and players 0. */
       unranked?: ReplayUnrankedReason;
     }
-  | { status: 'rejected'; httpStatus: 409 | 422; reason: string; detail?: string };
+  | { status: 'rejected'; httpStatus: 403 | 409 | 422; reason: string; detail?: string };
+
+/** The answer to a player whom a moderator has suspended (docs/scoreboard.md section 12). */
+export const ACCOUNT_SUSPENDED = { status: 'rejected', httpStatus: 403, reason: 'account-suspended' } as const;
 
 /**
  * Accepts one play (docs/scoreboard.md section 5). Rejections never write anything; an accepted play writes its
@@ -89,6 +93,7 @@ export type SubmissionOutcome =
  */
 export async function submitScore(deps: SubmissionDeps, input: SubmissionInput): Promise<SubmissionOutcome> {
   const { db, blobs } = deps;
+  if (await isSuspended(db, input.userId)) return ACCOUNT_SUSPENDED;
   const eligibility = checkReplayEligibility(input.replay);
   if (!eligibility.eligible) {
     return { status: 'rejected', httpStatus: 422, reason: eligibility.reason };
@@ -181,6 +186,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
         failureSegment: failureSegment ?? null,
       }),
     ),
+    ...withholdStatements(db, input.userId),
     ...recomputeBests(db, 'chart', { playId: scoreId }, now),
   ];
   // The batch is one transaction, so the bests it reads before and after the play differ by this play alone, even when
@@ -203,6 +209,8 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     replayKey,
   });
   if ('stored' in batch) return batch.stored;
+  // Suspended since the check above: the batch hid the play, which has no best or rank to answer with.
+  if (await isSuspended(db, input.userId)) return ACCOUNT_SUSPENDED;
   const [bestsBefore] = batch.rows;
   const bestsAfter = batch.rows.at(-1) as typeof bestsBefore;
   // The results that take no place in a ranking: every one of an unranked play, and those with an outcome.

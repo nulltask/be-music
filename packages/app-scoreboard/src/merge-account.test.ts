@@ -104,6 +104,26 @@ describe('mergeAccount', () => {
        values (?, 'bmcourse0:merge', 'lr2', 0, 1, 'run', 1, 1, 'run', 1, 'run', 1, 1)`,
       guest.userId,
     );
+    await run(
+      `insert into course_score_report (course_score_id, reporter_id, reason) values ('run', ?, 'r')`,
+      guest.userId,
+    );
+    await run(
+      `insert into player_report (player_id, reporter_id, reason) values (?, ?, 'r')`,
+      other.userId,
+      guest.userId,
+    );
+    await run(
+      `insert into player_report (player_id, reporter_id, reason) values (?, ?, 'r')`,
+      guest.userId,
+      other.userId,
+    );
+    await run('insert into player_suspension (user_id) values (?)', guest.userId);
+    await run(
+      `insert into moderation_action (action, subject_kind, subject_id, player_id, moderator_id)
+       values ('suspend', 'player', ?1, ?1, 'm')`,
+      guest.userId,
+    );
     await follow(guest, other);
     await follow(other, guest);
     const [blocked, blocker] = [await signIn(), await signIn()];
@@ -153,6 +173,32 @@ describe('mergeAccount', () => {
     // The pages of the guest and of its former handles lead to the account kept.
     expect(await resolveFormerHandle(db, 'guest_before')).toBe(kept.handle);
     expect(await resolveFormerHandle(db, guest.handle)).toBe(kept.handle);
+  });
+
+  test('a suspension follows the guest, whose reports of the account kept are dropped', async () => {
+    const [guest, kept] = [await signIn(), await signIn()];
+    const fingerprint = await addChart('merge-suspended', 100);
+    const own = await addPlay(kept, fingerprint, { ex: 10 });
+    const hidden = await addPlay(kept, fingerprint, { ex: 5, hidden: true });
+    await run('insert into player_suspension (user_id) values (?)', guest.userId);
+    await run(
+      `insert into player_report (player_id, reporter_id, reason) values (?, ?, 'r')`,
+      kept.userId,
+      guest.userId,
+    );
+    await mergeAccount(openDatabase(env.DB), guest.userId, kept.userId);
+    const { results } = await env.DB.prepare('select id, hidden, withheld from score where user_id = ? order by id')
+      .bind(kept.userId)
+      .all();
+    expect(results).toHaveLength(2);
+    expect(results).toContainEqual({ id: own, hidden: 1, withheld: 1 });
+    expect(results).toContainEqual({ id: hidden, hidden: 1, withheld: 0 });
+    const count = (table: string) =>
+      env.DB.prepare(`select count(*) as n from ${table} where user_id = ?`).bind(kept.userId).first('n');
+    expect(await count('best_score')).toBe(0);
+    expect(await count('player_suspension')).toBe(1);
+    const reports = env.DB.prepare('select count(*) as n from player_report where player_id = ?').bind(kept.userId);
+    expect(await reports.first('n')).toBe(0);
   });
 
   test('changes nothing for an account merged into itself', async () => {

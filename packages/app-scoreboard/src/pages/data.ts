@@ -286,6 +286,7 @@ export async function loadPlayer(db: Database, handle: string) {
       avatarKey: profile.avatarKey,
       bio: profile.bio,
       links: profile.links,
+      withheld: profile.withheld,
       joinedAt: profile.createdAt,
     })
     .from(profile)

@@ -1,15 +1,27 @@
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
 import { avatarURL } from '../avatars.ts';
+import { hasReported } from '../moderation/reports.ts';
+import { canSeeScore } from '../scores/visibility.ts';
 import { courseCardURL } from '../cards.ts';
-import { openDatabase } from '../db/client.ts';
+import { openDatabase, type Database } from '../db/client.ts';
+import type { Viewer } from './viewer.ts';
 import { loadCourseDetail } from '../courses/detail.ts';
 import { listUnscoredRulesets } from '../unscored.ts';
 import { toPlayInfo } from '../play-info.ts';
 import { CourseStagesList } from './components/course-lists.ts';
 import { Details } from './components/cards.ts';
 import { EntityIcon } from './components/entity-icon.ts';
-import { CalculatedScoreNote, courseHref, LocalTime, playerHref, SectionHeading, Tag } from './components/basics.ts';
+import {
+  CalculatedScoreNote,
+  courseHref,
+  courseRunHref,
+  LocalTime,
+  playerHref,
+  SectionHeading,
+  Tag,
+} from './components/basics.ts';
 import { HelpTip } from './components/help-tip.ts';
+import { PlayModerationCard, ReportForm, restrictionOf } from './components/moderation.ts';
 import { ResultCards } from './components/lists.ts';
 import { pickPlayInfoRows } from './components/play-info.ts';
 import { ShareCard } from './components/share-card.ts';
@@ -45,29 +57,32 @@ function RunVisibilityCard(props: { courseScoreId: string; hidden: boolean }, me
   </section>`;
 }
 
-/** One course run under every ruleset, broken down by stage under the display ruleset, with how it was played. */
-export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
-  const messages = pageMessages(c);
-  const db = openDatabase(c.env.DB);
-  const found = await loadCourseRun(db, c.req.param('id'));
-  const viewer = c.get('viewer');
-  const isOwner = viewer !== null && viewer.userId === found?.run.userId;
-  // A hidden run is its player's alone: to anyone else it does not exist.
-  if (found === undefined || found.player === null || (found.run.hidden && !isOwner)) return notFound(c, 'score');
-  const course = await loadCourseDetail(db, found.run.courseFingerprint);
-  if (course === undefined) return notFound(c, 'score');
-  const { run, player } = found;
-  const ruleset = displayRuleset(c);
-  const t = pageMessages(c);
-  const rules = t.rules.name(RULESET_LABELS[ruleset] ?? ruleset);
-  const shown = found.results.find((result) => result.ruleset === ruleset);
-  // As on a score page: a run under a ruleset the Scoreboard does not rank goes by its first ranked result.
-  const played = found.results.find((result) => result.ruleset === run.playedRuleset) ?? found.results[0];
-  const description =
-    played !== undefined
-      ? `${player.displayName} · ${course.name} · EX ${played.exScore} (${rulesetName(played.ruleset)})`
-      : `${player.displayName} · ${course.name}`;
-  const info = toPlayInfo({
+/** What the viewer can do about the run: its player shows or hides it, others report it, and moderators hide it. */
+async function RunControls(
+  db: Database,
+  run: { id: string; userId: string; hidden: boolean; moderated: boolean; withheld: boolean },
+  viewer: Viewer | null,
+  messages: Messages,
+) {
+  if (viewer === null) return null;
+  if (viewer.userId === run.userId) {
+    const restricted = run.moderated || run.withheld;
+    return restricted ? null : RunVisibilityCard({ courseScoreId: run.id, hidden: run.hidden }, messages);
+  }
+  const report = run.hidden
+    ? null
+    : ReportForm(
+        'course-score',
+        courseRunHref(run.id),
+        messages,
+        await hasReported(db, 'course-score', run.id, viewer.userId),
+      );
+  return html`${report}${viewer.moderator ? PlayModerationCard('course-score', run, messages) : null}`;
+}
+
+/** How the run was played, for the page's play details. */
+function runPlayInfo(run: NonNullable<Awaited<ReturnType<typeof loadCourseRun>>>['run']) {
+  return toPlayInfo({
     scoreId: run.id,
     createdAt: run.createdAt,
     playedRuleset: run.playedRuleset,
@@ -81,6 +96,38 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
     submittedBy: run.submittedBy,
     serverEngine: run.serverEngine,
   });
+}
+
+/** One course run under every ruleset, broken down by stage under the display ruleset, with how it was played. */
+export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
+  const messages = pageMessages(c);
+  const db = openDatabase(c.env.DB);
+  const found = await loadCourseRun(db, c.req.param('id'));
+  const viewer = c.get('viewer');
+  const isOwner = viewer !== null && viewer.userId === found?.run.userId;
+  // As on a score page: a hidden run is its player's alone, and a moderator's when moderation hid it.
+  if (
+    found === undefined ||
+    found.player === null ||
+    !canSeeScore(found.run, viewer?.userId, viewer?.moderator === true)
+  ) {
+    return notFound(c, 'score');
+  }
+  const course = await loadCourseDetail(db, found.run.courseFingerprint);
+  if (course === undefined) return notFound(c, 'score');
+  const { run, player } = found;
+  const ruleset = displayRuleset(c);
+  const restriction = restrictionOf(run, isOwner, messages);
+  const t = pageMessages(c);
+  const rules = t.rules.name(RULESET_LABELS[ruleset] ?? ruleset);
+  const shown = found.results.find((result) => result.ruleset === ruleset);
+  // As on a score page: a run under a ruleset the Scoreboard does not rank goes by its first ranked result.
+  const played = found.results.find((result) => result.ruleset === run.playedRuleset) ?? found.results[0];
+  const description =
+    played !== undefined
+      ? `${player.displayName} · ${course.name} · EX ${played.exScore} (${rulesetName(played.ruleset)})`
+      : `${player.displayName} · ${course.name}`;
+  const info = runPlayInfo(run);
   const card =
     played === undefined
       ? undefined
@@ -130,8 +177,8 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
           }${
             run.hidden
               ? html`<div class="alert" role="note">
-                  <h2>${t.courseRun.hiddenTitle}</h2>
-                  <section>${t.courseRun.hiddenLead}</section>
+                  <h2>${restriction?.title ?? t.courseRun.hiddenTitle}</h2>
+                  <section>${restriction?.lead ?? t.courseRun.hiddenLead}</section>
                 </div>`
               : player.anonymous
                 ? html`<div class="alert" role="note">
@@ -242,7 +289,7 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
                   messages,
                 )
               : null
-          }${isOwner ? RunVisibilityCard({ courseScoreId: run.id, hidden: run.hidden }, messages) : null}`,
+          }${await RunControls(db, run, viewer, messages)}`,
       }),
     ),
   );
