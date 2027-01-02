@@ -3,6 +3,7 @@ import type { Messages } from './i18n/index.ts';
 import { ExternalLink } from 'lucide-static';
 import { Icon } from './components/icon.ts';
 import { parseProfileLinks } from './profile-links.ts';
+import { socialServiceOf } from './social-links.ts';
 import { eq } from 'drizzle-orm';
 import { profile } from '../db/schema.ts';
 import { HelpTip } from './components/help-tip.ts';
@@ -53,6 +54,53 @@ export async function savePlayerBio(c: PageContext<'/players/:handle/bio'>) {
   return c.redirect(playerHref(viewer.handle), 303);
 }
 
+/** The links to known services as a row of logos, then the others spelled out; each group in the order entered. */
+function profileLinks(links: readonly string[], t: Messages['player']) {
+  const entries = links.map((link) => ({ link, text: link.slice('https://'.length), service: socialServiceOf(link) }));
+  const social = entries.flatMap(({ service, ...entry }) => (service ? [{ ...entry, service }] : []));
+  const others = entries.filter(({ service }) => service === undefined);
+  return html`${
+    social.length
+      ? html`<ul class="-ml-2 flex flex-wrap gap-1" aria-label=${t.socialLinks}>
+          ${social.map(
+            ({ link, text, service }) =>
+              html`<li>
+                <a
+                  class="btn"
+                  data-variant="ghost"
+                  data-size="icon"
+                  href=${link}
+                  target="_blank"
+                  rel="nofollow ugc noopener noreferrer"
+                  title=${`${service.name}: ${text}`}
+                  aria-label=${`${service.name}: ${text}`}
+                  >${Icon({ svg: service.svg, class: '[&>svg]:size-5' })}</a
+                >
+              </li>`,
+          )}
+        </ul>`
+      : null
+  }${
+    others.length
+      ? html`<ul class="grid min-w-0 gap-2 text-sm" aria-label=${t.links}>
+          ${others.map(
+            ({ link, text }) =>
+              html`<li class="min-w-0">
+                <a
+                  class="inline-flex max-w-full items-start gap-2"
+                  href=${link}
+                  target="_blank"
+                  rel="nofollow ugc noopener noreferrer"
+                >
+                  ${Icon({ svg: ExternalLink, class: 'mt-0.5' })}<span dir="ltr" class="break-all">${text}</span>
+                </a>
+              </li>`,
+          )}
+        </ul>`
+      : null
+  }`;
+}
+
 function playerProfile(
   player: { handle: string; bio: string; links: string[] },
   owner: boolean,
@@ -63,27 +111,7 @@ function playerProfile(
     hasContent
       ? html`<div class="grid min-w-0 max-w-prose gap-3 has-[+details[open]]:hidden">
           ${player.bio ? html`<p class="whitespace-pre-wrap [overflow-wrap:anywhere]" dir="auto">${player.bio}</p>` : null}
-          ${
-            player.links.length
-              ? html`<ul class="grid min-w-0 gap-2 text-sm" aria-label=${t.links}>
-                  ${player.links.map(
-                    (link) =>
-                      html`<li class="min-w-0">
-                        <a
-                          class="inline-flex max-w-full items-start gap-2"
-                          href=${link}
-                          target="_blank"
-                          rel="nofollow ugc noopener noreferrer"
-                        >
-                          ${Icon({ svg: ExternalLink, class: 'mt-0.5' })}<span dir="ltr" class="break-all"
-                            >${link.slice('https://'.length)}</span
-                          >
-                        </a>
-                      </li>`,
-                  )}
-                </ul>`
-              : null
-          }
+          ${profileLinks(player.links, t)}
         </div>`
       : null
   }

@@ -398,7 +398,9 @@ export const ja: Messages = {
     addBio: '自己紹介・リンクを追加',
     editBio: '自己紹介・リンクを編集',
     links: '外部リンク',
-    linksHint: '公開する HTTPS の URL を1行に1件、最大8件まで入力してください。削除するには行を消します。',
+    socialLinks: 'SNS のリンク',
+    linksHint:
+      '公開する HTTPS の URL を1行に1件、最大8件まで入力してください。主な SNS のリンクはアイコンで表示します。削除するには行を消します。',
     invalidLink: 'HTTPS の URL を1行に1件、各2,048文字以内で入力してください。認証情報を含む URL は使えません。',
     tooManyLinks: '公開できるリンクは8件までです。',
     saveBio: '保存する',

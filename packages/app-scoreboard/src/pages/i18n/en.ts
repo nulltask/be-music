@@ -408,7 +408,9 @@ export const en = {
     editBio: 'Edit bio and links',
     saveBio: 'Save changes',
     links: 'External links',
-    linksHint: 'Add up to 8 public HTTPS links, one per line. Remove a line to delete a link.',
+    socialLinks: 'Social links',
+    linksHint:
+      'Add up to 8 public HTTPS links, one per line. Links to major social services appear as icons. Remove a line to delete a link.',
     invalidLink: 'Enter one HTTPS URL per line, up to 2,048 characters each. Leave out usernames and passwords.',
     tooManyLinks: 'You can publish up to 8 links.',
     bioHint: 'Your bio is public on Scoreboard. Write up to 2,000 characters or leave it blank to remove it.',
