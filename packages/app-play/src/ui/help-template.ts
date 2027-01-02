@@ -182,8 +182,9 @@ export const PLAYER_HELP_TEMPLATE = html`
               <ul class="help-list">
                 ${HELP_SEARCH_EXAMPLES.slice(4).map((example) => html`<li><code>${example.query}</code> — ${example.en}</li>`)}
                 <li>
-                  Plain text is split at spaces into words, and every word must match. Quotes and OR are ordinary text.
-                  Letter case is ignored. Character width and hiragana versus katakana matter.
+                  Plain text is looked for as typed first. When nothing has all of it in one place, charts that hold
+                  every word are listed. Quotes and OR are ordinary text. Letter case is ignored. Character width and
+                  hiragana versus katakana matter.
                 </li>
                 <li>
                   Text that starts with <code>?</code> is a chart filter, written like an SQL <code>WHERE</code> clause
@@ -535,7 +536,8 @@ export const PLAYER_HELP_TEMPLATE = html`
               <ul class="help-list">
                 ${HELP_SEARCH_EXAMPLES.slice(4).map((example) => html`<li><code>${example.query}</code> — ${example.ja}</li>`)}
                 <li>
-                  通常の検索では、空白で区切ったすべての語を含むものを探します。引用符や OR
+                  通常の検索では、まず入力どおりの文字列を探します。見つからなければ、空白で区切ったすべての語を含むものを並べます。引用符や
+                  OR
                   は通常の文字として扱います。大文字と小文字は区別しませんが、全角と半角、ひらがなとカタカナは区別します。
                 </li>
                 <li>

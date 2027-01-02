@@ -247,6 +247,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.matchesSearchQuery(BENCH_CHART_ENTRY, 'bench');
     },
   });
+  define('player-scene-model.textSearchMatcher', {
+    run: () => {
+      sceneModelAPI.textSearchMatcher('bench chart', [BENCH_CHART_ENTRY])(BENCH_CHART_ENTRY);
+    },
+  });
   define('player-scene-model.parseBrowseSearch', {
     run: () => {
       sceneModelAPI.parseBrowseSearch(`?level >= ${(benchSearchIndex++ % 12) + 1} AND title LIKE '%bench%'`);

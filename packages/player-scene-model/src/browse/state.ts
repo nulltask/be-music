@@ -23,6 +23,7 @@ import {
   filterEntriesByChartQuery,
   libraryChartFilterRecord,
   matchesSearchQuery,
+  textSearchMatcher,
   normalizeSearchQuery,
   parseBrowseSearch,
 } from './search.ts';
@@ -254,7 +255,7 @@ function retainOrder(entries: readonly LibraryEntry[], keys: readonly string[]):
  *   `library.searchWholeLibrary`, a search lists the whole library at every depth too.
  * - Inside a chart folder its charts, inside a course folder its courses, inside a folder of folders its folder bars.
  * - Then the filters ({@link entryMatchesListFilters}), the search at every depth, and the sort
- *   ({@link sortLibraryEntries}). A text search keeps the bars that match it ({@link matchesSearchQuery}); a chart
+ *   ({@link sortLibraryEntries}). A text search keeps the bars that match it ({@link textSearchMatcher}); a chart
  *   filter expression (`?…`, {@link parseBrowseSearch}) the charts it selects, read through
  *   `library.chartFilterRecord`, and with an `ORDER BY` of its own it keeps its order instead of the sort. An invalid
  *   expression filters nothing.
@@ -292,8 +293,14 @@ export function listEntriesAt(
   if (list.keysFilter !== 'ALL' || list.difficultyFilter !== 'ALL') {
     entries = entries.filter((entry) => entryMatchesListFilters(entry, list));
   }
+  let matchesText: ((entry: LibraryEntry) => boolean) | undefined;
   if (search.kind === 'text') {
-    entries = entries.filter((entry) => matchesSearchQuery(entry, search.query));
+    // One way of matching for the library and the sections after it.
+    const outside = [...(sections?.external ?? []), ...(sections?.recent ?? [])]
+      .map((chart): LibraryEntry => ({ kind: 'chart', chart }))
+      .filter((entry) => entryMatchesListFilters(entry, list));
+    matchesText = textSearchMatcher(search.query, entries, outside);
+    entries = entries.filter(matchesText);
   } else if (search.kind === 'filter') {
     entries = filterEntriesByChartQuery(entries, search.query, library.chartFilterRecord ?? libraryChartFilterRecord);
     if (search.query.orderBy.length > 0) return entries;
@@ -312,8 +319,8 @@ export function listEntriesAt(
       : order !== undefined
         ? sortEntriesByKeys(entries, order.keys)
         : sortLibraryEntries(entries, list.sort);
-  if (sections !== undefined && search.kind === 'text') {
-    return [...sorted, ...searchSectionEntries(sections, sorted, query, search.query, list)];
+  if (sections !== undefined && matchesText !== undefined) {
+    return [...sorted, ...searchSectionEntries(sections, sorted, query, matchesText, list)];
   }
   const shown = !query && !fixed && !isScoreboardSort(list.sort) ? prioritizeOfflineCharts(path, sorted) : sorted;
   if (top?.loading !== undefined) return [...shown, loadingEntryOf(top, top.loading.label)];
@@ -376,7 +383,7 @@ function searchSectionEntries(
   sections: LibrarySearchSections,
   library: readonly LibraryEntry[],
   query: string,
-  textQuery: string,
+  matchesText: (entry: LibraryEntry) => boolean,
   list: BrowseListOptions,
 ): LibraryEntry[] {
   const seen = new Set(library.flatMap((entry) => (entry.kind === 'chart' ? [entry.chart.id] : [])));
@@ -384,7 +391,7 @@ function searchSectionEntries(
     charts.flatMap((chart): LibraryEntry[] => {
       if (seen.has(chart.id)) return [];
       const entry: LibraryEntry = { kind: 'chart', chart };
-      if (!entryMatchesListFilters(entry, list) || (match && !matchesSearchQuery(entry, textQuery))) return [];
+      if (!entryMatchesListFilters(entry, list) || (match && !matchesText(entry))) return [];
       seen.add(chart.id);
       return [entry];
     });

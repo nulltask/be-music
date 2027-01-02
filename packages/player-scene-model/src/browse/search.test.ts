@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { LibraryEntry } from '../library/entries.ts';
 import { makeChart, makeChartWith, makeCourse } from '../test-support/library.ts';
-import { browseSearchError, matchesSearchQuery, normalizeSearchQuery, parseBrowseSearch } from './search.ts';
+import {
+  browseSearchError,
+  matchesSearchQuery,
+  normalizeSearchQuery,
+  parseBrowseSearch,
+  textSearchMatcher,
+} from './search.ts';
 
 const chartEntry = (overrides: Parameters<typeof makeChart>[2]): LibraryEntry => ({
   kind: 'chart',
@@ -90,5 +96,25 @@ describe('matchesSearchQuery', () => {
     const course: LibraryEntry = { kind: 'course', course: makeCourse('Satellite 10th Dan') };
     expect(matchesSearchQuery(course, '10th')).toBe(true);
     expect(matchesSearchQuery(course, 'stella')).toBe(false);
+  });
+});
+
+describe('textSearchMatcher', () => {
+  const fixtureA = chartEntry({ title: 'Fixture A', artist: 'Ann' });
+  const fixtureB = chartEntry({ title: 'Fixture B', artist: 'Ann' });
+  const colorbar = chartEntry({ title: 'colorbar', artist: 'roop' });
+  const found = (query: string, ...lists: LibraryEntry[][]) => lists.flat().filter(textSearchMatcher(query, ...lists));
+
+  test('keeps to the bars that hold the whole query in one field when there are any', () => {
+    expect(found('fixture a', [fixtureB, fixtureA, colorbar])).toEqual([fixtureA]);
+  });
+
+  test('looks for the words apart when no bar holds the whole query', () => {
+    expect(found('roop colorbar', [fixtureA, colorbar])).toEqual([colorbar]);
+    expect(found('ann fixture', [fixtureA, fixtureB])).toEqual([fixtureA, fixtureB]);
+  });
+
+  test('matches every list in the same way', () => {
+    expect(found('fixture a', [fixtureB], [fixtureA])).toEqual([fixtureA]);
   });
 });

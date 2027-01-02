@@ -124,15 +124,16 @@ flowchart LR
   once, in the first part that has it (`buildLibrarySearchSections`).
 
 The search reads a chart's title, subtitle, artist, sub-artist (`#SUBARTIST` or `#MAKER`, or bmson's `subartists`),
-genre and file label, a folder's label and a course's name. The search text is trimmed, lower-cased and split at its
-spaces, and a bar matches when it holds every word, in any order. A chart's words may be in different fields, so `roop
-colorbar` finds the title `colorbar` by the artist `roop`. The difficulty filter lists the charts of that difficulty: a
-chart's `#DIFFICULTY`, else the one its names, then its note count, suggest (a chart with none is listed only under
-`ALL`); the key-mode filter lists the charts of that key mode and the courses of that key mode (a course that names
-none, and a NEW COURSE bar, stay listed). Folder bars are never filtered out. The sorts are LR2's (`OFF`, `LEVEL`,
-`TITLE`, `CLEAR`) and beatoraja's (`ARTIST`, `GENRE`, `BPM`, `NOTES`, `LASTPLAY`); folders sort by label, courses keep
-their order, and the sort is stable. `CLEAR` sorts by title and `LASTPLAY` keeps the library's order until records feed
-the sort.
+genre and file label, a folder's label and a course's name. The search text is trimmed and lower-cased. When a bar holds
+the whole text in one field, the search lists the bars that do, so `Fixture A` does not list every `Fixture` with an `a`
+somewhere. Otherwise the text is split at its spaces, and a bar matches when it holds every word, in any order
+(`textSearchMatcher`). A chart's words may be in different fields, so `roop colorbar` finds the title `colorbar` by the
+artist `roop`. The difficulty filter lists the charts of that difficulty: a chart's `#DIFFICULTY`, else the one its
+names, then its note count, suggest (a chart with none is listed only under `ALL`); the key-mode filter lists the charts
+of that key mode and the courses of that key mode (a course that names none, and a NEW COURSE bar, stay listed). Folder
+bars are never filtered out. The sorts are LR2's (`OFF`, `LEVEL`, `TITLE`, `CLEAR`) and beatoraja's (`ARTIST`, `GENRE`,
+`BPM`, `NOTES`, `LASTPLAY`); folders sort by label, courses keep their order, and the sort is stable. `CLEAR` sorts by
+title and `LASTPLAY` keeps the library's order until records feed the sort.
 
 The built-in screen adds three sorts that take the Be-Music Scoreboard's records (`SCOREBOARD_SORTS`): `RIVAL_DIFF`,
 `RANK` and `CLEAR_RATE`. The model does not read them: the host gives one folder's order as a number per chart

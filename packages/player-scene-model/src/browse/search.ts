@@ -76,6 +76,21 @@ export function matchesSearchQuery(entry: LibraryEntry, lowerQuery: string): boo
   return lowerQuery.split(/\s+/u).every((word) => text.includes(word));
 }
 
+/**
+ * How a text search chooses among the bars of `lists`: when one of them holds the whole query in one field, the bars
+ * that do; else those that hold its words ({@link matchesSearchQuery}). So `Fixture A` lists that title alone, not
+ * every `Fixture` with an `a` somewhere, and `roop colorbar` still finds the title by its artist.
+ */
+export function textSearchMatcher(
+  lowerQuery: string,
+  ...lists: readonly (readonly LibraryEntry[])[]
+): (entry: LibraryEntry) => boolean {
+  const byWords = (entry: LibraryEntry) => matchesSearchQuery(entry, lowerQuery);
+  if (!/\s/u.test(lowerQuery)) return byWords;
+  const byPhrase = (entry: LibraryEntry) => searchedText(entry).toLowerCase().includes(lowerQuery);
+  return lists.some((entries) => entries.some(byPhrase)) ? byPhrase : byWords;
+}
+
 /** The text a search reads of a bar. Fields are on lines of their own, so no word matches across two of them. */
 function searchedText(entry: LibraryEntry): string {
   if (entry.kind === 'folder') return entry.folder.label;
