@@ -95,16 +95,16 @@ describe('top page', () => {
     );
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    // The page runs no script and reads no other origin.
+    // The page runs only its own script and reads no other origin.
     expect(response.headers.get('content-security-policy')).toBe(
-      "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
     const html = await response.text();
     expect(html).toContain('<html lang="ja">');
     expect(html).toContain('BMS を、ブラウザで。');
     expect(html).toContain('data-browser-frame="windows"');
     expect(html).toContain('href="https://play.example/"');
-    expect(html).not.toContain('<script');
+    expect(html.match(/<script[^>]*>/g)).toEqual(['<script type="module" src="/assets/introduction.js">']);
   });
 
   test('stays open to a new account, which the Dashboard would welcome first', async () => {
@@ -212,6 +212,14 @@ describe('Dashboard host', () => {
     const response = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/dashboard`, { headers: { cookie } }), env);
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe('/welcome?next=%2Fdashboard');
+  });
+
+  test('serves the script of the top page, which its policy allows', async () => {
+    const response = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/`), env);
+    expect(await response.text()).toContain('<script type="module" src="/assets/introduction.js"></script>');
+    expect(response.headers.get('content-security-policy')).toContain("script-src 'self';");
+    const script = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/assets/introduction.js`), env);
+    expect(script.headers.get('content-type')).toBe('text/javascript');
   });
 
   test('reads the Accounts session directly and shows the profile', async () => {
