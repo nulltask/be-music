@@ -792,7 +792,7 @@ function bulkForm(
 ) {
   return html`<form hidden data-bulk-form data-publishes=${publishes ? '' : nothing} class="min-h-0">
     <div class="flex h-full min-h-0 flex-col gap-2 sm:gap-3">
-      <div class="grid min-h-0 content-start gap-1.5 overflow-y-auto sm:gap-3" data-bulk-content>
+      <div class="scroll-fade grid min-h-0 content-start gap-1.5 overflow-y-auto sm:gap-3" data-bulk-content>
         <div data-bulk-folders></div>
         <input type="hidden" name="termsVersion" value=${termsVersion} />
         <input type="hidden" name="intent" value="process" />

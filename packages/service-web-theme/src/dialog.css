@@ -23,6 +23,54 @@
   }
 }
 
+/* A dialog's scrolling body fades out at the edge that more of it lies beyond, so the reader notices it goes on: the
+   bottom at first, both on the way, neither where it ends or fits. `.scroll-fade` is for a list that scrolls in place of
+   the body. The distance scrolled drives the fade; a browser without scroll-driven animations shows a plain edge. */
+@property --scroll-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-fade-start {
+  to {
+    --scroll-fade-start: 2rem;
+  }
+}
+@keyframes scroll-fade-end {
+  from {
+    --scroll-fade-end: 2rem;
+  }
+}
+@layer components {
+  @supports (animation-timeline: scroll(self)) {
+    .dialog > * > section,
+    .scroll-fade {
+      /* What the keyboard moves the focus to stops clear of the fade. */
+      scroll-padding-block: 2rem;
+      mask-image: linear-gradient(
+        to bottom,
+        transparent,
+        #000 var(--scroll-fade-start),
+        #000 calc(100% - var(--scroll-fade-end)),
+        transparent
+      );
+      /* The scroll distance replaces the duration, but the build writes one left out as 0s, which ends at once. */
+      animation:
+        scroll-fade-start 1s linear both,
+        scroll-fade-end 1s linear both;
+      animation-timeline: scroll(self);
+      animation-range:
+        0 2rem,
+        calc(100% - 2rem) 100%;
+    }
+  }
+}
+
 /* On a phone every Basecoat dialog is a half-height sheet: as wide as the screen, resting on its bottom edge, no taller
    than most of it, and sliding up from there. Wider windows (Tailwind's `sm` and up) keep the centred dialog.
    The size limits are important because panels set their own with utilities (`max-w-md`, `max-h-[…]`), which are meant
