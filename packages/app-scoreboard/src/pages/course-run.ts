@@ -16,9 +16,11 @@ import {
   courseHref,
   courseRunHref,
   LocalTime,
+  playerAppHref,
   playerHref,
   SectionHeading,
   Tag,
+  watchCourseReplayHref,
 } from './components/basics.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { PlayModerationCard, ReportForm, restrictionOf } from './components/moderation.ts';
@@ -33,6 +35,10 @@ import { helpHref } from './help-topics.ts';
 import { type Messages } from './i18n/index.ts';
 import { Layout, PageHeader } from './layout.ts';
 import { displayRuleset, meta, notFound, PAGE_CACHE, pageMessages, type PageContext } from './page.ts';
+
+function WatchReplayButton(href: string, messages: Messages) {
+  return html`<p><a class="btn no-underline" href=${href}>${messages.score.watchReplay}</a></p>`;
+}
 
 /** The run's own player hides it, or shows it again (wired by the client script's `hide-score` / `show-score`). */
 function RunVisibilityCard(props: { courseScoreId: string; hidden: boolean }, messages: Messages) {
@@ -142,19 +148,20 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
           playedAt: run.createdAt.getTime(),
         });
   const image = courseCardURL(run.id, run.cardKey);
+  const pageMeta = {
+    ...meta(c, `${course.name} — ${player.displayName}`, description, [
+      { label: course.name, href: courseHref(course.courseFingerprint), kind: 'course' as const },
+      { label: t.courseRun.crumb(player.displayName), kind: 'score' as const },
+    ]),
+    image: { path: image, alt: card !== undefined ? courseShareText(card) : description },
+    // A hidden run stays out of search engines, and so does an anonymous one.
+    noindex: run.hidden || player.anonymous,
+  };
   c.header('cache-control', PAGE_CACHE);
   return c.html(
     renderHTML(
       Layout({
-        meta: {
-          ...meta(c, `${course.name} — ${player.displayName}`, description, [
-            { label: course.name, href: courseHref(course.courseFingerprint), kind: 'course' },
-            { label: t.courseRun.crumb(player.displayName), kind: 'score' },
-          ]),
-          image: { path: image, alt: card !== undefined ? courseShareText(card) : description },
-          // A hidden run stays out of search engines, and so does an anonymous one.
-          noindex: run.hidden || player.anonymous,
-        },
+        meta: pageMeta,
         children: html`${PageHeader({
             kind: 'score',
             title: html`<a
@@ -168,6 +175,13 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
                 >${player.displayName}</a
               >${player.anonymous ? Tag({ children: html`${t.lists.anonymous}` }) : null}`,
           })}${
+            run.hidden
+              ? null
+              : WatchReplayButton(
+                  watchCourseReplayHref(pageMeta.services?.play ?? playerAppHref(c.req.url), run.id),
+                  messages,
+                )
+          }${
             run.unranked !== null
               ? html`<div class="alert" role="note">
                   <h2>${t.courseRun.unrankedTitle}</h2>

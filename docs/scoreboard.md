@@ -561,7 +561,8 @@ The initial release also hides course runs on the home and player pages. Set `SH
   lamp spread and details (kind, constraints). A course no player with an account has run stays out of search engines.
 - `/course-scores/:id` — a course run under every ruleset (stages reached, trophy), broken down stage by
   stage under the display ruleset (judgments, BP, the gauge each stage handed on, the stages never reached), with its
-  replay and, for its player, the switch that hides it. The top page lists the latest course runs below the plays.
+  replay to download and, for its player, the switch that hides it. A public run also has a **Watch the replay** button
+  that opens it in the web player ([Replay links](./replay-browser.md#replay-links)). The top page lists the latest course runs below the plays.
 
 Every page shows its figures under one **display ruleset** (LR2, beatoraja or DX Mode), chosen in the header and kept in a
 cookie; a play's own ruleset is shown alongside as "played with". The switch is its own URL
