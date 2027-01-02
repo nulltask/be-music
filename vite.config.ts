@@ -434,6 +434,7 @@ export default defineConfig({
           include: [
             'scripts/bench/**/*.test.ts',
             'scripts/cloudflare/**/*.test.ts',
+            'scripts/compatibility/**/*.test.ts',
             'scripts/course-checklist/**/*.test.ts',
             'scripts/css/**/*.test.ts',
             'scripts/database/**/*.test.ts',
