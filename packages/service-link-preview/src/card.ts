@@ -38,7 +38,7 @@ export interface CardArt {
 }
 
 /** Changes with the drawing, so caches drop the pictures of the earlier one. Raise it with every visible change. */
-const LINK_CARD_REVISION = 2;
+const LINK_CARD_REVISION = 3;
 
 /** A short version for a card's URL: link previews fetch the picture again once what it says changes. */
 export const linkCardVersion = (card: LinkCard): string =>
@@ -202,10 +202,10 @@ function factElements(card: LinkCard, fonts: FontPack, right: number, centred = 
     .join('');
 }
 
-/** The title over two lines, or over three smaller ones where it is long and a picture leaves it little width. */
+/** The title on one line where it nearly fits at full size, or else over two lines, or over three smaller ones where it is long and a picture leaves it little width. */
 function titleLines(card: LinkCard, fonts: FontPack, maxWidth: number) {
   const text = fonts.drawable(card.title);
-  const title = fitLines(fonts.measure, text, { maxWidth, maxLines: 2, maxSize: 84, minSize: 52 });
+  const title = fitLines(fonts.measure, text, { maxWidth, maxLines: 2, maxSize: 84, minSize: 52, oneLineSize: 64 });
   if (maxWidth === CONTENT_WIDTH || !title.lines.at(-1)?.endsWith('…')) return title;
   return fitLines(fonts.measure, text, { maxWidth, maxLines: 3, maxSize: 52, minSize: 44 });
 }

@@ -45,15 +45,18 @@ function wrap(measure: Measure, text: string, size: number, maxWidth: number): s
 }
 
 /**
- * The largest size at which `text` takes at most `maxLines` lines. At the smallest size it is cut: text that wraps into
+ * The largest size at which `text` takes at most `maxLines` lines. Text that fits on one line at `oneLineSize` or larger
+ * is made smaller for it instead, so that a last character or two do not stand alone on a second line. At the smallest size it is cut: text that wraps into
  * too many lines after the last of them, text with a word wider than a line on a single line.
  */
 export function fitLines(
   measure: Measure,
   text: string,
-  options: { maxWidth: number; maxLines: number; maxSize: number; minSize: number },
+  options: { maxWidth: number; maxLines: number; maxSize: number; minSize: number; oneLineSize?: number },
 ): { lines: string[]; size: number } {
-  const { maxWidth, maxLines, maxSize, minSize } = options;
+  const { maxWidth, maxLines, maxSize, minSize, oneLineSize = maxSize } = options;
+  for (let size = maxSize; size >= oneLineSize; size -= 2)
+    if (measure(text, size) <= maxWidth) return { lines: [text], size };
   for (let size = maxSize; size >= minSize; size -= 2) {
     const lines = wrap(measure, text, size, maxWidth);
     if (lines !== undefined && lines.length <= maxLines) return { lines, size };
