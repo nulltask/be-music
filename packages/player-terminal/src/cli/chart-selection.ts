@@ -99,7 +99,18 @@ export interface ListChartFilesOptions {
   signal?: AbortSignal;
 }
 
-const SELECTABLE_CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.bmc', '.bmd', '.bmson', '.n2s', '.lrs']);
+const SELECTABLE_CHART_EXTENSIONS = new Set([
+  '.bms',
+  '.bme',
+  '.bml',
+  '.pms',
+  '.mbm',
+  '.bmc',
+  '.bmd',
+  '.bmson',
+  '.n2s',
+  '.lrs',
+]);
 const CHART_SELECTION_CACHE_FORMAT = 'be-music-player-chart-selection-cache/8';
 const CHART_SELECTION_BUILD_CONCURRENCY = Math.max(1, Math.min(8, availableParallelism()));
 

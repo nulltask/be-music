@@ -121,7 +121,7 @@ type DirectorySceneState =
   | { kind: 'exit'; exitCode: number };
 
 type ResultScreenExitAction = Exclude<ResultScreenAction, 'replay'>;
-const DIRECTORY_CHART_EXTENSIONS_LABEL = '.bms, .bme, .bml, .pms, .bmc, .bmd, .bmson, .n2s, .lrs';
+const DIRECTORY_CHART_EXTENSIONS_LABEL = '.bms, .bme, .bml, .pms, .mbm, .bmc, .bmd, .bmson, .n2s, .lrs';
 let activePlayerLogger: Logger = createNoopLogger();
 
 export async function main(): Promise<void> {

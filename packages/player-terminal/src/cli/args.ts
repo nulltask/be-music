@@ -472,7 +472,7 @@ function showHelp(args: CLIArgs): void {
 export function printUsage(): void {
   process.stdout.write(
     [
-      'Usage: bms-player <input.(bms|bme|bml|pms|bmc|bmd|bmson|n2s|lrs|json)|directory> [options]',
+      'Usage: bms-player <input.(bms|bme|bml|pms|mbm|bmc|bmd|bmson|n2s|lrs|json)|directory> [options]',
       ...describeCLIOptions(CLI_OPTIONS),
     ].join('\n') + '\n',
   );
