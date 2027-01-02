@@ -464,6 +464,8 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
   const requestPath = new URL(frame.requestURL).pathname + new URL(frame.requestURL).search;
   const pathname = new URL(frame.requestURL).pathname;
   const authorSection = authorSectionOf(pathname);
+  // The upload terms concern authors, so the header places them in Studio; they only read, so no Publisher is chosen.
+  const navSection = pathname === TERMS_PATH ? 'home' : authorSection;
   const pt = publisherText(frame.locale);
   const myPage = myPagePath(frame);
   const fullTitle = title === t.service ? title : `${title} · ${t.service}`;
@@ -521,7 +523,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
             renderHTML(
               html`<div class="border-t">
                   <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-1 px-4 sm:gap-x-6">
-                    ${registryNavigation(frame, pathname, authorSection)}
+                    ${registryNavigation(frame, pathname, navSection)}
                   </div>
                 </div>
                 ${
