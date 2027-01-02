@@ -1,6 +1,6 @@
 {
   "name": "@be-music/service-notifications",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Stored notifications, their push settings and their Web Push delivery for Be-Music services",
   "type": "module",
