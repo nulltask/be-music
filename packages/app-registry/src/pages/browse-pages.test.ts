@@ -302,6 +302,12 @@ describe('public pages', () => {
       expect(detail).toContain('Lv. 3–12');
       expect(detail).toContain('120–180');
       expect(detail).toContain('14KEY');
+      const identifiers = detail.replaceAll(/<!--.*?-->/gs, '');
+      expect(identifiers).toMatch(
+        new RegExp(
+          `MD5 [0-9a-f]{32}</code></div>\\s*<div><code class="break-all">SHA-256 [0-9a-f]{64}</code></div>\\s*<div><code class="break-all">Fingerprint bmfp0:[^<]+</code>`,
+        ),
+      );
       const result = await text('/tracks?q=leveled%20kappa&lang=' + lang);
       expect(result).toMatch(/>Lv\. 3–12</);
       expect(result).toContain('<time');
@@ -904,6 +910,7 @@ test('a track’s page lists its charts by key mode and level, not by file name'
   ): PublicTrack['releases'][number]['charts'][number] => ({
     chartId: sourcePath,
     md5: '',
+    sha256: '',
     chartFingerprint: '',
     sourcePath,
     title: 'Night Drive',
