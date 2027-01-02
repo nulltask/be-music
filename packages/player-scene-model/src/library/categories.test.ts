@@ -461,6 +461,22 @@ describe('the categories as a library root', () => {
     expect(browseEntries(library, state).map((entry) => (entry.kind === 'chart' ? entry.chart.id : ''))).toEqual(['b']);
   });
 
+  test('finds a chart or folder of the player before the same one offered by the Registry', () => {
+    const offered = makeChart('offered', 'Be-Music Registry/O');
+    const only = makeChart('only', 'Be-Music Registry/P');
+    const own: LibraryFolder = { label: 'Recent', charts: [], folders: [{ label: 'By title', charts: [offered] }] };
+    const explore: LibraryFolder = {
+      label: LABELS.explore,
+      kind: 'explore',
+      charts: [],
+      folders: [{ label: 'By title', charts: [offered, only] }],
+    };
+    const both = { ...library, rootFolders: [explore, own] };
+    expect(locateLibraryEntry(both, 'chart:offered')).toEqual(['Recent', 'By title']);
+    expect(locateLibraryFolder(both, ['By title'])).toEqual(['Recent', 'By title']);
+    expect(locateLibraryEntry(both, 'chart:only')).toEqual([LABELS.explore, 'By title']);
+  });
+
   test('finds a chart from another tree where the library lists it first', () => {
     expect(locateLibraryEntry(library, 'chart:b')).toEqual([LABELS.library, 'All tracks']);
     expect(locateLibraryEntry(library, 'chart:none')).toBeUndefined();
