@@ -139,6 +139,7 @@ flowchart LR
 | 終わっていないアップロード           | 開始から 24 時間で中止                                          | `abortExpiredUploads`（毎時）                                                    |
 | ステージングのファイル               | 公開か取り下げの後か、作者が 7 日放置すると削除（仕様 §9.3）    | `discardStaleStaging`（毎時）                                                    |
 | 冪等キー                             | リクエストから 24 時間で削除                                    | `purgeExpiredIdempotencyKeys`（毎時）                                            |
+| クエリプランナーの統計情報           | 表の行数が約 10 倍に増えたら取り直し                            | `refreshStatistics`（毎時）                                                      |
 | 変換 Container                       | 16 インスタンス。動画、SoundFont、プレビュー用は 2 インスタンス | `src/convert/converter.ts` の `CONVERTER_INSTANCES`、`VIDEO_CONVERTER_INSTANCES` |
 
 Cloudflare はレート制限を拠点ごとに数えるので、制限はおおよその値です。429 は `rate-limited` を、断られた準備や再試行は `too-many-jobs` を、1 日の上限を超えたドラフトは `draft-quota` を返します。上限は、直近 24 時間に Account が始めたドラフトの数で数えます。削除したドラフトも含みます。レート制限や Container 数の変更にはデプロイが必要です。

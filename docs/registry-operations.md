@@ -139,6 +139,7 @@ Production opened with its intake paused. Resume it only once the terms and the 
 | Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly                                                    |
 | Staged files                      | deleted once the draft is published or taken down, or left 7 days idle (spec §9.3) | `discardStaleStaging`, hourly                                                    |
 | Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly                                            |
+| Query planner statistics          | measured again when a table grows about tenfold                                    | `refreshStatistics`, hourly                                                      |
 | Conversion Containers             | 16 instances, and 2 for videos, SoundFonts and previews                            | `CONVERTER_INSTANCES`, `VIDEO_CONVERTER_INSTANCES` in `src/convert/converter.ts` |
 
 Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. The quota counts the drafts an Account started in the last 24 hours, deleted ones included. Changing a rate limit or the Container count takes a deploy.

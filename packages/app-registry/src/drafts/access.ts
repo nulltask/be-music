@@ -74,12 +74,13 @@ export const readerSub = (reader: StudioReader): string | null => (reader === 'm
 
 /**
  * The SQL condition that the reader may see the works of `publisherId`, where `accountSub` is its `readerSub`. Without
- * an Account it holds only for the one Publisher `only` names, so no list ever spans the Publishers of others.
+ * an Account it holds only for the one Publisher `only` names, so no list ever spans the Publishers of others. It names
+ * the few Publishers rather than asking of each row, so a list finds its rows by their Publisher and reads no others.
  */
 export const readsStudioOf = (publisherId: string, accountSub: string, only: string) =>
-  `((${accountSub} is null and ${publisherId} = ${only})
-    or exists (select 1 from artists a where a.publisher_id = ${publisherId} and a.account_sub = ${accountSub})
-    or exists (select 1 from team_members m where m.team_id = ${publisherId} and m.account_sub = ${accountSub}))`;
+  `${publisherId} in (select ${only} where ${accountSub} is null
+    union all select publisher_id from artists where account_sub = ${accountSub}
+    union all select team_id from team_members where account_sub = ${accountSub})`;
 
 /** Like `publisherAllows`, answering 404 for a Publisher that does not exist and 403 for one the actor cannot use. */
 export async function requirePublisher(c: AppContext, actor: Actor, publisherId: string, action: DraftAction) {
