@@ -83,6 +83,17 @@ test.each([
     expect(baselines[index]! - baselines[index - 1]!).toBeGreaterThanOrEqual(sizes[index]!);
 });
 
+test('a title that is a little too wide beside the pictures stays on one line', () => {
+  const picture = { href: 'data:,', width: 640, height: 480 };
+  const art: CardArt = { stageFile: picture, banner: { ...picture, height: 173 } };
+  const [, title, subtitle] = textsOf({ ...CARD, title: '玉響サーチライト' }, art);
+  expect(title!.text).toBe('玉響サーチライト');
+  expect(title!.size).toBeGreaterThanOrEqual(64);
+  expect(subtitle!.text).toBe('Ann');
+  const wrapped = textsOf({ ...CARD, title: 'Coat Check (Warm Up Mix)' }, art).map(({ text }) => text);
+  expect(wrapped.slice(1, 3)).toEqual(['Coat Check', '(Warm Up Mix)']);
+});
+
 test('no note is behind the title', () => {
   const notes = (title: string) =>
     [...linkCardSVG({ ...CARD, title }, fonts).matchAll(/<rect x="(\d+)" y="(\d+)" width="62"/g)].map(([, x, y]) => ({

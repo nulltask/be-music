@@ -22,6 +22,13 @@ test('fitLines takes the largest size that fits', () => {
   expect(fitLines(measure, 'abcdefgh', options)).toEqual({ lines: ['abcdefgh'], size: 12 });
 });
 
+test('fitLines makes text that nearly fits on one line smaller instead of wrapping it', () => {
+  const options = { maxWidth: 100, maxLines: 2, maxSize: 20, minSize: 10, oneLineSize: 16 };
+  expect(fitLines(measure, '響響響響響響', options)).toEqual({ lines: ['響響響響響響'], size: 16 });
+  expect(fitLines(measure, 'abcd f', options)).toEqual({ lines: ['abcd f'], size: 16 });
+  expect(fitLines(measure, '響響響響響響響', options)).toEqual({ lines: ['響響響響響', '響響'], size: 20 });
+});
+
 test('fitLines cuts what does not fit at the smallest size', () => {
   const options = { maxWidth: 50, maxLines: 2, maxSize: 10, minSize: 10 };
   expect(fitLines(measure, 'aaaa bbbb cccc', options)).toEqual({ lines: ['aaaa', 'bbbb…'], size: 10 });
