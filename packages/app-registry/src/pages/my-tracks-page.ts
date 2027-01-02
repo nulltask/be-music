@@ -16,6 +16,7 @@ import { GUIDE_PATH, STUDIO_TRACKS_PATH } from './layout.ts';
 import { listHref, listPagination } from './list-pagination.ts';
 import { draftMoves, myTrackRow, visibilityChanges } from './my-track-rows.ts';
 import { pageText } from './text.ts';
+import type { TransferCounts } from '../transfers/transfers.ts';
 import { NEW_TRANSFER_PATH, transfersLink } from './transfer-pages.ts';
 import { transferText } from './transfer-text.ts';
 
@@ -94,8 +95,7 @@ export interface MyTracksInput {
   /** The registration just archived, whose notice offers to restore it. */
   archivedId?: string;
   showArchive?: boolean;
-  /** How many transfers wait for the Account's answer. */
-  incomingTransfers?: number;
+  transfers: TransferCounts;
 }
 
 /** The search of a Publisher's tracks at `action`, which keeps whether those taken down are shown. */
@@ -238,6 +238,7 @@ export function myTracksBody(locale: Locale, input: MyTracksInput): TemplateResu
         ${list.total === 0 ? nothing : html`<span class="text-muted-foreground text-sm tabular-nums" data-registration-total>${t.trackTotal(list.total)}</span>`}
       </div>
       <p class="text-muted-foreground text-sm">${t.draftsLead}</p>
+      ${context === undefined ? nothing : html`<div class="mt-2">${transfersLink(locale, input.transfers)}</div>`}
       ${
         input.notice === undefined
           ? nothing
@@ -282,7 +283,6 @@ export function myTracksBody(locale: Locale, input: MyTracksInput): TemplateResu
             </p>`
       }
     </div>
-    ${context === undefined ? nothing : transfersLink(locale, input.incomingTransfers ?? 0)}
     ${
       input.showArchive
         ? html`<p class="text-sm">

@@ -1,5 +1,5 @@
 import type { Locale } from '@be-music/service-web-theme';
-import type { TransferBlocker, TransferDecision } from '../transfers/transfers.ts';
+import type { TransferBlocker, TransferCounts, TransferDecision } from '../transfers/transfers.ts';
 
 interface SideText {
   heading: string;
@@ -11,7 +11,8 @@ interface SideText {
 export interface TransferText {
   heading: string;
   lead: string;
-  waiting: (count: number) => string;
+  /** What the link to the offers says while any is open. */
+  waiting: (counts: TransferCounts) => string;
   view: string;
   offer: string;
   offerHeading: string;
@@ -46,7 +47,12 @@ const TEXT: Record<Locale, TransferText> = {
   en: {
     heading: 'Transfers',
     lead: 'Hand tracks and packages over to another creator, or take over what was offered to you.',
-    waiting: (count) => `${count} ${count === 1 ? 'transfer is' : 'transfers are'} waiting for your answer`,
+    waiting: ({ incoming, outgoing }) => {
+      const transfers = (count: number) => `${count} ${count === 1 ? 'transfer' : 'transfers'}`;
+      if (outgoing === 0) return `${transfers(incoming)} waiting for your answer`;
+      if (incoming === 0) return `${transfers(outgoing)} waiting for the recipient`;
+      return `${transfers(incoming)} waiting for your answer, ${outgoing} for the recipient`;
+    },
     view: 'View transfers',
     offer: 'Transfer',
     offerHeading: 'Transfer to another creator',
@@ -104,7 +110,11 @@ const TEXT: Record<Locale, TransferText> = {
   ja: {
     heading: '転送',
     lead: '楽曲やパッケージをほかのクリエイターに引き渡したり、自分宛てに届いたものを受け取ったりできます。',
-    waiting: (count) => `承認待ちの転送が ${count} 件あります`,
+    waiting: ({ incoming, outgoing }) => {
+      if (outgoing === 0) return `承認待ちの転送が ${incoming} 件あります`;
+      if (incoming === 0) return `相手の承認待ちの転送が ${outgoing} 件あります`;
+      return `承認待ちの転送が ${incoming} 件、相手の承認待ちの転送が ${outgoing} 件あります`;
+    },
     view: '転送の一覧を見る',
     offer: '転送',
     offerHeading: 'ほかのクリエイターに転送',

@@ -36,7 +36,8 @@ import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 import { visibilityControl } from './visibility-control.ts';
 import { pageText } from './text.ts';
-import { transferLink } from './transfer-pages.ts';
+import type { TransferCounts } from '../transfers/transfers.ts';
+import { transferLink, transfersLink } from './transfer-pages.ts';
 import { transferText } from './transfer-text.ts';
 
 const card = (id: string, title: string, body: TemplateResult | typeof nothing) =>
@@ -63,7 +64,12 @@ const NEW_PACKAGE_DIALOG = 'new-package-dialog';
 /** The Account's Packages and a form to start one (docs/registry-spec.md section 3.4). */
 export function packagesBody(
   locale: Locale,
-  input: { issuer?: string | undefined; context: PublisherContext | undefined; list: MyPackagePage },
+  input: {
+    issuer?: string | undefined;
+    context: PublisherContext | undefined;
+    list: MyPackagePage;
+    transfers: TransferCounts;
+  },
 ): TemplateResult {
   const t = packageText(locale);
   const { list } = input;
@@ -75,6 +81,7 @@ export function packagesBody(
         ${list.total === 0 ? nothing : html`<span class="text-muted-foreground text-sm tabular-nums" data-package-total>${browseText(locale).packageTotal(list.total, false)}</span>`}
       </div>
       <p class="text-muted-foreground text-sm">${t.packagesLead}</p>
+      ${input.context === undefined ? nothing : transfersLink(locale, input.transfers)}
     </div>
     ${
       input.context === undefined
