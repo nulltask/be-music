@@ -302,6 +302,46 @@ describe('playfield painters', () => {
     expect(halo(paint('done'))).toEqual([]);
   });
 
+  it('draws a divider and aligns the preview line and note by their bottom edges', () => {
+    const ctx = recorder();
+    paintLanes(ctx, {
+      dividers: true,
+      lanes: [
+        { channel: '11', kind: 'white', x: 0, w: 30, top: 0, bottom: 100, beam: 0 },
+        { channel: '12', kind: 'black', x: 30, w: 20, top: 0, bottom: 100, beam: 0 },
+      ],
+    });
+    paintJudgeLine(ctx, { runs: [{ left: 0, right: 50 }], y: 94, previewHeight: 6 });
+    paintNotes(ctx, {
+      previewHeight: 6,
+      notes: [{ kind: 'black', x: 30, w: 20, y: 100 }],
+      measureLines: [],
+      longNotes: [],
+      mines: [],
+      nowMs: 0,
+    });
+    expect(ctx.calls.slice(-3)).toEqual([
+      'fillRect 30,0,1,100 #536177 1',
+      'fillRect 0,94,50,6 #ff0000 1',
+      'fillRect 30,94,20,6 #88b9ff 1',
+    ]);
+  });
+
+  it('anchors 9 KEY preview notes and long note caps at the middle of their stripe', () => {
+    const ctx = recorder();
+    const button = { kind: 'white', button: 'red', x: 0, w: 24 } as const;
+    const data = {
+      notes: [{ ...button, y: 100 }],
+      longNotes: [{ ...button, top: 20, bottom: 80, mode: 'ln' as const }],
+      mines: [],
+      measureLines: [],
+    };
+    paintNotes(ctx, { ...data, previewHeight: 12 });
+    const centered = recorder();
+    paintNotes(centered, data);
+    expect(ctx.calls).toEqual(centered.calls);
+  });
+
   it('lights a pressed lane with its beam and marks a held long note', () => {
     const ctx = recorder();
     paintLanes(ctx, {

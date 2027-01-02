@@ -16,7 +16,8 @@ import type {
 /** Lanes compare by what `paintLanes` draws: each lane's place, kind, key beam and held marker. */
 export function sameLanes(a: BeMusicLanesData | undefined, b: BeMusicLanesData | undefined): boolean {
   if (a === b) return true;
-  if (a === undefined || b === undefined || a.lanes.length !== b.lanes.length) return false;
+  if (a === undefined || b === undefined || a.dividers !== b.dividers || a.lanes.length !== b.lanes.length)
+    return false;
   return a.lanes.every((lane, index) => {
     const other = b.lanes[index]!;
     return (
@@ -33,7 +34,14 @@ export function sameLanes(a: BeMusicLanesData | undefined, b: BeMusicLanesData |
 
 export function sameJudgeLine(a: BeMusicJudgeLineData | undefined, b: BeMusicJudgeLineData | undefined): boolean {
   if (a === b) return true;
-  if (a === undefined || b === undefined || a.y !== b.y || a.runs.length !== b.runs.length) return false;
+  if (
+    a === undefined ||
+    b === undefined ||
+    a.previewHeight !== b.previewHeight ||
+    a.y !== b.y ||
+    a.runs.length !== b.runs.length
+  )
+    return false;
   return a.runs.every((run, index) => {
     const other = b.runs[index]!;
     return run.left === other.left && run.right === other.right && run.y === other.y;
