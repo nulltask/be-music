@@ -538,7 +538,7 @@ interface BMSReleaseManifestV0 {
 - パスはケースセンシティブ。一意であること。NFCまたはcase-foldで衝突する場合は自動上書きせずユーザーに修正を求める。大文字小文字・拡張子の代替解決は既存プレイヤーの規則（§5.2）を共有し、結果を確定記録する。
 - URIはHTTPクライアントのURL resolverに従い、マニフェスト基準の相対URLまたはHTTPSのみ許可。`data:`, `file:`, `javascript:`, credentials入りURLは禁止。パスとURLを混同せずセグメント単位でエンコードする。自サービス発行のmanifestのファイルURLは当該リリース専用のDelivery Workerパスに限定する。
 - chartIds、profileIds、bundleIds、source pathsは該当範囲内で一意。Chart.sha256とSourceFile.sha256が一致。chartFingerprint は原本から再計算した値と一致。profileのchartIdsはchartsの部分集合。assetsはsourceFiles内のパスのみ参照。チャートに必要な全アセットが各profileで解決できること（BGAなしprofileは明示的capability/制約が必要）。bundle sliceの範囲は `0 <= offset`, `0 < length`, `offset+length <= bundle.size`。ハッシュは実バイト列と一致。
-- `resolutionComplete=false` の譜面は公開用profileの対象にしない。任意のRANDOM分岐を無視して公開してはならない。解析できない場合は理由を表示する。
+- いずれかの RANDOM 分岐のオブジェクトが鳴らす音声のファイルが見つからない譜面は、`resolutionComplete=false` とする。どのオブジェクトも使わない定義は数えない。`resolutionComplete=false` の譜面は公開用profileの対象にしない。任意のRANDOM分岐を無視して公開してはならない。解析できない場合は理由を表示する。
 - サイズ、時間、オフセットは非負の安全整数、BPMは有限正数、loudness の値は有限数。NaN/Infinity禁止。JSON重複キー拒否。最大manifest 8 MiB（初期設定）。文字列や配列の個別上限をJSON Schemaへ記述する。
 - `requiredCapabilities` は実装が意味を定義した文字列のみ生成する。v0初期候補: `bms`, `bmson`, `lrx`, `audio-ogg-vorbis`, `audio-opus`, `event-bga`, `video-mp4`, `video-webm`, `dp`, `random`。capability辞書を仕様リポジトリで公開し、未知の必須値を拒否する。プレイヤーは対応profileを選び、非対応理由を表示する。
 - `rights`は配信者申告の公開用要約であり権利保有の証明ではない。権利確認資料・個人情報はmanifestへ出さない。権利はリリース単位で記録し、現在の停止状態とPackage収録許諾（可変）はRegistry APIで解決する。公開後に`originalDownload`か`bemuseDistribution`を変更したリリースは、新しい`rights`を書いたマニフェストのコピーで配信する（§10.1）。収録許諾は不変manifestの権利スナップショットと分離する。
