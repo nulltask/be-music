@@ -296,13 +296,13 @@ describe('buildLibraryCategories', () => {
     });
     const byKind = new Map(root.map((folder) => [folder.kind, folder]));
     const explore = byKind.get('explore');
-    expect(labels(explore?.folders)).toEqual([LABELS.explorePackages, LABELS.exploreNewest]);
+    expect(labels(explore?.folders)).toEqual([LABELS.exploreNewest, LABELS.exploreUnplayed, LABELS.explorePackages]);
     // A folder per Package, one not read yet too: it is read once opened.
-    expect(explore?.folders?.[0]?.folders).toEqual([
+    expect(explore?.folders?.[2]?.folders).toEqual([
       { label: 'Pack', kind: 'package', ordered: true, charts: [starter] },
       { label: 'Unread', kind: 'package', ordered: true, charts: [], moreId: 'package:unread' },
     ]);
-    expect(explore?.folders?.[1]?.charts.map((chart) => chart.id)).toEqual(['new-1', 'new-2']);
+    expect(explore?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['new-1', 'new-2']);
     // The offer is not the library: neither the library nor its levels and records list it.
     expect(byKind.get('library')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['kept']);
     expect(labels(byKind.get('level')?.folders)).toEqual(['1']);
@@ -318,6 +318,30 @@ describe('buildLibraryCategories', () => {
     ]);
   });
 
+  test("lists the offer's charts without a record apart, the host's views before the Packages and the events last", () => {
+    const newest = ['played', 'failed', 'fresh'].map((id) => makeChart(id, 'Be-Music Registry/N'));
+    const view: LibraryFolder = { label: 'By genre', charts: newest };
+    const events: LibraryFolder = { label: 'Events', charts: [], folders: [{ label: 'Pack', charts: newest }] };
+    const offer = (lamps: Record<string, BestRecord['lamp']>) =>
+      buildLibraryCategories({
+        charts: [],
+        favorites: NO_FAVORITES,
+        explore: {
+          newest: { charts: newest, moreId: 'newest' },
+          folders: [view],
+          packages: { packages: [{ label: 'Pack', charts: newest }] },
+          events,
+        },
+        recordOf: ({ id }) => (lamps[id] === undefined ? undefined : { lamp: lamps[id] }),
+      }).find(({ kind }) => kind === 'explore')?.folders;
+    const folders = offer({ played: 'HARD', failed: 'FAILED' });
+    expect(labels(folders)).toEqual(['New', 'Not played yet', 'By genre', 'Packages', 'Events']);
+    expect(folders?.[1]).toMatchObject({ charts: [{ id: 'fresh' }], ordered: true, moreId: 'newest' });
+    // With every chart played the folder stays, and says so.
+    const none = offer({ played: 'HARD', failed: 'FAILED', fresh: 'EASY' })?.[1];
+    expect(none).toMatchObject({ charts: [], emptyLabel: LABELS.nothingListed });
+  });
+
   test("lists the offer's parts while they are read, in their own order, and the part read further", () => {
     const newest = [makeChart('b', 'Be-Music Registry/B'), makeChart('a', 'Be-Music Registry/A')];
     const root = buildLibraryCategories({
@@ -325,7 +349,7 @@ describe('buildLibraryCategories', () => {
       favorites: NO_FAVORITES,
       explore: { packages: { packages: [], loading: true }, newest: { charts: newest, moreId: 'newest' } },
     });
-    const [packages, newer] = root.find((folder) => folder.kind === 'explore')?.folders ?? [];
+    const [newer, packages] = root.find((folder) => folder.kind === 'explore')?.folders ?? [];
     // Read but not arrived yet, the Packages are listed, saying so.
     expect(packages).toMatchObject({ label: LABELS.explorePackages, charts: [], loading: { label: LABELS.loading } });
     expect(newer).toMatchObject({ label: LABELS.exploreNewest, ordered: true, moreId: 'newest' });

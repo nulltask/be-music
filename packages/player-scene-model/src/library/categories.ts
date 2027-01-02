@@ -65,6 +65,8 @@ export interface LibraryCategoryLabels extends NearGoalLabels {
   readonly explore: string;
   readonly explorePackages: string;
   readonly exploreNewest: string;
+  /** Its newest releases' charts the player has no record on. */
+  readonly exploreUnplayed?: string;
   /** The bar a folder lists after its entries while more of them are read. */
   readonly loading: string;
   /** The search results' part of the Registry's charts, and the bar saying its search runs, failed or found nothing. */
@@ -111,6 +113,7 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   explore: 'Be-Music Registry',
   explorePackages: 'Packages',
   exploreNewest: 'New',
+  exploreUnplayed: 'Not played yet',
   loading: 'Loading…',
   searchRegistry: 'Be-Music Registry',
   searchRegistrySearching: 'Searching the Registry…',
@@ -184,7 +187,10 @@ export interface LibraryCategorySources {
   readonly explore?: {
     readonly packages?: LibraryPackagesOffer;
     readonly newest?: LibraryCategoryOffer;
+    /** Views of the newest releases, listed after them as given. */
     readonly folders?: readonly LibraryFolder[];
+    /** The Packages of events, listed last. */
+    readonly events?: LibraryFolder;
   };
   /**
    * The charts tried without being added to the library (a Registry release opened by its own link): listed only where
@@ -273,9 +279,11 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
       ...listed(groupFolder(labels.sources, 'sources', input.sources ?? [])),
     ]),
     explore: groupFolder(labels.explore, 'explore', [
-      packagesOfferFolder(input.explore?.packages, labels),
       offerFolder(labels.exploreNewest, input.explore?.newest, labels),
+      ...listed(unplayedOfferFolder(input, labels)),
       ...(input.explore?.folders ?? []),
+      packagesOfferFolder(input.explore?.packages, labels),
+      ...listed(input.explore?.events),
     ]),
   };
   return LIBRARY_CATEGORIES.flatMap((category) => listed(folders[category]));
@@ -398,6 +406,18 @@ function offerFolder(
     ordered: true,
     ...(offer?.loading === true ? { loading: { label: labels.loading } } : {}),
     ...(offer?.moreId !== undefined ? { moreId: offer.moreId } : {}),
+  };
+}
+
+/** The newest releases' charts never played, newest first, read on as the newest are, once any release is listed. */
+function unplayedOfferFolder(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
+  const { recordOf } = input;
+  const newest = input.explore?.newest;
+  if (recordOf === undefined || newest === undefined || newest.charts.length === 0) return undefined;
+  const charts = newest.charts.filter((chart) => (recordOf(chart)?.lamp ?? 'NO_PLAY') === 'NO_PLAY');
+  return {
+    ...offerFolder(labels.exploreUnplayed ?? 'Not played yet', { ...newest, charts }, labels),
+    emptyLabel: labels.nothingListed,
   };
 }
 
