@@ -238,7 +238,7 @@ flowchart TD
   avatar --> dashboard
 ```
 
-An arrow points from a layer to a layer built on it. The diagram leaves out the Registry (`app-registry`, `registry-schema`), the other service packages (`worker-play`, `service-auth-client`, `service-web-theme`) and `chart-editor`.
+An arrow points from a layer to a layer built on it. The diagram leaves out the Registry (`app-registry`, `registry-schema`), the other service packages (`worker-play`, `service-auth-client`, `service-notifications`, `service-web-theme`) and `chart-editor`.
 
 - **Rules and engine** (`@be-music/player-engine`). One vocabulary for gauges, clear lamps, BP and the score (`./ruleset`); course runs, the NONSTOP pipeline and the course stage rules (`./course`); best-record merging per judge ruleset (`./records`); the replay format and its simulator (`./replay`) ([ADR 0004](./adr/0004-domain-rules-in-player.md)). The package root is the engine: one play loop with manual, auto and replay judge strategies ([ADR 0003](./adr/0003-one-play-loop.md)). What a host's runtimes exchange with a play, the lanes and what a host shows are the `./signals`, `./lanes` and `./display` entries ([Player spec — Entry points](./player-spec.md#entry-points)).
 - **Scene models** (`@be-music/player-scene-model`). What every screen shows and how it behaves, independent of the skin family: the library entries (`LibraryChart`, `LibraryFolder`, `LibraryCourse`), the browse state and its snapshot (`BrowseState`, `BrowseSnapshot`), the play options, the play state (`PlayState`), the play result (`PlayResult`), the course view (`CourseView`) and the system sound sets ([ADR 0002](./adr/0002-scene-model-package.md), [Scene models](./scene-model.md)).

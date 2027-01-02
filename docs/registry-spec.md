@@ -344,6 +344,22 @@ Besides delivering charts, the Registry registers and publishes lists that refer
 - **Delivery:** a table is served anonymously with CORS as `registry.be-music.app/tables/{slug}/` (the HTML, `header.json`, `data.json`). Courses are served through the API and exports (`.lr2crs`, beatoraja JSON).
 - **Player:** a table URL is added the same way as the existing difficulty table list in Options (the settings document). A Course is kept on the device by its ID and revision, apart from the player's own courses, in the Be-Music Registry folder by its kind (§3.5, [ADR 0062](./adr/0062-registry-course-storage.md)). The player offers a newer revision and takes it only when the player chooses. The built-in select screen also lists a table's charts by level from `data_url` ([Be-Music Play](./player-browser.md)); that is a player change and not part of the Registry's acceptance criteria.
 
+### 3.8 Notifications
+
+The Registry tells Accounts of four kinds of events, under the bell and, if they turned it on, by push ([Services §8](./services.md#8-notifications)):
+
+| Kind         | Event                                                                                                     | Who is told                             |
+| ------------ | --------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Registration | It was published, is ready to publish, needs fixes, failed, or could not be published by itself           | The Account that sent the registration  |
+| Invitation   | An invitation to a Team                                                                                   | The invitee                             |
+| Moderation   | A moderator held a release over a report, it came back after the review, or was taken down by a moderator | The Artist, or every member of the Team |
+| Report       | A new report                                                                                              | The moderators                          |
+
+- A notification is stored in the batch of the change it tells of, so none tells of a change that was not made.
+- The Publisher never learns from a notification who reported a release or what the report says.
+- A notification of an invitation links to its page without the token. The page opens for the signed-in invitee alone; the API still takes the token.
+- Registrations that end within two minutes share one push.
+
 ## 4. BMS Release Manifest Specification v0.0.0
 
 ### 4.1 Principles
