@@ -26,6 +26,12 @@ export class BeMusicPlayfieldElement extends FrameElement<BeMusicGameplayFrame> 
       height: min(100cqh, calc(100cqw / var(--stage-ratio, 1)));
       background: var(--background, #09090b);
     }
+    :host([preview]) be-music-notes,
+    :host([preview]) be-music-lane-covers,
+    :host([preview]) be-music-bombs,
+    :host([preview]) be-music-judgment-display {
+      z-index: 1;
+    }
     .stage > * {
       position: absolute;
     }
@@ -34,7 +40,7 @@ export class BeMusicPlayfieldElement extends FrameElement<BeMusicGameplayFrame> 
   protected override render(): TemplateResult | typeof nothing {
     const frame = this.frame;
     if (!frame) return nothing;
-    const parts = resolvePlayfieldParts(frame);
+    const parts = resolvePlayfieldParts(frame, this.hasAttribute('preview'));
     const { width, height } = parts.stage;
     const place = (rect: BeMusicRect): string =>
       `left:${(rect.x / width) * 100}%;top:${(rect.y / height) * 100}%;width:${(rect.w / width) * 100}%;height:${(rect.h / height) * 100}%`;

@@ -1,5 +1,7 @@
 import {
   findWhiteLaneWidth,
+  resolveNoteHeight,
+  resolveButtonNoteHeight,
   flashingGreatColor,
   isFlashingGreat,
   judgeDisplayWord,
@@ -52,9 +54,18 @@ export function resolvePlayfieldParts(
     | 'runtime'
     | 'nowMs'
   >,
+  preview = false,
 ): BeMusicPlayfieldParts {
   const { layout, lanes } = frame;
   const { playfield, stage } = layout;
+  const whiteLaneWidth = findWhiteLaneWidth(lanes);
+  const first = lanes[0];
+  const lineHeight = preview
+    ? (first?.button ? resolveButtonNoteHeight : resolveNoteHeight)(first?.w ?? 0, whiteLaneWidth)
+    : JUDGE_LINE_HEIGHT;
+  // The 9 KEY stripe crosses the middle of the line. Flat notes meet its bottom edge.
+  const lineOffset = preview ? (first?.button ? lineHeight / 2 : lineHeight) : 0;
+  const previewStyle = preview ? { previewHeight: lineHeight } : {};
   const runs = resolveLaneRuns(lanes);
   const left = runs.length > 0 ? runs[0]!.left : playfield.left;
   const right = runs.length > 0 ? runs[runs.length - 1]!.right : playfield.right;
@@ -74,7 +85,7 @@ export function resolvePlayfieldParts(
       (side) => side && run.left >= side.left && run.right <= side.right,
     );
     const y = side?.judgementY ?? playfield.judgementY;
-    return y === playfield.judgementY ? run : { ...run, y };
+    return y === playfield.judgementY ? run : { ...run, y: y - lineOffset };
   });
   // The word's baseline under a judge line at `lineY`, moved by the player's judgment position and kept in the lanes.
   const wordY = (lineY: number): number =>
@@ -126,7 +137,7 @@ export function resolvePlayfieldParts(
       rect: layout.bga ? rect(layout.bga.x, layout.bga.y, layout.bga.w, layout.bga.h) : rect(0, 0, 0, 0),
       data: { frame: frame.bga, shown: frame.runtime.hasBGA === true },
     },
-    lanes: { rect: laneRect, data: { lanes } },
+    lanes: { rect: laneRect, data: preview ? { lanes, dividers: true } : { lanes } },
     // Notes may scroll below the judge line under a negative `#SCROLL`, down to the stage's bottom edge.
     notes: {
       rect: rect(left, playfield.top, width, stage.height - playfield.top),
@@ -138,7 +149,8 @@ export function resolvePlayfieldParts(
         ...(frame.invisibleNotes !== undefined ? { invisibleNotes: frame.invisibleNotes } : {}),
         measureLines: frame.measureLines,
         nowMs: frame.nowMs,
-        whiteLaneWidth: findWhiteLaneWidth(frame.lanes),
+        whiteLaneWidth,
+        ...previewStyle,
       },
     },
     laneCovers: {
@@ -146,8 +158,8 @@ export function resolvePlayfieldParts(
       data: { areas: resolveLaneCoverAreas(frame) },
     },
     judgeLine: {
-      rect: rect(left, minLineY, width, maxLineY - minLineY + JUDGE_LINE_HEIGHT),
-      data: { runs: lineRuns, y: playfield.judgementY },
+      rect: rect(left, minLineY - lineOffset, width, maxLineY - minLineY + lineHeight),
+      data: { runs: lineRuns, y: playfield.judgementY - lineOffset, ...previewStyle },
     },
     bombs: {
       rect: rect(left, minLineY - BOMB_REACH, width, maxLineY - minLineY + BOMB_REACH * 2),
