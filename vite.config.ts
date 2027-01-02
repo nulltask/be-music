@@ -303,7 +303,7 @@ const webPlayerServiceImports = {
 
 const browserTests = [
   'packages/*/src/**/*.browser.test.ts',
-  'packages/{app-registry,app-scoreboard}/client/**/*.browser.test.ts',
+  'packages/{app-registry,app-scoreboard,service-notifications}/client/**/*.browser.test.ts',
 ];
 const nodeTestExcludes = [...configDefaults.exclude, ...browserTests];
 

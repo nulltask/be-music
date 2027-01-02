@@ -130,15 +130,19 @@ test('a new rival is told of once in a while, however often they are added again
   expect(await told(me)).toEqual([]);
 });
 
-describe('the notifications page', () => {
-  test('lists what the bell counts, for the signed-in player only', async () => {
+describe('the bell and the push settings', () => {
+  test('the bell lists what it counts and the page holds the settings, for the signed-in player only', async () => {
     const [me, rival] = [await signIn(), await signIn()];
     await follow(rival, me);
     const headers = { cookie: me.cookie };
     expect(await (await fetchApp('/', { headers })).text()).toContain('aria-label="Notifications (1 unread)"');
     const page = await (await fetchApp('/notifications', { headers })).text();
-    expect(page).toContain('added you as a rival');
-    expect(page).toContain(`href="/players/${rival.handle}"`);
+    expect(page).toContain('Push notifications</h1>');
+    expect(page).not.toContain('added you as a rival');
+    // Opening the settings reads nothing.
+    expect(page).toContain('aria-label="Notifications (1 unread)"');
+    const recent = await (await fetchApp('/notifications/recent', { headers })).json();
+    expect(recent).toMatchObject({ notifications: [{ href: `/players/${rival.handle}`, read: false }] });
     const signedOut = await (await fetchApp('/notifications')).text();
     expect(signedOut).not.toContain('notifications-menu');
     expect(signedOut).toContain('data-account-action="open-sign-in"');

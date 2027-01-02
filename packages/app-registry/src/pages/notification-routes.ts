@@ -5,7 +5,7 @@ import {
   SERVICE_WORKER_JS,
   SERVICE_WORKER_PATH,
 } from '@be-music/service-notifications';
-import { notificationsPage, notificationsTitle } from '@be-music/service-notifications/page';
+import { pushSettingsPage, pushSettingsTitle } from '@be-music/service-notifications/page';
 import type { Hono } from 'hono';
 import { requireAccount, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
@@ -35,24 +35,21 @@ export function mountNotificationAssets(app: Hono<AppEnv>): void {
   );
 }
 
-/** The signed-in Account's notifications (docs/registry-spec.md section 3.8), in full and under the header's bell. */
+/** The signed-in Account's push settings, and its notifications under the header's bell (docs/registry-spec.md section 3.8). */
 export function mountNotificationPages(pages: Hono<AppEnv>): void {
   pages.get(NOTIFICATIONS_PATH, async (c) => {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const { actor } = author;
     const frame = await frameFor(c, actor);
-    const title = notificationsTitle(frame.locale);
-    const body = await notificationsPage({
+    const body = await pushSettingsPage({
       DB: c.env.DB,
       accountId: actor.sub,
       locale: frame.locale,
       kinds: kindLabels(frame.locale, isModerator(c.env, actor)),
-      describe: describeNotification,
       vapidKey: c.env.VAPID_KEY,
-      cursor: c.req.query('cursor'),
     });
-    return page(c, { ...frame, notifications: { href: NOTIFICATIONS_PATH, unread: 0, current: true } }, title, body);
+    return page(c, frame, pushSettingsTitle(frame.locale), body);
   });
 
   pages.on(['GET', 'POST', 'PUT', 'DELETE'], `${NOTIFICATIONS_PATH}/*`, async (c) => {

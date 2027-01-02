@@ -188,15 +188,21 @@ test('an invitation tells the invitee, whose link works for them alone', async (
   expect((await form(`${href}/accept`, 'note-eve', {})).status).toBe(303);
 });
 
-describe('the notifications page', () => {
-  test('shows what the bell counts, and asks anyone signed out to sign in', async () => {
+describe('the bell and the push settings', () => {
+  test('the bell lists what it counts, the page holds the settings, and anyone signed out is asked to sign in', async () => {
     await register('note-fay', song('Note Page'));
     const studio = await (await registry.request('/studio/tracks', { as: 'note-fay' })).text();
     expect(studio).toContain('aria-label="Notifications (1 unread)"');
     const response = await registry.request('/notifications', { as: 'note-fay' });
     expect(response.headers.get('cache-control')).toContain('private');
-    expect(await response.text()).toContain('“Note Page” was registered');
-    expect(await (await registry.request('/notifications')).text()).not.toContain('Note Page');
+    const page = await response.text();
+    expect(page).toContain('Push notifications</h1>');
+    expect(page).not.toContain('Note Page');
+    // Opening the settings reads nothing.
+    expect(page).toContain('aria-label="Notifications (1 unread)"');
+    expect(await (await registry.request('/notifications')).text()).not.toContain('Push notifications</h1>');
+    const recent = await json(await registry.request('/notifications/recent', { as: 'note-fay' }));
+    expect(recent.notifications).toMatchObject([{ title: '“Note Page” was registered', read: false }]);
     const read = await registry.request('/notifications/read', {
       method: 'POST',
       as: 'note-fay',
