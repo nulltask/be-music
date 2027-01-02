@@ -193,6 +193,16 @@ describe('resolveFluidStage', () => {
     expect(resolveFluidStage(base, { width: 2560, height: 1080 })).toMatchObject({ width: 1138, height: 480 });
   });
 
+  it('refreshes viewport-aware stages at a fixed aspect ratio when the screen or variant changes', () => {
+    const stage = { ...fluid(wideStage), viewportAware: true };
+    const screen = { width: 960, height: 540 };
+    const first = resolveFluidStage(stage, screen, '7');
+    expect(resolveFluidStage(stage, screen, '7')).toBe(first);
+    const dp = resolveFluidStage(stage, screen, '14');
+    expect(dp).not.toBe(first);
+    expect(resolveFluidStage(stage, { width: 320, height: 180 }, '14')).not.toBe(dp);
+  });
+
   it('resolves the fluid stage for the screen through resolveBeMusicStage', () => {
     const skin = { stage: fluid({ width: 854, height: 480 }), portraitStage: fluid({ width: 480, height: 854 }) };
     expect(resolveBeMusicStage(skin, { width: 1024, height: 768 })).toMatchObject({ width: 640, height: 480 });

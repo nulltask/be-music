@@ -22,7 +22,10 @@ export interface BeMusicGameplayPanels {
 }
 
 /** Reads the score, gauge and judgment panels and the chart facts out of a gameplay frame. */
-export function resolveGameplayPanels(frame: BeMusicDOMGameplayFrame): BeMusicGameplayPanels {
+export function resolveGameplayPanels(
+  frame: BeMusicDOMGameplayFrame,
+  { includeGenre = true }: { includeGenre?: boolean } = {},
+): BeMusicGameplayPanels {
   const { state: s, runtime: r, chart } = frame;
   const total = r.totalNotes ?? chart?.totalNotes ?? 0;
   const { judgedNotes, comboBreaks, missCount } = resolveRuntimeJudgmentTotals(r, frame.emptyPoor);
@@ -63,7 +66,7 @@ export function resolveGameplayPanels(frame: BeMusicDOMGameplayFrame): BeMusicGa
     comboBreaks,
     title: [chart?.title ?? 'Preparing chart', chart?.subtitle].filter(Boolean).join(' '),
     facts: [
-      chart?.genre,
+      includeGenre ? chart?.genre : undefined,
       r.playVariant?.startsWith('generic-')
         ? `${r.playVariant.slice(8)} KEY GENERIC`
         : r.playVariant

@@ -169,6 +169,14 @@ export interface BeMusicStage {
         readonly judgementY: number;
         /** Shrinks wide lane banks to leave room for a side HUD; narrower banks retain their widths. */
         readonly maxRight?: number;
+        /** Fit 24 or 48 KEY into this span. Black key and wheel widths are relative to a white key. */
+        readonly keyboard?: {
+          readonly left: number;
+          readonly right: number;
+          readonly sideGap: number;
+          readonly blackWeight: number;
+          readonly wheelWeight: number;
+        };
         /**
          * Centres a double-play playfield (10 / 14 KEY, and a two-player battle) on this x, so the HUD can sit on both
          * sides of it. The keyboard modes (24 / 48 KEY) and single play keep their place.
@@ -201,7 +209,12 @@ export interface BeMusicStage {
    * stage (a double play chart kept on the landscape stage of an upright screen). Without it the stage keeps its size
    * and is letterboxed into the screen.
    */
-  resize?(size: { width: number; height: number }): BeMusicStage;
+  resize?(
+    size: { width: number; height: number },
+    viewport?: { height: number; playVariant?: ChartPlayVariant | undefined },
+  ): BeMusicStage;
+  /** Also resize when the screen height in CSS pixels or the play variant changes, even at the same aspect ratio. */
+  readonly viewportAware?: boolean;
 }
 
 /**

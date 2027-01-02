@@ -34,6 +34,7 @@ describe('resolveGameplayPanels', () => {
     expect(panels.judgments).toMatchObject({ perfect: 200, emptyPoor: 4, fast: 9, slow: 7 });
     expect(panels.title).toBe('Song [ANOTHER]');
     expect(panels.facts).toBe('TRANCE · 7 KEY · Lv. 12');
+    expect(resolveGameplayPanels(frame(), { includeGenre: false }).facts).toBe('7 KEY · Lv. 12');
   });
 
   it('counts each empty POOR once in the BP and never as a judged note or a combo break', () => {
