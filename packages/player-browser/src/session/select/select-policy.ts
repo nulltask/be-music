@@ -198,6 +198,8 @@ export function restoreSelectBrowse(
   // Only a live catalog replacement keeps the current order. Explicit navigation uses the fresh list.
   const { state } = restored;
   const root = state.path[0]?.kind;
+  // What a view read whole still reads belongs anywhere in it, not after what it lists.
+  if (state.path.at(-1)?.readWhole || current.path.at(-1)?.readWhole) return restored;
   if (
     !previous ||
     policy.layout !== 'categories' ||

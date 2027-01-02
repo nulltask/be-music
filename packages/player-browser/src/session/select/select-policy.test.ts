@@ -39,6 +39,22 @@ describe('SELECT_POLICIES', () => {
     const reentered = restoreSelectBrowse(library, snapshot, createBrowseState(), policy);
     expect(reentered.state.path.at(-1)?.charts.map((c) => c.id)).toEqual(['d', 'b', 'a']);
   });
+  it('sorts the groups of a view read whole as they arrive, on the same bar', () => {
+    const view = (groups: string[], more: object) => {
+      const folders = groups.map((label) => ({ label, charts: [makeChart(label, 'Pack')] }));
+      const byTitle = { label: 'By title', ordered: true as const, charts: [], folders, ...more };
+      return { label: 'Registry', kind: 'explore' as const, charts: [], folders: [byTitle] };
+    };
+    const old = view(['B', 'D'], { moreId: 'newest', readWhole: true });
+    const previous = { ...makeCollection([]), rootFolders: [old] };
+    const current = { ...createBrowseState(), path: [old, old.folders[0]!], cursors: [0, 0, 1] };
+    const library = { ...makeCollection([]), rootFolders: [view(['A', 'B', 'C', 'D'], {})] };
+    const snapshot = captureBrowse(previous, current);
+    const { state } = restoreSelectBrowse(library, snapshot, current, SELECT_POLICIES['built-in'], previous);
+    const shown = browseEntries(library, state).map((e) => e.kind === 'folder' && e.folder.label);
+    expect(shown).toEqual(['A', 'B', 'C', 'D']);
+    expect(shown[browseCursor(state)]).toBe('D');
+  });
   it.each(['library', 'level', 'origins'] as const)(
     'preserves visible %s order only until a manual sort or exit',
     (kind) => {

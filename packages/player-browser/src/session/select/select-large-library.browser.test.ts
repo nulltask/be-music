@@ -40,6 +40,8 @@ test('local navigation continues while a large Registry catalog loads and when i
   const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   try {
     session.enter(0);
+    // The Registry's folder is listed first: the library's is below it.
+    session.dispatch({ type: 'browse', command: { type: 'move', delta: 1 } });
     session.dispatch({ type: 'activate' });
     session.dispatch({ type: 'activate' });
     session.frame(performance.now());

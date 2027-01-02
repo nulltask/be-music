@@ -422,7 +422,8 @@ export const BROWSE_MORE_THRESHOLD = 10;
 /**
  * The key of the next part to read ({@link LibraryFolder.moreId}) when the cursor is within `threshold` bars of the end
  * of the open folder's list, as an auto-pager reads on: also when the cursor wraps from the first bar to the last. Not
- * while that folder is being read. A whole-library search requests only its own pages.
+ * while that folder is being read. A folder read whole ({@link LibraryFolder.readWhole}) asks wherever the cursor is. A
+ * whole-library search requests only its own pages.
  */
 export function browseWantsMore(
   library: Library,
@@ -445,6 +446,7 @@ export function browseWantsMore(
   if (folder?.moreId === undefined || folder.loading !== undefined) return undefined;
   const search = parseBrowseSearch(normalizeSearchQuery(state.searchText)).kind;
   if (library.searchWholeLibrary && (search === 'text' || search === 'filter')) return undefined;
+  if (folder.readWhole) return folder.moreId;
   const count = browseEntries(library, state).length;
   return count - 1 - browseCursor(state) < threshold ? folder.moreId : undefined;
 }

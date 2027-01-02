@@ -21,6 +21,12 @@ const cached = (description: string, schema: object, headers?: Record<string, ob
   '304': { description: 'Cached representation is current', headers: { ETag: { schema: text }, ...headers } },
 });
 const array = (items: object) => ({ type: 'array', items });
+/** What `/v0/discover/new` says of its releases beside their catalog entries, by release ID. */
+const byRelease = {
+  publicationYears: { type: 'object', additionalProperties: { type: 'integer' } },
+  filesModifiedYears: { type: 'object', additionalProperties: { type: 'integer' } },
+  genres: { type: 'object', additionalProperties: text },
+};
 
 const releaseProperties = {
   id: uuid,
@@ -209,8 +215,7 @@ export function registryOpenAPI(origin: string) {
               properties: {
                 issuer: text,
                 entries: array({ $ref: `${origin}${CATALOG_JSON_SCHEMA_PATH}#/properties/entries/items` }),
-                publicationYears: { type: 'object', additionalProperties: { type: 'integer' } },
-                filesModifiedYears: { type: 'object', additionalProperties: { type: 'integer' } },
+                ...byRelease,
                 nextCursor: { type: ['string', 'null'] },
               },
             }),

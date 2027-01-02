@@ -74,7 +74,7 @@ const FOLDER_ICONS: Readonly<Record<FolderIconKind, { label: string; drawing: SV
     drawing: svg`<path d="M10 12h11" /><path d="M10 18h11" /><path d="M10 6h11" /><path d="M4 10h2" /><path d="M4 6h1v4" /><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />`,
   },
   explore: {
-    label: 'Discover the Registry',
+    label: 'Be-Music Registry',
     drawing: svg`<path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /><circle cx="12" cy="12" r="10" />`,
   },
   // Lucide's loader-circle, turned while it shows.

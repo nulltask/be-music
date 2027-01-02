@@ -5,6 +5,7 @@ import { captureBrowse, locateLibraryEntry, locateLibraryFolder, restoreBrowse }
 import { makeChart, makeCourse, makeCourseFolder } from '../test-support/library.ts';
 import {
   buildLibraryCategories,
+  chartGroupFolders,
   buildLibrarySearchSections,
   DEFAULT_LIBRARY_CATEGORY_LABELS as LABELS,
   levelFolders,
@@ -98,6 +99,19 @@ describe('buildLibraryCategories', () => {
     expect(level.chartNotes?.get('new')).toBe('Event · 1/3');
   });
 
+  test('groups charts by title, artist, genre and BPM, with the genre the caller knows', () => {
+    const charts = [
+      makeChart('a', 'P', { title: 'Beta', bpm: 150 }),
+      makeChart('b', 'P', { title: 'Alpha', bpm: 128 }),
+    ];
+    const genreOf = ({ id }: { id: string }) => (id === 'a' ? 'TRANCE' : undefined);
+    const folders = chartGroupFolders(charts, LABELS, genreOf);
+    expect(labels(folders)).toEqual(['By title', 'By artist', 'By genre', 'By BPM']);
+    expect(labels(folders[0]?.folders)).toEqual(['A', 'B']);
+    expect(labels(folders[2]?.folders)).toEqual(['TRANCE', 'Unknown']);
+    expect(labels(folders[3]?.folders)).toEqual(['120–139', '140–159']);
+  });
+
   test('lists the categories in their fixed order', () => {
     const chart = makeChart('a', 'Pack/A', { playLevel: 3 });
     const folder = (label: string): LibraryFolder => ({ label, charts: [chart] });
@@ -115,6 +129,7 @@ describe('buildLibraryCategories', () => {
       recordOf: () => ({ lamp: 'HARD', missCount: 2 }),
     });
     expect(labels(root)).toEqual([
+      LABELS.explore,
       LABELS.library,
       LABELS.favorites,
       LABELS.recent,
@@ -125,9 +140,9 @@ describe('buildLibraryCategories', () => {
       LABELS.courses,
       LABELS.records,
       LABELS.origins,
-      LABELS.explore,
     ]);
     expect(root.map((category) => category.kind)).toEqual([
+      'explore',
       'library',
       'favorites',
       'recent',
@@ -138,7 +153,6 @@ describe('buildLibraryCategories', () => {
       'courses',
       'records',
       'origins',
-      'explore',
     ]);
     const inside = (kind: LibraryFolder['kind']) => root.find((folder) => folder.kind === kind)?.folders;
     expect(labels(inside('origins'))).toEqual([LABELS.packages, LABELS.creators, LABELS.sources]);
@@ -445,6 +459,22 @@ describe('the categories as a library root', () => {
     expect(state.path.map((folder) => folder.label)).toEqual([LABELS.level, '1']);
     state = reduceBrowse(library, state, { type: 'search', text: 'beta' }).state;
     expect(browseEntries(library, state).map((entry) => (entry.kind === 'chart' ? entry.chart.id : ''))).toEqual(['b']);
+  });
+
+  test('finds a chart or folder of the player before the same one offered by the Registry', () => {
+    const offered = makeChart('offered', 'Be-Music Registry/O');
+    const only = makeChart('only', 'Be-Music Registry/P');
+    const own: LibraryFolder = { label: 'Recent', charts: [], folders: [{ label: 'By title', charts: [offered] }] };
+    const explore: LibraryFolder = {
+      label: LABELS.explore,
+      kind: 'explore',
+      charts: [],
+      folders: [{ label: 'By title', charts: [offered, only] }],
+    };
+    const both = { ...library, rootFolders: [explore, own] };
+    expect(locateLibraryEntry(both, 'chart:offered')).toEqual(['Recent', 'By title']);
+    expect(locateLibraryFolder(both, ['By title'])).toEqual(['Recent', 'By title']);
+    expect(locateLibraryEntry(both, 'chart:only')).toEqual([LABELS.explore, 'By title']);
   });
 
   test('finds a chart from another tree where the library lists it first', () => {

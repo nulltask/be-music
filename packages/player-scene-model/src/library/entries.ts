@@ -127,6 +127,11 @@ export interface LibraryFolder {
    * its list (`browseWantsMore`).
    */
   moreId?: string;
+  /**
+   * The folder is read whole while it is open, wherever its cursor is: a view that sorts a list read in parts into
+   * groups, where what is not read yet belongs anywhere in it, not at its end.
+   */
+  readWhole?: true;
   /** The folder lists its entries in their own order whatever the sort, as a list read in parts (the newest first). */
   ordered?: true;
   /** What the list says, on a disabled bar, when it has nothing to show and no search is on; otherwise it is empty. */
