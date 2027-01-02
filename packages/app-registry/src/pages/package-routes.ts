@@ -22,6 +22,7 @@ import { publisherAllows } from '../drafts/access.ts';
 import { listPackageDrafts } from '../drafts/list.ts';
 import { termsVersionOf } from '../drafts/rights.ts';
 import { releaseOfDraft } from '../releases/publish.ts';
+import { MAX_BULK_RELEASES } from '../releases/visibility.ts';
 import { currentActor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { packageListBody } from './browse-pages.ts';
@@ -50,7 +51,7 @@ import {
 } from './page-kit.ts';
 
 /** Runs a form's change and returns to the Package; one that changed meanwhile says so instead of failing. */
-async function packageForm(c: AppContext, id: string, change: () => Promise<unknown>): Promise<Response> {
+export async function packageForm(c: AppContext, id: string, change: () => Promise<unknown>): Promise<Response> {
   try {
     await change();
   } catch (error) {
@@ -87,7 +88,15 @@ export function changeEntries(
   return next;
 }
 
-const toPatchEntries = (entries: readonly PackageEntryInput[]) =>
+/** The Releases the track list selected, as a link or a form names them, in the list's order. */
+export function selectedReleases(values: readonly unknown[]): string[] {
+  const ids = [...new Set(values.filter((id): id is string => typeof id === 'string' && UUID.test(id)))];
+  if (ids.length > MAX_BULK_RELEASES)
+    throw new Problem(422, 'invalid-body', `Choose at most ${MAX_BULK_RELEASES} tracks at a time.`);
+  return ids;
+}
+
+export const toPatchEntries = (entries: readonly PackageEntryInput[]) =>
   entries.map((entry) => ({
     releaseId: entry.releaseId,
     ...(entry.chartIds === null ? {} : { chartIds: [...entry.chartIds] }),
@@ -171,7 +180,8 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
       title: text(form, 'title') ?? '',
       ...(text(form, 'visibility') === undefined ? {} : { visibility: text(form, 'visibility') }),
     });
-    const pkg = await createPackage(c, author.actor, input);
+    const entries = selectedReleases(form.getAll('release')).map((releaseId) => ({ releaseId, chartIds: null }));
+    const pkg = await createPackage(c, author.actor, input, entries);
     return seeOther(c, `/packages/${pkg.id}/edit`);
   });
 

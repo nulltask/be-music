@@ -68,6 +68,7 @@ export const settingsFigure = (locale: Locale, caption: string): TemplateResult 
 const chart = (subtitle: string, level: string): PublicTrack['releases'][number]['charts'][number] => ({
   chartId: `example-${level}`,
   md5: '',
+  sha256: '',
   chartFingerprint: '',
   sourcePath: '',
   title: EXAMPLE.title,

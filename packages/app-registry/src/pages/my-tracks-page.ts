@@ -11,9 +11,10 @@ import { draftName } from './draft-name.ts';
 import { dialogOpener } from './create-registration-dialog.ts';
 import { DRAFT_POLL_SECONDS, uploadDialog, uploadOpener } from './draft-pages.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
-import { GUIDE_PATH, STUDIO_TRACKS_PATH } from './layout.ts';
+import { ADD_TO_PACKAGE_PATH, GUIDE_PATH, STUDIO_TRACKS_PATH } from './layout.ts';
 import { listHref, listPagination } from './list-pagination.ts';
 import { draftMoves, myTrackRow, visibilityChanges } from './my-track-rows.ts';
+import { visibilityIcons } from './studio-row.ts';
 import { pageText } from './text.ts';
 import type { TransferCounts } from '../transfers/transfers.ts';
 import { allTakenDown, TAKEN_DOWN_PARAM, takenDownLink, takenDownParams } from './taken-down.ts';
@@ -21,6 +22,7 @@ import { NEW_TRANSFER_PATH, transfersLink } from './transfer-pages.ts';
 import { transferText } from './transfer-text.ts';
 
 const NEW_TRACK_DIALOG = 'new-track-dialog';
+const VISIBILITY_MENU = 'tracks-visibility';
 
 /** Where the form of the selected tracks posts. */
 export const TRACKS_VISIBILITY_PATH = `${STUDIO_TRACKS_PATH}/visibility`;
@@ -30,8 +32,11 @@ const TEXT = {
     search: 'Search by title, artist or genre',
     noMatches: 'No tracks match your search.',
     selectAll: 'Select all on this page',
-    visibility: 'Choose visibility',
-    change: 'Change visibility',
+    clear: 'Clear selection',
+    actions: 'Actions for the selected tracks',
+    visibility: 'Visibility',
+    change: 'Change visibility to',
+    addToPackage: 'Add to package',
     changed: (n: number, visibility: string) => `${n} ${n === 1 ? 'track is' : 'tracks are'} now ${visibility}.`,
     visibilities: { public: 'public', unlisted: 'unlisted', private: 'private' },
     failed: (titles: string) => `Couldn’t change these tracks: ${titles}. Open each track to check its status.`,
@@ -42,8 +47,11 @@ const TEXT = {
     search: '曲名・作者・ジャンルで検索',
     noMatches: '条件に合う楽曲はありません。',
     selectAll: 'このページの楽曲をすべて選択',
-    visibility: '公開範囲を選択',
-    change: '公開範囲を変更',
+    clear: '選択を解除',
+    actions: '選択した楽曲の操作',
+    visibility: '公開範囲',
+    change: '公開範囲の変更先',
+    addToPackage: 'パッケージに追加',
     changed: (n: number, visibility: string) => `${n} 曲を「${visibility}」にしました。`,
     visibilities: { public: '公開', unlisted: '限定公開', private: '非公開' },
     failed: (titles: string) => `変更できなかった楽曲：${titles}。各楽曲のページで状態を確認してください。`,
@@ -138,9 +146,75 @@ function outcomeNotice(locale: Locale, { list }: MyTracksInput, outcome: Visibil
   </div>`;
 }
 
+/** The look the actions of a selection share: one row of equal buttons, each with its icon on top on a phone. */
+const ACTION_CLASS = 'btn max-sm:h-auto max-sm:flex-col max-sm:gap-1 max-sm:px-1 max-sm:py-2 max-sm:text-xs';
+
+/** A button that opens the page at `path` with what is selected. */
+const pageAction = (path: string, icon: TemplateResult, label: string) =>
+  html`<button class=${ACTION_CLASS} data-variant="outline" type="submit" formmethod="get" formaction=${path}>
+    ${icon} ${label}
+  </button>`;
+
+/** The menu that changes the visibility of the selected tracks at once: choosing one sends the form. */
+function visibilityMenu(locale: Locale): TemplateResult {
+  const t = TEXT[locale];
+  return html`<button
+      class=${ACTION_CLASS}
+      data-variant="outline"
+      type="button"
+      popovertarget=${VISIBILITY_MENU}
+      style=${`anchor-name:--${VISIBILITY_MENU}`}
+    >
+      ${actionIcon('Eye')}
+      <span>${t.visibility} <span aria-hidden="true">▾</span></span>
+    </button>
+    <div
+      id=${VISIBILITY_MENU}
+      popover="auto"
+      class="bg-popover text-popover-foreground w-60 max-w-[calc(100vw-2rem)] rounded-lg border p-1 text-sm shadow-md"
+      style=${`position-anchor:--${VISIBILITY_MENU};inset:auto;margin:6px 0;position-area:block-start span-inline-end;position-try-fallbacks:flip-inline,flip-block,flip-block flip-inline`}
+      role="group"
+      aria-labelledby=${`${VISIBILITY_MENU}-label`}
+    >
+      <p class="text-muted-foreground px-2 py-1.5 text-xs" id=${`${VISIBILITY_MENU}-label`}>${t.change}</p>
+      ${RELEASE_VISIBILITIES.map(
+        (visibility) =>
+          html`<button
+            class="hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left"
+            type="submit"
+            name="visibility"
+            value=${visibility}
+          >
+            ${actionIcon(visibilityIcons[visibility])} ${pageText(locale).publish.visibilities[visibility]}
+          </button>`,
+      )}
+    </div>`;
+}
+
+/** How many tracks are selected, and what can be done with them. */
+function selectionActions(locale: Locale): TemplateResult {
+  const t = TEXT[locale];
+  return html`<div
+    class="hidden gap-2 group-has-[[name=release]:checked]/tracks:grid sm:flex-wrap sm:items-center sm:group-has-[[name=release]:checked]/tracks:flex"
+  >
+    <div class="flex items-center gap-1 max-sm:justify-between sm:me-auto">
+      <span class="text-sm font-medium tabular-nums" aria-live="polite" data-selected-count></span>
+      <button class="btn" data-variant="ghost" data-size="icon-sm" type="reset" aria-label=${t.clear} title=${t.clear}>
+        ${actionIcon('X')}
+      </button>
+    </div>
+    <div class="grid grid-cols-3 gap-2 sm:flex" role="group" aria-label=${t.actions}>
+      ${visibilityMenu(locale)} ${pageAction(ADD_TO_PACKAGE_PATH, actionIcon('Package'), t.addToPackage)}
+      ${pageAction(NEW_TRANSFER_PATH, actionIcon('Send'), transferText(locale).offer)}
+    </div>
+  </div>`;
+}
+
 /**
- * The tracks as a form that changes the visibility of the selected ones. Its controls stay at the foot of the window
+ * The tracks as a form whose actions take the selected ones. Its controls stay at the foot of the window
  * while anything is selected. Without the script the checkboxes still work, one by one.
+ * Enter on a checkbox presses the form's first enabled submit button, so that one only opens the list again; otherwise
+ * it would be the first choice of the menu, which publishes the tracks. The script keeps Enter from sending at all.
  */
 function selectableList(locale: Locale, input: MyTracksInput, rows: TemplateResult): TemplateResult {
   const t = TEXT[locale];
@@ -155,6 +229,7 @@ function selectableList(locale: Locale, input: MyTracksInput, rows: TemplateResu
     hx-swap=${IN_PLACE_SWAP}
     data-track-selection
   >
+    <button type="submit" formmethod="get" formaction=${STUDIO_TRACKS_PATH} hidden data-default-action></button>
     ${input.q ? html`<input type="hidden" name="q" value=${input.q} />` : nothing}
     ${input.cursor ? html`<input type="hidden" name="cursor" value=${input.cursor} />` : nothing}
     ${input.takenDown ? html`<input type="hidden" name=${TAKEN_DOWN_PARAM} value="1" />` : nothing}
@@ -166,28 +241,7 @@ function selectableList(locale: Locale, input: MyTracksInput, rows: TemplateResu
       class=${`bg-card sticky bottom-3 z-20 gap-2 rounded-xl border p-3 shadow-lg ${outcome === undefined ? 'hidden group-has-[[name=release]:checked]/tracks:grid' : 'grid'}`}
       data-selection-bar
     >
-      ${outcome === undefined ? nothing : outcomeNotice(locale, input, outcome)}
-      <div class="hidden flex-wrap items-center gap-2 group-has-[[name=release]:checked]/tracks:flex">
-        <span class="me-auto text-sm tabular-nums max-sm:w-full" aria-live="polite" data-selected-count></span>
-        <select class="select max-sm:w-full" name="visibility" aria-label=${t.visibility} required>
-          <option value="">${t.visibility}</option>
-          ${RELEASE_VISIBILITIES.map(
-            (visibility) =>
-              html`<option value=${visibility}>${pageText(locale).publish.visibilities[visibility]}</option>`,
-          )}
-        </select>
-        <button class="btn" type="submit">${actionIcon('Eye')} ${t.change}</button>
-        <button
-          class="btn"
-          data-variant="outline"
-          type="submit"
-          formmethod="get"
-          formaction=${NEW_TRANSFER_PATH}
-          formnovalidate
-        >
-          ${actionIcon('Send')} ${transferText(locale).offer}
-        </button>
-      </div>
+      ${outcome === undefined ? nothing : outcomeNotice(locale, input, outcome)} ${selectionActions(locale)}
     </div>
   </form>`;
 }

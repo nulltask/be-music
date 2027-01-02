@@ -40,7 +40,6 @@ function clearDone(form: HTMLFormElement): void {
   seen.set(form, at);
   const failed = new Set(outcome.dataset.failed?.split(' '));
   for (const box of boxesOf(form)) if (!failed.has(box.value)) box.checked = false;
-  form.querySelector<HTMLSelectElement>('select[name="visibility"]')!.value = '';
 }
 
 /**
@@ -75,4 +74,17 @@ export function mountTrackSelection(root: Document): void {
     showSelection(form);
   });
   form.addEventListener('click', (event) => toggleRow(form, event));
+  // Enter on a checkbox would send the form, and lose the selection.
+  form.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
+  });
+  // The button that clears the selection hides with the bar around it, so the focus goes back to the list.
+  form.addEventListener('reset', (event) => {
+    event.preventDefault();
+    for (const box of boxesOf(form)) box.checked = false;
+    showSelection(form);
+    form.querySelector<HTMLElement>('[data-select-all] input')?.focus({ preventScroll: true });
+  });
+  // An in-place update would leave the menu of visibilities open.
+  form.addEventListener('submit', () => form.querySelector<HTMLElement>('[popover]')?.hidePopover());
 }

@@ -438,6 +438,7 @@ async function releaseChartSummaries(c: AppContext, releaseIds: readonly string[
 export interface TrackChart {
   chartId: string;
   md5: string;
+  sha256: string;
   /** The chart fingerprint the Scoreboard ranks the chart by (`bmfp0:…`). */
   chartFingerprint: string;
   sourcePath: string;
@@ -504,7 +505,7 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
   const [first] = rows.results;
   if (first === undefined) throw notFound('The track');
   const charts = await c.env.DB.prepare(
-    `select rc.release_id, cr.chart_id, cr.md5, cr.chart_fingerprint, cr.metadata_json, rc.source_path,
+    `select rc.release_id, cr.chart_id, cr.md5, cr.sha256, cr.chart_fingerprint, cr.metadata_json, rc.source_path,
        ${DELIVERED_CHART} as playable
      from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
        join releases r on r.id = rc.release_id
@@ -513,7 +514,9 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
     .bind(JSON.stringify(rows.results.map((row) => row.release_id)))
     .all<
       Row<'release_charts', 'release_id' | 'source_path'> &
-        Row<'chart_revisions', 'chart_id' | 'md5' | 'chart_fingerprint' | 'metadata_json'> & { playable: number }
+        Row<'chart_revisions', 'chart_id' | 'md5' | 'sha256' | 'chart_fingerprint' | 'metadata_json'> & {
+          playable: number;
+        }
     >();
   const archives = await releaseArchives(
     c,
@@ -537,6 +540,7 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
         return {
           chartId: chart.chart_id,
           md5: chart.md5,
+          sha256: chart.sha256,
           chartFingerprint: chart.chart_fingerprint,
           sourcePath: chart.source_path,
           title: metadataLabel(metadata.title),

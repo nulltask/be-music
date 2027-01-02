@@ -196,6 +196,86 @@ export async function releaseSummaries(c: AppContext, ids: readonly string[]): P
   return new Map(rows.results.map((row) => [row.id, summaryOf(row)]));
 }
 
+/** Why a selected track cannot go into a new Package of its owner. */
+export type PackageBlocker = 'taken-down' | 'held' | 'private' | 'unavailable';
+
+/** A selected track, as the form that makes a Package of it lists it. */
+export interface PackageCandidate {
+  releaseId: string;
+  title: string;
+  artist: string;
+  visibility: ReleaseSummary['visibility'];
+  blocker: PackageBlocker | null;
+  /** Whether a public Package may list it, too, not only an unlisted or a private one. */
+  inPublic: boolean;
+}
+
+/**
+ * The Releases among `ids` that `publisherId` distributes, in the order given, and whether a new Package of that
+ * Publisher may list each. Anyone else's are left out, as the reader may not know of them.
+ */
+export async function packageCandidates(
+  c: AppContext,
+  publisherId: string,
+  ids: readonly string[],
+): Promise<PackageCandidate[]> {
+  if (ids.length === 0) return [];
+  const allowedIn = (visibility: 'public' | 'unlisted') =>
+    entryAllowed({ release: 'r', packageId: 'null', visibility: `'${visibility}'`, ownerPublisherId: '?2' });
+  const rows = await c.env.DB.prepare(
+    `select r.id, t.title, t.artist, r.visibility, r.state, r.held_at,
+       ${allowedIn('public')} as in_public, ${allowedIn('unlisted')} as in_unlisted
+     from json_each(?1) j join releases r on r.id = j.value join distributions d on d.id = r.distribution_id
+       join tracks t on t.id = d.track_id
+     where d.publisher_id = ?2 order by j.key`,
+  )
+    .bind(JSON.stringify(ids), publisherId)
+    .all<
+      Row<'releases', 'id' | 'visibility' | 'state' | 'held_at'> &
+        Row<'tracks', 'title' | 'artist'> & { in_public: number; in_unlisted: number }
+    >();
+  const blockerOf = (row: (typeof rows.results)[number]): PackageBlocker | null => {
+    if (row.in_unlisted === 1) return null;
+    if (row.state !== 'published') return 'taken-down';
+    if (row.held_at !== null) return 'held';
+    return row.visibility === 'private' ? 'private' : 'unavailable';
+  };
+  return rows.results.map((row) => ({
+    releaseId: row.id,
+    title: row.title,
+    artist: row.artist,
+    visibility: row.visibility,
+    blocker: blockerOf(row),
+    inPublic: row.in_public === 1,
+  }));
+}
+
+/** A Package selected tracks can go into, as its draft stands. */
+export interface PackageTarget {
+  id: string;
+  title: string;
+  /** Its draft's, which decides what it may list. */
+  visibility: PackageView['visibility'];
+  tracks: number;
+}
+
+/**
+ * The Packages of `publisherId` and what their drafts hold, the last changed first, without those taken down. The caller
+ * checks who asks.
+ */
+export async function packageTargets(c: AppContext, publisherId: string): Promise<PackageTarget[]> {
+  const rows = await c.env.DB.prepare(
+    `select d.package_id as id, json_extract(d.metadata_json, '$.title') as title,
+       json_extract(d.metadata_json, '$.visibility') as visibility,
+       (select count(*) from package_draft_entries e where e.package_id = d.package_id) as tracks
+     from packages c join package_drafts d on d.package_id = c.id
+     where c.owner_publisher_id = ? and c.state <> 'yanked' order by d.updated_at desc, c.id desc limit ${PACKAGES_PER_PAGE}`,
+  )
+    .bind(publisherId)
+    .all<PackageTarget>();
+  return rows.results;
+}
+
 /** The latest published, not private Release of each of a Publisher's Distributions: what it can add to its own. */
 export async function ownReleaseCandidates(c: AppContext, publisherId: string): Promise<ReleaseSummary[]> {
   const rows = await c.env.DB.prepare(
