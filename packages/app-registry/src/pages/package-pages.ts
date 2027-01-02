@@ -54,10 +54,13 @@ const notice = (t: PackageText, value: 'saved' | 'stale' | undefined) =>
         ${value === 'stale' ? t.stale : t.saved}
       </p>`;
 
-const visibilityOptions = (t: PackageText, selected: string) =>
+/** The visibilities a Package can take; `closed` names one it cannot take now. */
+export const visibilityOptions = (t: PackageText, selected: string, closed?: 'public') =>
   (['public', 'unlisted', 'private'] as const).map(
     (visibility) =>
-      html`<option value=${visibility} ?selected=${visibility === selected}>${t.visibilities[visibility]}</option>`,
+      html`<option value=${visibility} ?selected=${visibility === selected} ?disabled=${visibility === closed}>
+        ${t.visibilities[visibility]}
+      </option>`,
   );
 
 const NEW_PACKAGE_DIALOG = 'new-package-dialog';

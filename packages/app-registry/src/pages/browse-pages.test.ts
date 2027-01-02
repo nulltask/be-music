@@ -122,6 +122,7 @@ describe('sectionOf', () => {
     expect(authorSectionOf('/studio/tracks')).toBe('tracks');
     expect(authorSectionOf('/drafts/x')).toBe('tracks');
     expect(authorSectionOf('/studio/packages')).toBe('packages');
+    expect(authorSectionOf('/studio/packages/add')).toBe('packages');
     expect(authorSectionOf('/packages/x/edit')).toBe('packages');
     expect(authorSectionOf('/packages/x/preview-embed')).toBe('packages');
     expect(authorSectionOf('/studio/courses')).toBe('courses');

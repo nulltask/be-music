@@ -163,11 +163,15 @@ async function packageFor(c: AppContext, actor: Actor, packageId: string, action
   throw new Problem(403, 'forbidden', 'You cannot change this Package.');
 }
 
-/** Creates a Package with an empty draft; nothing is listed until its first Edition. */
+/**
+ * Creates a Package whose draft holds `entries`, none unless given; nothing is listed until its first Edition. The
+ * entries are checked as an edit's are, and one the Package may not list leaves nothing created.
+ */
 export async function createPackage(
   c: AppContext,
   actor: Actor,
   input: v.InferOutput<typeof packageCreateSchema>,
+  entries: readonly PackageEntryInput[] = [],
 ): Promise<PackageView> {
   const publisher = await requirePublisher(c, actor, input.ownerPublisherId, 'author');
   const id = newId(c);
@@ -175,6 +179,8 @@ export async function createPackage(
   const now = c.get('deps').now();
   const visibility = input.visibility ?? 'public';
   const description = input.description ?? '';
+  const issues = await entryIssues(c, { id, ownerPublisherId: publisher.id, visibility }, entries);
+  if (issues.length > 0) throw entriesRefused(issues);
   const DB = c.env.DB;
   try {
     await DB.batch([
@@ -197,6 +203,14 @@ export async function createPackage(
         `insert into package_drafts (package_id, generation, metadata_json, updated_by_account_sub, updated_at)
          values (?, 1, ?, ?, ?)`,
       ).bind(id, JSON.stringify({ title: input.title, description, visibility }), actor.sub, now),
+      ...(entries.length === 0
+        ? []
+        : [
+            DB.prepare(
+              `insert into package_draft_entries (package_id, position, release_id, selected_chart_ids_json)
+               select ?1, ${DRAFT_ENTRY_COLUMNS} from json_each(?2) j`,
+            ).bind(id, draftEntriesJSON(entries)),
+          ]),
       toStatement(
         c,
         auditStatement(c, {
@@ -385,6 +399,20 @@ async function entryIssues(
   return issues;
 }
 
+const entriesRefused = (issues: ProblemIssue[]) =>
+  new Problem(409, 'entry-not-allowed', 'The Package cannot list some of these entries.', issues);
+
+/** The position, Release and charts of a draft's entries, from `draftEntriesJSON` read as `json_each(…) j`. */
+const DRAFT_ENTRY_COLUMNS = `cast(j.key as integer), json_extract(j.value, '$.releaseId'), json_extract(j.value, '$.chartIds')`;
+
+const draftEntriesJSON = (entries: readonly PackageEntryInput[]) =>
+  JSON.stringify(
+    entries.map(({ releaseId, chartIds }) => ({
+      releaseId,
+      chartIds: chartIds === null ? null : JSON.stringify(chartIds),
+    })),
+  );
+
 const draftChanged = () =>
   new Problem(409, 'generation-mismatch', 'The Package changed since you read it; read it again and retry.');
 
@@ -418,7 +446,7 @@ export async function updatePackageDraft(
     entries,
   );
   if (issues.length > 0) {
-    throw new Problem(409, 'entry-not-allowed', 'The Package cannot list some of these entries.', issues);
+    throw entriesRefused(issues);
   }
   const now = c.get('deps').now();
   const DB = c.env.DB;
@@ -432,18 +460,8 @@ export async function updatePackageDraft(
       ),
       DB.prepare(
         `insert into package_draft_entries (package_id, position, release_id, selected_chart_ids_json)
-         select ?1, cast(j.key as integer), json_extract(j.value, '$.releaseId'), json_extract(j.value, '$.chartIds')
-         from json_each(?3) j where ${unchanged}`,
-      ).bind(
-        packageId,
-        generation,
-        JSON.stringify(
-          entries.map((entry) => ({
-            releaseId: entry.releaseId,
-            chartIds: entry.chartIds === null ? null : JSON.stringify(entry.chartIds),
-          })),
-        ),
-      ),
+         select ?1, ${DRAFT_ENTRY_COLUMNS} from json_each(?3) j where ${unchanged}`,
+      ).bind(packageId, generation, draftEntriesJSON(entries)),
     );
   }
   const updated = await runChange(DB, {
