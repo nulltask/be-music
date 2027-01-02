@@ -18,6 +18,7 @@ import {
   serviceSkipLinkTemplate,
   unsafeHTML,
   type TemplateResult,
+  dialogCloseTemplate,
 } from '@be-music/service-web-theme/server';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import type { PublisherContext } from '../publishers/context.ts';
@@ -277,6 +278,7 @@ function newTeamDialog(t: PublisherText) {
           >
         </button>
       </footer>
+      ${dialogCloseTemplate(t.cancel)}
     </div>
   </dialog>`;
 }

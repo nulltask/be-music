@@ -1,5 +1,7 @@
 import { expect, onTestFinished, test } from 'vite-plus/test';
 import { page } from 'vite-plus/test/browser';
+import { render } from 'lit';
+import { dialogCloseTemplate } from './dialog-template.ts';
 import { SERVICE_CSS } from './styles.generated.ts';
 
 /** Opens a dialog whose panel has `className` and a body `bodyHeight` px tall, in a window of the given size. */
@@ -49,4 +51,34 @@ test('a dialog stays centred from 640 px', async () => {
   const panel = await openDialog(640, 800, 200);
   expect(panel.left + panel.width / 2).toBeCloseTo(320, 0);
   expect(panel.top + panel.height / 2).toBeCloseTo(400, 0);
+});
+
+test.each([375, 900])('the close button stays in the top corner while the body scrolls, %i px wide', async (width) => {
+  await openDialog(width, 800, 0);
+  const dialog = document.querySelector('dialog')!;
+  const panel = dialog.querySelector('div')!;
+  panel.replaceChildren();
+  const body = document.createElement('p');
+  body.style.height = '2000px';
+  const section = document.createElement('section');
+  section.append(body);
+  const header = document.createElement('header');
+  header.innerHTML = '<h2>A title</h2>';
+  const close = document.createElement('div');
+  render(dialogCloseTemplate('Cancel'), close);
+  panel.append(header, section, close.querySelector('form')!);
+  const button = panel.querySelector('button')!;
+  const corner = () => {
+    const [edge, at] = [panel.getBoundingClientRect(), button.getBoundingClientRect()];
+    return [at.top - edge.top, edge.right - at.right];
+  };
+  expect(corner()).toEqual([16, 14]);
+  section.scrollTop = 500;
+  expect(section.scrollTop).toBe(500);
+  panel.scrollTop = 500;
+  expect(panel.scrollTop).toBe(0);
+  expect(corner()).toEqual([16, 14]);
+  button.click();
+  expect(dialog.open).toBe(false);
+  expect(dialog.returnValue).toBe('');
 });

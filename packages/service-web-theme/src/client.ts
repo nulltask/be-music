@@ -142,6 +142,7 @@ export { localTimeTemplate, type LocalTimeInput } from './local-time-template.ts
 export type { LocalTimePrecision } from './local-time-model.ts';
 
 export { authButtonTemplate, authPanelTemplate, type AuthButtonInput } from './auth-template.ts';
+export { dialogCloseTemplate } from './dialog-template.ts';
 export { avatarTemplate, accountIdentityTemplate } from './account-identity-template.ts';
 export type { ServiceAccountIdentity } from './account-model.ts';
 export { skeletonGroupTemplate, skeletonTemplate } from './skeleton-template.ts';

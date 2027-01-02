@@ -30,12 +30,16 @@ test('answers yes only for the confirm button, and takes its dialog away', async
   expect(dialog.isConnected).toBe(false);
 });
 
-test('answers no for the cancel button, which has the focus first, and for Escape', async () => {
+test('answers no for the cancel button, which has the focus first, the close button and Escape', async () => {
   const cancelled = confirmAction(QUESTION);
   const { button } = opened('Cancel');
   expect(document.activeElement).toBe(button);
   button.click();
   expect(await cancelled).toBe(false);
+
+  const closed = confirmAction(QUESTION);
+  document.querySelector<HTMLButtonElement>('[data-dialog-close] button')!.click();
+  expect(await closed).toBe(false);
 
   const escaped = confirmAction(QUESTION);
   await userEvent.keyboard('{Escape}');

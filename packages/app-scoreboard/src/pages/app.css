@@ -14,7 +14,7 @@
 @import '../../../service-web-theme/src/skeleton.css';
 @import '../../../service-web-theme/src/tooltip.css';
 @import '../../../service-web-theme/src/link.css';
-@import '../../../service-web-theme/src/dialog-sheet.css';
+@import '../../../service-web-theme/src/dialog.css';
 
 /* Figures line up everywhere: scores, counts, dates and percentages take tabular digits site-wide. */
 @layer base {

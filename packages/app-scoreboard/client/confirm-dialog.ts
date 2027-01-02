@@ -1,8 +1,9 @@
+import { dialogCloseTemplate } from '@be-music/service-web-theme/client';
 import { html, nothing, render } from 'lit';
 
 /**
  * Asks before an action that cannot be taken back, in a dialog of its own. Resolves to whether the player confirmed;
- * Escape and the cancel button, which takes the focus first, answer no.
+ * Escape, the close button and the cancel button, which takes the focus first, answer no.
  */
 export async function confirmAction(question: {
   title: string;
@@ -18,7 +19,7 @@ export async function confirmAction(question: {
   render(
     html`<div>
       <header>
-        <h2 id="confirm-title" class="leading-snug! wrap-anywhere">${title}</h2>
+        <h2 id="confirm-title" class="wrap-anywhere">${title}</h2>
         ${description === undefined ? nothing : html`<p id="confirm-description">${description}</p>`}
       </header>
       <footer>
@@ -29,6 +30,7 @@ export async function confirmAction(question: {
           ${confirm}
         </button>
       </footer>
+      ${dialogCloseTemplate(cancel)}
     </div>`,
     dialog,
   );

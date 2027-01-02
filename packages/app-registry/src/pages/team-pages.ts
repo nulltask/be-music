@@ -1,6 +1,6 @@
 import { GENERATED_AVATAR_VERSION } from '@be-music/service-avatar';
 import type { Locale } from '@be-music/service-web-theme';
-import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { dialogCloseTemplate, html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { publisherPath } from '../browse/browse.ts';
 import { TEAM_ROLES, type TeamRole } from '../db/schema.ts';
 import type { InvitationView } from '../publishers/invitations.ts';
@@ -103,6 +103,7 @@ function confirmDialog(
         <form method="dialog"><button class="btn max-sm:w-full" data-variant="outline">${t.cancel}</button></form>
         ${submitButton(form, html`${actionIcon('UserRoundMinus')} ${input.submit}`, input.busy, true)}
       </footer>
+      ${dialogCloseTemplate(t.cancel)}
     </div>
   </dialog>`;
 }
@@ -281,6 +282,7 @@ function invitedDialog(t: PublisherText, locale: Locale, teamId: string, invited
           >
           <form method="dialog"><button class="btn max-sm:w-full">${t.close}</button></form>
         </footer>
+        ${dialogCloseTemplate(t.close)}
       </div>
     </dialog>
     <p class="hidden text-sm wrap-anywhere noscript:block" data-invitation-fallback>
@@ -358,6 +360,7 @@ function inviteDialog(t: PublisherText, locale: Locale, input: TeamManageInput) 
         <form method="dialog"><button class="btn max-sm:w-full" data-variant="outline">${t.cancel}</button></form>
         ${submitButton('invite-form', html`${actionIcon('Link')} ${t.createInvitation}`, t.creating)}
       </footer>
+      ${dialogCloseTemplate(t.cancel)}
     </div>
   </dialog>`;
 }

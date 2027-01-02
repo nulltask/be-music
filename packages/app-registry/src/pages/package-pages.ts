@@ -432,7 +432,7 @@ function previewDialog(t: PackageText, input: PackageEditInput, disabled: boolea
                   </button>
                 </form>
               </header>
-              <section class="grid gap-3">
+              <section class="grid min-h-0 gap-3 overflow-y-auto">
                 <p class="text-muted-foreground text-sm">${t.previewLead}</p>
                 ${playEmbedFrame(`/packages/${pkg.id}/preview-embed`, t.previewTitle(draft.title))}
               </section>

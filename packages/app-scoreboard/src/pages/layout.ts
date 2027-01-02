@@ -1,5 +1,6 @@
 import {
   authPanelTemplate,
+  dialogCloseTemplate,
   accountIdentityTemplate,
   popoverTemplate,
   serviceSwitcherTemplate,
@@ -289,6 +290,7 @@ function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents' | 'url' | 'se
           </button>
           <be-music-status class="text-destructive text-sm" data-auth-status role="status" hidden></be-music-status>
         </section>
+        ${dialogCloseTemplate(t.account.cancel)}
       </div>
     </dialog>`;
 }

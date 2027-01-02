@@ -1,5 +1,5 @@
 import type { Locale } from '@be-music/service-web-theme';
-import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { dialogCloseTemplate, html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { publisherPath } from '../browse/browse.ts';
 import { DRAFT_QUOTA, MAX_DRAFT_QUOTA, type DraftQuotaView } from '../drafts/quotas.ts';
 import type { ModerationQueue, QueuedReport } from '../moderation/moderation.ts';
@@ -67,6 +67,7 @@ function actionDialog(
               ${input.submit}
             </footer>`
       }
+      ${dialogCloseTemplate(t.cancel)}
     </div>
   </dialog>`;
 }
@@ -382,6 +383,7 @@ function quotaDialog(
         <form method="dialog"><button class="btn max-sm:w-full" data-variant="outline">${t.cancel}</button></form>
         ${submitButton(`${id}-form`, html`${actionIcon('Check')} ${t.quota.submit}`, t.quota.busy)}
       </footer>
+      ${dialogCloseTemplate(t.cancel)}
     </div>
   </dialog>`;
 }

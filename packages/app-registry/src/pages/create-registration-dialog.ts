@@ -1,6 +1,6 @@
 import { actionIcon } from './action-icon.ts';
 import type { Locale } from '@be-music/service-web-theme';
-import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { dialogCloseTemplate, html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { publisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
@@ -85,6 +85,7 @@ export function registrationDialog(
                 ${submit ?? nothing}
               </footer>`
         }
+        ${wide ? nothing : dialogCloseTemplate(closeLabel)}
       </div>
     </dialog>`;
 }

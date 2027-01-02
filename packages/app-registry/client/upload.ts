@@ -1,7 +1,7 @@
 import { runBatch, type BulkItem } from './bulk.ts';
 import { Check, Clock, ExternalLink, LoaderCircle, TriangleAlert, Play, RotateCw, Upload } from 'lucide-static';
 import { zipSync, type Zippable } from 'fflate';
-import { progressTemplate } from '@be-music/service-web-theme/client';
+import { dialogCloseTemplate, progressTemplate } from '@be-music/service-web-theme/client';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { html, nothing } from 'lit';
 import { problemExplanation } from '../src/http/problem-text.ts';
@@ -783,6 +783,7 @@ function renderUploadProgress(
         <div class="w-full max-w-2xl overflow-y-auto">
           <header><h2>${heading}</h2></header>
           <section>${view}</section>
+          ${dialogCloseTemplate(t.close, true)}
         </div>
       </dialog>`,
       target,
