@@ -148,7 +148,7 @@ export function resolveBeMusicStage(
   ) {
     stage = narrow;
   }
-  return stage.resize ? resolveFluidStage(stage, screen) : stage;
+  return stage.resize ? resolveFluidStage(stage, screen, playVariant) : stage;
 }
 
 /**
@@ -169,21 +169,34 @@ export function resolveFluidStageSize(
 }
 
 /** The last stage each fluid stage was resized to, so a screen that keeps its size keeps getting the same object. */
-const fluidStages = new WeakMap<BeMusicStage, BeMusicStage>();
+const fluidStages = new WeakMap<
+  BeMusicStage,
+  { stage: BeMusicStage; height: number; playVariant: ChartPlayVariant | undefined }
+>();
 
 /**
  * `stage` resized to `screen` ({@link resolveFluidStageSize}) when it is fluid ({@link BeMusicStage.resize}), `stage`
  * itself otherwise. The resized stage is kept while the size holds: hosts cache lane layouts by stage identity, so a
- * new object only appears when the screen's aspect ratio changes.
+ * viewport-aware stage also follows the screen height and play variant.
  */
-export function resolveFluidStage(stage: BeMusicStage, screen: { width: number; height: number }): BeMusicStage {
+export function resolveFluidStage(
+  stage: BeMusicStage,
+  screen: { width: number; height: number },
+  playVariant?: ChartPlayVariant,
+): BeMusicStage {
   if (!stage.resize) return stage;
   const size = resolveFluidStageSize(stage, screen);
   if (!size) return stage;
   const last = fluidStages.get(stage);
-  if (last && last.width === size.width && last.height === size.height) return last;
-  const resized = stage.resize(size);
-  fluidStages.set(stage, resized);
+  if (
+    last &&
+    last.stage.width === size.width &&
+    last.stage.height === size.height &&
+    (!stage.viewportAware || (last.height === screen.height && last.playVariant === playVariant))
+  )
+    return last.stage;
+  const resized = stage.viewportAware ? stage.resize(size, { height: screen.height, playVariant }) : stage.resize(size);
+  fluidStages.set(stage, { stage: resized, height: screen.height, playVariant });
   return resized;
 }
 

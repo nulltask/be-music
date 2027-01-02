@@ -201,7 +201,12 @@ export interface BeMusicStage {
    * stage (a double play chart kept on the landscape stage of an upright screen). Without it the stage keeps its size
    * and is letterboxed into the screen.
    */
-  resize?(size: { width: number; height: number }): BeMusicStage;
+  resize?(
+    size: { width: number; height: number },
+    viewport?: { height: number; playVariant?: ChartPlayVariant | undefined },
+  ): BeMusicStage;
+  /** Also resize when the screen height in CSS pixels or the play variant changes, even at the same aspect ratio. */
+  readonly viewportAware?: boolean;
 }
 
 /**

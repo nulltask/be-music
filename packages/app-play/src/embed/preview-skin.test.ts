@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { resolveGameplayLayout, validateBeMusicSkin } from '@be-music/player-skin-sdk';
+import { resolveBeMusicStage, resolveGameplayLayout, validateBeMusicSkin } from '@be-music/player-skin-sdk';
 import { createPreviewSkin, createPreviewStage, quitPreviewPlay, resolvePreviewBGARect } from './preview-skin.ts';
 
 const chrome = {
@@ -51,6 +51,24 @@ describe('createPreviewStage', () => {
       expect(layout.playfield.judgementY).toBeLessThan(height);
     }
   });
+
+  it.each(['5', '7', '9', '10', '14'] as const)(
+    'keeps %s KEY above the controls in a Registry iframe',
+    (playVariant) => {
+      const skin = createPreviewSkin(chrome);
+      for (const height of [199, 556]) {
+        const stage = resolveBeMusicStage(skin, { width: Math.round((height * 16) / 9), height }, { playVariant });
+        const inset = ((stage.height - stage.playfield!.standard!.judgementY!) * height) / stage.height;
+        expect(inset).toBeGreaterThanOrEqual(62);
+        expect(inset).toBeLessThan(80);
+        const dp = playVariant === '10' || playVariant === '14';
+        const bga = stage.resolveBGARect(dp ? 403 : 227);
+        expect(bga.w).toBe(bga.h);
+        expect(bga.x).toBeGreaterThan(dp ? 403 : 227);
+        expect(bga.y + bga.h).toBeLessThanOrEqual(stage.playfield!.standard!.judgementY!);
+      }
+    },
+  );
 
   it('resizes to any size', () => {
     expect(createPreviewStage({ width: 854, height: 480 }).resize?.({ width: 640, height: 480 })).toMatchObject({

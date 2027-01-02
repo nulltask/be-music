@@ -55,8 +55,9 @@ export interface PreviewChrome {
 export function resolvePreviewBGARect(
   playfieldRight: number,
   size: { width: number; height: number } = { width: STAGE_WIDTH, height: STAGE_HEIGHT },
+  viewport?: Parameters<typeof previewJudgementInset>[1],
 ): BeMusicRect {
-  return resolvePreviewBGARectOnStage(size, playfieldRight);
+  return resolvePreviewBGARectOnStage(size, playfieldRight, viewport);
 }
 
 /**
@@ -64,7 +65,10 @@ export function resolvePreviewBGARect(
  * preview fills any aspect ratio. Landscape keeps the lanes in the left half and the BGA and the play's facts on the
  * right; a tall stage puts the BGA square across the top and the lanes in the band under it.
  */
-export function createPreviewStage(size: { width: number; height: number }): BeMusicStage {
+export function createPreviewStage(
+  size: { width: number; height: number },
+  viewport?: Parameters<typeof previewJudgementInset>[1],
+): BeMusicStage {
   const { width, height } = size;
   const portrait = resolvePreviewPortrait(size);
   if (portrait) {
@@ -77,12 +81,17 @@ export function createPreviewStage(size: { width: number; height: number }): BeM
       resize: createPreviewStage,
     };
   }
-  const playfield = { top: 0, judgementY: height - previewJudgementInset(size), maxRight: width / 2 - PREVIEW_GUTTER };
+  const playfield = {
+    top: 0,
+    judgementY: height - previewJudgementInset(size, viewport),
+    maxRight: width / 2 - PREVIEW_GUTTER,
+  };
   return {
     width,
     height,
     playfield: { standard: playfield, touch: playfield },
-    resolveBGARect: (playfieldRight) => resolvePreviewBGARect(playfieldRight, size),
+    viewportAware: true,
+    resolveBGARect: (playfieldRight) => resolvePreviewBGARect(playfieldRight, size, viewport),
     resize: createPreviewStage,
   };
 }

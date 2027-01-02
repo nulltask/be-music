@@ -39,6 +39,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
         position: absolute;
         inset: 0;
         container-type: size;
+        container-name: preview-hud;
         pointer-events: none;
       }
       .stage {
@@ -114,6 +115,72 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
       }
       dd {
         margin: 0;
+      }
+      .info[data-placement] {
+        gap: 0.35em;
+        line-height: 1.25;
+      }
+      .info[data-placement] .score {
+        white-space: normal;
+        text-wrap: balance;
+      }
+      .info[data-placement] .score span {
+        white-space: nowrap;
+      }
+      .info[data-placement='beside'] .score {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.15em 0.8em;
+      }
+      .info[data-placement='beside'] .separator {
+        display: none;
+      }
+      .info[data-placement='beside'] .combo {
+        flex-basis: 100%;
+      }
+      .info[data-placement='beside'] .judgments .fast {
+        grid-column: 1;
+      }
+      .info[data-placement='beside'] .judgments {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.45em 1.5em;
+        margin-top: 0.65em;
+      }
+      .info[data-placement='beside'] .judgments div {
+        justify-content: space-between;
+        padding-bottom: 0.25em;
+        border-bottom: 1px solid #ffffff24;
+      }
+      .info[data-placement] dt {
+        color: var(--muted-foreground, #abc);
+      }
+      .info[data-placement='below'] .judgments {
+        justify-content: space-between;
+        gap: 0.35em;
+        font-size: 0.9em;
+      }
+      .info[data-placement='below']:has([part='course']) .artist {
+        display: none;
+      }
+      @container preview-hud (height < 480px) {
+        .info[data-placement='below'] [part='course'],
+        .info[data-placement='below'] .artist,
+        .info[data-placement='below'] .judgments {
+          display: none;
+        }
+      }
+      @container preview-hud (height < 320px) {
+        .info[data-placement] [part='course'],
+        .info[data-placement] .artist,
+        .info[data-placement] .judgments,
+        .info[data-placement='below'] .score,
+        .info[data-placement='below'] be-music-gauge-panel {
+          display: none;
+        }
+        .info[data-placement] {
+          gap: 3px;
+        }
       }
       .resume {
         position: absolute;
@@ -219,9 +286,12 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
   protected override render(): TemplateResult | typeof nothing {
     const f = this.frame;
     if (!f) return nothing;
-    const { score, gauge, judgments, title, facts, seconds } = resolveGameplayPanels(f);
     const { stage } = f.layout;
-    const info = resolvePreviewInfoBox(f.layout);
+    const info = resolvePreviewInfoBox(f.layout, f.runtime.playVariant);
+    const { score, gauge, judgments, title, facts, seconds } = resolveGameplayPanels(f, {
+      includeGenre: !info.placement,
+    });
+    const artist = info.placement ? [f.chart?.artist, f.chart?.genre].filter(Boolean).join(' · ') : f.chart?.artist;
     const box = `left:${(info.left / stage.width) * 100}%;top:${(info.top / stage.height) * 100}%;width:${((info.right - info.left) / stage.width) * 100}%;bottom:${((stage.height - info.bottom) / stage.height) * 100}%`;
     const bpm = f.bpm === undefined ? undefined : `BPM ${Math.round(f.bpm)}`;
     const rate = score.maximum > 0 ? `${((score.exScore / score.maximum) * 100).toFixed(2)}%` : '—';
@@ -242,7 +312,13 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
               ></button>`
             : nothing
         }
-        <div class="info" part="info" style=${box} aria-label="Chart and play status">
+        <div
+          class="info"
+          data-placement=${info.placement ?? nothing}
+          part="info"
+          style=${box}
+          aria-label="Chart and play status"
+        >
           ${
             f.course === undefined
               ? nothing
@@ -252,13 +328,19 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
                 </p>`
           }
           <h2 title=${title}>${title}</h2>
-          <p class="line muted">${f.chart?.artist ?? ''}</p>
-          <p class="line muted">${[facts, bpm].filter(Boolean).join(' · ')}</p>
-          <p class="line">
-            EX SCORE <b>${score.exScore}</b> · ${score.rank ?? '—'} · ${rate} · Combo <b>${score.combo}</b> /
-            ${score.maxCombo}
+          <p class="line muted artist">${artist ?? ''}</p>
+          <p class="line muted facts">${[facts, bpm].filter(Boolean).join(' · ')}</p>
+          <p class="line score">
+            <span>EX SCORE <b>${score.exScore}</b></span> <span class="separator">·</span>
+            <span>${score.rank ?? '—'} · ${rate}</span> <span class="separator">·</span>
+            <span class="combo">Combo <b>${score.combo}</b> / ${score.maxCombo}</span>
           </p>
-          <be-music-gauge-panel compact exportparts="meter:gauge-meter" .data=${gauge}></be-music-gauge-panel>
+          <be-music-gauge-panel
+            compact
+            ?data-preview=${!!info.placement}
+            exportparts="meter:gauge-meter"
+            .data=${gauge}
+          ></be-music-gauge-panel>
           <dl class="judgments" part="judgments">
             ${(
               [
@@ -273,7 +355,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
               ] as const
             ).map(
               ([label, value]) =>
-                html`<div>
+                html`<div class=${label === 'FAST' ? 'fast' : nothing}>
                   <dt>${label}</dt>
                   <dd>${value}</dd>
                 </div>`,
