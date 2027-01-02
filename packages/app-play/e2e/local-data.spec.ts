@@ -1,12 +1,12 @@
 import { expect, openWithLibrary, test } from './support.ts';
 
-/** Options dialog → Library & records → Local data… lists what the player keeps in this browser, without changing it. */
+/** Options dialog → Library & records → Device storage → Local data… lists what the player keeps in this browser, without changing it. */
 test('the local data viewer lists localStorage keys and IndexedDB databases, and opens a value', async ({ player }) => {
   const { page } = player;
   await openWithLibrary(player, { 'be-music.hi-speed': '3.25' });
   // The settings document is written once a setting changes.
   await player.setOption(['Play options'], 'Auto play', true);
-  await player.pressOption(['Library & records'], 'Local data…');
+  await player.pressOption(['Library & records', 'Device storage'], 'Local data…');
   const dialog = page.locator('dialog.local-data-dialog');
   // A Basecoat dialog is an empty box; its panel, the child, is what shows.
   await expect(dialog.locator(':scope > div')).toBeVisible();
@@ -72,7 +72,7 @@ test('a compressed replay is read only on request and replaces its binary descri
       };
     });
   });
-  await player.pressOption(['Library & records'], 'Local data…');
+  await player.pressOption(['Library & records', 'Device storage'], 'Local data…');
   const dialog = player.page.locator('dialog.local-data-dialog');
   const database = dialog.locator('[data-database="be-music-replays"]');
   await database.locator(':scope > summary').click();

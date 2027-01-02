@@ -58,9 +58,9 @@ test('native screens browse, search, play, show results and switch back to Canva
     await result.getByRole('button', { name: 'Continue', exact: true }).click();
   }
   await expect(select).toHaveCount(1);
-  await player.setOption(['Skin & display'], 'Built-in skin', 'Plain');
+  await player.setOption(['Skin & display', 'Customize by skin system'], 'Built-in skin', 'Plain');
   await expect(page.locator('[data-be-music-screen]')).toHaveCount(0);
-  await player.setOption(['Skin & display'], 'Built-in skin', 'Native (DOM + Canvas)');
+  await player.setOption(['Skin & display', 'Customize by skin system'], 'Built-in skin', 'Native (DOM + Canvas)');
   await expect(page.locator('[data-be-music-screen="select"]')).toHaveCount(1);
 });
 

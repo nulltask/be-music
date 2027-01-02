@@ -143,6 +143,9 @@ textarea {
     max-width: 860px;
   }
 }
+.options-dialog [data-remembered-folder-actions]:empty {
+  display: none;
+}
 /* The title with the search field beside it, clear of the close button. */
 .options-dialog > div > header {
   flex-direction: row;
@@ -155,6 +158,27 @@ textarea {
   width: min(55%, 280px);
   flex: none;
 }
+.options-language {
+  display: grid;
+  gap: 8px;
+}
+.options-language legend {
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+.options-language label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.options-language label:has(:checked) {
+  background: var(--muted);
+  border-color: var(--primary);
+}
 .options-body,
 .options-search-results {
   min-height: 0;
@@ -164,22 +188,81 @@ textarea {
 .options-search-results[hidden] {
   display: none;
 }
+.options-scoped-tabs {
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--muted) 35%, var(--card));
+}
+.options-scoped-tabs > .options-tab-panel {
+  padding: 12px;
+}
+.options-tab-panel .options-tabs.options-scoped-tabs > [role='tablist'] {
+  box-shadow: none;
+  border-bottom: 1px solid var(--border);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.options-scoped-tabs section:has(> .remembered-folder-list) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.options-scoped-tabs section:has(> .remembered-folder-list) > .btn {
+  align-self: start;
+}
+.options-scoped-tabs section > h3 {
+  font-weight: 600;
+}
+.options-scoped-tabs section > p {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+.options-scoped-tabs section + section {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.source-list-empty {
+  padding: 12px;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+}
+.remembered-folder-list:not(:has(> li)) {
+  display: none;
+}
+.remembered-folder-list:has(> li) {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.remembered-folder-list li + li {
+  border-top: 1px solid var(--border);
+}
+.remembered-folder-list li > .btn {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  border: 1px solid var(--border);
+}
+.remembered-folder-list li > .btn:hover {
+  background: var(--accent);
+}
 .remembered-folder-list {
   max-block-size: 20dvh;
   overflow: auto;
 }
 .remembered-folder-list li {
+  padding: 8px 12px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
 .remembered-folder-list li > span {
-  flex: 1 1 auto;
+  flex: 1 1 8rem;
   overflow-wrap: anywhere;
-}
-.library-source-list li > span {
-  flex-basis: 8rem;
+  font-weight: 500;
   min-inline-size: 0;
 }
 .library-source-list .source-folder-control {
@@ -187,7 +270,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-block-end: 0.5rem;
+  font-size: 0.8125rem;
 }
 .bemuse-server-form {
   display: flex;

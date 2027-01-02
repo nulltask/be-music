@@ -28,6 +28,8 @@ import {
   type OptionContainer,
   type OptionRow,
 } from '../options-controls.ts';
+import { render } from 'lit';
+import { LANGUAGE_OPTIONS } from './language.ts';
 import { paneOptions, type PaneBinding } from '../../pane-controls.ts';
 import {
   qualifyOptionValue,
@@ -590,6 +592,7 @@ export class OptionsDialog {
     );
     gui.on('fold', (event) => {
       if (event.expanded) {
+        layout.tabs(OPTIONS_LAYOUT.tabs).select(0);
         // A screen's own controls change options too, which shows the hidden ones they set.
         layout.refreshHidden(this.guiState.showAllOptions);
         this.refreshOfferedChoices();
@@ -626,6 +629,10 @@ export class OptionsDialog {
       console.error(`Options layout: "${id}" is a ${expected} in options-layout.json, but is built as a ${actual}`),
     );
     this.layout = layout;
+    const language = document.createElement('div');
+    render(LANGUAGE_OPTIONS, language);
+    this.place('playerLanguage').addElement(language).element.dataset.optionLabel = 'Language';
+    for (const id of ['skinPages', 'librarySources']) layout.tabs(id).element.classList.add('options-scoped-tabs');
     // The options, area by area. Where each goes is the layout's, so the order here is only the order their side effects
     // run in: the Play options read the settings the Library made, and the skin pickers follow what is loaded.
     this.buildLibraryFolder();
@@ -663,6 +670,7 @@ export class OptionsDialog {
     relabelOptions(gui, playerLang());
     onPlayerLangChange(() => {
       relabelOptions(gui, playerLang());
+      search.update();
       this.refreshRecordConsequence();
       this.showOutputLatency(this.lastOutputLatency);
       this.showLiveOutputLatency(this.liveOutputLatency);

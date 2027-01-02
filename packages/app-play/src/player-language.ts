@@ -1,12 +1,18 @@
 // The language the player shows: `?lang=` first, then the one picked here before, then the browser's, in the same order
-// as the service pages. A pick in the header or Help is kept for the next visit.
+// as the service pages. A pick in the header, Options or Help is kept for the next visit.
 import { isLocale, resolveLocale } from '@be-music/service-web-theme';
-import type { PlayerLang } from './player-copy.ts';
+import { setPlayerLang, type PlayerLang } from './player-copy.ts';
 import { defaultStorage, type PlayerStorage } from './player-storage.ts';
 import { storageKey } from './services/library-owner.ts';
 
 /** `localStorage` key of the language picked in this browser. */
 export const PLAYER_LANGUAGE_STORAGE_KEY = 'be-music.lang';
+
+/** Apply a language picked in the header, Options or Help and remember it for the next visit. */
+export function applyPlayerLanguage(lang: PlayerLang): void {
+  storePlayerLanguage(lang);
+  setPlayerLang(lang);
+}
 
 /** The query parameter that picks a language, as on the service pages. */
 const LANGUAGE_PARAM = 'lang';
