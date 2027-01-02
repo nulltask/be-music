@@ -54,6 +54,7 @@ import { embedReleaseURL, releaseShareLinks } from '../browse/browse.ts';
 import { ARCHIVED_REGISTRATIONS_PATH, restoredPath } from './archive-controls.ts';
 import { mountAdminPages } from './admin-routes.ts';
 import { mountBrowsePages } from './browse-routes.ts';
+import { mountAddToPackagePages } from './add-to-package-routes.ts';
 import { mountPackagePages } from './package-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
 import { mountHomePages } from './home-routes.ts';
@@ -230,6 +231,7 @@ const PAGE_GROUPS = [
   mountStudioPages,
   mountMyTracksPages,
   mountTransferPages,
+  mountAddToPackagePages,
   mountPackagePages,
   mountCoursePages,
   mountTablePages,

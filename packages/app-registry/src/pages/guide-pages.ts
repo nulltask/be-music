@@ -145,7 +145,7 @@ const TEXT: Record<Locale, GuideText> = {
         title: 'Create a package',
         lead: 'A package is a collection of tracks, such as an album or the entries of an event.',
         steps: [
-          'In Studio, open “Packages” and create a package.',
+          'In Studio, open “Packages” and create a package. You can also select tracks in your track list and choose “Add to package”.',
           'Add tracks and put them in order. You can add your own tracks and any public tracks whose creators allow it.',
           'Choose who can access the package, then publish it. Later changes appear when you publish the next revision.',
         ],
@@ -298,7 +298,7 @@ const TEXT: Record<Locale, GuideText> = {
         title: 'パッケージを作る',
         lead: 'パッケージは、アルバムやイベントの参加作品のように、複数の楽曲をまとめたものです。',
         steps: [
-          'Studio の「パッケージ」で、パッケージを作成します。',
+          'Studio の「パッケージ」で、パッケージを作成します。楽曲の一覧で楽曲を選択し、「パッケージに追加」を押しても作成できます。',
           '楽曲を追加して、順番を決めます。自分の楽曲のほか、収録が許可されている公開中の楽曲も追加できます。',
           '公開範囲を選んで公開します。公開したあとに変更した内容は、次のリビジョンを公開すると反映されます。',
         ],

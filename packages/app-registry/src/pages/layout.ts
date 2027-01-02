@@ -84,6 +84,9 @@ export const STUDIO_PATH = '/studio';
 /** Studio's list of the tracks the Publisher the Account acts as has registered. */
 export const STUDIO_TRACKS_PATH = `${STUDIO_PATH}/tracks`;
 
+/** Where the tracks selected in the track list go into a Package, a new one or one there is. */
+export const ADD_TO_PACKAGE_PATH = `${STUDIO_PATH}/packages/add`;
+
 /** The terms of use an upload is made under. */
 export const TERMS_PATH = '/terms';
 
@@ -161,6 +164,7 @@ export function authorSectionOf(path: string): AuthorSection | 'home' | undefine
   if (path === STUDIO_PATH) return 'home';
   if (path === STUDIO_TRACKS_PATH || path === `${STUDIO_PATH}/archived` || path.startsWith('/drafts/')) return 'tracks';
   if (path === TRANSFERS_PATH || path.startsWith(`${TRANSFERS_PATH}/`)) return 'tracks';
+  if (path === ADD_TO_PACKAGE_PATH) return 'packages';
   const list = AUTHOR_SECTIONS.find(([, start]) => path === start);
   if (list !== undefined) return list[0];
   const edit = /^\/(packages|courses|tables)\/[^/]+\/(?:edit|preview-embed)$/.exec(path);
