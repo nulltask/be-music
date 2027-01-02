@@ -24,7 +24,7 @@ export interface BeMusicGameplayPanels {
 /** Reads the score, gauge and judgment panels and the chart facts out of a gameplay frame. */
 export function resolveGameplayPanels(
   frame: BeMusicDOMGameplayFrame,
-  { includeGenre = true } = {},
+  { includeGenre = true }: { includeGenre?: boolean } = {},
 ): BeMusicGameplayPanels {
   const { state: s, runtime: r, chart } = frame;
   const total = r.totalNotes ?? chart?.totalNotes ?? 0;
