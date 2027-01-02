@@ -12,7 +12,7 @@ export function isIIDXArcadeGamepad(pad: Pick<Gamepad, 'id' | 'mapping' | 'axes'
   return infinitasUSBId.test(pad.id) || iidxProductNames.some((name) => name.test(pad.id));
 }
 
-export const IIDX_GAMEPAD_SCRATCH = { algorithm: 'be-music/gamepad-iidx/2', thresholdTicks: 2, stopMs: 100 };
+export const IIDX_GAMEPAD_SCRATCH = { algorithm: 'be-music/gamepad-iidx/1', thresholdTicks: 2, stopMs: 100 };
 
 export interface ArcadeScratchState {
   tick: number;
