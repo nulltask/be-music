@@ -90,22 +90,40 @@ const noteField = (t: AdminText, id: string) =>
   textField({ id, name: 'note', label: t.note, hint: t.noteHint, max: 1000 });
 
 /** What dismissing a report does to the Release's distribution, as `decideReport` decides it. */
-export function dismissEffect(report: Pick<QueuedReport, 'release' | 'otherRightsReports'>) {
+export function dismissEffect(report: Pick<QueuedReport, 'release' | 'otherHolds'>) {
   const { held, state } = report.release;
   if (!held || state !== 'published') return 'unchanged';
-  return report.otherRightsReports > 0 ? 'staysHeld' : 'resumes';
+  return report.otherHolds > 0 ? 'staysHeld' : 'resumes';
 }
 
 function decisions(t: AdminText, report: QueuedReport) {
   const { release } = report;
   const action = `/admin/reports/${report.id}/decision`;
   const subject = `${release.title} · ${t.revision(release.revision)}`;
+  const hold = `hold-${report.id}`;
   const takeDown = `take-down-${report.id}`;
   const dismiss = `dismiss-${report.id}`;
+  const canHold = release.state === 'published' && !release.held;
   return html`<div class="flex flex-wrap items-center gap-2">
+      ${canHold ? dialogButton({ dialog: hold, variant: 'outline', label: html`${actionIcon('Pause')} ${t.hold.open}` }) : nothing}
       ${dialogButton({ dialog: takeDown, variant: 'outline', label: html`${actionIcon('CircleOff')} ${t.takeDown.open}` })}
       ${dialogButton({ dialog: dismiss, variant: 'outline', label: html`${actionIcon('X')} ${t.dismiss.open}` })}
     </div>
+    ${
+      canHold
+        ? actionDialog(t, {
+            id: hold,
+            title: t.hold.title,
+            subject,
+            warning: t.hold.warning(release.revision),
+            form: html`<form method="post" action=${action} id=${`${hold}-form`} data-update>
+              <input type="hidden" name="decision" value="hold" />
+              ${noteField(t, hold)}
+            </form>`,
+            submit: submitButton(`${hold}-form`, html`${actionIcon('Pause')} ${t.hold.submit}`, t.hold.busy),
+          })
+        : nothing
+    }
     ${actionDialog(t, {
       id: takeDown,
       title: t.takeDown.title,

@@ -178,7 +178,7 @@ export async function changeReleasePermissions(
   const manifest = await readCurrentManifest(bucket, release);
   if (allows) {
     await assertIntakeOpen(c);
-    // Until a moderator decides on a rights report, the files it covers are offered in no new way.
+    // While a moderator holds a Release over a report, the files it covers are offered in no new way.
     await requireNoHold(
       DB,
       release.distribution_id,

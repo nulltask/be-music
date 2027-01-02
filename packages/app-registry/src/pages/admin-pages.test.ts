@@ -24,10 +24,11 @@ const report = (change: Partial<QueuedReport> = {}): QueuedReport => ({
   contact: null,
   work: null,
   basis: null,
+  holding: false,
   release,
   publisher: { id: 'p', kind: 'artist', slug: 'few', name: 'FEW' },
   trackPage: { href: '/artists/few/tracks/t' },
-  otherRightsReports: 0,
+  otherHolds: 0,
   ...change,
 });
 const read = (input: Partial<AdminPageInput> = {}) =>
@@ -88,7 +89,7 @@ describe('dismissEffect', () => {
   test('says whether distribution resumes, as the decision leaves it', () => {
     expect(dismissEffect(report())).toBe('unchanged');
     expect(dismissEffect(report({ release: held }))).toBe('resumes');
-    expect(dismissEffect(report({ release: held, otherRightsReports: 1 }))).toBe('staysHeld');
+    expect(dismissEffect(report({ release: held, otherHolds: 1 }))).toBe('staysHeld');
     expect(dismissEffect(report({ release: { ...held, state: 'yanked' } }))).toBe('unchanged');
   });
 });
@@ -96,12 +97,23 @@ describe('dismissEffect', () => {
 describe('the moderators’ page', () => {
   test('sends no decision before a dialog, and takes down only once confirmed', () => {
     const page = read();
-    const [before, after] = page.split('id="take-down-report-1"') as [string, string];
+    const [before] = page.split('id="hold-report-1"') as [string, string];
     expect(before).not.toContain('<form');
+    const [, after] = page.split('id="take-down-report-1"') as [string, string];
     expect(after).toContain('Revision 3 will stop being public');
     expect(after).toMatch(/data-destructive-form[^]*?value="takedown"[^]*?name="confirm"[^]*?required/);
     // The script enables the button inside the form, so one outside it would never be enabled (client/forms.ts).
     expect(/<form[^>]*data-destructive-form[^]*?<\/form>/.exec(after)?.[0]).toMatch(/disabled[^>]*data-confirm-action/);
+  });
+
+  test('offers a hold only for a published Release that is not held yet', () => {
+    const page = read();
+    expect(page).toMatch(/id="hold-report-1"[^]*?Revision 3 will stop being served[^]*?value="hold"/);
+    for (const change of [{ held: true }, { state: 'yanked' }]) {
+      const other = read({ queue: { reports: [report({ release: { ...release, ...change } })], open: 1 } });
+      expect(other).not.toContain('hold-report-1');
+      expect(other).toContain('take-down-report-1');
+    }
   });
 
   test('folds the IDs and names the kind of report in words', () => {
@@ -115,7 +127,7 @@ describe('the moderators’ page', () => {
     expect(read()).toContain('href="/artists/few/tracks/t"');
     const held = report({ trackPage: { href: null, because: 'held' } });
     const page = read({ queue: { reports: [held], open: 1 } });
-    expect(page).toContain('The track page is closed while distribution is paused.');
+    expect(page).toContain('The track page is closed while distribution is on hold.');
     expect(page).not.toContain('Open track page');
   });
 

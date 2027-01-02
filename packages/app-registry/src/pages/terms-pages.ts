@@ -46,7 +46,7 @@ const TEXT: Record<Locale, TermsText> = {
       {
         heading: 'How reports are handled',
         items: [
-          'When a track is reported for infringing rights, its distribution stops until the operators finish their review.',
+          'When a track is reported, the operators review the report. They may hold the track’s distribution until they finish.',
           'The review may end with the track being taken down.',
         ],
       },
@@ -85,7 +85,7 @@ const TEXT: Record<Locale, TermsText> = {
       {
         heading: '通報への対応',
         items: [
-          '権利侵害の通報を受けた楽曲は、運営が確認を終えるまで配信を停止します。',
+          '通報を受けると、運営が内容を確認します。確認が終わるまで、楽曲の配信を保留することがあります。',
           '確認の結果、楽曲を取り下げることがあります。',
         ],
       },
