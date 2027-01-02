@@ -1,4 +1,6 @@
 import { accountIdentityTemplate } from './account-identity-template.ts';
+import { brandNameTemplate } from './brand-name-template.ts';
+import { notificationBellTemplate } from './notification-bell-template.ts';
 import { skeletonGroupTemplate, skeletonTemplate } from './skeleton-template.ts';
 import { serviceSwitcherTemplate, languageMenuTemplate, popoverTemplate } from './popover-template.ts';
 import type { Locale } from './locale.ts';
@@ -24,15 +26,18 @@ export function serviceHeaderTemplate(input: ServiceHeaderInput, secondaryRowHTM
   return html`<header class="bg-background/90 sticky top-0 z-40 border-b backdrop-blur">
     <div class=${view.rowClass}>
       <div class="flex shrink-0 items-center gap-1 [&>.badge]:order-last max-sm:[&>.badge]:hidden">
-        <a
-          class=${`font-semibold tracking-tight no-underline ${input.services?.current === 'registry' ? 'max-[375px]:w-20 max-[375px]:leading-tight' : 'whitespace-nowrap'}`}
-          href=${view.homeHref}
-          >${view.title}</a
+        <a class="font-semibold tracking-tight whitespace-nowrap no-underline" href=${view.homeHref}
+          >${input.services?.current === 'registry' ? brandNameTemplate(view.title) : view.title}</a
         >
         <span class=${view.badgeClass} data-variant="outline">Beta</span>
         ${serviceSwitcherTemplate({ locale: input.locale, ...input.services })}
       </div>
       <nav class="ms-auto flex items-center gap-1 whitespace-nowrap sm:gap-2" aria-label=${view.navLabel}>
+        ${
+          account.signedIn && input.notifications !== undefined
+            ? notificationBellTemplate(input.locale, input.notifications)
+            : nothing
+        }
         ${
           account.loading
             ? accountLoadingTemplate(input.locale, account.loadingLabel, account.iconHTML)

@@ -5,6 +5,7 @@
 @source '../../app-dashboard/src';
 @source '../../app-registry/src';
 @source '../../app-registry/client';
+@source '../../service-notifications/src/page.ts';
 /* Only the Basecoat components the pages use: scripts/build-css.ts writes this file. */
 @import './basecoat.generated.css';
 @import './skeleton.css';
