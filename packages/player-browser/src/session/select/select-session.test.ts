@@ -1730,12 +1730,12 @@ describe('the built-in screen’s categories', () => {
     },
   });
 
-  it('opens an empty library on the Packages, listed while it is read, and keeps the place as it arrives', () => {
+  it('opens an empty library on the newest releases, listed while it is read, and keeps the place as it arrives', () => {
     const { session, advance } = createSession({ policy, library: offered(0, 0, { packages: true, newest: true }) });
-    expect(session.snapshot()).toMatchObject({ folderPath: ['Be-Music Registry'], focusKey: 'folder:Packages' });
-    expect(focusedTitle(advance(16))).toBe('Packages');
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Be-Music Registry'], focusKey: 'folder:New' });
+    expect(focusedTitle(advance(16))).toBe('New');
     session.setLibrary(offered(3, 0, { newest: true }));
-    expect(session.snapshot()).toMatchObject({ folderPath: ['Be-Music Registry'], focusKey: 'folder:Packages' });
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Be-Music Registry'], focusKey: 'folder:New' });
     // A library with charts in it opens on the root, as before.
     const { session: filled } = createSession({ policy });
     expect(filled.snapshot().folderPath).toEqual([]);

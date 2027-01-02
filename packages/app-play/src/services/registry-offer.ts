@@ -1,19 +1,15 @@
 import { localOnly } from '../local-only.ts';
 import { storageKey } from './library-owner.ts';
 import { validateCatalogEntries, type CatalogEntry } from '@be-music/registry-schema';
-import {
-  chartGroupFolders,
-  levelFolders,
-  type LibraryCategorySources,
-  type LibraryFolder,
-  type LibraryChart,
-} from '@be-music/player-scene-model';
+import type { LibraryCategorySources } from '@be-music/player-scene-model';
 import { registryOrigin } from '../service-links.ts';
 import { LIST_RETRY_MS, PagedList, StaleCursorError, type DirectoryProvider, type ListPage } from './paged-list.ts';
 import { playerText } from '../player-copy.ts';
 import { SharedStore } from '../shared-store.ts';
-import { registryChartRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import type { RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import { absoluteCatalogEntry, readCatalog } from './registry-library.ts';
+import type { PopularCharts } from './registry-popular.ts';
+import { dayOf, registryViews, type LevelRange } from './registry-views.ts';
 
 /*
  * What the Be-Music Registry offers to try (the select list spec, §6.3): its public Packages and its newest releases,
@@ -213,103 +209,8 @@ export function packageLabels(packages: readonly Pick<OfferedPackage, 'title' | 
   });
 }
 
-type LevelRange = readonly [number, number];
-
 function validRange(value: unknown): value is LevelRange {
   return Array.isArray(value) && value.length === 2 && value.every(Number.isFinite) && value[0] <= value[1];
-}
-
-/** `charts` in a folder a year, newest first, those of no known year last. */
-function yearFolder(
-  label: string,
-  charts: readonly LibraryChart[],
-  yearOf: (chart: LibraryChart) => number | undefined,
-): LibraryFolder {
-  const groups = new Map<number, LibraryChart[]>();
-  for (const chart of charts) {
-    const year = yearOf(chart) ?? 0;
-    const group = groups.get(year) ?? [];
-    group.push(chart);
-    groups.set(year, group);
-  }
-  return {
-    label,
-    charts: [],
-    ordered: true,
-    folders: [...groups]
-      .sort(([a], [b]) => b - a)
-      .map(([year, charts]) => ({
-        label: year ? String(year) : playerText().selectCategories.unknownYear,
-        charts,
-        ordered: true,
-      })),
-  };
-}
-
-/**
- * The views of the newest releases read so far: by level (or the player's range), title, artist, genre and BPM as the
- * library is grouped, the event Packages, and by the years of publication and making. While a view or a group in it is open, the pages
- * left are read (`more`, `LibraryFolder.readWhole`), so that no group lacks a release the Registry lists.
- */
-function discoveryFolders(
-  charts: readonly LibraryChart[],
-  releases: readonly OfferedEntry[],
-  range: LevelRange | undefined,
-  events: LibraryFolder[],
-  more: Pick<LibraryFolder, 'moreId' | 'readWhole' | 'loading'>,
-): LibraryFolder[] {
-  const labels = playerText().selectCategories;
-  const folders: LibraryFolder[] = [];
-  const offers = new Map<string, OfferedEntry>();
-  const readOn = (view: LibraryFolder): LibraryFolder => ({
-    ...view,
-    ...more,
-    ...(view.folders ? { folders: view.folders.map((group) => ({ ...group, ...more })) } : {}),
-  });
-
-  for (const release of releases) {
-    const { issuer, entry } = release;
-    for (const chart of entry.charts ?? []) {
-      offers.set(registryChartRowId(issuer, entry.releaseId, chart.chartId), release);
-    }
-  }
-  if (range) {
-    const [min, max] = range;
-    const selected = charts.filter((chart) => {
-      const raw = chart.playLevel;
-      if (raw === undefined || String(raw).trim() === '') return false;
-      const value = Number(raw);
-      return Number.isFinite(value) && value >= min && value <= max;
-    });
-    if (charts.length)
-      folders.push(
-        readOn({
-          label: labels.yourLevel,
-          charts: selected,
-          ordered: true,
-          emptyLabel: labels.nothingListed,
-          chartNotes: new Map(selected.map((chart) => [chart.id, labels.yourLevel + ' · ' + min + '–' + max])),
-        }),
-      );
-  } else if (charts.length) {
-    folders.push(
-      readOn({
-        label: labels.byLevel,
-        charts: [],
-        ordered: true,
-        folders: levelFolders(charts, labels).map((folder) => ({ ...folder, ordered: true as const })),
-      }),
-    );
-  }
-  if (charts.length)
-    folders.push(...chartGroupFolders(charts, labels, ({ id, genre }) => offers.get(id)?.genre ?? genre).map(readOn));
-  if (events.length) folders.push({ label: labels.events, charts: [], folders: events });
-  if (charts.length)
-    folders.push(
-      readOn(yearFolder(labels.byYear, charts, ({ id }) => offers.get(id)?.publicationYear)),
-      readOn(yearFolder(labels.byProductionYear, charts, ({ id }) => offers.get(id)?.productionYear)),
-    );
-  return folders;
 }
 
 interface ExploreDeps {
@@ -319,6 +220,8 @@ interface ExploreDeps {
   readonly readNewest: typeof readNewestPage;
   readonly now: () => number;
   readonly warn: (message: string, error: unknown) => void;
+  /** The Most played folder, which the Scoreboard tells. */
+  readonly popular: PopularCharts | undefined;
 }
 
 /**
@@ -440,6 +343,7 @@ export class RegistryExplore {
       readNewest: readNewestPage,
       now: () => Date.now(),
       warn: (message, error) => console.warn(message, error),
+      popular: undefined,
       ...deps,
     };
     this.origin = this.deps.origin();
@@ -482,12 +386,23 @@ export class RegistryExplore {
         : [],
     );
     const newestMoreId = this.newest.hasMore ? NEWEST_MORE_ID : undefined;
-    const folders = discoveryFolders(visible, this.newest.items, this.range, events, {
-      ...(newestMoreId === undefined ? {} : { moreId: newestMoreId, readWhole: true }),
+    const more = {
+      ...(newestMoreId === undefined ? {} : { moreId: newestMoreId, readWhole: true as const }),
       ...(this.newest.loading ? { loading: { label: playerText().selectCategories.loading } } : {}),
+    };
+    const folders = registryViews({
+      charts: visible,
+      releases: this.newest.items,
+      range: this.range,
+      day: dayOf(this.deps.now()),
+      popular: this.deps.popular?.folder(visible, more),
+      more,
     });
     return {
       ...(folders.length ? { folders } : {}),
+      ...(events.length
+        ? { events: { label: playerText().selectCategories.events, charts: [], folders: events } }
+        : {}),
       packages: {
         packages: packageRows,
         loading: this.packages.loading,
@@ -585,6 +500,7 @@ export class RegistryExplore {
   public more(id: string): void {
     const origin = this.origin;
     if (!this.enabled || origin === undefined || !this.started || this.refreshing) return;
+    if (this.deps.popular?.more(id)) return;
     if (id.startsWith(PACKAGE_MORE_PREFIX)) {
       void this.openPackage(id.slice(PACKAGE_MORE_PREFIX.length));
       return;
