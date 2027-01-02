@@ -26,8 +26,9 @@ export function withoutArchives<T extends { path: string }>(
 
 const SHOWN = 5;
 const isZIP = (path: string) => /\.zip$/i.test(path);
+const isUnsupported = (path: string) => UNSUPPORTED_ARCHIVES.test(path);
 
-/** Names the archives an upload leaves out, or left out once it is over (`uploaded`). */
+/** Names the archives and the media no chart names that an upload leaves out, or left out once it is over (`uploaded`). */
 export function skippedArchivesNote(paths: readonly string[], uploaded = false) {
   if (paths.length === 0) return nothing;
   const t = messages();
@@ -39,8 +40,9 @@ export function skippedArchivesNote(paths: readonly string[], uploaded = false) 
         ${paths.slice(0, SHOWN).map((path) => html`<li class="break-all">${path}</li>`)}
         ${paths.length > SHOWN ? html`<li>${t.restMore(paths.length - SHOWN)}</li>` : nothing}
       </ul>
-      ${paths.some((path) => !isZIP(path)) ? html`<p>${t.archivesHint}</p>` : nothing}
+      ${paths.some(isUnsupported) ? html`<p>${t.archivesHint}</p>` : nothing}
       ${paths.some(isZIP) ? html`<p>${t.zipsHint}</p>` : nothing}
+      ${paths.some((path) => !isZIP(path) && !isUnsupported(path)) ? html`<p>${t.unreferencedHint}</p>` : nothing}
     </div>
   </div>`;
 }
@@ -57,7 +59,7 @@ export function keepSkippedArchives(draftId: string, paths: readonly string[]): 
   }
 }
 
-/** Shows on a draft's page which archives its last upload in this tab left out. */
+/** Shows on a draft's page which files its last upload in this tab left out. */
 export function showSkippedArchives(root: ParentNode): void {
   const place = root.querySelector<HTMLElement>('[data-skipped-archives-of]');
   if (place === null) return;

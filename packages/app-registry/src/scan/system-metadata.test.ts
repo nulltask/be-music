@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test';
-import { isMacOSMetadata } from './macos-metadata.ts';
+import { isSystemMetadata } from './system-metadata.ts';
 
 test.each([
   '._a.bms',
@@ -11,8 +11,15 @@ test.each([
   'song\\._a.bms',
   '.DS_Store',
   'song/.DS_Store',
-])('%s is metadata macOS wrote', (path) => {
-  expect(isMacOSMetadata(path)).toBe(true);
+  'Thumbs.db',
+  'song/bga/thumbs.DB',
+  'song/ehthumbs_vista.db',
+  'song/Desktop.ini',
+  '$RECYCLE.BIN/S-1-5/a.bms',
+  'System Volume Information/a.wav',
+  'song/a.bms:Zone.Identifier',
+])('%s is metadata the system wrote', (path) => {
+  expect(isSystemMetadata(path)).toBe(true);
 });
 
 test.each([
@@ -28,6 +35,10 @@ test.each([
   'my__MACOSX/a.bms',
   '__macosx/a.bms',
   'a.DS_Store',
+  'song/readme.txt',
+  'song/config.ini',
+  'song/my thumbs.db',
+  'desktop.ini/a.bms',
 ])('%s is a file of the author', (path) => {
-  expect(isMacOSMetadata(path)).toBe(false);
+  expect(isSystemMetadata(path)).toBe(false);
 });

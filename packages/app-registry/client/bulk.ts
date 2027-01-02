@@ -30,6 +30,8 @@ export interface BulkItem<T> {
   open?: () => Promise<T[]>;
   draftId?: string;
   submitted?: boolean;
+  /** The files left out of the upload, as no chart names them. */
+  unreferenced?: string[];
   error?: string;
   detail?: string;
 }

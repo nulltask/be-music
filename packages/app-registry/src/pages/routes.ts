@@ -73,6 +73,7 @@ import {
   LINK_PREVIEW_BASE64,
   LINK_PREVIEW_PATH,
   UPLOAD_HASH_JS,
+  UPLOAD_MEDIA_JS,
   UPLOAD_ZIP_JS,
 } from './client.generated.ts';
 import {
@@ -661,6 +662,13 @@ export function createPages() {
   );
   pages.get('/assets/upload-hash.js', (c) =>
     c.body(UPLOAD_HASH_JS, 200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+    }),
+  );
+  pages.get('/assets/upload-media.js', (c) =>
+    c.body(UPLOAD_MEDIA_JS, 200, {
       'content-type': 'text/javascript; charset=utf-8',
       'cache-control': 'no-cache',
       'x-content-type-options': 'nosniff',

@@ -94,6 +94,8 @@ const MESSAGES = {
     archivesLeftOut: 'These files will not be uploaded:',
     archivesSkipped: 'These files were not uploaded:',
     archivesHint: 'Archives other than ZIP cannot be opened. If you need what is inside, extract it and add the files.',
+    unreferencedHint: 'Audio, images and videos that no chart uses are left out.',
+    unreferencedCount: (n: number) => `${n} unused media ${n === 1 ? 'file' : 'files'} not uploaded`,
     restHeading: (n: number) =>
       `The files you chose don’t include ${n} ${n === 1 ? 'file' : 'files'} already in this draft`,
     restLead: 'Choose what to do with the following files.',
@@ -197,6 +199,8 @@ const MESSAGES = {
     archivesLeftOut: '次のファイルはアップロードしません：',
     archivesSkipped: '次のファイルはアップロードしませんでした：',
     archivesHint: 'ZIP 以外の圧縮ファイルは開けません。中身が必要な場合は、展開して追加してください。',
+    unreferencedHint: 'どの譜面でも使われていない音声・画像・動画は、アップロードしません。',
+    unreferencedCount: (n: number) => `譜面で使われていないメディア ${n} 件を除きました`,
     restHeading: (n: number) => `選んだファイルに、この下書きのファイル ${n} 件が含まれていません`,
     restLead: '次のファイルをどうするか選んでください。',
     restMore: (n: number) => `ほか ${n} 件`,

@@ -80,12 +80,16 @@ export function leftOut<T extends { path: string }>(
 export type RestChoice = 'keep' | 'replace' | 'cancel';
 
 /** The files an author picked for one draft, and what becomes of the files the draft has already. */
-export class PickedBMS<T extends { path: string }> {
+export class PickedBMS<T extends { path: string; unreferenced?: boolean }> {
   files: T[];
   /** The draft's files the pick leaves out, while the author has yet to say whether they stay. */
   rest: string[] | undefined;
   /** The uploads that leave the draft once the picked files are in. */
   removing: string[] = [];
+  /** The files of the pick that are not uploaded, as no chart names them. */
+  unreferenced: string[] = [];
+  /** Whether the pick was searched for such files. */
+  checked = false;
   readonly #packed: boolean;
   #aligned = false;
   #choice: 'keep' | 'replace' | undefined;
@@ -100,10 +104,11 @@ export class PickedBMS<T extends { path: string }> {
    * the author has to choose first.
    */
   settle(existing: readonly { id: string; path: string }[]): boolean {
-    const paths = () => this.files.map((file) => file.path);
+    // What is left out of the upload was still picked: the draft's file of that path is none the pick lacks.
+    const paths = () => [...this.files.map((file) => file.path), ...this.unreferenced];
     if (!this.#aligned) {
       const aligned = alignPaths(
-        paths(),
+        this.files.map((file) => file.path),
         existing.map((file) => file.path),
       );
       this.files = this.files.map((file, index) => ({ ...file, path: aligned[index]! }));
@@ -114,8 +119,28 @@ export class PickedBMS<T extends { path: string }> {
       this.rest = rest.map((file) => file.path);
       return false;
     }
-    this.removing = this.#choice === 'replace' ? rest.map((file) => file.id) : [];
+    const replace = this.#choice === 'replace';
+    const picked = new Set(paths());
+    // A chart of the draft that the pick lacks, and that stays, may name the files the picked charts do not.
+    const judged = replace || !existing.some(({ path }) => chartFormatOf(path) !== undefined && !picked.has(path));
+    if (judged) this.dropUnreferenced();
+    const dropped = new Set(this.unreferenced);
+    this.removing = [...(replace ? rest : []), ...existing.filter(({ path }) => dropped.has(path))].map(({ id }) => id);
     return true;
+  }
+
+  /** Marks the files at `paths`, which no picked chart names. They go once it is clear that no other chart does. */
+  markUnreferenced(paths: ReadonlySet<string>): void {
+    this.checked = true;
+    this.files = this.files.map((file) => (paths.has(file.path) ? { ...file, unreferenced: true } : file));
+  }
+
+  /** Leaves the marked files out of the upload. */
+  dropUnreferenced(): void {
+    const dropped = this.files.filter((file) => file.unreferenced);
+    if (dropped.length === 0) return;
+    this.unreferenced.push(...dropped.map((file) => file.path));
+    this.files = this.files.filter((file) => !file.unreferenced);
   }
 
   /** Takes the author's choice, which holds for every retry of this pick. */
