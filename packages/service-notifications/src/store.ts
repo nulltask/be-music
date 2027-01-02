@@ -155,6 +155,7 @@ export async function saveSubscription(
   target: PushTarget,
   locale: Locale,
   now: number,
+  selection?: { kinds: readonly string[]; pushed: ReadonlySet<string> },
 ): Promise<void> {
   await DB.batch([
     DB.prepare(
@@ -167,6 +168,7 @@ export async function saveSubscription(
          select endpoint from push_subscription where account_id = ?1
          order by created_at desc, endpoint limit ${MAX_SUBSCRIPTIONS})`,
     ).bind(accountId),
+    ...(selection ? kindStatements(DB, accountId, selection.kinds, selection.pushed) : []),
   ]);
 }
 
@@ -207,14 +209,16 @@ export async function setPushedKinds(
   pushed: ReadonlySet<string>,
 ): Promise<void> {
   if (kinds.length === 0) return;
-  await DB.batch(
-    kinds.map((kind) =>
-      DB.prepare(
-        pushed.has(kind)
-          ? 'delete from push_mute where account_id = ? and kind = ?'
-          : 'insert or ignore into push_mute (account_id, kind) values (?, ?)',
-      ).bind(accountId, kind),
-    ),
+  await DB.batch(kindStatements(DB, accountId, kinds, pushed));
+}
+
+function kindStatements(DB: D1Database, accountId: string, kinds: readonly string[], pushed: ReadonlySet<string>) {
+  return kinds.map((kind) =>
+    DB.prepare(
+      pushed.has(kind)
+        ? 'delete from push_mute where account_id = ? and kind = ?'
+        : 'insert or ignore into push_mute (account_id, kind) values (?, ?)',
+    ).bind(accountId, kind),
   );
 }
 

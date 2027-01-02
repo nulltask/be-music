@@ -73,7 +73,11 @@ export function watchPermission(changed: () => void): () => void {
  * Asks for permission, from a click, and has the account's pushes come to this browser. `allowed` is called once the
  * browser allows them; `dismissed` is a question closed without an answer.
  */
-export async function turnOnPush(publicKey: string, allowed?: () => void): Promise<'on' | 'denied' | 'dismissed'> {
+export async function turnOnPush(
+  publicKey: string,
+  allowed?: () => void,
+  kinds?: readonly string[],
+): Promise<'on' | 'denied' | 'dismissed'> {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'dismissed';
   allowed?.();
@@ -87,7 +91,7 @@ export async function turnOnPush(publicKey: string, allowed?: () => void): Promi
     subscription = null;
   }
   subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-  await sendOK(PUSH_PATH, 'PUT', subscription.toJSON());
+  await sendOK(PUSH_PATH, 'PUT', { ...subscription.toJSON(), kinds });
   return 'on';
 }
 

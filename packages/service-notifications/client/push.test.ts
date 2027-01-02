@@ -77,7 +77,7 @@ test.each([
 ] as const)('a question answered with %s is %s and subscribes nothing', async (given, result, state) => {
   answer = given;
   const allowed = vi.fn();
-  expect(await turnOnPush(KEY, allowed)).toBe(result);
+  expect(await turnOnPush(KEY, allowed, ['a'])).toBe(result);
   expect(allowed).not.toHaveBeenCalled();
   expect(await readPushState(KEY)).toBe(state);
   expect(requests).toEqual([]);
@@ -98,4 +98,15 @@ test('the bell invites on iPhone and iPad outside the Home Screen, and not where
   expect(offersPush()).toBe(false);
   vi.stubGlobal('navigator', { standalone: false });
   expect(offersPush()).toBe(true);
+});
+
+test('turning on push sends the selected kinds with the subscription in one request', async () => {
+  const send = vi.fn(async (_path: string, _init: RequestInit) => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', send);
+  expect(await turnOnPush(KEY, undefined, ['b'])).toBe('on');
+  expect(send).toHaveBeenCalledOnce();
+  const [path, init] = send.mock.calls[0]!;
+  expect([path, init.method]).toEqual(['/notifications/push', 'PUT']);
+  if (typeof init.body !== 'string') throw new Error('Expected a JSON body');
+  expect(JSON.parse(init.body)).toEqual({ endpoint: 'https://push.example/1', kinds: ['b'] });
 });

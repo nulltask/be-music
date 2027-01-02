@@ -6,7 +6,6 @@ import {
   SERVICE_WORKER_PATH,
 } from '@be-music/service-notifications';
 import { notificationsPage, notificationsTitle } from '@be-music/service-notifications/page';
-import { html } from '@be-music/service-web-theme/server';
 import type { Hono } from 'hono';
 import { requireAccount, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
@@ -53,15 +52,7 @@ export function mountNotificationPages(pages: Hono<AppEnv>): void {
       vapidKey: c.env.VAPID_KEY,
       cursor: c.req.query('cursor'),
     });
-    return page(
-      c,
-      { ...frame, notifications: { href: NOTIFICATIONS_PATH, unread: 0, current: true } },
-      title,
-      html`<div class="grid gap-6">
-        <h1 class="text-2xl font-semibold tracking-tight">${title}</h1>
-        ${body}
-      </div>`,
-    );
+    return page(c, { ...frame, notifications: { href: NOTIFICATIONS_PATH, unread: 0, current: true } }, title, body);
   });
 
   pages.on(['GET', 'POST', 'PUT', 'DELETE'], `${NOTIFICATIONS_PATH}/*`, async (c) => {

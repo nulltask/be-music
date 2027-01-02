@@ -47,7 +47,7 @@ export function mountNotifications(app: Hono<AppEnv>): void {
         Layout({
           // The page shows them, so its own bell counts none.
           meta: { ...pageMeta, viewer: { ...viewer, unread: 0 } },
-          children: html`${PageHeader({ title })}${list}`,
+          children: list,
         }),
       ),
     );

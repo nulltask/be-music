@@ -1,6 +1,6 @@
 import type { Locale } from '@be-music/service-web-theme';
 import type { DescribeNotification, NotificationText } from './deliver.ts';
-import { NOTIFICATIONS_PATH, PUSH_KINDS_PATH, PUSH_PATH, PUSH_STATUS_PATH, READ_PATH, RECENT_PATH } from './paths.ts';
+import { PUSH_SETTINGS_HREF, PUSH_KINDS_PATH, PUSH_PATH, PUSH_STATUS_PATH, READ_PATH, RECENT_PATH } from './paths.ts';
 import {
   listNotifications,
   markOneRead,
@@ -87,7 +87,7 @@ export async function answerNotificationRequest(
     }
     const pushed = new Set(form.getAll('kind').filter((kind) => typeof kind === 'string'));
     await setPushedKinds(DB, accountId, kinds, pushed);
-    return new Response(null, { status: 303, headers: { ...HEADERS, location: NOTIFICATIONS_PATH } });
+    return new Response(null, { status: 303, headers: { ...HEADERS, location: PUSH_SETTINGS_HREF } });
   }
 
   const fields = await readFields(request);
@@ -102,7 +102,20 @@ export async function answerNotificationRequest(
   if (route === `PUT ${PUSH_PATH}`) {
     const target = parsePushTarget(fields);
     if (target === undefined) return answer(400);
-    await saveSubscription(DB, accountId, target, locale, now);
+    const selected = fields.kinds;
+    if (
+      selected !== undefined &&
+      (!Array.isArray(selected) || !selected.every((kind) => typeof kind === 'string' && kinds.includes(kind)))
+    )
+      return answer(400);
+    await saveSubscription(
+      DB,
+      accountId,
+      target,
+      locale,
+      now,
+      selected === undefined ? undefined : { kinds, pushed: new Set<string>(selected) },
+    );
     return answer(204);
   }
   if (typeof fields.endpoint !== 'string') return answer(400);

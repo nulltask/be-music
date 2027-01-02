@@ -13,26 +13,28 @@ const TEXT = {
   en: {
     unsupported:
       'This browser does not support push notifications. Notifications still appear in the list on this page.',
-    off: 'This browser does not receive push notifications.',
-    on: 'This browser receives push notifications.',
-    start: 'Receive in this browser',
+    browser: 'This browser',
+    only: 'Save types without turning on notifications',
+    off: 'Off',
+    on: 'On',
+    start: 'Turn on notifications',
     explain: 'Before you turn them on',
-    what: 'Only the kinds you choose under “What to push” arrive.',
+    what: 'When you allow notifications, we’ll save your choices for all browsers.',
     stop: 'You can stop them on this page at any time. Signing out stops them too.',
     next: 'Your browser asks next whether this site may send notifications. Choose “Allow”.',
-    proceed: 'Continue',
+    proceed: 'Open browser permission prompt',
     cancel: 'Not now',
     asking: 'Choose “Allow” in the question your browser shows.',
     saving: 'Turning push notifications on…',
     dismissed: 'Nothing was allowed, so nothing changed. You can try again whenever you like.',
     done: 'All set. New notifications arrive here even while the page is closed.',
-    trial: 'Show a sample',
-    trialShown: 'The sample is on its way.',
+    trial: 'Show test notification',
+    trialShown: 'Test notification sent.',
     trialHelp:
       "If nothing appeared, check that your device's settings allow notifications from this browser, and that no focus or do-not-disturb mode is on.",
     trialTitle: 'Notifications are on',
     trialBody: 'This is how they appear on this device.',
-    turnOff: 'Stop receiving',
+    turnOff: 'Turn off notifications',
     denied: 'Notifications from this site are blocked in your browser. To receive them:',
     deniedSteps: [
       'Open the site settings, from the icon beside the address or from the settings of your browser.',
@@ -50,26 +52,28 @@ const TEXT = {
   },
   ja: {
     unsupported: 'このブラウザは Push 通知に対応していません。通知は、このページの一覧でいつでも確認できます。',
-    off: 'このブラウザは Push 通知を受け取りません。',
-    on: 'このブラウザは Push 通知を受け取ります。',
-    start: 'このブラウザで受け取る',
+    browser: 'このブラウザ',
+    only: '通知を有効にせずに種類だけ保存する',
+    off: 'オフ',
+    on: 'オン',
+    start: '通知を有効にする',
     explain: '有効にする前に',
-    what: '届くのは、下の「Push で受け取る通知」で選んだ種類だけです。',
+    what: '通知を許可すると、選んだ種類をすべてのブラウザに適用します。',
     stop: 'このページでいつでも止められます。ログアウトしたときも止まります。',
     next: '次に、ブラウザが通知を許可するかどうかを確認します。「許可」を選んでください。',
-    proceed: '次へ進む',
+    proceed: 'ブラウザの許可画面を開く',
     cancel: '今はしない',
     asking: 'ブラウザに表示された確認で「許可」を選んでください。',
     saving: 'Push 通知を有効にしています…',
     dismissed: '許可されなかったため、何も変更していません。いつでもやり直せます。',
-    done: '準備ができました。ページを閉じていても、新しい通知がここに届きます。',
-    trial: '見本を表示する',
-    trialShown: '見本の通知を表示しました。',
+    done: 'このブラウザで通知を受け取れるようになりました。',
+    trial: 'テスト通知を表示',
+    trialShown: 'テスト通知を送信しました。',
     trialHelp:
       '何も表示されないときは、端末の設定でこのブラウザの通知が許可されているか、集中モードやおやすみモードになっていないかを確認してください。',
     trialTitle: '通知は有効です',
     trialBody: 'この端末では、このように表示されます。',
-    turnOff: '受け取りをやめる',
+    turnOff: '通知をオフにする',
     denied: 'ブラウザで、このサイトの通知がブロックされています。受け取るには、次の手順で許可してください。',
     deniedSteps: [
       'アドレスの横のアイコンか、ブラウザの設定から、このサイトの設定を開きます。',
@@ -115,6 +119,26 @@ export class BeMusicPushSettingsElement extends LitElement {
       display: grid;
       gap: 0.75rem;
     }
+    .heading {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .badge {
+      padding: 0.125rem 0.5rem;
+      border-radius: 1rem;
+      background: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 500;
+    }
+    summary {
+      cursor: pointer;
+      color: var(--muted-foreground);
+    }
+    details[open] summary {
+      margin-bottom: 0.5rem;
+    }
     .panel {
       padding: 1rem;
       border: 1px solid var(--border);
@@ -157,6 +181,7 @@ export class BeMusicPushSettingsElement extends LitElement {
       font-weight: 500;
       cursor: pointer;
     }
+    .badge.on,
     button.primary {
       border-color: var(--primary);
       background: var(--primary);
@@ -235,10 +260,19 @@ export class BeMusicPushSettingsElement extends LitElement {
     void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('h3')?.focus());
   }
 
+  private readonly cancel = () => {
+    this.step = undefined;
+    void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLButtonElement>('button.primary')?.focus());
+  };
+
   private readonly turnOn = () =>
     this.run(async () => {
       this.step = asksForPermission() ? 'asking' : 'saving';
-      const answer = await turnOnPush(this.publicKey, () => (this.step = 'saving'));
+      const kinds = Array.from(
+        this.querySelectorAll<HTMLInputElement>('input[name="kind"]:checked'),
+        (input) => input.value,
+      );
+      const answer = await turnOnPush(this.publicKey, () => (this.step = 'saving'), kinds);
       this.state = answer === 'dismissed' ? 'off' : answer;
       this.step = answer === 'dismissed' ? 'dismissed' : answer === 'on' ? 'done' : undefined;
     });
@@ -266,10 +300,24 @@ export class BeMusicPushSettingsElement extends LitElement {
   }
 
   protected override render(): TemplateResult | typeof nothing {
-    if (this.state === undefined) return nothing;
-    return html`${this.view(this.state)}${
-      this.failed ? html`<p class="error" role="alert">${this.text.failed}</p>` : nothing
-    }`;
+    const t = this.text;
+    const on = this.state === 'on';
+    const off = this.state === 'off';
+    return html`<div class="heading">
+        <slot name="heading"></slot>
+        ${on || off ? html`<span role="status" class=${on ? 'badge on' : 'badge'}>${t.browser} · ${on ? t.on : t.off}</span>` : nothing}
+      </div>
+      ${off || on ? html`<slot name="lead"></slot>` : nothing} ${this.state && !off ? this.view(this.state) : nothing}
+      <div ?inert=${this.busy}><slot></slot></div>
+      ${off ? this.view('off') : nothing} ${this.failed ? html`<p class="error" role="alert">${t.failed}</p>` : nothing}
+      ${
+        off
+          ? html`<details ?inert=${this.busy}>
+              <summary>${t.only}</summary>
+              <slot name="save"></slot>
+            </details>`
+          : html`<div ?inert=${this.busy}><slot name="save"></slot></div>`
+      }`;
   }
 
   private view(state: PushState): TemplateResult {
@@ -287,7 +335,7 @@ export class BeMusicPushSettingsElement extends LitElement {
         ${steps(t.deniedSteps)}
         <div class="row">${this.button(t.recheck, this.read)}</div>`;
     if (state === 'on')
-      return html`<p role="status">${this.step === 'done' ? t.done : this.step === 'trial' ? t.trialShown : t.on}</p>
+      return html`${this.step === 'done' || this.step === 'trial' ? html`<p role="status">${this.step === 'done' ? t.done : t.trialShown}</p>` : nothing}
         ${this.step === 'trial' ? html`<p class="quiet">${t.trialHelp}</p>` : nothing}
         <div class="row">${this.button(t.trial, this.showTrial)}${this.button(t.turnOff, this.turnOff)}</div>`;
     if (this.step === 'explain')
@@ -298,13 +346,11 @@ export class BeMusicPushSettingsElement extends LitElement {
           <li>${t.stop}</li>
         </ul>
         <p>${t.next}</p>
-        <div class="row">
-          ${this.button(t.proceed, this.turnOn, true)}${this.button(t.cancel, () => (this.step = undefined))}
-        </div>
+        <div class="row">${this.button(t.proceed, this.turnOn, true)}${this.button(t.cancel, this.cancel)}</div>
       </section>`;
     if (this.step === 'asking' || this.step === 'saving')
       return html`<p class="panel" role="status">${this.step === 'asking' ? t.asking : t.saving}</p>`;
-    return html`<p role="status">${this.step === 'dismissed' ? t.dismissed : t.off}</p>
+    return html`${this.step === 'dismissed' ? html`<p role="status">${t.dismissed}</p>` : nothing}
       <div class="row">${this.button(t.start, () => this.start(), true)}</div>`;
   }
 }

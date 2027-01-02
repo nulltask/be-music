@@ -125,7 +125,13 @@ test('a clicked push marks its own notification as read, and only for its accoun
 
 test('only pushes are turned off by kind, and only where the service can push', async () => {
   expect(await pageOf()).not.toContain('name="kind"');
+  expect(await pageOf()).not.toContain('href="#push-settings"');
   const vapidKey = await createVapidSecret();
+  const page = await pageOf({ vapidKey, locale: 'ja' });
+  expect(page).toContain('href="#push-settings"');
+  expect(page).toContain('通知設定');
+  expect(page).toContain('id="push-settings"');
+  expect(page).toContain('通知の種類を保存');
   const checked = async () =>
     [...(await pageOf({ vapidKey })).matchAll(/<input[^>]*name="kind"[^>]*>/g)].map(([input]) => [
       /value="([^"]*)"/.exec(input)![1],
@@ -136,7 +142,7 @@ test('only pushes are turned off by kind, and only where the service can push', 
     ['b', true],
   ]);
   const saved = await send('POST', '/notifications/push/kinds', new URLSearchParams({ kind: 'b' }));
-  expect([saved!.status, saved!.headers.get('location')]).toEqual([303, '/notifications']);
+  expect([saved!.status, saved!.headers.get('location')]).toEqual([303, '/notifications#push-settings']);
   expect(await listMutedKinds(DB, 'ann')).toEqual(new Set(['a']));
   expect(await checked()).toEqual([
     ['a', false],
@@ -180,4 +186,26 @@ test('the service worker shows a push, and a click marks it as read and opens a 
   // The sample notification is none of the list's.
   await run('notificationclick', { notification: { close: () => {}, data: { href: '/notifications' } } });
   expect(did.slice(2)).toEqual(['https://registry.example/notifications']);
+});
+
+test('subscription and account preferences change together, including an empty selection', async () => {
+  const subscription = subscriptionOf('combined');
+  const put = async (kinds?: string[]) =>
+    (await send('PUT', '/notifications/push', JSON.stringify({ ...subscription, kinds })))!.status;
+  const before = await listMutedKinds(DB, 'ann');
+  expect(await put(['unknown'])).toBe(400);
+  expect(await listMutedKinds(DB, 'ann')).toEqual(before);
+  expect(
+    await (await send(
+      'POST',
+      '/notifications/push/status',
+      JSON.stringify({ endpoint: subscription.endpoint }),
+    ))!.json(),
+  ).toEqual({ subscribed: false });
+  expect(await put(['a'])).toBe(204);
+  expect(await listMutedKinds(DB, 'ann')).toEqual(new Set(['b']));
+  expect(await put()).toBe(204);
+  expect(await listMutedKinds(DB, 'ann')).toEqual(new Set(['b']));
+  expect(await put([])).toBe(204);
+  expect(await listMutedKinds(DB, 'ann')).toEqual(new Set(['a', 'b']));
 });

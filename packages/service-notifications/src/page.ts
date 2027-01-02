@@ -21,9 +21,10 @@ const TEXT = {
     latest: 'Back to the latest',
     push: 'Push notifications',
     pushLead: 'Get notified in this browser even while the page is closed.',
-    kinds: 'What to push',
-    kindsLead: 'For every browser you turned on. What you turn off still appears on this page.',
-    save: 'Save',
+    settings: 'Notification settings',
+    kinds: 'Notification types',
+    kindsLead: 'Your choices apply to all browsers. All notifications still appear on this page.',
+    save: 'Save notification types',
   },
   ja: {
     title: '通知',
@@ -33,10 +34,11 @@ const TEXT = {
     older: '以前の通知',
     latest: '最新の通知へ戻る',
     push: 'Push 通知',
-    pushLead: 'ページを閉じていても、このブラウザに通知が届きます。',
-    kinds: 'Push で受け取る通知',
+    pushLead: 'ページを閉じていても、このブラウザで通知を受け取れます。',
+    settings: '通知設定',
+    kinds: '受け取る通知の種類',
     kindsLead: 'Push を有効にしたすべてのブラウザに適用されます。オフにした通知も、このページには表示されます。',
-    save: '保存',
+    save: '通知の種類を保存',
   },
 } as const;
 
@@ -54,7 +56,7 @@ export interface NotificationsPageOptions {
   cursor?: string | undefined;
 }
 
-/** The notifications page below its heading: the list, then the push settings. */
+/** The notifications page with a shortcut past the list to the push settings. */
 export async function notificationsPage(options: NotificationsPageOptions): Promise<TemplateResult> {
   const { DB, accountId, locale, kinds, describe, vapidKey, cursor } = options;
   const t = TEXT[locale];
@@ -65,6 +67,10 @@ export async function notificationsPage(options: NotificationsPageOptions): Prom
   ]);
   const latest = notifications[0];
   return html`<div class="grid gap-8">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight">${t.title}</h1>
+      ${key === undefined ? nothing : html`<a class="btn" data-size="sm" data-variant="outline" href=${'#' + PUSH_SETTINGS_ID} hx-boost="false">${t.settings}</a>`}
+    </div>
     <section class="grid gap-3" data-notifications>
       ${
         latest === undefined
@@ -108,29 +114,28 @@ export async function notificationsPage(options: NotificationsPageOptions): Prom
       key === undefined
         ? nothing
         : html`<section class="grid gap-4 border-t pt-6" aria-labelledby=${PUSH_SETTINGS_ID} data-push-settings>
-            <div class="grid gap-1">
-              <h2 class="text-lg font-semibold" id=${PUSH_SETTINGS_ID}>${t.push}</h2>
-              <p class="text-muted-foreground text-sm">${t.pushLead}</p>
-            </div>
-            <be-music-push-settings public-key=${key.publicKey} locale=${locale}></be-music-push-settings>
-            <form class="grid justify-items-start gap-3" method="post" action=${PUSH_KINDS_PATH} hx-boost="false">
-              <fieldset class="grid gap-2 text-sm">
-                <legend class="mb-1 font-medium">${t.kinds}</legend>
-                <p class="text-muted-foreground">${t.kindsLead}</p>
-                ${kinds.map(
-                  ({ kind, label }) =>
-                    html`<label class="flex w-fit items-center gap-2"
-                      ><input
-                        class="input"
-                        type="checkbox"
-                        name="kind"
-                        value=${kind}
-                        ?checked=${!muted.has(kind)}
-                      />${label}</label
-                    >`,
-                )}
-              </fieldset>
-              <button class="btn" data-size="sm" data-variant="outline" type="submit">${t.save}</button>
+            <form method="post" action=${PUSH_KINDS_PATH} hx-boost="false">
+              <be-music-push-settings public-key=${key.publicKey} locale=${locale}>
+                <h2 slot="heading" class="text-lg font-semibold" id=${PUSH_SETTINGS_ID} tabindex="-1">${t.push}</h2>
+                <p slot="lead" class="text-muted-foreground text-sm">${t.pushLead}</p>
+                <fieldset class="grid gap-2 text-sm">
+                  <legend class="mb-1 font-medium">${t.kinds}</legend>
+                  <p class="text-muted-foreground">${t.kindsLead}</p>
+                  ${kinds.map(
+                    ({ kind, label }) =>
+                      html`<label class="flex w-fit items-center gap-2"
+                        ><input
+                          class="input"
+                          type="checkbox"
+                          name="kind"
+                          value=${kind}
+                          ?checked=${!muted.has(kind)}
+                        />${label}</label
+                      >`,
+                  )}
+                </fieldset>
+                <button slot="save" class="btn" data-size="sm" data-variant="outline" type="submit">${t.save}</button>
+              </be-music-push-settings>
             </form>
           </section>`
     }
