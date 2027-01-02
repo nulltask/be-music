@@ -17,6 +17,7 @@ import { listHref, listPagination } from './list-pagination.ts';
 import { draftMoves, myTrackRow, visibilityChanges } from './my-track-rows.ts';
 import { pageText } from './text.ts';
 import type { TransferCounts } from '../transfers/transfers.ts';
+import { allTakenDown, TAKEN_DOWN_PARAM, takenDownLink, takenDownParams } from './taken-down.ts';
 import { NEW_TRANSFER_PATH, transfersLink } from './transfer-pages.ts';
 import { transferText } from './transfer-text.ts';
 
@@ -25,16 +26,10 @@ const NEW_TRACK_DIALOG = 'new-track-dialog';
 /** Where the form of the selected tracks posts. */
 export const TRACKS_VISIBILITY_PATH = `${STUDIO_TRACKS_PATH}/visibility`;
 
-/** The parameter of the list that shows the tracks that were taken down, too. */
-export const TAKEN_DOWN_PARAM = 'takenDown';
-
 const TEXT = {
   en: {
     search: 'Search by title, artist or genre',
     noMatches: 'No tracks match your search.',
-    allTakenDown: 'All your tracks were taken down.',
-    showTakenDown: (n: number) => `Show ${n.toLocaleString('en')} taken down`,
-    hideTakenDown: 'Hide taken down tracks',
     selectAll: 'Select all on this page',
     visibility: 'Choose visibility',
     change: 'Change visibility',
@@ -48,9 +43,6 @@ const TEXT = {
   ja: {
     search: '曲名・作者・ジャンルで検索',
     noMatches: '条件に合う楽曲はありません。',
-    allTakenDown: '楽曲はすべて取り下げ済みです。',
-    showTakenDown: (n: number) => `取り下げた楽曲も表示（${n.toLocaleString('ja')}曲）`,
-    hideTakenDown: '取り下げた楽曲を隠す',
     selectAll: 'このページの楽曲をすべて選択',
     visibility: '公開範囲を選択',
     change: '公開範囲を変更',
@@ -209,7 +201,7 @@ function selectableList(locale: Locale, input: MyTracksInput, rows: TemplateResu
 function emptyList(locale: Locale, input: MyTracksInput): TemplateResult {
   const t = pageText(locale);
   if (input.q) return html`<p class="text-muted-foreground" role="status">${TEXT[locale].noMatches}</p>`;
-  if (input.list.takenDown > 0) return html`<p class="text-muted-foreground">${TEXT[locale].allTakenDown}</p>`;
+  if (input.list.takenDown > 0) return allTakenDown(locale, 'tracks');
   return html`<div class="grid justify-items-center gap-1 py-8 text-center" data-empty-registrations>
     <p class="font-semibold">${t.noDrafts}</p>
     <p class="text-muted-foreground text-sm">${t.noDraftsLead}</p>
@@ -221,9 +213,8 @@ function emptyList(locale: Locale, input: MyTracksInput): TemplateResult {
 /** The track list (section 3.1): the drafts of the Publisher the Account acts as, and a form to start one under it. */
 export function myTracksBody(locale: Locale, input: MyTracksInput): TemplateResult {
   const t = pageText(locale);
-  const own = TEXT[locale];
   const { context, list, q } = input;
-  const more: Record<string, string> = input.takenDown ? { [TAKEN_DOWN_PARAM]: '1' } : {};
+  const more = takenDownParams(input.takenDown);
   const here = listHref(STUDIO_TRACKS_PATH, q, input.cursor, more);
   const mayPublish = context !== undefined && context.current.role !== 'editor';
   const selecting = mayPublish && list.tracks.some(visibilityChanges);
@@ -270,18 +261,7 @@ export function myTracksBody(locale: Locale, input: MyTracksInput): TemplateResu
       ${list.tracks.some((track) => track.drafts.some(draftMoves)) ? html`<div hidden data-poll hx-get=${input.outcome === undefined ? here : outcomeHref(here, input.outcome)} hx-trigger=${`every ${DRAFT_POLL_SECONDS}s`} hx-target="#registration-list" hx-select="#registration-list" hx-swap=${IN_PLACE_SWAP}></div>` : nothing}
       ${list.tracks.length === 0 ? emptyList(locale, input) : selecting ? selectableList(locale, input, rows) : rows}
       ${listPagination(browseText(locale), { ...list, ...(q ? { q } : {}), more }, STUDIO_TRACKS_PATH)}
-      ${
-        list.takenDown === 0
-          ? nothing
-          : html`<p class="text-sm">
-              <a
-                class="underline underline-offset-4"
-                href=${listHref(STUDIO_TRACKS_PATH, q, undefined, input.takenDown ? {} : { [TAKEN_DOWN_PARAM]: '1' })}
-                data-taken-down
-                >${input.takenDown ? own.hideTakenDown : own.showTakenDown(list.takenDown)}</a
-              >
-            </p>`
-      }
+      ${takenDownLink(locale, 'tracks', { count: list.takenDown, shown: input.takenDown, q })}
     </div>
     ${
       input.showArchive

@@ -458,18 +458,27 @@ export async function changeCourseVisibility(
 }
 
 /**
- * The Courses of the Publishers the actor belongs to, newest first, for the author pages; only those of `publisherId`
- * when given.
+ * The Courses the Account may author, newest first (the author pages). Those that were taken down are left out unless
+ * `takenDown` asks for them; the answer's `takenDown` counts them either way.
  */
-export async function listMyCourses(c: AppContext, reader: StudioReader, publisherId?: string): Promise<CourseView[]> {
-  const rows = await c.env.DB.prepare(
-    `${COURSE_SELECT} where p.status = 'active' and ${readsStudioOf('c.owner_publisher_id', '?1', '?2')}
-       and (?2 is null or c.owner_publisher_id = ?2)
-     order by c.created_at desc, c.id desc limit 200`,
-  )
-    .bind(readerSub(reader), publisherId ?? null)
-    .all<CourseRow>();
-  return rows.results.map(courseView);
+export async function listMyCourses(
+  c: AppContext,
+  reader: StudioReader,
+  options: { publisherId?: string | undefined; takenDown?: boolean | undefined } = {},
+): Promise<{ courses: CourseView[]; takenDown: number }> {
+  const own = `p.status = 'active' and ${readsStudioOf('c.owner_publisher_id', '?1', '?2')}
+    and (?2 is null or c.owner_publisher_id = ?2)`;
+  const scope = [readerSub(reader), options.publisherId ?? null] as const;
+  const [listed, counted] = (await c.env.DB.batch([
+    c.env.DB.prepare(
+      `${COURSE_SELECT} where ${own} and (c.state <> 'yanked' or ?3 = 1) order by c.created_at desc, c.id desc limit 200`,
+    ).bind(...scope, options.takenDown === true ? 1 : 0),
+    c.env.DB.prepare(
+      `select count(*) as taken_down from courses c join publishers p on p.id = c.owner_publisher_id
+       where ${own} and c.state = 'yanked'`,
+    ).bind(...scope),
+  ])) as [D1Result<CourseRow>, D1Result<{ taken_down: number }>];
+  return { courses: listed.results.map(courseView), takenDown: counted.results[0]?.taken_down ?? 0 };
 }
 
 /** A Course by its slug, if anyone may read it or the actor may edit it; 404 otherwise. */

@@ -30,6 +30,7 @@ import { transferCounts } from '../transfers/transfers.ts';
 import { browseText } from './browse-text.ts';
 import { STUDIO_PATH } from './layout.ts';
 import { packageEditBody, packagesBody, releaseSuggestion } from './package-pages.ts';
+import { TAKEN_DOWN_PARAM } from './taken-down.ts';
 import { packageText } from './package-text.ts';
 import { pageText } from './text.ts';
 import {
@@ -137,10 +138,12 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
     const author = await authorOrSignIn(c);
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
+    const takenDown = c.req.query(TAKEN_DOWN_PARAM) === '1';
     const [list, transfers] = await Promise.all([
       listMyPackages(c, author.actor, {
         publisherId: frame.context?.current.id,
         cursor: c.req.query('cursor') || undefined,
+        takenDown,
       }),
       transferCounts(c, author.actor),
     ]);
@@ -152,6 +155,7 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
         issuer: c.env.AUTH_ISSUER,
         context: frame.context,
         list,
+        takenDown,
         transfers,
       }),
     );

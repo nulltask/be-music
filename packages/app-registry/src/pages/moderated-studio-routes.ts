@@ -85,9 +85,13 @@ export function mountModeratedStudioPages(pages: Hono<AppEnv>): void {
     const frame = await frameFor(c, actor);
     const [tracks, packages, courses, tables] = await Promise.all([
       trackOverview(c, 'moderator', publisher.id, STUDIO_ROWS),
-      packageOverview(c, 'moderator', publisher.id, STUDIO_ROWS),
-      frame.showCoursesAndTables ? listMyCourses(c, 'moderator', publisher.id) : [],
-      frame.showCoursesAndTables ? listMyTables(c, 'moderator', publisher.id) : [],
+      packageOverview(c, 'moderator', publisher.id, STUDIO_ROWS, true),
+      frame.showCoursesAndTables
+        ? listMyCourses(c, 'moderator', { publisherId: publisher.id, takenDown: true }).then((list) => list.courses)
+        : [],
+      frame.showCoursesAndTables
+        ? listMyTables(c, 'moderator', { publisherId: publisher.id, takenDown: true }).then((list) => list.tables)
+        : [],
     ]);
     return page(
       c,
@@ -126,6 +130,7 @@ export function mountModeratedStudioPages(pages: Hono<AppEnv>): void {
     const list = await listMyPackages(c, 'moderator', {
       publisherId: publisher.id,
       cursor: c.req.query('cursor') || undefined,
+      takenDown: true,
     });
     const body = moderatedPackagesBody(frame.locale, publisher, { list, issuer: c.env.AUTH_ISSUER });
     return page(c, frame, browseText(frame.locale).mine.packages, body);
@@ -141,11 +146,11 @@ export function mountModeratedStudioPages(pages: Hono<AppEnv>): void {
       const body =
         kind === 'courses'
           ? moderatedCoursesBody(frame.locale, publisher, {
-              courses: await listMyCourses(c, 'moderator', publisher.id),
+              courses: (await listMyCourses(c, 'moderator', { publisherId: publisher.id, takenDown: true })).courses,
               issuer,
             })
           : moderatedTablesBody(frame.locale, publisher, {
-              tables: await listMyTables(c, 'moderator', publisher.id),
+              tables: (await listMyTables(c, 'moderator', { publisherId: publisher.id, takenDown: true })).tables,
               issuer,
             });
       return page(c, frame, browseText(frame.locale).mine[kind], body);
