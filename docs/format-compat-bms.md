@@ -80,6 +80,13 @@ Compare how LR2, beatoraja, and Be-Music read and play BMS charts.
 - **beatoraja** Playable channels: the later object replaces the earlier one with a warning. `01` stacks. `03` / `08` / `09`: one per position [V] ([Section L353-403][j-section-notes])
 - **Be-Music** On normal note channels the later nonzero object replaces the earlier one, including across active control-flow branches. Replaced keysounds are discarded, and `#LNOBJ` pairs only the objects that remain. When a dedicated long note starts at the same position, the surviving tap plays as BGM if its keysound differs. Legacy JSON without line order keeps the previous resolution rule. A lane keeps one mine per position too, the one of the earlier line, and none where a note is ([§2.6](#26-mines)); the choice of the earlier line is Be-Music's. Invisible objects are not collapsed; BGM stacks ([`resolved-notes.ts`][bm-resolved-notes] `resolveJudgedNotes`). Timing objects (`03` / `08` / `09` / `SC` / `SP`) keep file order on one channel, so the later line wins as in beatoraja (LR2 leaves same-channel duplicates undefined); `08` still beats `03` at one position as in LR2, and a duplicated STOP applies once ([`beats.ts`][bm-beats] `compareEvents`, #133). Objects of the active control-flow branches take their place in the file order.
 
+**Object line separator**
+
+- **De jure** A colon after the channel (BM98).
+- **LR2** The data starts at the eighth character of the line, and the character before it is not checked [R] ([OpenLR2 L25970][olr2-channel], [L26210-26214][olr2-object-data])
+- **beatoraja** The data starts after the first colon of the line. Without one it starts at the `#`, so the measure and channel numbers become objects too and every position shifts; a measure length is ignored [V] ([Section L90][j-section-rate], [L226-245][j-section-data])
+- **Be-Music** As LR2, since beatoraja's reading makes notes nobody wrote: `#00111 0102` and `#00111;0102` read as `#00111:0102`, and `#0011100102` loses the `0` after the channel. Whitespace before a colon is also allowed. A `.bmd` line needs the colon, since how KaleidBeat reads one without it is not documented ([`parser.ts`][bm-parser] `parseObjectDataLine`)
+
 **Malformed object data**
 
 - **De jure** Undefined (cmds).
@@ -474,6 +481,7 @@ Be-Music keeps every command and plays these: `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`, 
 [olr2-pms]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25923-L25925
 [olr2-random]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25952-L25966
 [olr2-channel]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25970
+[olr2-object-data]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26210-L26214
 [olr2-headers]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26295-L26331
 [olr2-measure]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26189-L26193
 [olr2-bpm03]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26623-L26626
@@ -515,6 +523,8 @@ Be-Music keeps every command and plays these: `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`, 
 [j-section-lanes]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L255-L351
 [j-section-stop]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L299-L318
 [j-section-stop-cast]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L315
+[j-section-rate]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L90
+[j-section-data]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L226-L245
 [j-section-notes]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L353-L403
 [j-section-ln]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L410-L493
 [j-mine]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L494-L520

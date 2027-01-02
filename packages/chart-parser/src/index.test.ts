@@ -184,6 +184,35 @@ describe('parser', () => {
   });
 
   test.each([
+    ['#00111 0102', ['0/2=01', '1/2=02']],
+    ['#00111;0102', ['0/2=01', '1/2=02']],
+    ['#00111.0102', ['0/2=01', '1/2=02']],
+    ['#00111\t0102', ['0/2=01', '1/2=02']],
+    // Any character is the separator, an object's first digit included.
+    ['#0011100102', ['0/2=01', '1/2=02']],
+    // Only one character is: the second space is part of the data.
+    ['#00111  0102', ['1/2=10']],
+    // Be-Music also takes whitespace before the colon.
+    ['#00111 :0102', ['0/2=01', '1/2=02']],
+  ])('BMS: reads the object line %j, whose separator is not a plain colon', (line, expected) => {
+    const slots = (events: ReturnType<typeof parseChart>['events']) =>
+      events.map(({ measure, channel, position, value }) => `${measure}:${channel} ${position.join('/')}=${value}`);
+    const placed = expected.map((slot) => `1:11 ${slot}`);
+    expect(slots(parseChart(`#BPM 120\n${line}\n`).events)).toEqual(placed);
+
+    const branched = parseChart(`#BPM 120\n#RANDOM 1\n#IF 1\n${line}\n#ENDIF\n#ENDRANDOM\n`);
+    expect(slots(resolveBMSControlFlow(branched, { random: () => 0 }).events)).toEqual(placed);
+  });
+
+  test('BMS: reads a measure length without a colon', () => {
+    expect(parseChart('#BPM 120\n#00102 1.25\n').measures).toEqual([{ index: 1, length: 1.25 }]);
+  });
+
+  test('BMS: a line that ends with its channel holds no objects', () => {
+    expect(parseChart('#BPM 120\n#00111\n#001110\n#00111:\n').events).toEqual([]);
+  });
+
+  test.each([
     ['#WAV01:a.wav', { resources: { wav: { '01': 'a.wav' } } }],
     // The value starts at a fixed column, so the first letter of the name is taken as the separator.
     ['#WAV2Nsyn_pon.wav', { resources: { wav: { '2N': 'yn_pon.wav' } } }],

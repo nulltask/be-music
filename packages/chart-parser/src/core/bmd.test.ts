@@ -28,6 +28,12 @@ describe('.bmd charts', () => {
     ]);
   });
 
+  test('needs the colon of an object line, which plain BMS does not', () => {
+    const line = '#00111 0102';
+    expect(parseBMS(line, { bmd: true }).events).toEqual([]);
+    expect(parseBMS(line).events).toHaveLength(2);
+  });
+
   test('the bmd hint of parseChart and the option of parseBMSBytes select the same rules', () => {
     const expected = parseBMS(BMD, { bmd: true });
     expect(parseChart(BMD, 'bmd').resources.wav).toEqual(expected.resources.wav);

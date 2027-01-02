@@ -80,6 +80,13 @@ LR2、beatoraja、Be-Music で、同じ BMS 譜面をどう読み込み、再生
 - **beatoraja** 演奏チャンネルは後のオブジェクトが前のものを置き換え、警告を出す。`01` は積み重なる。`03` / `08` / `09` は位置ごとに 1 つ [V]（[Section L353-403][j-section-notes]）
 - **Be-Music** 通常ノートチャンネルでは、選択された制御構文の分岐も含め、同じ位置の後の非 `00` オブジェクトが前の定義を置き換える。置き換えられたキー音は鳴らず、`#LNOBJ` は残ったオブジェクトだけを組にする。専用ロングノートの開始位置に残った通常ノートは、キー音が異なる場合に BGM として鳴る。行順のない旧 JSON には従来の解決規則を適用する。地雷もレーンの位置ごとに 1 つだけ残し（前の行のもの）、ノートがある位置には残さない（[§2.6](#26-地雷)）。前の行を選ぶのは Be-Music の規則。不可視オブジェクトはまとめない。BGM は積み重なる（[`resolved-notes.ts`][bm-resolved-notes] `resolveJudgedNotes`）。タイミングのオブジェクト（`03` / `08` / `09` / `SC` / `SP`）は同じチャンネル内でファイル順を保ち、beatoraja と同じく後の行が勝つ（LR2 は同じチャンネルの重複を未定義とする）。同じ位置の `03` と `08` は LR2 と同じく `08` が勝ち、重複した STOP は 1 回だけ適用する（[`beats.ts`][bm-beats] `compareEvents`、#133）。選択された分岐のオブジェクトも、ファイル内の順番で比べる。
 
+**オブジェクト行の区切り**
+
+- **de jure** チャンネルの後にコロンを置く（BM98）
+- **LR2** データは行の 8 文字目から始まり、その前の文字は確かめない [R]（[OpenLR2 L25970][olr2-channel]、[L26210-26214][olr2-object-data]）
+- **beatoraja** データは行の最初のコロンの後から始まる。コロンがなければ `#` から始まるため、小節番号とチャンネル番号もオブジェクトになり、すべての位置がずれる。小節長は無視する [V]（[Section L90][j-section-rate]、[L226-245][j-section-data]）
+- **Be-Music** LR2 と同じ。beatoraja の読み方では、譜面に書かれていないノートができるため。`#00111 0102` と `#00111;0102` は `#00111:0102` と同じに読み、`#0011100102` はチャンネルの直後の `0` を失う。コロンの前の空白も許す。`.bmd` の行にはコロンが要る。コロンのない行を KaleidBeat がどう読むかは文書化されていないため（[`parser.ts`][bm-parser] `parseObjectDataLine`）
+
 **壊れたオブジェクトデータ**
 
 - **de jure** 未定義（cmds）
@@ -474,6 +481,7 @@ Be-Music はすべての命令を保持し、次のものをプレイに反映�
 [olr2-pms]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25923-L25925
 [olr2-random]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25952-L25966
 [olr2-channel]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25970
+[olr2-object-data]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26210-L26214
 [olr2-headers]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26295-L26331
 [olr2-measure]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26189-L26193
 [olr2-bpm03]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26623-L26626
@@ -515,6 +523,8 @@ Be-Music はすべての命令を保持し、次のものをプレイに反映�
 [j-section-lanes]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L255-L351
 [j-section-stop]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L299-L318
 [j-section-stop-cast]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L315
+[j-section-rate]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L90
+[j-section-data]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L226-L245
 [j-section-notes]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L353-L403
 [j-section-ln]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L410-L493
 [j-mine]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L494-L520
