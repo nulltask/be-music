@@ -1,5 +1,9 @@
 ---
-'@be-music/app-scoreboard': patch
+'@be-music/app-scoreboard': minor
 ---
 
-On a phone, dialogs open as half-height sheets that slide up from the bottom of the screen, instead of small boxes in its middle. Deleting an event and clearing the reference scores ask in the same kind of dialog rather than in the browser’s own prompt. Every dialog has a ✕ in its top right corner that does what Cancel does, and only the dialog’s body scrolls, so the ✕ and the buttons stay in view. The body fades out at the edge where it goes on, in browsers with scroll-driven animations.
+The header bell shows when a rival beats your score or someone adds you as a rival. Notifications stay available for 90 days. Choose which types to receive by Web Push.
+
+Confirm event deletion and reference score resets in the page. Dialogs open as half-height sheets on phones and keep the close and action buttons visible while scrolling. Supported browsers fade the edge when more content follows.
+
+A progress bar and button spinner show when sign-in, sign-out, event entry or saving is in progress. Moderation forms return 404 for anyone without moderator access.
