@@ -218,6 +218,13 @@
       "when": 1798873664409,
       "tag": "0030_open_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798875898242,
+      "tag": "0031_query_indexes",
+      "breakpoints": true
     }
   ]
 }

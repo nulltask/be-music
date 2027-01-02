@@ -115,7 +115,10 @@ export const idempotencyKeys = sqliteTable(
     resultJSON: text('result_json').notNull(),
     expiresAt: integer('expires_at').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.actorSub, table.operation, table.key] })],
+  (table) => [
+    primaryKey({ columns: [table.actorSub, table.operation, table.key] }),
+    index('idempotency_keys_expiry_idx').on(table.expiresAt),
+  ],
 );
 
 /** Every update leaves one, with the acting Account and, where there is one, the Publisher. */
@@ -192,6 +195,8 @@ export const drafts = sqliteTable(
     index('drafts_creator_idx').on(table.createdByAccountSub, table.createdAt),
     index('drafts_package_idx').on(table.packageId),
     index('drafts_add_on_release_idx').on(table.addOnReleaseId),
+    // The registrations the Cron looks for every minute.
+    index('drafts_state_idx').on(table.state, table.updatedAt),
     check('drafts_state_check', sql`${table.state} in (${inList(DRAFT_STATES)})`),
     check('drafts_generation_check', sql`${table.generation} >= 1`),
   ],
@@ -271,7 +276,11 @@ export const uploadInventory = sqliteTable(
       .references(() => uploadSessions.id),
     expectedSize: integer('expected_size').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.draftId, table.generation, table.path] })],
+  (table) => [
+    primaryKey({ columns: [table.draftId, table.generation, table.path] }),
+    // Deleting an upload session looks for the files that name it.
+    index('upload_inventory_session_idx').on(table.sessionId),
+  ],
 );
 
 /** `permissions` prepares what a published Release needs for a use its publisher allows later. */
@@ -377,6 +386,8 @@ export const tracks = sqliteTable(
   (table) => [
     index('tracks_publisher_idx').on(table.publisherId),
     index('tracks_chartset_idx').on(table.chartsetId),
+    // The public list, newest first.
+    index('tracks_created_idx').on(table.createdAt, table.id),
     check('tracks_add_on_policy_check', sql`${table.addOnPolicy} in (${inList(ADD_ON_POLICIES)})`),
   ],
 );
@@ -400,21 +411,26 @@ export const distributions = sqliteTable(
   (table) => [
     index('distributions_publisher_idx').on(table.publisherId),
     index('distributions_track_idx').on(table.trackId),
+    index('distributions_current_release_idx').on(table.currentReleaseId),
     check('distributions_revision_check', sql`${table.nextRevision} >= 1`),
   ],
 );
 
 /** A logical chart, kept across the revisions of its Distribution. */
-export const charts = sqliteTable('charts', {
-  id: text('id').primaryKey(),
-  trackId: text('track_id')
-    .notNull()
-    .references(() => tracks.id),
-  ownerPublisherId: text('owner_publisher_id')
-    .notNull()
-    .references(() => publishers.id),
-  logicalLabel: text('logical_label').notNull(),
-});
+export const charts = sqliteTable(
+  'charts',
+  {
+    id: text('id').primaryKey(),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => tracks.id),
+    ownerPublisherId: text('owner_publisher_id')
+      .notNull()
+      .references(() => publishers.id),
+    logicalLabel: text('logical_label').notNull(),
+  },
+  (table) => [index('charts_track_idx').on(table.trackId)],
+);
 
 /** One version of a chart file's bytes, with the hashes it is looked up by. */
 export const chartRevisions = sqliteTable(
@@ -503,6 +519,8 @@ export const releases = sqliteTable(
     index('releases_distribution_state_idx').on(table.distributionId, table.state, table.revision),
     index('idx_releases_state_rights').on(table.state, table.publishedAt, table.id),
     index('releases_listing_idx').on(table.state, table.visibility, table.publishedAt),
+    index('releases_draft_idx').on(table.draftId),
+    index('releases_bemuse_prefix_idx').on(table.bemusePrefix),
     check('releases_state_check', sql`${table.state} in (${inList(RELEASE_STATES)})`),
     check('releases_visibility_check', sql`${table.visibility} in (${inList(RELEASE_VISIBILITIES)})`),
   ],
@@ -735,6 +753,7 @@ export const packageDraftEntries = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.packageId, table.position] }),
     uniqueIndex('package_draft_entries_release_unique').on(table.packageId, table.releaseId),
+    index('package_draft_entries_release_idx').on(table.releaseId),
   ],
 );
 
