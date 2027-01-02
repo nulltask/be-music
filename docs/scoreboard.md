@@ -617,7 +617,7 @@ Client-generated images are not used for score verification. Course runs also ha
 
 Owners can hide their scores and course runs. Signed-in viewers can report another player's visible score or course run, or the player, once each, with a reason of up to 500 characters.
 
-Set the Scoreboard secret `MODERATOR_SUBS` to comma-separated Accounts subject IDs. Only listed non-guest accounts can open `/moderation`, which lists the open reports, what is hidden, the suspended players and the history. Moderators can act on a report there, or without one on the page of the score, course run or player:
+Set the Scoreboard secret `MODERATOR_SUBS` to comma-separated Accounts subject IDs. Only listed non-guest accounts can open `/admin`, which lists the open reports, what is hidden, the suspended players and the history. Anyone else, signed in or not, gets the 404 of a route that does not exist, for the page and everything under it, as on the Registry. Moderators can act on a report there, or without one on the page of the score, course run or player:
 
 | Action                     | Effect                                                                                               | Undone by                                                        |
 | -------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |

@@ -94,7 +94,7 @@ const NOT_ABOUT_CHART_PLAYS: Readonly<Record<string, readonly string[]>> = {
     '/lang/:locale',
     '/ruleset/:ruleset',
   ],
-  'only for moderators, who see every play': ['/moderation'],
+  'only for moderators, who see every play': ['/admin'],
   'one play, whose own link names it': ['/api/v0/scores/:id/replay', '/scores/:id/card'],
   'course runs, whose courses are all public': [
     '/api/v0/course-scores',
