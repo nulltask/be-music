@@ -10,7 +10,8 @@ import { branchAssetCharts } from '../scan/branch-headers.ts';
  * `bemuseExportSupport`; the rest are Be-Music's own limits, kept narrow:
  * - `other-folder`: Bemuse names every sound relative to one song folder, so only charts in one folder go together;
  * - `path-wav`: Bemuse does not read `#PATH_WAV` (inferred: its loader looks names up as written);
- * - `sound-name-collision`: two sounds the charts name the same once lower-cased come from different files.
+ * - `sound-name-collision`: two sounds the charts name the same once lower-cased come from different files;
+ * - `too-large`: the chart is over `MAX_CHART_BYTES`, and the export parses every chart in the Worker.
  */
 export type BemuseExclusion =
   | 'not-bms'
@@ -20,7 +21,8 @@ export type BemuseExclusion =
   | 'unresolved-assets'
   | 'other-folder'
   | 'path-wav'
-  | 'sound-name-collision';
+  | 'sound-name-collision'
+  | 'too-large';
 
 export interface BemuseChartInput {
   path: string;

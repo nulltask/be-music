@@ -1,5 +1,7 @@
 import type { ConversionOutcome, ConversionSource } from './batch.ts';
 import { isConverterUnavailable } from './failures.ts';
+import type { ChartAnalysis } from '../scan/analyze.ts';
+import type { LargeChartRequest } from '../scan/large-chart.ts';
 import type { PreviewInputFile } from './preview-input.ts';
 import { MAX_CONVERSION_INPUT_BYTES } from './recipes.ts';
 
@@ -261,6 +263,8 @@ export interface VideoConverter {
   advance(request: VideoConversionRequest): Promise<VideoConversion>;
   /** The frame size of a video, which FFmpeg reads as it opens it; undefined when it cannot tell. */
   probe(request: VideoProbeRequest): Promise<VideoSize | undefined>;
+  /** Analyzes a chart too large for a Worker (`src/scan/large-chart.ts`); absent where nothing can. */
+  analyzeChart?(request: LargeChartRequest): Promise<ChartAnalysis>;
   /** The longest pause between two calls about a running conversion, where it is not `VIDEO_POLL_MS`. */
   pollMs?: number;
 }
@@ -285,7 +289,7 @@ export const VIDEO_CONVERTER_INSTANCES = 2;
 /** The Durable Object namespace that holds the video Container (`VideoConverterContainer`). */
 export interface VideoConverterNamespace {
   idFromName(name: string): DurableObjectId;
-  get(id: DurableObjectId): Pick<VideoConverter, 'advance' | 'probe'>;
+  get(id: DurableObjectId): Pick<Required<VideoConverter>, 'advance' | 'probe' | 'analyzeChart'>;
 }
 
 /**
@@ -300,5 +304,6 @@ export function containerVideoConverter(namespace: VideoConverterNamespace): Vid
   return {
     advance: (request) => instance(request.sourceSha256).advance(request),
     probe: (request) => instance(request.sourceSha256).probe(request),
+    analyzeChart: (request) => instance(request.chart.sha256).analyzeChart(request),
   };
 }

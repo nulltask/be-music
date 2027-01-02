@@ -184,6 +184,17 @@ export function previewStartCommand(paths: VideoWorkPaths, timeoutSeconds: numbe
   ]);
 }
 
+/** Where the image keeps the chart analysis (`container/Dockerfile`). */
+const ANALYZE_CHART_COMMAND_PATH = '/usr/local/lib/be-music/analyze-chart.mjs';
+
+/**
+ * Analyzes the large chart on standard input (`largeChartHeaderLine`) and prints the analysis, stopped after
+ * `timeoutSeconds`: it takes seconds, so the call waits for it.
+ */
+export function analyzeChartCommand(timeoutSeconds: number): string[] {
+  return ['timeout', String(timeoutSeconds), 'node', ANALYZE_CHART_COMMAND_PATH];
+}
+
 /** Runs Node with `args` in the background, stopped after `timeoutSeconds`, its exit code in the exit file. */
 function nodeStartCommand(paths: VideoWorkPaths, timeoutSeconds: number, args: readonly string[]): string[] {
   const script =

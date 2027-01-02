@@ -12,7 +12,10 @@ import {
   SOUND_FONT_SFE_RECIPE,
 } from './recipes.ts';
 import { previewInput, type PreviewInputFile } from './preview-input.ts';
+import { MAX_LARGE_CHART_BYTES, type ChartAnalysis } from '../scan/analyze.ts';
+import { largeChartHeaderLine, type LargeChartRequest } from '../scan/large-chart.ts';
 import {
+  analyzeChartCommand,
   parseVideoSize,
   parseVideoStatus,
   videoCleanCommand,
@@ -39,6 +42,9 @@ export const VIDEO_CONVERSION_TIMEOUT_SECONDS = 45 * 60;
 
 /** How long a preview may take to render before it is given up: a song takes seconds. */
 export const PREVIEW_TIMEOUT_SECONDS = 10 * 60;
+
+/** How long the analysis of a large chart may take: one of 22 MB takes seconds. */
+export const CHART_ANALYSIS_TIMEOUT_SECONDS = 2 * 60;
 
 /** Attempts at the first command while a container that was just started comes up. */
 const STARTUP_ATTEMPTS = 20;
@@ -97,6 +103,34 @@ export class VideoConverterContainer extends DurableObject<Env> {
     } finally {
       await this.run(videoCleanCommand(paths)).catch(() => undefined);
     }
+  }
+
+  /**
+   * Analyzes a chart too large for a Worker: streams it from R2 into the analysis command and returns what it printed.
+   * Nothing is written in the container.
+   */
+  async analyzeChart(request: LargeChartRequest): Promise<ChartAnalysis> {
+    const { chart, source } = request;
+    const staging = source.bucket === 'staging';
+    const bucket = staging ? this.env.STAGING : this.env.ARTIFACTS;
+    if (bucket === undefined) throw new Error('Storage is not configured.');
+    if (chart.size > MAX_LARGE_CHART_BYTES) throw new Error(`${chart.path} is too large to analyze.`);
+    await this.started();
+    await this.run(['true'], { retryWhileStarting: true });
+    const object = staging ? await bucket.get(source.key) : await readBlob(bucket, source.key);
+    if (object === null) throw new Error(`The file ${chart.path} is missing from storage.`);
+    const { readable, writable } = new IdentityTransformStream();
+    const send = async () => {
+      const writer = writable.getWriter();
+      await writer.write(largeChartHeaderLine(request));
+      writer.releaseLock();
+      await object.body.pipeTo(writable);
+    };
+    const [output] = await Promise.all([
+      this.run(analyzeChartCommand(CHART_ANALYSIS_TIMEOUT_SECONDS), { stdin: readable }),
+      send(),
+    ]);
+    return JSON.parse(new TextDecoder().decode(output)) as ChartAnalysis;
   }
 
   /** Checks that there is a container, and has it running. */

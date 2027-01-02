@@ -11,7 +11,7 @@ import { byteBudget, CONVERSION_BYTES_IN_FLIGHT, CONVERSIONS_IN_FLIGHT } from '.
 import { BEMUSE_OGG_RECIPE, inputExtensionOf, MAX_CONVERSION_INPUT_BYTES } from '../convert/recipes.ts';
 import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
 import { leaseKeeper, R2_CONCURRENCY, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
-import type { ScanReport } from '../scan/analyze.ts';
+import { MAX_CHART_BYTES, type ScanReport } from '../scan/analyze.ts';
 import { planBemuseExport, type BemuseExclusion } from './bemuse-export.ts';
 import type { StoredBlobReader } from './stored-blobs.ts';
 
@@ -129,7 +129,9 @@ export async function exportBemuse(
     const chartId = input.chartIds.get(chart.path);
     return chartId === undefined ? [] : [{ chart, chartId }];
   });
-  const exported = delivered.filter(({ chart }) => BEMUSE_CHART_FORMATS.has(chart.format));
+  const bms = delivered.filter(({ chart }) => BEMUSE_CHART_FORMATS.has(chart.format));
+  const isTooLarge = ({ chart }: (typeof bms)[number]) => (files.get(chart.path)?.size ?? 0) > MAX_CHART_BYTES;
+  const exported = bms.filter((entry) => !isTooLarge(entry));
   const charts: { path: string; chartId: string; md5: string; bytes: Uint8Array }[] = Array.from({
     length: exported.length,
   });
@@ -147,6 +149,7 @@ export async function exportBemuse(
   const plan = planBemuseExport(charts, files.keys());
   const excludedCharts: BemuseExportResult['excludedCharts'] = [
     ...plan.excluded,
+    ...bms.filter(isTooLarge).map(({ chart }) => ({ path: chart.path, reason: 'too-large' as const })),
     ...delivered
       .filter(({ chart }) => !BEMUSE_CHART_FORMATS.has(chart.format))
       .map(({ chart }) => ({ path: chart.path, reason: 'not-bms' as const })),

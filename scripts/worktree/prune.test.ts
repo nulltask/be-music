@@ -58,6 +58,7 @@ describe('isRegenerableIgnoredPath', () => {
     'packages/app-play/src/basecoat.generated.css',
     'packages/chart-model/tsconfig.tsbuildinfo',
     'packages/app-play/e2e-results/',
+    'packages/app-registry/container/analyze-chart.mjs',
     'packages/app-registry/container/render-preview.mjs',
     'tmp/bench/',
   ])('%s can be generated again', (path) => {

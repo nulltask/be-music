@@ -14,6 +14,9 @@ import { chartHashKey, stageHashes, type ChartHash } from '../courses/resolve.ts
 import { Problem } from '../http/problem.ts';
 import { readStoredManifest } from '../prepare/stored-manifest.ts';
 import { currentManifestKey, releaseManifestKey } from '../releases/manifest-path.ts';
+import type { VideoConverter } from '../convert/converter.ts';
+import { videoConverterOf } from '../jobs/dispatch.ts';
+import { MAX_CHART_BYTES } from '../scan/analyze.ts';
 import { CHART_FORMATS } from '../scan/chart-format.ts';
 import { blobKey } from '../storage/blob-key.ts';
 import { readBlob } from '../storage/blob-read.ts';
@@ -130,7 +133,7 @@ async function recomputeRelease(c: AppContext, actor: Actor, input: Input<'relea
   const computed = new Map<string, string>();
   // One at a time: a chart may take megabytes, and more once parsed.
   for (const row of rows) {
-    const read = await readFingerprint(bucket, row);
+    const read = await readFingerprint(bucket, row, videoConverterOf(c));
     if ('problem' in read) result.problems.push({ path: row.source_path, message: read.problem });
     else computed.set(row.chart_id, read.fingerprint);
   }
@@ -216,9 +219,20 @@ async function recomputeRelease(c: AppContext, actor: Actor, input: Input<'relea
 async function readFingerprint(
   bucket: R2Bucket,
   row: ChartRow,
+  converter: VideoConverter | undefined,
 ): Promise<{ fingerprint: string } | { problem: string }> {
   const object = await readBlob(bucket, blobKey(row.sha256));
   if (object === null) return { problem: 'The chart file is not stored.' };
+  // The Container analyzed it in the scan too; its sounds do not count in a fingerprint, so none has to resolve.
+  if (object.size > MAX_CHART_BYTES && converter?.analyzeChart !== undefined) {
+    await object.body.cancel();
+    const { chart } = await converter.analyzeChart({
+      chart: { path: row.source_path, size: object.size, sha256: row.sha256 },
+      paths: [],
+      source: { bucket: 'artifacts', key: blobKey(row.sha256) },
+    });
+    return chart === undefined ? { problem: 'The chart could not be read.' } : { fingerprint: chart.chartFingerprint };
+  }
   const read = identifyChartFile(row.source_path, new Uint8Array(await object.arrayBuffer()));
   if ('problem' in read) return read;
   if (read.identity.sha256 !== row.sha256) return { problem: 'The stored chart file does not match its SHA-256.' };

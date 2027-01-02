@@ -46,8 +46,11 @@ import { md5HexOfBytes, sha256HexOfBytes } from '@be-music/shared-utils/hash';
  */
 export const SCAN_REPORT_VERSION = 0;
 
-/** A chart file larger than this is not parsed. */
+/** A chart file larger than this is not parsed in a Worker, whose 128 MB its parsed events could fill. */
 export const MAX_CHART_BYTES = 8 * 1024 * 1024;
+
+/** A chart file larger than this is not parsed at all; up to it, the Container analyzes what a Worker does not. */
+export const MAX_LARGE_CHART_BYTES = 32 * 1024 * 1024;
 
 /** Charts per distribution (docs/registry-spec.md section 9.3). */
 export const MAX_CHARTS = 200;
@@ -371,6 +374,24 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
   };
 }
 
+/** What the scan makes of one chart: the chart, unless it cannot be read, and the issues found in it. */
+export interface ChartAnalysis {
+  chart?: ScanChart;
+  issues: ScanIssue[];
+}
+
+/** Analyzes one chart file, its sounds and images resolved with `lookup`. */
+export function analyzeChartFile(
+  file: ScanFileInput,
+  format: ChartFormat,
+  bytes: Uint8Array,
+  lookup: ChartAssetLookup,
+): ChartAnalysis {
+  const issues: ScanIssue[] = [];
+  const chart = analyzeChart(file, format, bytes, lookup, issues);
+  return { ...(chart === undefined ? {} : { chart }), issues };
+}
+
 function analyzeChart(
   file: ScanFileInput,
   format: ChartFormat,
@@ -479,13 +500,30 @@ export function chartPathsToRead(files: readonly { path: string; size: number }[
 }
 
 /**
- * Analyzes a draft generation's files. `chartBytes` holds the bytes of each chart file (by path); a chart over
- * `MAX_CHART_BYTES`, or one whose bytes the scan did not read (see `chartPathsToRead`), is reported instead of read. A chart's SHA-256 is checked against its bytes.
+ * The chart files the Container analyzes, sorted: those of the first `MAX_CHARTS` the scan does not read itself
+ * (`readable`, from `chartPathsToRead`), each at most `MAX_LARGE_CHART_BYTES`.
+ */
+export function chartPathsForContainer(
+  files: readonly { path: string; size: number }[],
+  readable: ReadonlySet<string>,
+): string[] {
+  const charts = files.filter((file) => fileRoleOf(file.path) === 'chart').sort(byPath);
+  return charts
+    .slice(0, MAX_CHARTS)
+    .filter(({ path, size }) => size <= MAX_LARGE_CHART_BYTES && !readable.has(path) && chartFormatOf(path))
+    .map(({ path }) => path);
+}
+
+/**
+ * Analyzes a draft generation's files. `chartBytes` holds the bytes of each chart file the scan read (by path), and
+ * `analyzed` what the Container made of the others (`chartPathsForContainer`); a chart in neither is reported as too
+ * large. A chart's SHA-256 is checked against its bytes.
  */
 export function analyzeDraftFiles(input: {
   generation: number;
   files: readonly ScanFileInput[];
   chartBytes: ReadonlyMap<string, Uint8Array>;
+  analyzed?: ReadonlyMap<string, ChartAnalysis>;
   baseAssets?: ReturnType<typeof addOnAssetLookup>;
 }): ScanReport {
   const issues: ScanIssue[] = [];
@@ -513,6 +551,16 @@ export function analyzeDraftFiles(input: {
       });
       continue;
     }
+    const analyzed = input.analyzed?.get(file.path);
+    if (analyzed !== undefined) {
+      issues.push(...analyzed.issues);
+      if (analyzed.chart !== undefined) {
+        charts.push(analyzed.chart);
+        // The Container resolved these with a lookup of its own: `baseAssets` notes the main BMS's files it is asked for.
+        for (const path of analyzed.chart.assetRefs) lookup(path);
+      }
+      continue;
+    }
     const bytes = input.chartBytes.get(file.path);
     if (file.size > MAX_CHART_BYTES || bytes === undefined) {
       issues.push({
@@ -521,7 +569,7 @@ export function analyzeDraftFiles(input: {
         path: file.path,
         message:
           file.size > MAX_CHART_BYTES
-            ? `A chart file is at most ${MAX_CHART_BYTES} bytes.`
+            ? `A chart file is at most ${input.analyzed === undefined ? MAX_CHART_BYTES : MAX_LARGE_CHART_BYTES} bytes.`
             : `The chart files together are at most ${MAX_SCAN_CHART_BYTES} bytes.`,
       });
       continue;

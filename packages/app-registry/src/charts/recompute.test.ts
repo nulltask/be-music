@@ -4,6 +4,7 @@ import { computeManifestDigest, type BMSReleaseManifestV0 } from '@be-music/regi
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { courseFingerprints } from '../courses/definition.ts';
 import type { Env } from '../env.ts';
+import { MAX_CHART_BYTES } from '../scan/analyze.ts';
 import { blobKey } from '../storage/blob-key.ts';
 import { draftSteps, TEST_CHART } from '../test-support/drafts.ts';
 import { createTestRegistry, ORIGIN, startTestBindings } from '../test-support/support.ts';
@@ -228,6 +229,19 @@ describe('computing the stored fingerprints of a Release again', () => {
     expect(await audited(release.id)).toEqual([
       { actor_sub: 'mod', action: 'release.recompute-fingerprints', detail_json: { charts: changed } },
     ]);
+  });
+
+  test('has the Container read a chart too large for the Worker', async () => {
+    const title = 'L';
+    const large = `${bmson(title)}${' '.repeat(MAX_CHART_BYTES)}`;
+    const release = await oldRelease('recompute-lou', { 'song/a.bms': TEST_CHART, 'song/b.bmson': large });
+    const current = release.charts.get('song/b.bmson')!.chartFingerprint;
+    const before = registry.state.largeCharts.length;
+    expect(await recomputeRelease(release.id)).toMatchObject({
+      changed: [{ path: 'song/b.bmson', from: OLD, to: current }],
+      problems: [],
+    });
+    expect(registry.state.largeCharts.slice(before)).toEqual(['song/b.bmson']);
   });
 
   test('reads only the Releases and charts of the format asked for, one Release a page', async () => {

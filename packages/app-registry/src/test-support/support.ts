@@ -5,6 +5,7 @@ import { createApp } from '../app.ts';
 import type { AccountProfile, Actor } from '../context.ts';
 import type { Env } from '../env.ts';
 import { Problem } from '../http/problem.ts';
+import { analyzeLargeChart, largeChartHeaderLine } from '../scan/large-chart.ts';
 import { sha256Hex } from '@be-music/shared-utils/hash';
 
 const MIGRATIONS_DIR = join(import.meta.dirname, '../..', 'migrations');
@@ -50,6 +51,8 @@ export function createTestRegistry(env: Env, options: { now?: () => number } = {
     /** Every call to the fake video Container: recipe, input extension, source and what it answered. */
     videoCalls: [] as { recipeId: string; inputExtension: string; sourceSha256: string; state: string }[],
     videoProbes: [] as { inputExtension: string; input: string }[],
+    /** The charts the Container analyzed, by path. */
+    largeCharts: [] as string[],
   };
   const app = createApp({
     // A second a call, so every time read is later than the last; a measurement passes the real clock.
@@ -89,6 +92,14 @@ export function createTestRegistry(env: Env, options: { now?: () => number } = {
         state.videoProbes.push({ inputExtension, input });
         const match = /(\d+)x(\d+)/.exec(input);
         return match === null ? undefined : { width: Number(match[1]), height: Number(match[2]) };
+      },
+      // The real analysis, over the stream the Durable Object would send.
+      analyzeChart: async (request) => {
+        state.largeCharts.push(request.chart.path);
+        const bucket = request.source.bucket === 'staging' ? env.STAGING! : env.ARTIFACTS!;
+        const chart = await (await bucket.get(request.source.key))!.arrayBuffer();
+        const input = await new Blob([largeChartHeaderLine(request), chart]).arrayBuffer();
+        return analyzeLargeChart(new Uint8Array(input));
       },
       advance: async ({ recipeId, inputExtension, sourceSha256, sourceKey, outputKeyPrefix }) => {
         const record = (answer: { state: string }) =>
