@@ -13,7 +13,12 @@ import { ORIGIN, startTestBindings } from './test-support/support.ts';
  */
 
 const NOW = Date.UTC(2026, 11, 30);
-const app = createApp({ now: () => NOW, chartsetLookup: async () => undefined });
+const app = createApp({
+  now: () => NOW,
+  chartsetLookup: async () => undefined,
+  // What a link preview's picture says, in place of the picture.
+  drawLinkCard: async (card) => new TextEncoder().encode(JSON.stringify(card)),
+});
 let env: Env;
 let dispose: () => Promise<void>;
 const fetchApp = (path: string, init?: RequestInit): Promise<Response> =>
@@ -53,6 +58,9 @@ const READS: Readonly<Record<string, (subject: Subject) => readonly string[]>> =
     ['', '?anonymous=1', '?every=1', '?device=unknown', `?file=${fileSha256}`, '?rivals=1', '?assisted=1'].map(
       (query) => `/charts/${chartFingerprint}${query}`,
     ),
+  '/charts/:id/card': ({ chartFingerprint }) => [`/charts/${chartFingerprint}/card`],
+  '/chartsets/:id/card': ({ chartsetId }) => [`/chartsets/${chartsetId}/card`],
+  '/players/:id/card': ({ handles }) => handles.map((handle) => `/players/${handle}/card`),
   '/chartsets/:id': ({ chartsetId }) => [`/chartsets/${chartsetId}`],
   '/notifications': () => ['/notifications'],
   '/notifications/*': () => ['/notifications/recent'],
@@ -106,13 +114,20 @@ const NOT_ABOUT_CHART_PLAYS: Readonly<Record<string, readonly string[]>> = {
     '/course-scores/:id',
     '/course-scores/:id/card',
     '/courses/:courseFingerprint',
+    '/courses/:id/card',
   ],
   'tables, whose charts are listed': [
     '/api/v0/tables',
     '/api/v0/players/:handle/tables/:tableId',
     '/players/:handle/tables/:tableId',
   ],
-  'events, whose players joined to be ranked': ['/api/v0/events/:id', '/api/v0/me/events', '/events', '/events/:id'],
+  'events, whose players joined to be ranked': [
+    '/api/v0/events/:id',
+    '/api/v0/me/events',
+    '/events',
+    '/events/:id',
+    '/events/:id/card',
+  ],
   'what the Registry answers': [
     '/api/v0/library/contains',
     '/api/v0/library/subscriptions',
@@ -179,6 +194,8 @@ describe('a play of a chart not listed yet', () => {
     const told = before['its other player']!;
     expect(told[`/scores/${scoreId}`]).toMatch(/^200 /);
     expect(told[`/players/${me.handle}`]).toContain('not-listed-yet');
+    expect(told[`/players/${me.handle}/card`]).toMatch(/^200 \{/);
+    expect(told[`/charts/${chartFingerprint}/card`]).toMatch(/^200 \{/);
     expect(told[`/api/v0/charts/${chartFingerprint}/scoreboard/me?ruleset=lr2`]).toMatch(/^200 /);
     expect(changes(before, after)).toEqual([]);
   });

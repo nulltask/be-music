@@ -19,6 +19,7 @@ import { PlayerModerationCard, ReportForm } from './components/moderation.ts';
 import { Avatar, LocalTime, playerHref, SectionHeading, Tag } from './components/basics.ts';
 import { loadPlayer, loadRecentScores } from './data.ts';
 import { formatPercent, formatPlayTime, RULESET_LABELS } from './format.ts';
+import { cardImage, cardSubjects } from './link-cards.ts';
 import { Layout, PageHeader } from './layout.ts';
 import {
   day,
@@ -215,9 +216,12 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
   return c.html(
     renderHTML(
       Layout({
-        meta: meta(c, player.displayName, t.player.description(player.displayName, player.handle), [
-          { label: player.displayName, kind: 'player' },
-        ]),
+        meta: {
+          ...meta(c, player.displayName, t.player.description(player.displayName, player.handle), [
+            { label: player.displayName, kind: 'player' },
+          ]),
+          image: cardImage(c, playerHref(player.handle), cardSubjects.player(t, player)),
+        },
         children: html`${PageHeader({
             title: html`<span class="inline-flex items-center gap-3"
               >${Avatar({ src: player.avatarUrl, size: 40 })}${player.displayName}</span

@@ -48,7 +48,7 @@ See [Services](./services.md) for the architecture and authentication data flow.
 The official deployment uses **Workers Paid**. Self-hosted installations must still check the limits of their chosen plan and runtime.
 
 - **Re-simulation** remains inline. Measure gunzip, `parseReplay` and `rejudgeReplay` under the three rulesets on the regression corpus when changing verification behavior. A play that ends where its gauge empties costs the most: for each ruleset but the played one, `rejudgeReplay` simulates the played ruleset again to find that point.
-- **Share cards are currently drawn in the browser** and uploaded to R2 (section 11). This describes the current implementation, not a requirement imposed by the official plan.
+- **The share cards of plays and course runs are currently drawn in the browser** and uploaded to R2 (section 11). This describes the current implementation, not a requirement imposed by the official plan.
 
 ## 3. Authentication and accounts
 
@@ -612,6 +612,8 @@ Only the score owner can upload a card. Empty data, data over 512 KiB and unsupp
 Cards show title, artist, level, lamp, score, judgments, rank, ruleset, player and date. Available chart documents provide a dense chart excerpt; unsupported excerpts use decorative notes. Important content stays 24 px from edges, outside 48 px corner squares and the lower-left label area. `src/pages/share-card-safe-area.ts` and its tests define the layout.
 
 Client-generated images are not used for score verification. Course runs also have browser-generated cards (`client/course-card.ts`), uploaded through `PUT /api/v0/course-scores/{id}/card` and served at `/course-scores/{id}/card`. The right panel lists stage titles, score rates and clear/fail/unreached states instead of a playfield. It has five rows: a course with more stages shows four, and the fifth row says how many more there are. The heading shows course kind, stages reached and trophy.
+
+The pages of charts, courses, players, chartsets and events have cards too, at the page's path with `/card` after it. The Worker draws them when a link preview asks (`src/pages/link-cards.ts`, [ADR 0082](./adr/0082-link-preview-cards.md)). A player's card shows their avatar, and an event's the avatar of who runs it. A chart's card, and the card of its chartset, show the `#STAGEFILE` and `#BANNER` when the Registry publishes the chart. A chart that is not listed has no player count.
 
 ## 12. Moderation
 

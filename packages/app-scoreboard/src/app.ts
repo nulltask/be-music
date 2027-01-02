@@ -9,6 +9,7 @@ import { bmsSearchLookup, type ChartsetLookup } from './chartsets/refresh.ts';
 import { openDatabase, type Database } from './db/client.ts';
 import type { Env } from './env.ts';
 import { serverTiming } from './http/server-timing.ts';
+import type { DrawLinkCard } from '@be-music/service-link-preview';
 import { mountPages } from './pages/routes.ts';
 import type { Viewer } from './pages/viewer.ts';
 
@@ -26,7 +27,15 @@ interface Variables {
 export type AppEnv = { Bindings: Env; Variables: Variables };
 
 /** The Scoreboard API (docs/scoreboard.md section 8). */
-export function createApp(options: { now?: () => number; newId?: () => string; chartsetLookup?: ChartsetLookup } = {}) {
+export function createApp(
+  options: {
+    now?: () => number;
+    newId?: () => string;
+    chartsetLookup?: ChartsetLookup;
+    /** Draws the pages' link-preview pictures; the site's card stands in without it. */
+    drawLinkCard?: DrawLinkCard;
+  } = {},
+) {
   const now = options.now ?? Date.now;
   const newId = options.newId ?? (() => crypto.randomUUID());
   const chartsetLookup = options.chartsetLookup ?? bmsSearchLookup();
@@ -90,7 +99,7 @@ export function createApp(options: { now?: () => number; newId?: () => string; c
   // Anything else under `/api`, an unknown version included, answers in JSON like the API does.
   app.all('/api/*', (c) => c.json({ error: 'not-found' }, 404));
 
-  mountPages(app);
+  mountPages(app, options.drawLinkCard);
 
   return app;
 }

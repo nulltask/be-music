@@ -14,7 +14,11 @@ import { DIFFICULTY_TABLE_SOURCES } from './tables/sources.ts';
 export type { AppType } from './app.ts';
 export { ScoreboardCharts } from './charts-entrypoint.ts';
 
-const app = createApp();
+const app = createApp({
+  // The typefaces and the renderer are large, so only a request for a picture loads them.
+  drawLinkCard: async (card, pictures) =>
+    (await import('@be-music/service-link-preview/worker')).drawLinkCard(card, pictures),
+});
 
 /** Reads one stale difficulty table: the fixed list's, or the Registry's, which drops the tables it took down. */
 async function refreshTables(env: Env, db: ReturnType<typeof openDatabase>): Promise<void> {
