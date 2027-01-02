@@ -1,7 +1,7 @@
 import { actionIcon } from './action-icon.ts';
 import type { PageText } from './text.ts';
 import { WAITING_RING_CLASS } from './waiting-status.ts';
-import { html, nothing } from '@be-music/service-web-theme/server';
+import { dialogCloseTemplate, html, nothing } from '@be-music/service-web-theme/server';
 
 /** The words of one take-down control: the button that opens it, what taking down does, and the confirmation. */
 export interface TakeDownText {
@@ -93,7 +93,7 @@ export function registrationConfirmation(
       aria-labelledby="confirmation-title"
       aria-describedby="confirmation-track confirmation-warning"
     >
-      <div class="max-h-[calc(100dvh-2rem)] overflow-y-auto max-sm:p-4!">
+      <div class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <header><h2 id="confirmation-title">${words.title}</h2></header>
         <section class="grid min-w-0 gap-4">
           <div id="confirmation-track" class="grid min-w-0 gap-1">
@@ -131,6 +131,7 @@ export function registrationConfirmation(
             </div>
           </form>
         </section>
+        ${dialogCloseTemplate(words.cancel)}
       </div>
     </dialog>`;
 }

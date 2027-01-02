@@ -1,0 +1,58 @@
+/* The close button (dialog-template.ts) keeps its corner: the header leaves room for it, and only the dialog's body
+   scrolls. The body's padding, taken back by its margin, keeps the focus rings of its controls from being cut off. */
+@layer components {
+  .dialog > :has(> [data-dialog-close]) > header {
+    padding-inline-end: 2.25rem;
+  }
+  /* The button's icon is centred on the title's first line and ends where the body does. */
+  .dialog > :has(> [data-dialog-close]) > header > h2 {
+    /* What a size utility on the title (`text-lg`) takes its line height from. */
+    --tw-leading: 1.25rem;
+    line-height: 1.25rem;
+  }
+  .dialog > * > form[data-dialog-close] {
+    top: 1rem;
+    inset-inline-end: 0.875rem;
+  }
+  .dialog > :has(> [data-dialog-close]) > section {
+    min-height: 0;
+    margin: -0.25rem;
+    padding: 0.25rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* On a phone every Basecoat dialog is a half-height sheet: as wide as the screen, resting on its bottom edge, no taller
+   than most of it, and sliding up from there. Wider windows (Tailwind's `sm` and up) keep the centred dialog.
+   The size limits are important because panels set their own with utilities (`max-w-md`, `max-h-[…]`), which are meant
+   for the centred dialog; a panel's own padding and `overflow-hidden` still win. */
+@layer components {
+  @media (width < 40rem) {
+    .dialog,
+    .dialog::backdrop {
+      transition-duration: 250ms;
+    }
+    .dialog > * {
+      inset: auto 0 0;
+      max-width: none !important;
+      max-height: 85dvh !important;
+      padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+      scale: none;
+      translate: 0 100%;
+      transition-duration: 250ms;
+    }
+    .dialog:is([open], :popover-open) > * {
+      scale: none;
+      translate: none;
+      @starting-style {
+        scale: none;
+        translate: 0 100%;
+      }
+    }
+  }
+}

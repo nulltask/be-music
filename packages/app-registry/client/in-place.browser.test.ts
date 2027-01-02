@@ -162,7 +162,10 @@ test('a bulk upload keeps its progress and its Retry button through an in-place 
   await vi.waitFor(() => expect(list().querySelectorAll('li')).toHaveLength(2));
   expect(list().querySelector('dialog')?.open).toBe(true);
   expect(list().querySelectorAll('[role=progressbar]')).toHaveLength(2);
-  expect(list().querySelector('button')).toBeNull();
+  // The dialog cannot be left meanwhile: its close button, the only one, is off.
+  expect(
+    [...list().querySelectorAll('button')].map((button) => button.matches('[data-dialog-close] :disabled')),
+  ).toEqual([true]);
   await updateInPlace('1');
   expect(list().hidden).toBe(false);
   refuse();

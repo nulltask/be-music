@@ -88,6 +88,15 @@ export function guardForms(root: Document) {
     },
     true,
   );
+  // The dialog's close button sits outside the form being sent, so it is held like Escape.
+  root.addEventListener(
+    'submit',
+    (event) => {
+      if (!(event.target instanceof HTMLFormElement) || !event.target.matches('[data-dialog-close]')) return;
+      if (event.target.closest('dialog')?.querySelector('[data-confirm-action][aria-busy]')) event.preventDefault();
+    },
+    true,
+  );
   root.addEventListener(
     'cancel',
     (event) => {

@@ -1,6 +1,5 @@
 import { normalizeDisplayName, normalizeHandle } from '@be-music/service-avatar';
 import { parseProfileLinks } from '../src/pages/profile-links.ts';
-import { html, render } from 'lit';
 import './references.ts';
 import {
   defineServiceUI,
@@ -19,6 +18,7 @@ import htmx from 'htmx.org';
 import type { CourseCardData } from '../src/pages/course-card-data.ts';
 import { PARTIAL_SELECT_OOB, PARTIAL_SWAP, PARTIAL_TARGET } from '../src/pages/partial-swap.ts';
 import type { ScoreCardData } from '../src/pages/score-card-data.ts';
+import { confirmAction } from './confirm-dialog.ts';
 import { drawCourseCard } from './course-card.ts';
 import { clientMessages } from './messages.ts';
 import { centerSquare, describeAccountError } from './profile.ts';
@@ -113,38 +113,6 @@ function openAccountDialog(id: string): void {
   if (dialog instanceof HTMLDialogElement && !dialog.open) dialog.showModal();
 }
 
-async function confirmBlock(name: string): Promise<boolean> {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'dialog';
-  dialog.setAttribute('aria-labelledby', 'block-title');
-  dialog.setAttribute('aria-describedby', 'block-description');
-  render(
-    html`<div>
-      <header>
-        <h2 id="block-title" class="break-all">${t.blockTitle(name)}</h2>
-        <p id="block-description">${t.blockDescription}</p>
-      </header>
-      <footer>
-        <button class="btn" data-variant="outline" type="button" autofocus @click=${() => dialog.close()}>
-          ${t.blockCancel}
-        </button>
-        <button class="btn" data-variant="destructive" type="button" @click=${() => dialog.close('block')}>
-          ${t.blockConfirm}
-        </button>
-      </footer>
-    </div>`,
-    dialog,
-  );
-  document.body.append(dialog);
-  try {
-    dialog.showModal();
-    await new Promise<void>((resolve) => dialog.addEventListener('close', () => resolve(), { once: true }));
-    return dialog.returnValue === 'block';
-  } finally {
-    dialog.remove();
-  }
-}
-
 const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
   async 'sign-in'() {
     location.assign(accountSignInPath(returnHere()));
@@ -198,7 +166,14 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
   },
   async 'block-player'(button) {
     const name = button.dataset.blockName || button.dataset.playerHandle;
-    if (name && (await confirmBlock(name))) await changeRival(button, 'blocks', 'PUT');
+    if (!name) return;
+    const confirmed = await confirmAction({
+      title: t.blockTitle(name),
+      description: t.blockDescription,
+      cancel: t.cancel,
+      confirm: t.blockConfirm,
+    });
+    if (confirmed) await changeRival(button, 'blocks', 'PUT');
   },
   async 'unblock-player'(button) {
     await changeRival(button, 'blocks', 'DELETE');
@@ -210,7 +185,13 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
     await changeEvent(button, 'DELETE', '/entry');
   },
   async 'delete-event'(button) {
-    if (!confirm(t.confirmDeleteEvent)) return;
+    const confirmed = await confirmAction({
+      title: t.deleteEventTitle,
+      description: t.deleteEventDescription,
+      cancel: t.cancel,
+      confirm: t.deleteConfirm,
+    });
+    if (!confirmed) return;
     if (await changeEvent(button, 'DELETE', '', false)) location.assign('/events');
   },
   async 'reorder-rivals'(button) {

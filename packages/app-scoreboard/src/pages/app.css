@@ -3,6 +3,7 @@
 @import 'tailwindcss' source(none);
 @source "./";
 @source "../../client/main.ts";
+@source "../../client/confirm-dialog.ts";
 @source "../../../service-web-theme/src/footer.ts";
 @source "../../../service-web-theme/src/footer-template.ts";
 @source '../../../service-web-theme/src/auth-template.ts';
@@ -13,6 +14,7 @@
 @import '../../../service-web-theme/src/skeleton.css';
 @import '../../../service-web-theme/src/tooltip.css';
 @import '../../../service-web-theme/src/link.css';
+@import '../../../service-web-theme/src/dialog.css';
 
 /* Figures line up everywhere: scores, counts, dates and percentages take tabular digits site-wide. */
 @layer base {

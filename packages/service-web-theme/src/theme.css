@@ -12,6 +12,7 @@
 @import './link.css';
 @import './disclosure.css';
 @import './introduction.css';
+@import './dialog.css';
 
 /* Basecoat's dark variant matches `html.dark`. These pages cannot set that class, so it follows the system scheme.
    scripts/build-css.ts repeats the `.dark` token block under the same query. */
