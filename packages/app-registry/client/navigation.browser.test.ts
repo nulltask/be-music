@@ -71,3 +71,27 @@ test('Back gives up the page still loading', async () => {
     main.remove();
   }
 });
+
+test('a followed link shows that its page is loading', async () => {
+  const link = document.createElement('a');
+  link.href = '/tracks';
+  document.body.append(link);
+  const swapped = vi.fn((event: Event) => event.preventDefault());
+  document.addEventListener('htmx:before:swap', swapped);
+  let answer!: (response: Response) => void;
+  vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (answer = resolve)));
+  const bar = () => document.querySelector('.be-music-activity');
+  const start = location.href;
+  try {
+    link.click();
+    await vi.waitFor(() => expect(bar()).not.toBeNull());
+    const page = `<!doctype html><html>${document.head.outerHTML}<body><main>tracks</main></body></html>`;
+    answer(new Response(page, { headers: { 'content-type': 'text/html' } }));
+    await vi.waitFor(() => expect(bar()).toBeNull());
+  } finally {
+    history.replaceState({}, '', start);
+    document.removeEventListener('htmx:before:swap', swapped);
+    vi.unstubAllGlobals();
+    link.remove();
+  }
+});

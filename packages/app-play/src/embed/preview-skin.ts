@@ -146,7 +146,7 @@ function drawPlayfield(
 ): void {
   context.fillStyle = '#171717';
   context.fillRect(0, 0, width, height);
-  paintPlayfieldParts(context as CanvasRenderingContext2D, resolvePlayfieldParts(frame));
+  paintPlayfieldParts(context as CanvasRenderingContext2D, resolvePlayfieldParts(frame, true));
 }
 
 /**
@@ -169,6 +169,7 @@ function mountPreviewGameplay(
   if (!registry) throw new Error('The preview needs a window with Custom Elements support.');
   defineBeMusicElements(registry, { theme: basecoatTheme });
   const playfield = document.createElement('be-music-playfield');
+  playfield.setAttribute('preview', '');
   const hud = document.createElement('be-music-preview-hud');
   hud.stageTapPauses = options.stageTapPauses ?? true;
   hud.autoPlay = options.onAutoPlayChange === undefined ? undefined : options.autoPlay;

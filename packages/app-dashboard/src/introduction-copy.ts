@@ -37,7 +37,7 @@ export interface IntroductionCopy {
   dashboard: string;
   cost: string;
   /** The smaller screenshots, which open enlarged. */
-  enlarged: { open: string; title: string; close: string };
+  enlarged: { open: string; title: string; close: string; previous: string; next: string };
   services: {
     play: ServiceCopy;
     scoreboard: ServiceCopy & { submissionNote: string };
@@ -73,7 +73,13 @@ const ja: IntroductionCopy = {
   signUp: '新規登録・ログイン',
   dashboard: 'ダッシュボードを開く',
   cost: '無料・インストール不要。アカウントなしでも遊べます。',
-  enlarged: { open: '拡大表示', title: '拡大したスクリーンショット', close: '閉じる' },
+  enlarged: {
+    open: '拡大表示',
+    title: '拡大したスクリーンショット',
+    close: '閉じる',
+    previous: '前の画像',
+    next: '次の画像',
+  },
   services: {
     play: {
       lead: 'いつもの譜面も、初めて出会う楽曲も。インストール不要の BMS プレイヤーです。',
@@ -267,7 +273,13 @@ const en: IntroductionCopy = {
   signUp: 'Sign up or sign in',
   dashboard: 'Open the Dashboard',
   cost: 'Free to play. No installation or account required.',
-  enlarged: { open: 'Enlarge', title: 'Enlarged screenshot', close: 'Close' },
+  enlarged: {
+    open: 'Enlarge',
+    title: 'Enlarged screenshot',
+    close: 'Close',
+    previous: 'Previous image',
+    next: 'Next image',
+  },
   services: {
     play: {
       lead: 'Rediscover your favorite charts and find new tracks to play. This BMS player runs in your browser with nothing to install.',

@@ -18,8 +18,10 @@ import {
   type BuildInfo,
   type Locale,
 } from '@be-music/service-web-theme';
+import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { buttonIcon } from '../button-icon.ts';
 import { IMAGES } from '../images.generated.ts';
+import { serviceCards } from '../service-cards.ts';
 import type { HandleChange } from './profiles.ts';
 
 const TEXT = {
@@ -29,7 +31,8 @@ const TEXT = {
     signIn: 'Sign in',
     yourAccount: 'Your account',
     openServices: 'Open with this account',
-    profileLead: 'Your display name appears in rankings. Your handle is part of your player page URL.',
+    basics: 'Basic settings',
+    basicsLead: 'Your display name appears in rankings. Your handle is part of your player page URL.',
     handleHelp: 'Use 3–15 English letters, digits or underscores. Letters are saved in lowercase.',
     handleInterval: 'Once you change your handle, you can’t change it again for 30 days.',
     handleWait: (date: TemplateResult, previous: string) =>
@@ -69,7 +72,9 @@ const TEXT = {
     profile: 'Profile',
     handle: 'Handle',
     displayName: 'Display name',
-    saveProfile: 'Save profile',
+    profileLead: 'Edit the introduction and links each service shows.',
+    editProfile: (service: string) => `${service} profile settings`,
+    saveBasics: 'Save basic settings',
     avatar: 'Avatar',
     yourAvatar: 'Your avatar',
     uploadAvatar: 'Upload avatar',
@@ -116,7 +121,8 @@ const TEXT = {
     signIn: 'ログイン',
     yourAccount: 'アカウント設定',
     openServices: 'このアカウントで開く',
-    profileLead: '表示名はランキングに、ユーザー名はプレイヤーページの URL に使われます。',
+    basics: '基本設定',
+    basicsLead: '表示名はランキングに、ユーザー名はプレイヤーページの URL に使われます。',
     handleHelp: '半角英数字と「_」で 3〜15 文字。英字は小文字で保存されます。',
     handleInterval: 'ユーザー名を変更すると、そのあと 30 日間は変更できません。',
     handleWait: (date: TemplateResult, previous: string) =>
@@ -156,7 +162,9 @@ const TEXT = {
     profile: 'プロフィール',
     handle: 'ユーザー名',
     displayName: '表示名',
-    saveProfile: 'プロフィールを保存',
+    profileLead: '各サービスで公開する自己紹介とリンクを編集できます。',
+    editProfile: (service: string) => `${service} のプロフィール設定`,
+    saveBasics: '基本設定を保存',
     avatar: 'アバター',
     yourAvatar: 'あなたのアバター',
     uploadAvatar: 'アバターをアップロード',
@@ -243,15 +251,84 @@ function handleNote(t: (typeof TEXT)[Locale], locale: Locale, change: HandleChan
   return t.handleWait(date, change.previousHandle);
 }
 
-function profileControls(locale: Locale, profile: AccountProfile | undefined, guest: boolean, scoreboard?: string) {
+/** A service's own sign-in, which comes back to `path` there as this account. */
+const signedInLink = (origin: string, path: string) => new URL(accountSignInPath(path), origin).href;
+
+/** Where a player edits what each service adds to the profile. Nothing without a service, as for a guest. */
+function serviceProfiles(
+  t: (typeof TEXT)[Locale],
+  handle: string,
+  services: { scoreboard?: string; registry?: string },
+): TemplateResult | typeof nothing {
+  const { scoreboard, registry } = services;
+  const link = (service: 'scoreboard' | 'registry', href: string) =>
+    html`<a class="btn w-full justify-start whitespace-normal no-underline" data-variant="outline" href=${href}
+      >${buttonIcon(service)}${t.editProfile(SERVICE_LABELS[service])}<span class="ms-auto" aria-hidden="true"
+        >→</span
+      ></a
+    >`;
+  if (!scoreboard && !registry) return nothing;
+  return html`<section class="card" data-size="sm" aria-labelledby="profile-title">
+    <header>
+      <h2 id="profile-title">${t.profile}</h2>
+      <p>${t.profileLead}</p>
+    </header>
+    <section class="grid gap-2">
+      ${
+        // The form is folded on the player page; the fragment unfolds it.
+        scoreboard
+          ? link('scoreboard', signedInLink(scoreboard, `/players/${encodeURIComponent(handle)}#player-bio`))
+          : nothing
+      }
+      ${registry ? link('registry', signedInLink(registry, '/settings')) : nothing}
+    </section>
+  </section>`;
+}
+
+function profileControls(
+  locale: Locale,
+  profile: AccountProfile | undefined,
+  guest: boolean,
+  services: { scoreboard?: string; registry?: string },
+) {
   if (!profile) return nothing;
   const t = TEXT[locale];
+  const { scoreboard } = services;
   const playerPath = `/players/${encodeURIComponent(profile.handle)}`;
   return html`<div class="grid min-w-0 gap-5 md:row-span-2">
-    <section class="card" data-size="sm" aria-labelledby="profile-title">
+    <section class="card" data-size="sm" aria-labelledby="avatar-title">
       <header>
-        <h2 id="profile-title">${t.profile}</h2>
-        <p>${t.profileLead}</p>
+        <h2 id="avatar-title">${t.avatar}</h2>
+        <p id="avatar-help">${t.avatarHelp}</p>
+      </header>
+      <section class="flex min-w-0 items-center gap-4">
+        ${avatarTemplate({ src: profile.avatarURL, size: 72, className: 'size-18 shrink-0', alt: t.yourAvatar })}
+        <div class="grid min-w-0 flex-1 gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <label
+              class="btn cursor-pointer focus-within:ring-2"
+              data-size="sm"
+              data-variant="outline"
+              for="avatar-input"
+              >${t.chooseImage}
+              <input
+                class="sr-only"
+                type="file"
+                id="avatar-input"
+                accept="image/png,image/jpeg,image/webp"
+                aria-describedby="avatar-help"
+              />
+            </label>
+            ${profile.customAvatar ? html`<button class="btn" data-size="sm" data-variant="ghost" type="button" data-action="remove-avatar">${t.generatedAvatar}</button>` : nothing}
+          </div>
+          <be-music-status class="text-destructive text-sm" id="avatar-status" role="status"></be-music-status>
+        </div>
+      </section>
+    </section>
+    <section class="card" data-size="sm" aria-labelledby="basics-title">
+      <header>
+        <h2 id="basics-title">${t.basics}</h2>
+        <p>${t.basicsLead}</p>
       </header>
       <section>
         <form id="profile-form" class="grid gap-4">
@@ -290,42 +367,14 @@ function profileControls(locale: Locale, profile: AccountProfile | undefined, gu
             <p class="text-sm empty:hidden" id="handle-status" aria-live="polite"></p>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <button class="btn" type="submit">${t.saveProfile}</button>
+            <button class="btn" type="submit">${t.saveBasics}</button>
             ${scoreboard ? html`<a class=${LINK_CLASS} href=${new URL(playerPath, scoreboard).href}>${t.playerPage} ↗</a>` : nothing}
           </div>
           <be-music-status class="text-destructive text-sm" id="profile-status" role="status"></be-music-status>
         </form>
       </section>
     </section>
-    <section class="card" data-size="sm" aria-labelledby="avatar-title">
-      <header>
-        <h2 id="avatar-title">${t.avatar}</h2>
-        <p id="avatar-help">${t.avatarHelp}</p>
-      </header>
-      <section class="flex min-w-0 items-center gap-4">
-        ${avatarTemplate({ src: profile.avatarURL, size: 72, className: 'size-18 shrink-0', alt: t.yourAvatar })}
-        <div class="grid min-w-0 flex-1 gap-2">
-          <div class="flex flex-wrap items-center gap-2">
-            <label
-              class="btn cursor-pointer focus-within:ring-2"
-              data-size="sm"
-              data-variant="outline"
-              for="avatar-input"
-              >${t.chooseImage}
-              <input
-                class="sr-only"
-                type="file"
-                id="avatar-input"
-                accept="image/png,image/jpeg,image/webp"
-                aria-describedby="avatar-help"
-              />
-            </label>
-            ${profile.customAvatar ? html`<button class="btn" data-size="sm" data-variant="ghost" type="button" data-action="remove-avatar">${t.generatedAvatar}</button>` : nothing}
-          </div>
-          <be-music-status class="text-destructive text-sm" id="avatar-status" role="status"></be-music-status>
-        </div>
-      </section>
-    </section>
+    ${serviceProfiles(t, profile.handle, services)}
   </div>`;
 }
 
@@ -484,22 +533,23 @@ export function renderAccountPage(input: {
     >${input.notice ?? ''}</be-music-status
   >`;
   if (account && !input.login) {
-    const serviceEntries = Object.entries(input.apps ?? {}).filter(([serviceName]) => serviceName !== 'donate');
-    const services =
-      serviceEntries.length === 0
-        ? nothing
-        : html` <section class="grid gap-3 border-t pt-4">
-            <h2 class="text-sm font-medium">${t.openServices}</h2>
-            <nav class="flex flex-wrap gap-3 text-sm" aria-label=${t.openServices}>
-              ${serviceEntries.map(([serviceName, origin]) => html`<a class=${LINK_CLASS} data-link href=${serviceName === 'dashboard' ? origin : new URL('/api/auth/sign-in', origin).href}>${serviceName.charAt(0).toUpperCase() + serviceName.slice(1)}</a>`)}
-            </nav>
-          </section>`;
+    const open = (service: 'play' | 'scoreboard' | 'registry') => {
+      const origin = input.apps?.[service];
+      return origin === undefined ? undefined : new URL('/api/auth/sign-in', origin).href;
+    };
+    const destinations = { play: open('play'), scoreboard: open('scoreboard'), registry: open('registry') };
+    const services = Object.values(destinations).every((href) => href === undefined)
+      ? nothing
+      : html`<section class="mt-9" aria-labelledby="services-heading">
+          <h2 class="mb-4 text-lg font-semibold tracking-tight" id="services-heading">${t.openServices}</h2>
+          ${serviceCards({ locale, label: t.openServices, destinations })}
+        </section>`;
     const profile = input.profile;
     const profileSettings = profileControls(
       locale,
       profile,
       input.anonymous,
-      input.anonymous ? undefined : input.apps?.scoreboard,
+      input.anonymous ? {} : { scoreboard: input.apps?.scoreboard, registry: input.apps?.registry },
     );
     const methods = html`<section class="card" data-size="sm" aria-labelledby="methods-title">
       <header>
@@ -550,7 +600,7 @@ export function renderAccountPage(input: {
         <div class="grid content-start items-start gap-5 md:grid-cols-2 md:grid-rows-[auto_1fr]">
           ${input.anonymous ? methods : nothing} ${profileSettings} ${input.anonymous ? nothing : methods} ${logout}
         </div>
-        <div class="mt-6">${services}</div>
+        ${services}
       </main>`,
     });
   }

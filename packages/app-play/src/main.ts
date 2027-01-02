@@ -2,7 +2,7 @@ import { localOnly } from './local-only.ts';
 import { LOCAL_OWNER, readLibraryOwner, setLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 import { takeOverLinkedGuests } from './services/linked-guests.ts';
 import { onPlayerLangChange } from './player-copy.ts';
-import { defineServiceUI } from '@be-music/service-web-theme/client';
+import { defineServiceUI, watchPageLoads } from '@be-music/service-web-theme/client';
 import { render } from 'lit';
 import {
   configureBGAVideoWorkers,
@@ -57,6 +57,7 @@ if (!app) {
 }
 
 defineServiceUI();
+watchPageLoads();
 render(PLAYER_APP_TEMPLATE, app);
 renderStartAccountLoading(app);
 

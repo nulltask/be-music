@@ -67,6 +67,8 @@ test('submits both profile fields and refreshes the current page after the save 
   form.requestSubmit(button);
 
   expect(button.disabled).toBe(true);
+  expect(button.hasAttribute('data-pending')).toBe(true);
+  await vi.waitFor(() => expect(document.querySelector('.be-music-activity')).not.toBeNull());
   expect(line.hidden).toBe(true);
   expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/v0/me', {
     credentials: 'same-origin',

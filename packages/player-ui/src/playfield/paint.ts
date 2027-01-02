@@ -186,7 +186,7 @@ function imageSize(image: CanvasImageSource): { width: number; height: number; i
   };
 }
 
-export function paintLanes(ctx: BeMusicPlayfieldPaintContext, { lanes }: BeMusicLanesData): void {
+export function paintLanes(ctx: BeMusicPlayfieldPaintContext, { lanes, dividers }: BeMusicLanesData): void {
   for (const lane of lanes) {
     const height = lane.bottom - lane.top;
     // In 9 KEY the lane, its beam and its hold take the colour of the lane's button, as its notes do.
@@ -202,6 +202,10 @@ export function paintLanes(ctx: BeMusicPlayfieldPaintContext, { lanes }: BeMusic
       ctx.globalAlpha = lane.beam * 0.3;
       ctx.fillRect(lane.x, lane.top, lane.w, height);
       ctx.globalAlpha = 1;
+    }
+    if (dividers && lane.x !== lanes[0]?.x) {
+      ctx.fillStyle = '#536177';
+      ctx.fillRect(lane.x, lane.top, 1, height);
     }
     if (lane.holding) {
       ctx.fillStyle = face ?? '#abcaff';
@@ -232,9 +236,8 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
   }
   ctx.globalAlpha = 1;
   for (const note of data.longNotes) {
-    // A note is as tall as a share of its lane's width (every note as a white key's), standing on its bottom edge.
     const { button } = note;
-    const noteHeight = capHeight(note, data.whiteLaneWidth);
+    const noteHeight = data.previewHeight ?? capHeight(note, data.whiteLaneWidth);
     // A round cap is centred on its judgement position, a flat one stands on it. The body runs between two round caps
     // along their curves, and the centre line only between them.
     const capBottom = button ? noteHeight / 2 : 0;
@@ -304,26 +307,27 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
   }
   // Under the notes to hit: hollow green bars, since nothing is judged there.
   for (const note of data.invisibleNotes ?? []) {
-    const noteHeight = resolveNoteHeight(note.w, data.whiteLaneWidth);
+    const noteHeight = data.previewHeight ?? resolveNoteHeight(note.w, data.whiteLaneWidth);
     ctx.fillStyle = INVISIBLE_NOTE_COLOR;
     ctx.globalAlpha = 0.35 * (note.alpha ?? 1);
-    const y = barBottom(note, noteHeight);
+    const y = data.previewHeight ? note.y : barBottom(note, noteHeight);
     ctx.fillRect(note.x, y - noteHeight, note.w, noteHeight);
     ctx.globalAlpha = note.alpha ?? 1;
     ctx.fillRect(note.x, y - noteHeight, note.w, 1);
     ctx.fillRect(note.x, y - 1, note.w, 1);
   }
   for (const note of data.notes) {
-    paintCap(ctx, note, note.y, capHeight(note, data.whiteLaneWidth), note.alpha ?? 1);
+    const height = data.previewHeight ?? capHeight(note, data.whiteLaneWidth);
+    paintCap(ctx, note, note.y, height, note.alpha ?? 1);
   }
   // A mine reads as something to avoid: a red bar with a dark core, unlike any playable note. A KaleidBeat potion is
   // the same bar in inverted colours, as KaleidBeat draws a potion with no image of its own.
   for (const mine of data.mines) {
-    const noteHeight = resolveNoteHeight(mine.w, data.whiteLaneWidth);
+    const noteHeight = data.previewHeight ?? resolveNoteHeight(mine.w, data.whiteLaneWidth);
     const colors = mine.potion ? POTION_COLORS : MINE_COLORS;
     ctx.globalAlpha = mine.alpha ?? 1;
     ctx.fillStyle = colors.edge;
-    const y = barBottom(mine, noteHeight);
+    const y = data.previewHeight ? mine.y : barBottom(mine, noteHeight);
     ctx.fillRect(mine.x, y - noteHeight, mine.w, noteHeight);
     ctx.fillStyle = colors.core;
     ctx.fillRect(mine.x + 2, y - noteHeight + 2, Math.max(0, mine.w - 4), Math.max(0, noteHeight - 4));
@@ -435,9 +439,12 @@ function paintCover(
   ctx.fillRect(x, inner === 'top' ? y : y + h - 1, w, 1);
 }
 
-export function paintJudgeLine(ctx: BeMusicPlayfieldPaintContext, { runs, y }: BeMusicJudgeLineData): void {
-  ctx.fillStyle = '#ffa8b3';
-  for (const run of runs) ctx.fillRect(run.left, run.y ?? y, run.right - run.left, 2);
+export function paintJudgeLine(
+  ctx: BeMusicPlayfieldPaintContext,
+  { runs, y, previewHeight }: BeMusicJudgeLineData,
+): void {
+  ctx.fillStyle = previewHeight ? '#ff0000' : '#ffa8b3';
+  for (const run of runs) ctx.fillRect(run.left, run.y ?? y, run.right - run.left, previewHeight ?? 2);
 }
 
 export function paintBombs(ctx: BeMusicPlayfieldPaintContext, { bombs }: BeMusicBombsData): void {
@@ -528,9 +535,11 @@ function measureChar(ctx: BeMusicPlayfieldPaintContext, font: string, char: stri
 export function paintPlayfieldParts(ctx: BeMusicPlayfieldPaintContext, parts: BeMusicPlayfieldParts): void {
   clipped(ctx, parts.bga.rect, () => paintBGA(ctx, parts.bga.data, parts.bga.rect));
   clipped(ctx, parts.lanes.rect, () => paintLanes(ctx, parts.lanes.data));
+  const drawLine = () => clipped(ctx, parts.judgeLine.rect, () => paintJudgeLine(ctx, parts.judgeLine.data));
+  if (parts.judgeLine.data.previewHeight) drawLine();
   clipped(ctx, parts.notes.rect, () => paintNotes(ctx, parts.notes.data));
   clipped(ctx, parts.laneCovers.rect, () => paintLaneCovers(ctx, parts.laneCovers.data));
-  clipped(ctx, parts.judgeLine.rect, () => paintJudgeLine(ctx, parts.judgeLine.data));
+  if (!parts.judgeLine.data.previewHeight) drawLine();
   clipped(ctx, parts.bombs.rect, () => paintBombs(ctx, parts.bombs.data));
   clipped(ctx, parts.judgmentDisplay.rect, () => paintJudgmentDisplay(ctx, parts.judgmentDisplay.data));
 }

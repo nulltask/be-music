@@ -98,8 +98,10 @@ describe('Accounts page', () => {
     expect(page).toContain('&lt;script&gt;bad&lt;/script&gt;');
     expect(page).toContain('data-auth-action="add-passkey"');
     expect(page).toContain('href="https://play.example/api/auth/sign-in"');
-    // The links grouped in the "Open with this account" nav ask for the link colour.
-    expect(page).toMatch(/<a class="[^"]*" data-link href="https:\/\/play\.example\/api\/auth\/sign-in"/);
+    // Only the configured services have a card.
+    expect(page.match(/data-card-link href="[^"]*"/gu)).toEqual([
+      'data-card-link href="https://play.example/api/auth/sign-in"',
+    ]);
     expect(page).not.toContain('data-auth-action="guest"');
   });
   test('keeps Donate in the footer when enabled', () => {
@@ -234,9 +236,27 @@ describe('Accounts page', () => {
       locale,
       passkeyCount: 2,
       profile: { handle: 'haru_77', displayName: 'Haru', avatarURL: '/haru.png', customAvatar: true },
-      apps: { scoreboard: 'https://scoreboard.example' },
+      apps: {
+        dashboard: '/dashboard',
+        play: 'https://play.example',
+        scoreboard: 'https://scoreboard.example',
+        registry: 'https://registry.example',
+      },
     };
     const page = renderAccountPage(settings);
+    const order = ['avatar-title', 'basics-title', 'profile-title'].map((id) => page.indexOf(`id="${id}"`));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(page).toContain(`id="basics-title">${locale === 'ja' ? '基本設定' : 'Basic settings'}<`);
+    // Each service signs this account in and opens its profile form; the fragment unfolds the Scoreboard's.
+    expect(page).toContain(
+      'href="https://scoreboard.example/api/auth/sign-in?returnTo=%2Fplayers%2Fharu_77%23player-bio"',
+    );
+    expect(page).toContain('href="https://registry.example/api/auth/sign-in?returnTo=%2Fsettings"');
+    // The services are the Dashboard's cards, opened as this account.
+    expect([...page.matchAll(/data-card-link href="([^"]+)"/gu)].map(([, href]) => href)).toEqual(
+      ['play', 'scoreboard', 'registry'].map((service) => `https://${service}.example/api/auth/sign-in`),
+    );
     expect(page).toContain('href="https://scoreboard.example/players/haru_77"');
     expect(page).toContain('aria-describedby="display-name-hint"');
     expect(page).toContain('aria-describedby="handle-hint handle-status"');
@@ -250,7 +270,8 @@ describe('Accounts page', () => {
       passkeyCount: 0,
       profile: { ...settings.profile, customAvatar: false },
     });
-    expect(guest.indexOf('id="methods-title"')).toBeLessThan(guest.indexOf('id="profile-title"'));
+    expect(guest.indexOf('id="methods-title"')).toBeLessThan(guest.indexOf('id="basics-title"'));
+    expect(guest).not.toContain('id="profile-title"');
     expect(guest).toContain(locale === 'ja' ? 'ログアウトする前に' : 'Add a sign-in method first');
     expect(guest).not.toContain('data-action="remove-avatar"');
     expect(guest).not.toContain('/players/haru_77');
@@ -334,7 +355,7 @@ test('renders the sign-in page in Japanese when the locale is ja', () => {
   });
   expect(signedIn).toContain('ユーザー名');
   expect(signedIn).toContain('表示名');
-  expect(signedIn).toContain('プロフィールを保存');
+  expect(signedIn).toContain('基本設定を保存');
   expect(signedIn).toContain('アバター');
   expect(signedIn).toContain('Discord（連携済み）');
   expect(signedIn).not.toContain('Discord (linked)');

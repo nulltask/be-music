@@ -1,4 +1,4 @@
-import { holdControls, watchInPlaceUpdates } from '@be-music/service-web-theme/client';
+import { holdControls, showActivity, watchInPlaceUpdates } from '@be-music/service-web-theme/client';
 import htmx from 'htmx.org';
 import { BREADCRUMBS_ID, IN_PLACE_SWAP, IN_PLACE_TARGET, POLL_ATTRIBUTE } from '../src/pages/in-place.ts';
 import { messages } from './messages.ts';
@@ -57,7 +57,7 @@ export function mountInPlaceUpdates(updated: (opensDialog: boolean) => void): vo
   });
   watchInPlaceUpdates(document, ({ source, wholePage }) => {
     // Back and Forward swap the whole page, and the navigation sets it up itself (client/navigation.ts).
-    if (wholePage) return { failed: loadPlainly };
+    if (wholePage) return { failed: loadPlainly, finished: showActivity() };
     // A dialog opens on its own only when the update newly asks for it, not again on every poll.
     const markedOpen = document.querySelector('dialog[data-open-on-load]') !== null;
     if (source instanceof HTMLFormElement) {
@@ -65,10 +65,12 @@ export function mountInPlaceUpdates(updated: (opensDialog: boolean) => void): vo
       showNotSent(source, false);
       formsOnTheirWay.add(source);
       const release = holdControls(buttonsOf(source));
+      const hide = showActivity();
       return {
         finished() {
           formsOnTheirWay.delete(source);
           release();
+          hide();
         },
         updated() {
           const refused = dialog?.isConnected === true && dialog.querySelector('[data-form-error]') !== null;

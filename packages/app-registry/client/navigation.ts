@@ -1,4 +1,4 @@
-import { percentDecoded } from '@be-music/service-web-theme/client';
+import { percentDecoded, showActivity } from '@be-music/service-web-theme/client';
 import htmx from 'htmx.org';
 import { followsInPlace, isPage, languageOf, navigationPath, sameHeadAssets } from './navigation-path.ts';
 
@@ -29,6 +29,16 @@ export function mountNavigation(hooks: NavigationHooks): void {
     current?.abort();
     const controller = new AbortController();
     current = controller;
+    // The browser shows nothing for a page the script fetches, so a link would seem dead until the page is in.
+    const finish = showActivity();
+    try {
+      await open(path, controller);
+    } finally {
+      finish();
+    }
+  }
+
+  async function open(path: string, controller: AbortController): Promise<void> {
     const [requestPath] = path.split('#');
     const hash = path.slice(requestPath!.length);
     let response: Response;

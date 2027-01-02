@@ -1206,7 +1206,7 @@ function batchView(
     }
     <ol
       data-batch-list
-      class="min-h-0 flex-auto divide-y overflow-y-auto text-sm [dialog:not([data-wide])_&]:max-h-[42vh]"
+      class="scroll-fade min-h-0 flex-auto divide-y overflow-y-auto text-sm [dialog:not([data-wide])_&]:max-h-[42vh]"
     >
       ${items.map((item) => {
         const current = item === active;

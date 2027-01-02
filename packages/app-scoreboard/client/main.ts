@@ -5,7 +5,10 @@ import { defineNotificationUI, stopPushForSignOut } from '@be-music/service-noti
 import {
   defineServiceUI,
   holdControls,
+  showActivity,
+  startAction,
   watchInPlaceUpdates,
+  watchPageLoads,
   type BeMusicStatusElement,
 } from '@be-music/service-web-theme/client';
 /**
@@ -27,6 +30,7 @@ import { CARD_HEIGHT, CARD_WIDTH, drawScoreCard } from './score-card.ts';
 
 defineServiceUI();
 defineNotificationUI();
+watchPageLoads();
 
 const AVATAR_SIZE = 256;
 /** Messages in the page's language. */
@@ -62,6 +66,7 @@ watchInPlaceUpdates(document, ({ source, method, action }) => {
   const menu = source?.closest<HTMLElement>('[popover]');
   if (menu?.matches(':popover-open')) menu.hidePopover();
   return {
+    finished: showActivity(),
     // An update that does not arrive (the network, a server that fails) opens the page the plain way.
     failed() {
       if (method === 'GET' && action !== '') location.assign(action);
@@ -79,10 +84,13 @@ class RequestFailure extends Error {
 
 async function request(path: string, init: RequestInit) {
   let response: Response;
+  const finish = showActivity();
   try {
     response = await fetch(path, init);
   } catch (error) {
     throw new RequestFailure(t.errors.network, error instanceof Error ? error.message : 'Network error');
+  } finally {
+    finish();
   }
   if (response.status >= 500) throw new RequestFailure(t.errors.server, `HTTP ${response.status}`);
   return response;
@@ -323,6 +331,20 @@ async function saveRivalChange(button: HTMLButtonElement, path: string, init: Re
   }
 }
 
+/** The actions that wait for a server or open another page, and whose button nothing else marks as busy. */
+const WAITING_ACTIONS = new Set([
+  'sign-in',
+  'sign-in-google',
+  'sign-in-discord',
+  'sign-up',
+  'sign-up-google',
+  'sign-up-discord',
+  'sign-out',
+  'create-passkey',
+  'join-event',
+  'leave-event',
+]);
+
 document.addEventListener('click', (event) => {
   const button =
     event.target instanceof Element
@@ -342,7 +364,7 @@ document.addEventListener('click', (event) => {
   const dialog = button.closest('dialog');
   const statusSelector = dialog === null ? undefined : `#${dialog.id} [data-auth-status]`;
   say(undefined, statusSelector);
-  const release = holdControls([button]);
+  const release = WAITING_ACTIONS.has(action) ? startAction(button) : holdControls([button]);
   void actions[action](button)
     .catch((error: unknown) => unexpected(error, statusSelector))
     .finally(release);
@@ -384,7 +406,7 @@ document.addEventListener('submit', (event) => {
     return;
   }
   const values = { handle: handle.value, displayName: name.value };
-  const release = holdControls(submit === null ? [] : [submit]);
+  const release = submit === null ? () => {} : startAction(submit);
   void callAccountAPI('/api/v0/me', {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
@@ -418,7 +440,7 @@ document.addEventListener('submit', (event) => {
   event.preventDefault();
   const data = new FormData(form);
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-  const release = holdControls(submit === null ? [] : [submit]);
+  const release = submit === null ? () => {} : startAction(submit);
   say(undefined, '[data-event-status]');
   void request('/api/v0/events', {
     method: 'POST',

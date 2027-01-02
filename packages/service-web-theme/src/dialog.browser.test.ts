@@ -82,3 +82,24 @@ test.each([375, 900])('the close button stays in the top corner while the body s
   expect(dialog.open).toBe(false);
   expect(dialog.returnValue).toBe('');
 });
+
+test('the body fades at the edges that more of it lies beyond', async () => {
+  await openDialog(375, 800, 0);
+  const panel = document.querySelector('dialog > div')!;
+  const section = panel.querySelector('section')!;
+  const body = document.createElement('div');
+  section.style.cssText = 'min-height: 0; overflow-y: auto';
+  section.append(body);
+  const fades = async (height: number, scrollTop = 0) => {
+    body.style.height = `${height}px`;
+    section.scrollTop = scrollTop;
+    // The scroll position reaches the animation with the next frame.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const style = getComputedStyle(section);
+    return [style.getPropertyValue('--scroll-fade-start'), style.getPropertyValue('--scroll-fade-end')];
+  };
+  expect(await fades(100)).toEqual(['0px', '0px']);
+  expect(await fades(2000)).toEqual(['0px', '32px']);
+  expect(await fades(2000, 500)).toEqual(['32px', '32px']);
+  expect(await fades(2000, 5000)).toEqual(['32px', '0px']);
+});

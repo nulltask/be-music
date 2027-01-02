@@ -6,6 +6,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 const BUNDLES = [
   { entry: 'src/accounts/client.ts', output: 'src/accounts/client.generated.ts', name: 'CLIENT_JS' },
   { entry: 'src/dashboard-client.ts', output: 'src/dashboard-client.generated.ts', name: 'DASHBOARD_JS' },
+  { entry: 'src/introduction-client.ts', output: 'src/introduction-client.generated.ts', name: 'INTRODUCTION_JS' },
 ];
 
 for (const bundle of BUNDLES) {
