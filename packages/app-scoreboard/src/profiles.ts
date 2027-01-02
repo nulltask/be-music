@@ -3,6 +3,7 @@ import { generateHandle, normalizeDisplayName, normalizeHandle } from '@be-music
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import { handleHistory, profile } from './db/schema.ts';
+import { profileChange } from './moderation/profiles.ts';
 
 const HANDLE_ATTEMPTS = 5;
 
@@ -74,14 +75,17 @@ export async function updateProfile(db: Database, userId: string, update: Profil
   if (changes.handle === undefined && changes.displayName === undefined) return { ok: true };
   const newHandle = changes.handle;
   if (newHandle === undefined) {
-    await db.update(profile).set(changes).where(eq(profile.userId, userId));
+    await db.update(profile).set(profileChange(changes)).where(eq(profile.userId, userId));
     return { ok: true };
   }
   try {
     await db.batch([
       db.insert(handleHistory).values({ handle: current.handle, userId }).onConflictDoNothing(),
       db.delete(handleHistory).where(and(eq(handleHistory.handle, newHandle), eq(handleHistory.userId, userId))),
-      db.update(profile).set(changes).where(eq(profile.userId, userId)),
+      db
+        .update(profile)
+        .set({ handle: newHandle, ...profileChange({ displayName: changes.displayName }) })
+        .where(eq(profile.userId, userId)),
     ]);
   } catch (error) {
     // Another account took the handle between the check and the write (the unique index refused it).
@@ -114,6 +118,8 @@ export async function followProfile(
       .set({
         handle: generateHandle(),
         avatarKey: sql`case when ${profile.avatarKey} like 'https://%' then null else ${profile.avatarKey} end`,
+        withheld: sql`case when json_extract(${profile.withheld}, '$.avatarKey') like 'https://%'
+          then json_set(${profile.withheld}, '$.avatarKey', null) else ${profile.withheld} end`,
       })
       .where(and(eq(profile.handle, handle), ne(profile.userId, userId))),
   ]);

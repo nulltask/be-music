@@ -1035,6 +1035,32 @@
               }
             }
           },
+          "403": {
+            "description": "A moderator has suspended the player.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "account-suspended"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
           "409": {
             "description": "`chart-document-required`: send `chartDocument` too. `play-already-submitted`: another account sent it.",
             "content": {
@@ -1492,7 +1518,7 @@
             }
           },
           "403": {
-            "description": "Someone else played it or a moderator has hidden it.",
+            "description": "Someone else played it, or moderation hides it: a moderator holds it or has suspended the player.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2768,6 +2794,32 @@
               }
             }
           },
+          "403": {
+            "description": "A moderator has suspended the player.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "account-suspended"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
           "409": {
             "description": "`chart-document-required`: send every stage’s `chartDocument` too. `play-already-submitted`: another account sent it.",
             "content": {
@@ -3531,7 +3583,7 @@
             }
           },
           "403": {
-            "description": "Someone else ran it.",
+            "description": "Someone else ran it, or moderation hides it: a moderator holds it or has suspended the player.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3539,7 +3591,8 @@
                   "properties": {
                     "error": {
                       "enum": [
-                        "not-your-score"
+                        "not-your-score",
+                        "score-moderated"
                       ],
                       "type": "string",
                       "description": "Error code."

@@ -1,13 +1,17 @@
-import { and, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, getTableName, inArray, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Database } from './db/client.ts';
 import {
   courseScore,
+  courseScoreReport,
   event,
   eventEntry,
   handleHistory,
+  moderationAction,
   notification,
   oidcIdentity,
+  playerReport,
+  playerSuspension,
   pushMute,
   pushSubscription,
   rival,
@@ -16,6 +20,7 @@ import {
   scoreReport,
   user,
 } from './db/schema.ts';
+import { withholdStatements } from './moderation/suspension.ts';
 import { DEFAULT_RIVAL_LIMIT } from './rivals.ts';
 import { reassignChartFileStatements } from './scores/chart-files.ts';
 import { recomputeBests } from './scoring/bests.ts';
@@ -37,33 +42,81 @@ interface MergeStep {
   statements(db: Database, merge: AccountMerge): readonly BatchItem<'sqlite'>[];
 }
 
+/** What a report moved onto one the account already has does: it reopens a resolved one if it is open itself. */
+const keepOpenReport = (table: typeof scoreReport | typeof courseScoreReport | typeof playerReport) => ({
+  set: {
+    reason: sql`excluded.reason`,
+    createdAt: sql`excluded.created_at`,
+    resolvedAt: null,
+    resolvedBy: null,
+  },
+  setWhere: sql`${table.resolvedAt} is not null and excluded.resolved_at is null`,
+});
+
 /**
  * The steps of a merge, in order. Every column of the schema that refers to an account has its place here, in
  * {@link MOVED_WITH_THE_GUEST} or in {@link LEFT_WITH_THE_GUEST}, and a test fails for one that has none: deleting the
  * guest would delete its rows.
  */
 const MERGE_STEPS: readonly MergeStep[] = [
+  ...[
+    { table: scoreReport, subject: scoreReport.scoreId },
+    { table: courseScoreReport, subject: courseScoreReport.courseScoreId },
+    { table: playerReport, subject: playerReport.playerId },
+  ].map(({ table, subject }): MergeStep => {
+    const name = getTableName(table);
+    return {
+      // The account kept may have reported the same subject. An unresolved report takes precedence over a dismissed one.
+      columns: [`${name}.reporter_id`],
+      statements: (db, { from, to }) => [
+        db
+          .insert(table)
+          .select(
+            sql`select ${sql.identifier(subject.name)}, ${to}, reason, created_at, resolved_at, resolved_by
+              from ${table} where reporter_id = ${from}`,
+          )
+          .onConflictDoUpdate({ target: [subject, table.reporterId], ...keepOpenReport(table) }),
+        db.delete(table).where(eq(table.reporterId, from)),
+      ],
+    };
+  }),
   {
-    // The account kept may have reported the same play. An unresolved report takes precedence over a dismissed one.
-    columns: ['score_report.reporter_id'],
+    // The reports of the guest's profile and what moderators did about the guest. A player does not report themselves.
+    columns: ['player_report.player_id', 'moderation_action.player_id'],
     statements: (db, { from, to }) => [
       db
-        .insert(scoreReport)
+        .insert(playerReport)
         .select(
-          sql`select score_id, ${to}, reason, created_at, resolved_at, resolved_by from score_report
-            where reporter_id = ${from}`,
+          sql`select ${to}, reporter_id, reason, created_at, resolved_at, resolved_by from player_report
+            where player_id = ${from}`,
         )
         .onConflictDoUpdate({
-          target: [scoreReport.scoreId, scoreReport.reporterId],
-          set: {
-            reason: sql`excluded.reason`,
-            createdAt: sql`excluded.created_at`,
-            resolvedAt: null,
-            resolvedBy: null,
-          },
-          setWhere: sql`${scoreReport.resolvedAt} is not null and excluded.resolved_at is null`,
+          target: [playerReport.playerId, playerReport.reporterId],
+          ...keepOpenReport(playerReport),
         }),
-      db.delete(scoreReport).where(eq(scoreReport.reporterId, from)),
+      db
+        .delete(playerReport)
+        .where(
+          or(eq(playerReport.playerId, from), and(eq(playerReport.playerId, to), eq(playerReport.reporterId, to))),
+        ),
+      db
+        .update(moderationAction)
+        .set({
+          playerId: to,
+          subjectId: sql`case when subject_kind = 'player' then ${to} else subject_id end`,
+        })
+        .where(eq(moderationAction.playerId, from)),
+    ],
+  },
+  {
+    // A suspension follows the player into the account kept, or signing in would lift it.
+    columns: ['player_suspension.user_id'],
+    statements: (db, { from, to }) => [
+      db
+        .insert(playerSuspension)
+        .select(sql`select ${to}, created_at from player_suspension where user_id = ${from}`)
+        .onConflictDoNothing(),
+      db.delete(playerSuspension).where(eq(playerSuspension.userId, from)),
     ],
   },
   {
@@ -72,9 +125,11 @@ const MERGE_STEPS: readonly MergeStep[] = [
     columns: ['score.user_id', 'best_score.user_id', 'course_score.user_id', 'course_best_score.user_id'],
     statements: (db, { from, to, now }) => [
       db.update(score).set({ userId: to }).where(eq(score.userId, from)),
+      db.update(courseScore).set({ userId: to }).where(eq(courseScore.userId, from)),
+      // The plays of both, when the account is suspended now.
+      ...withholdStatements(db, to),
       // This also lists the guest's charts that the account now counts towards.
       ...recomputeBests(db, 'chart', { userIds: [from, to] }, now),
-      db.update(courseScore).set({ userId: to }).where(eq(courseScore.userId, from)),
       ...recomputeBests(db, 'course', { userIds: [from, to] }, now),
     ],
   },

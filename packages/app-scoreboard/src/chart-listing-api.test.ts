@@ -5,7 +5,7 @@ import { createApp } from './app.ts';
 import { openDatabase } from './db/client.ts';
 import { chart, scoreReport } from './db/schema.ts';
 import type { Env } from './env.ts';
-import { holdReportedScore } from './scores/hold.ts';
+import { holdPlay } from './moderation/plays.ts';
 import { interceptCalls } from './test-support/database.ts';
 import {
   makeChart,
@@ -102,7 +102,7 @@ test('a play a moderator held lists its chart once its player shows it again', a
   const db = openDatabase(env.DB);
   const id = await scoreIdOf(await submit(alice, played, 5));
   await db.insert(scoreReport).values({ scoreId: id, reporterId: bob.userId, reason: 'x', createdAt: new Date(1) });
-  await holdReportedScore(db, id, bob.userId, 2);
+  await holdPlay(db, 'score', id, { moderatorId: bob.userId, note: '', now: 2 });
   await scoreIdOf(await submit(bob, played, 7));
   expect(await statusOf(played)).toBe('provisional');
 

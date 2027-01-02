@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 export { notification, pushMute, pushSubscription } from '@be-music/service-notifications/schema';
 import { PLAYED_RULESET_IDS, RESULT_OUTCOMES } from '../rulesets.ts';
+import { MODERATION_ACTIONS, MODERATION_SUBJECTS } from '../moderation/actions.ts';
 import type { CourseStageFigures } from '../courses/figures.ts';
 import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
@@ -104,6 +105,14 @@ export const passkey = sqliteTable(
 // Scoreboard
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** The part of a profile a moderator hides. The handle stays: it names the account in URLs, and Accounts gives it. */
+export interface WithheldProfile {
+  displayName: string;
+  avatarKey: string | null;
+  bio: string;
+  links: string[];
+}
+
 /**
  * Public identity of an account. `handle` is unique and changeable and names the account in URLs; it is stored in
  * lower case, so handles differing only in case are one handle (src/profiles.ts).
@@ -119,6 +128,12 @@ export const profile = sqliteTable('profile', {
   /** The player's public Scoreboard bio. Accounts updates leave it alone. */
   bio: text('bio').notNull().default(''),
   links: text('links', { mode: 'json' }).$type<string[]>().notNull().default([]),
+  /**
+   * What the player's profile said when a moderator hid it, null while it is shown. The columns above then hold the
+   * defaults, so whatever reads a profile shows nothing of it, and a change from Accounts is kept here
+   * (src/moderation/profiles.ts).
+   */
+  withheld: text('withheld', { mode: 'json' }).$type<WithheldProfile>(),
   /** Whether other players may add this one as a rival (docs/scoreboard.md section 9). On by default. */
   allowRivals: integer('allow_rivals', { mode: 'boolean' }).notNull().default(true),
   ...timestamps,
@@ -353,9 +368,12 @@ export const score = sqliteTable(
     device: text('device').notNull().default('unknown'),
     /** A moderator hold prevents the owner from showing the score again. */
     moderated: integer('moderated', { mode: 'boolean' }).notNull().default(false),
+    /** Hidden by its player's suspension alone: shown again when the suspension is lifted (src/moderation/suspension.ts). */
+    withheld: integer('withheld', { mode: 'boolean' }).notNull().default(false),
     /**
-     * Hidden by its player: kept, but out of the rankings, the personal bests, the figures and every list, and shown
-     * to no one else. The player can show it again.
+     * Hidden by its player, by a moderator (`moderated`) or by its player's suspension (`withheld`): kept, but out of
+     * the rankings, the personal bests, the figures and every list, and shown to no other player. Only what its player
+     * hid can its player show again.
      */
     hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
     /**
@@ -376,6 +394,10 @@ export const score = sqliteTable(
       .where(sql`${table.matchingScoreId} is not null`),
     index('score_user_chart_idx').on(table.userId, table.chartFingerprint),
     index('score_chart_file_idx').on(table.chartFingerprint, table.fileSha256),
+    // The plays moderators hold, for their list.
+    index('score_moderated_idx')
+      .on(table.updatedAt)
+      .where(sql`${table.moderated} = 1`),
     // The newest plays (the top page) and a player's newest plays. `id` breaks ties as the lists order them, so the
     // top page walks this index newest-first and stops at its page instead of sorting every play.
     index('score_created_idx').on(table.createdAt, table.id),
@@ -390,25 +412,78 @@ export const score = sqliteTable(
   ],
 );
 
+/** What every report holds besides its subject: one per reporter and subject, open until a moderator resolves it. */
+const reportColumns = {
+  reporterId: text('reporter_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  reason: text('reason').notNull(),
+  createdAt: timestamps.createdAt,
+  resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
+  resolvedBy: text('resolved_by'),
+};
+
 export const scoreReport = sqliteTable(
   'score_report',
   {
     scoreId: text('score_id')
       .notNull()
       .references(() => score.id, { onDelete: 'cascade' }),
-    reporterId: text('reporter_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    reason: text('reason').notNull(),
-    createdAt: timestamps.createdAt,
-    resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
-    resolvedBy: text('resolved_by'),
+    ...reportColumns,
   },
   (t) => [
     primaryKey({ columns: [t.scoreId, t.reporterId] }),
     index('open_report_idx').on(t.resolvedAt, t.createdAt),
     index('score_report_reporter_idx').on(t.reporterId),
   ],
+);
+
+/** A report of a player's profile: their name, icon, bio or links. */
+export const playerReport = sqliteTable(
+  'player_report',
+  {
+    playerId: text('player_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    ...reportColumns,
+  },
+  (t) => [
+    primaryKey({ columns: [t.playerId, t.reporterId] }),
+    index('player_report_open_idx').on(t.resolvedAt, t.createdAt),
+    index('player_report_reporter_idx').on(t.reporterId),
+  ],
+);
+
+/**
+ * A suspended player: they submit no plays, and every play of theirs is hidden (`score.withheld`) until a moderator
+ * lifts the suspension.
+ */
+export const playerSuspension = sqliteTable('player_suspension', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  createdAt: timestamps.createdAt,
+});
+
+/** What a moderator did, when and why. Written with the change itself, and never changed. */
+export const moderationAction = sqliteTable(
+  'moderation_action',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    action: text('action', { enum: MODERATION_ACTIONS }).notNull(),
+    /** What was acted on: a play, a course run, or the player themselves. */
+    subjectKind: text('subject_kind', { enum: MODERATION_SUBJECTS }).notNull(),
+    subjectId: text('subject_id').notNull(),
+    /** The player it is about, whose deleted account takes its history along. */
+    playerId: text('player_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    moderatorId: text('moderator_id').notNull(),
+    /** The moderator's reason, for moderators only. Empty when a report already says why. */
+    note: text('note').notNull().default(''),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('moderation_action_player_idx').on(t.playerId)],
 );
 
 /** The figures of one score under one ruleset (every play is simulated under each ranked ruleset). */
@@ -523,7 +598,11 @@ export const courseScore = sqliteTable(
     replayKey: text('replay_key').notNull(),
     /** R2 key of the run's share card (`cards/course-scores/{courseScoreId}/{sha256}.{ext}`), as `score.cardKey`. */
     cardKey: text('card_key'),
-    /** Hidden by its player, as `score.hidden`. */
+    /** A moderator's hold, as `score.moderated`. */
+    moderated: integer('moderated', { mode: 'boolean' }).notNull().default(false),
+    /** Hidden by its player's suspension alone, as `score.withheld`. */
+    withheld: integer('withheld', { mode: 'boolean' }).notNull().default(false),
+    /** As `score.hidden`. */
     hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
     /**
      * Why the run is stored but not ranked, as `score.unranked` (`tempo`: a stage at another tempo; `unreleased`: a
@@ -542,9 +621,28 @@ export const courseScore = sqliteTable(
       .where(sql`${table.matchingScoreId} is not null`),
     index('course_score_user_course_idx').on(table.userId, table.courseFingerprint),
     index('course_score_course_created_idx').on(table.courseFingerprint, table.createdAt),
+    index('course_score_moderated_idx')
+      .on(table.updatedAt)
+      .where(sql`${table.moderated} = 1`),
     // The latest course runs, everyone's and one player's (`loadRecentCourseRuns`).
     index('course_score_created_idx').on(table.createdAt, table.id),
     index('course_score_user_created_idx').on(table.userId, table.createdAt),
+  ],
+);
+
+/** A report of a course run, as `scoreReport` of a play. */
+export const courseScoreReport = sqliteTable(
+  'course_score_report',
+  {
+    courseScoreId: text('course_score_id')
+      .notNull()
+      .references(() => courseScore.id, { onDelete: 'cascade' }),
+    ...reportColumns,
+  },
+  (t) => [
+    primaryKey({ columns: [t.courseScoreId, t.reporterId] }),
+    index('course_score_report_open_idx').on(t.resolvedAt, t.createdAt),
+    index('course_score_report_reporter_idx').on(t.reporterId),
   ],
 );
 

@@ -1,7 +1,9 @@
 import { loggableError } from '@be-music/service-auth-client/error-log';
 import type { PageContent } from './template.ts';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
-import { hasReported, ReportForm } from './moderation.ts';
+import { hasReported } from '../moderation/reports.ts';
+import { canSeeScore } from '../scores/visibility.ts';
+import { PlayModerationCard, ReportForm, restrictionOf } from './components/moderation.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { openDatabase } from '../db/client.ts';
 import { loadScoreDetail } from '../scores/detail.ts';
@@ -18,6 +20,7 @@ import {
   LocalTime,
   playerAppHref,
   playerHref,
+  scoreHref,
   Tag,
   watchReplayHref,
 } from './components/basics.ts';
@@ -134,8 +137,12 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
   const detail = await loadScoreDetail(db, c.req.param('id'));
   const viewer = c.get('viewer');
   const isOwner = viewer !== null && viewer.userId === detail?.score.userId;
-  // A hidden play is its player's alone: to anyone else it does not exist.
-  if (detail === undefined || detail.player === null || (detail.score.hidden && !isOwner)) {
+  // A hidden play is its player's alone, and a moderator's when moderation hid it: to anyone else it does not exist.
+  if (
+    detail === undefined ||
+    detail.player === null ||
+    !canSeeScore(detail.score, viewer?.userId, viewer?.moderator === true)
+  ) {
     return notFound(c, 'score');
   }
   const { player } = detail;
@@ -154,7 +161,8 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
     if (excerpt !== null) card.excerpt = excerpt;
   }
   const image = cardURL(detail.score.id, detail.score.cardKey);
-  const { hidden, moderated } = detail.score;
+  const { hidden } = detail.score;
+  const restriction = restrictionOf(detail.score, isOwner, messages);
   const info = toPlayInfo({
     scoreId: detail.score.id,
     createdAt: detail.score.createdAt,
@@ -169,7 +177,8 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
     submittedBy: detail.score.submittedBy,
     serverEngine: detail.score.serverEngine,
   });
-  const reported = viewer !== null && !isOwner && (await hasReported(db, detail.score.id, viewer.userId));
+  const reported =
+    viewer !== null && !isOwner && !hidden && (await hasReported(db, 'score', detail.score.id, viewer.userId));
   c.header('cache-control', PAGE_CACHE);
   const t = pageMessages(c);
   // Why the rankings and lists leave a shown play out; the play's own player also reads how to change it.
@@ -228,11 +237,11 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
           hidden
             ? html`<div class="alert" role="note">
                 <h2 class="flex items-center gap-2">
-                  ${moderated ? html`${Icon({ svg: TriangleAlert, class: 'text-destructive' })}${t.moderation.held}` : html`${Icon({ svg: EyeOff })}${t.score.hiddenTitle}`}
+                  ${restriction ? html`${Icon({ svg: TriangleAlert, class: 'text-destructive' })}${restriction.title}` : html`${Icon({ svg: EyeOff })}${t.score.hiddenTitle}`}
                 </h2>
                 <section>
-                  <p>${moderated ? t.moderation.heldLead : t.score.hiddenLead}</p>
-                  ${moderated ? nothing : html`<div class="mt-3 space-y-2" data-visibility-controls>${VisibilityControls({ scoreId: detail.score.id, hidden: true }, messages)}</div>`}
+                  <p>${restriction ? restriction.lead : t.score.hiddenLead}</p>
+                  ${restriction ? nothing : html`<div class="mt-3 space-y-2" data-visibility-controls>${VisibilityControls({ scoreId: detail.score.id, hidden: true }, messages)}</div>`}
                 </section>
               </div>`
             : notPublic.length > 0
@@ -323,7 +332,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
                 messages,
               )
             : null
-        }${isOwner ? (moderated ? null : VisibilityCard({ scoreId: detail.score.id, hidden: hidden }, messages)) : viewer !== null ? ReportForm(detail.score.id, t, reported) : null}`,
+        }${isOwner ? (restriction ? null : VisibilityCard({ scoreId: detail.score.id, hidden: hidden }, messages)) : viewer !== null && !hidden ? ReportForm('score', scoreHref(detail.score.id), t, reported) : null}${viewer?.moderator && !isOwner ? PlayModerationCard('score', detail.score, t) : null}`,
       }),
     ),
   );

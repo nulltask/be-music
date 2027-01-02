@@ -664,7 +664,7 @@ describe('Scoreboard pages', () => {
     const ownList = await page(`/players/${me.handle}`, frank);
     expect(ownList.html).toContain(`/scores/${high}`);
     expect(ownList.html).toContain('>hidden<');
-    expect(ownList.html).toContain('You hid it; open it to show it again.');
+    expect(ownList.html).toContain('It is hidden; open it to see why, or to show it again if you hid it.');
     // It moved no best and holds no place, so its row shows no rank.
     const hiddenRow = ownList.html.slice(ownList.html.indexOf(`/scores/${high}`));
     expect(hiddenRow.slice(0, hiddenRow.indexOf('</li>'))).not.toMatch(/#\d+ \/ \d+/);
