@@ -177,3 +177,25 @@ test('shows the double-play score at 320 CSS pixels and the judgment counts at 4
     expect(visible('.judgments')).toBe(height >= 480);
   }
 });
+
+test('keeps the BPM visible below the 48 KEY monitor in a phone-sized iframe', async () => {
+  const initial = frame({ runtime: { playVariant: '48' } });
+  const { hud, root } = await mount({
+    ...initial,
+    layout: {
+      ...initial.layout,
+      stage: { width: 859, height: 480 },
+      playfield: { ...initial.layout.playfield, right: 584, judgementY: 330 },
+      bga: { x: 620, y: 16, w: 207, h: 207 },
+    },
+  });
+  hud.style.width = '356px';
+  hud.style.height = '199px';
+  const info = root.querySelector<HTMLElement>('.info')!;
+  const facts = info.querySelector<HTMLElement>('.facts')!;
+  expect(info.hasAttribute('data-keyboard')).toBe(true);
+  expect(facts.textContent).toContain('48 KEY · Lv. 12 · BPM 150');
+  expect(facts.scrollWidth).toBeLessThanOrEqual(facts.clientWidth);
+  expect(info.scrollHeight).toBeLessThanOrEqual(info.clientHeight);
+  expect(getComputedStyle(info.querySelector('.score')!).display).toBe('none');
+});

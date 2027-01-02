@@ -31,6 +31,8 @@ const NARROWEST_CSS_SHORT_SIDE = 320;
 /** Between the bottom of the lanes and the top of the seek bar on the smallest phone, in stage px. */
 const CONTROLS_GAP = 16;
 
+/** Minimum aspect ratio for a preview with a dedicated column beside the lanes. */
+export const PREVIEW_WIDE_RATIO = 1.55;
 const LANE_GAP = 20;
 const INFO_SIDE_GAP = 18;
 const INFO_BELOW_GAP = 10;
@@ -38,7 +40,7 @@ const INFO_BELOW_GAP = 10;
 type PreviewViewport = { height: number; playVariant?: string | undefined };
 
 function previewPlacement(stage: PreviewLayout['stage'], variant?: string): 'beside' | 'below' | undefined {
-  if (!variant || stage.width < stage.height * 1.55) return undefined;
+  if (!variant || stage.width < stage.height * PREVIEW_WIDE_RATIO) return undefined;
   switch (variant) {
     case '5':
     case '7':
@@ -46,6 +48,8 @@ function previewPlacement(stage: PreviewLayout['stage'], variant?: string): 'bes
       return 'beside';
     case '10':
     case '14':
+    case '24':
+    case '48':
       return 'below';
     default:
       return undefined;
@@ -159,7 +163,8 @@ export function resolvePreviewBGARect(
     }
     // On short screens keep just the title and chart facts below the monitor.
     // Match the height breakpoints of the preview HUD. Its type stops growing at 15 CSS px.
-    const infoHeight = viewport.height < 320 ? 34 : viewport.height < 480 ? 100 : 160;
+    const compactHeight = viewport.playVariant === '48' ? 40 : 34;
+    const infoHeight = viewport.height < 320 ? compactHeight : viewport.height < 480 ? 100 : 160;
     const reserved = INFO_BELOW_GAP + infoHeight / scale;
     const size = Math.max(0, Math.min(width, height - reserved));
     return { x: left + (width - size) / 2, y: STAGE_MARGIN, w: size, h: size };

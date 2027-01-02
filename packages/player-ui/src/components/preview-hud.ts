@@ -163,6 +163,39 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
       .info[data-placement='below']:has([part='course']) .artist {
         display: none;
       }
+      .info[data-keyboard] {
+        gap: 3px;
+      }
+      .info[data-keyboard] .score .separator:has(+ .combo) {
+        display: none;
+      }
+      .info[data-keyboard] .score .combo {
+        display: block;
+      }
+      @container preview-info (width < 120px) {
+        .info[data-keyboard] .facts {
+          line-height: 1.15;
+        }
+        .info[data-keyboard] .facts .separator {
+          display: none;
+        }
+        .info[data-keyboard] .facts .bpm {
+          display: block;
+        }
+      }
+      @container preview-info (width < 390px) {
+        .info[data-keyboard] .score {
+          font-size: 0.9em;
+        }
+        .info[data-keyboard] .judgments {
+          font-size: 0.8em;
+          gap: 3px 10px;
+          justify-content: flex-start;
+        }
+        .info[data-keyboard] .judgments .fast {
+          flex-basis: 24%;
+        }
+      }
       @container preview-hud (height < 480px) {
         .info[data-placement='below'] [part='course'],
         .info[data-placement='below'] .artist,
@@ -315,6 +348,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
         <div
           class="info"
           data-placement=${info.placement ?? nothing}
+          ?data-keyboard=${info.placement === 'below' && (f.runtime.playVariant === '24' || f.runtime.playVariant === '48')}
           part="info"
           style=${box}
           aria-label="Chart and play status"
@@ -329,7 +363,9 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
           }
           <h2 title=${title}>${title}</h2>
           <p class="line muted artist">${artist ?? ''}</p>
-          <p class="line muted facts">${[facts, bpm].filter(Boolean).join(' · ')}</p>
+          <p class="line muted facts">
+            ${facts}${bpm ? html`<span class="separator">${facts ? ' · ' : ''}</span><span class="bpm">${bpm}</span>` : nothing}
+          </p>
           <p class="line score">
             <span>EX SCORE <b>${score.exScore}</b></span> <span class="separator">·</span>
             <span>${score.rank ?? '—'} · ${rate}</span> <span class="separator">·</span>

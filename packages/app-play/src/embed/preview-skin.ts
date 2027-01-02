@@ -1,6 +1,7 @@
 import {
   BE_MUSIC_SKIN_API_VERSION,
   STAGE_HEIGHT,
+  STAGE_MARGIN,
   STAGE_WIDTH,
   TALL_STAGE_HEIGHT,
   TALL_STAGE_WIDTH,
@@ -17,6 +18,7 @@ import {
   defineBeMusicElements,
   paintPlayfieldParts,
   PREVIEW_GUTTER,
+  PREVIEW_WIDE_RATIO,
   previewJudgementInset,
   resolvePreviewBGARect as resolvePreviewBGARectOnStage,
   resolvePreviewPortrait,
@@ -62,7 +64,7 @@ export function resolvePreviewBGARect(
 
 /**
  * The preview's stage at `size`. It is fluid ({@link BeMusicStage.resize}): the player resizes it to the window, so the
- * preview fills any aspect ratio. Landscape keeps the lanes in the left half and the BGA and the play's facts on the
+ * preview fills any aspect ratio. Landscape gives keyboard charts wider lanes and keeps the BGA and the play's facts on the
  * right; a tall stage puts the BGA square across the top and the lanes in the band under it.
  */
 export function createPreviewStage(
@@ -81,10 +83,21 @@ export function createPreviewStage(
       resize: createPreviewStage,
     };
   }
+  const variant = viewport?.playVariant;
+  const keyboard =
+    width >= height * PREVIEW_WIDE_RATIO && (variant === '24' || variant === '48')
+      ? {
+          left: STAGE_MARGIN,
+          right: width * (variant === '24' ? 0.51 : 0.68),
+          sideGap: 12,
+          blackWeight: 0.84,
+          wheelWeight: 1.65,
+        }
+      : undefined;
   const playfield = {
     top: 0,
     judgementY: height - previewJudgementInset(size, viewport),
-    maxRight: width / 2 - PREVIEW_GUTTER,
+    ...(keyboard ? { keyboard } : { maxRight: width / 2 - PREVIEW_GUTTER }),
   };
   return {
     width,

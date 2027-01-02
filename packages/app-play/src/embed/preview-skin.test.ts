@@ -70,6 +70,23 @@ describe('createPreviewStage', () => {
     },
   );
 
+  it.each(['24', '48'] as const)('reserves the right column for %s KEY in wide embeds', (playVariant) => {
+    const skin = createPreviewSkin(chrome);
+    for (const screen of [
+      { width: 990, height: 556 },
+      { width: 356, height: 199 },
+    ]) {
+      const stage = resolveBeMusicStage(skin, screen, { playVariant });
+      const bank = (side: string) => Array.from('123456789ABCDEFGHIJKLMNOPQ', (key) => side + key);
+      const laneChannels = playVariant === '24' ? bank('1') : [...bank('1'), ...bank('2')];
+      const { playfield, bga } = resolveGameplayLayout({ laneChannels, playVariant }, stage);
+      expect(playfield.right / stage.width).toBeCloseTo(playVariant === '24' ? 0.51 : 0.68);
+      expect(bga!.x).toBeGreaterThan(playfield.right);
+      expect(bga!.x + bga!.w).toBeLessThanOrEqual(stage.width - 16);
+      expect(((stage.height - playfield.judgementY) * screen.height) / stage.height).toBeGreaterThanOrEqual(62);
+    }
+  });
+
   it('resizes to any size', () => {
     expect(createPreviewStage({ width: 854, height: 480 }).resize?.({ width: 640, height: 480 })).toMatchObject({
       width: 640,
