@@ -481,3 +481,70 @@ describe('0030_open_invitations', () => {
     expect((await db.prepare('pragma foreign_key_check').all()).results).toEqual([]);
   });
 });
+
+describe('0034_release_files_modified', () => {
+  let mf: Miniflare;
+  let db: D1Database;
+
+  beforeAll(async () => {
+    mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: 'export default {}',
+        compatibilityDate: '2026-10-01',
+        d1Databases: ['DB'],
+      }),
+    );
+    db = (await mf.getD1Database('DB')) as unknown as D1Database;
+    const files = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql')).sort();
+    for (const file of files.filter((name) => name < '0034')) await applyMigration(db, file);
+  });
+
+  afterAll(async () => {
+    await mf.dispose();
+  });
+
+  test('dates the published Releases by the newest of their chart files', async () => {
+    const releases = [
+      { id: 'dated', chart: '2008-05-01T21:30:12+09:00' },
+      { id: 'undated', chart: null },
+      { id: 'zero', chart: '1970-01-01T00:00:00+00:00' },
+    ];
+    const publishedAt = Date.parse('2027-01-01T00:00:00Z');
+    await db.batch(
+      [
+        `insert into publishers (id, kind, slug, display_name, created_at, updated_at)
+           values ('p', 'artist', 'ann', 'Ann', 1, 1)`,
+        ...releases.flatMap(({ id, chart }) => [
+          `insert into tracks (id, publisher_id, title, artist, search_text, created_at)
+             values ('t-${id}', 'p', 'T', 'A', 't', 1)`,
+          `insert into distributions (id, track_id, publisher_id, next_revision, created_at)
+             values ('d-${id}', 't-${id}', 'p', 2, 1)`,
+          `insert into drafts (id, publisher_id, distribution_id, created_by_account_sub, state, config_json, created_at, updated_at)
+             values ('D-${id}', 'p', 'd-${id}', 'ann', 'PUBLISHED', '{}', 1, 1)`,
+          `insert into releases (id, distribution_id, draft_id, revision, manifest_key, manifest_digest, visibility, rights_json, published_at)
+             values ('${id}', 'd-${id}', 'D-${id}', 1, 'm', 'm', 'public', '{}', ${publishedAt})`,
+          `insert into charts (id, track_id, owner_publisher_id, logical_label) values ('c-${id}', 't-${id}', 'p', 'a')`,
+          `insert into chart_revisions (id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json)
+             values ('cr-${id}', 'c-${id}', 's-${id}', 'm', 'f', 'bms', '{}')`,
+          `insert into release_charts (release_id, chart_revision_id, source_path) values ('${id}', 'cr-${id}', 'a.bms')`,
+          ...Object.entries({ 'a.bms': chart, 'kick.wav': '2020-01-01T00:00:00+00:00' }).flatMap(([path, date]) => [
+            `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, modified_at, state, created_by_account_sub, created_at, expires_at)
+               values ('${id}-${path}', 'D-${id}', '${path}', '${path}', '${id}-${path}', '', 1, ${date === null ? 'null' : `'${date}'`}, 'completed', 'ann', 1, 1)`,
+            `insert into upload_inventory (draft_id, generation, path, session_id, expected_size)
+               values ('D-${id}', 1, '${path}', '${id}-${path}', 1)`,
+          ]),
+        ]),
+      ].map((statement) => db.prepare(statement)),
+    );
+
+    await applyMigration(db, '0034_release_files_modified.sql');
+
+    const rows = await db.prepare('select id, files_modified_at from releases order by id').all();
+    expect(rows.results).toEqual([
+      { id: 'dated', files_modified_at: Date.parse('2008-05-01T12:30:12Z') },
+      { id: 'undated', files_modified_at: null },
+      { id: 'zero', files_modified_at: null },
+    ]);
+  });
+});

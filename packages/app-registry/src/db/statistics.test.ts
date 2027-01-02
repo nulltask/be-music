@@ -173,6 +173,17 @@ describe('the queries of a large Registry', () => {
     expect(plan.join('\n')).not.toContain('TEMP B-TREE');
   });
 
+  test.each([
+    ['modified', 'desc', `Title ${TRACKS - 1}`],
+    ['modified-asc', 'asc', 'Title 0'],
+  ])('a page sorted by %s reads the Releases in that order and sorts nothing', async (sort, direction, first) => {
+    const response = await registry.request(`/tracks?sort=${sort}`);
+    expect(await response.text()).toContain(first);
+    const plan = await planOf(`order by coalesce(r.files_modified_at, r.published_at) ${direction}`);
+    expect(plan[0]).toBe('SCAN r USING INDEX releases_modified_idx');
+    expect(plan.join('\n')).not.toContain('TEMP B-TREE');
+  });
+
   test('a search of the track list reads only the tracks it finds', async () => {
     const response = await registry.request('/tracks?q=title%201999');
     expect(await response.text()).toContain('Title 1999');

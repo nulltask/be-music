@@ -93,6 +93,7 @@ export function trackFigure(locale: Locale, caption: string): TemplateResult {
         revision: 1,
         manifestURL: '',
         publishedAt: '2027-01-01T00:00:00.000Z',
+        filesModifiedAt: null,
         charts,
         summary: summarizeCharts(charts.map(({ mode, level }) => ({ mode, level: Number(level) }))),
         bpm: '150',

@@ -1,3 +1,5 @@
+import { afterCursor, orderTerms, TRACK_SORTS, trackOrder } from '../browse/track-sort.ts';
+import { filesModifiedAtOf } from './files-modified.ts';
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import { searchTextCondition } from '../browse/search-text.ts';
 import type { BlobDescriptor } from '@be-music/registry-schema';
@@ -197,17 +199,28 @@ export interface ChartCandidate {
   title: string | null;
   artist: string | null;
   mode: string | null;
-  release: { id: string; distributionId: string; revision: number; manifestURL: string; publishedAt: string };
+  release: {
+    id: string;
+    distributionId: string;
+    revision: number;
+    manifestURL: string;
+    publishedAt: string;
+    filesModifiedAt: string | null;
+  };
 }
 
 type CandidateRow = Row<'chart_revisions', 'chart_id' | 'sha256' | 'md5' | 'chart_fingerprint' | 'metadata_json'> &
   Row<'release_charts', 'source_path'> &
-  Row<'releases', 'distribution_id' | 'revision' | 'published_at' | 'metadata_manifest_digest'> & {
+  Row<
+    'releases',
+    'distribution_id' | 'revision' | 'published_at' | 'files_modified_at' | 'metadata_manifest_digest'
+  > & {
     release_id: Cell<'releases', 'id'>;
   };
 
 const CANDIDATE_SELECT = `select cr.chart_id, cr.sha256, cr.md5, cr.chart_fingerprint, cr.metadata_json, rc.source_path,
-    r.id as release_id, r.distribution_id, r.revision, r.published_at, r.metadata_manifest_digest
+    r.id as release_id, r.distribution_id, r.revision, r.published_at, r.files_modified_at,
+    r.metadata_manifest_digest
   from chart_revisions cr join release_charts rc on rc.chart_revision_id = cr.id join releases r on r.id = rc.release_id`;
 
 function candidate(c: AppContext, row: CandidateRow): ChartCandidate {
@@ -227,6 +240,7 @@ function candidate(c: AppContext, row: CandidateRow): ChartCandidate {
       revision: row.revision,
       manifestURL: releaseManifestURL(c, row.distribution_id, row.revision, row.metadata_manifest_digest),
       publishedAt: new Date(row.published_at).toISOString(),
+      filesModifiedAt: filesModifiedAtOf(row.files_modified_at),
     },
   };
 }
@@ -265,24 +279,30 @@ const trackSearchSchema = v.object({
   limit: v.optional(
     v.pipe(v.string(), v.regex(/^\d{1,3}$/), v.transform(Number), v.minValue(1), v.maxValue(MAX_PAGE_SIZE)),
   ),
+  sort: v.optional(v.picklist(TRACK_SORTS)),
 });
+
+const NEWEST_PUBLICATION = { key: 'r.published_at', id: 'r.id', direction: 'desc' } as const;
 
 type TrackRow = Row<'tracks', 'id' | 'title' | 'artist' | 'genre'> &
   Row<'distributions', 'publisher_id'> &
-  Row<'releases', 'revision' | 'published_at' | 'metadata_manifest_digest'> & {
+  Row<'releases', 'revision' | 'published_at' | 'files_modified_at' | 'metadata_manifest_digest'> & {
     distribution_id: Cell<'distributions', 'id'>;
     release_id: Cell<'releases', 'id'>;
+    sort_key: number;
   };
 
 /**
  * Public tracks, newest publication first (section 7): those whose Distribution's latest Release is published and
  * public. `q` matches title, artist and genre in part, after the same normalization as the stored search text. The
- * cursor is the last item's publication time and Release ID, so pages stay stable while new Releases arrive.
+ * cursor is the last item's publication time and Release ID, so pages stay stable while new Releases arrive. `sort`
+ * orders them by when their files last changed instead (`TRACK_SORTS`); a cursor belongs to the order that gave it.
  */
 export async function searchTracks(c: AppContext, query: Readonly<Record<string, string | undefined>>) {
   const parsed = v.safeParse(trackSearchSchema, query);
   if (!parsed.success) throw new Problem(400, 'invalid-request', 'The search parameters are invalid.');
-  const { q, cursor, limit = DEFAULT_PAGE_SIZE } = parsed.output;
+  const { q, cursor, sort, limit = DEFAULT_PAGE_SIZE } = parsed.output;
+  const order = trackOrder(sort, NEWEST_PUBLICATION);
   const conditions = [
     LISTED_RELEASE,
     'not exists (select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null)',
@@ -296,14 +316,14 @@ export async function searchTracks(c: AppContext, query: Readonly<Record<string,
   }
   if (cursor !== undefined) {
     const [time, id] = cursor.split('.') as [string, string];
-    conditions.push('(r.published_at < ? or (r.published_at = ? and r.id < ?))');
+    conditions.push(afterCursor(order));
     params.push(Number(time), Number(time), id);
   }
   const rows = await c.env.DB.prepare(
     `select t.id, t.title, t.artist, t.genre, d.publisher_id, d.id as distribution_id, r.id as release_id, r.revision,
-       r.published_at, r.metadata_manifest_digest
+       r.published_at, r.files_modified_at, r.metadata_manifest_digest, ${order.key} as sort_key
      from tracks t join distributions d on d.track_id = t.id join releases r on r.id = d.current_release_id
-     where ${conditions.join(' and ')} order by r.published_at desc, r.id desc limit ${limit + 1}`,
+     where ${conditions.join(' and ')} order by ${orderTerms(order)} limit ${limit + 1}`,
   )
     .bind(...params)
     .all<TrackRow>();
@@ -322,9 +342,10 @@ export async function searchTracks(c: AppContext, query: Readonly<Record<string,
         revision: row.revision,
         manifestURL: releaseManifestURL(c, row.distribution_id, row.revision, row.metadata_manifest_digest),
         publishedAt: new Date(row.published_at).toISOString(),
+        filesModifiedAt: filesModifiedAtOf(row.files_modified_at),
       },
     })),
-    nextCursor: rows.results.length > limit && last !== undefined ? `${last.published_at}.${last.release_id}` : null,
+    nextCursor: rows.results.length > limit && last !== undefined ? `${last.sort_key}.${last.release_id}` : null,
   };
 }
 
