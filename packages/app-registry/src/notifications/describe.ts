@@ -5,64 +5,81 @@ import type { TeamRole } from '../db/schema.ts';
 import { publisherText } from '../pages/publisher-text.ts';
 import type { ModerationAction, NotificationKind, RegistrationResult } from './notices.ts';
 
-const TEXT = {
+/** A sentence about one track by its name, or about several by their number. */
+type Sentence = (what: string, many: boolean) => string;
+
+interface Text {
+  untitled: string;
+  kinds: Record<NotificationKind, string>;
+  registration: Record<RegistrationResult, Sentence>;
+  moderation: Record<ModerationAction, Sentence>;
+  one: (title: string) => string;
+  many: (count: number) => string;
+  list: string;
+  invitation: (team: string) => string;
+  role: (role: string) => string;
+  report: (title: string) => string;
+  reports: (count: number) => string;
+}
+
+const TEXT: Record<Locale, Text> = {
   en: {
     untitled: 'Untitled track',
     kinds: {
       registration: 'Registrations that finished or failed',
       invitation: 'Invitations to a Team',
-      moderation: 'Holds and take-downs of your releases',
+      moderation: 'Your tracks put on hold, restored or taken down',
       report: 'New reports (moderators)',
     },
     registration: {
-      published: ['was registered', 'tracks were registered'],
-      ready: ['is ready to publish', 'tracks are ready to publish'],
-      'needs-fix': ['needs fixes before it can be registered', 'tracks need fixes before they can be registered'],
-      failed: ['could not be registered', 'tracks could not be registered'],
-      blocked: ['could not be published', 'tracks could not be published'],
+      published: (what, many) => `${what} ${many ? 'were' : 'was'} registered`,
+      ready: (what, many) => `${what} ${many ? 'are' : 'is'} ready to publish`,
+      'needs-fix': (what, many) => `${what} ${many ? 'need' : 'needs'} fixes before registration`,
+      failed: (what) => `${what} could not be registered`,
+      blocked: (what) => `Registration of ${what} could not be completed`,
     },
     moderation: {
-      held: ['is on hold while a report is reviewed', 'releases are on hold while reports are reviewed'],
-      restored: ['is available again after the review', 'releases are available again after the review'],
-      'taken-down': ['was taken down by a moderator', 'releases were taken down by a moderator'],
+      held: (what, many) => `${what} ${many ? 'are' : 'is'} on hold while we review a report`,
+      restored: (what, many) => `${what} ${many ? 'are' : 'is'} available again after the review`,
+      'taken-down': (what, many) => `${what} ${many ? 'were' : 'was'} taken down by a moderator`,
     },
-    one: (title: string, text: string) => `“${title}” ${text}`,
-    many: (count: number, text: string) => `${count} ${text}`,
+    one: (title) => `“${title}”`,
+    many: (count) => `${count} tracks`,
     list: ', ',
-    invitation: (team: string) => `You are invited to join ${team}`,
-    role: (role: string) => `Role: ${role}`,
-    report: (title: string) => `New report on “${title}”`,
-    reports: (count: number) => `${count} new reports`,
+    invitation: (team) => `You are invited to join ${team}`,
+    role: (role) => `Role: ${role}`,
+    report: (title) => `New report on “${title}”`,
+    reports: (count) => `${count} new reports`,
   },
   ja: {
     untitled: '無題の楽曲',
     kinds: {
       registration: '登録処理の完了と失敗',
-      invitation: 'Team への招待',
-      moderation: '公開した作品の保留と公開停止',
+      invitation: 'チームへの招待',
+      moderation: '公開した楽曲の保留・再開・取り下げ',
       report: '新しい通報（モデレーター向け）',
     },
     registration: {
-      published: ['の登録が完了しました', '曲の登録が完了しました'],
-      ready: ['を公開できるようになりました', '曲を公開できるようになりました'],
-      'needs-fix': ['は修正が必要です', '曲に修正が必要です'],
-      failed: ['を登録できませんでした', '曲を登録できませんでした'],
-      blocked: ['を公開できませんでした', '曲を公開できませんでした'],
+      published: (what) => `${what}の登録が完了しました`,
+      ready: (what) => `${what}を公開できるようになりました`,
+      'needs-fix': (what) => `${what}のファイルに修正が必要です`,
+      failed: (what) => `${what}を登録できませんでした`,
+      blocked: (what) => `${what}の登録を完了できませんでした`,
     },
     moderation: {
-      held: ['は通報の確認中のため、公開を保留しています', '件の作品は通報の確認中のため、公開を保留しています'],
-      restored: ['は確認が終わり、公開を再開しました', '件の作品は確認が終わり、公開を再開しました'],
-      'taken-down': ['はモデレーターが公開を停止しました', '件の作品はモデレーターが公開を停止しました'],
+      held: (what) => `通報を確認するため、${what}の配信を保留しました`,
+      restored: (what) => `通報の確認が終わり、${what}の配信を再開しました`,
+      'taken-down': (what) => `モデレーターが${what}を取り下げました`,
     },
-    one: (title: string, text: string) => `「${title}」${text}`,
-    many: (count: number, text: string) => `${count} ${text}`,
+    one: (title) => `「${title}」`,
+    many: (count) => `${count} 曲`,
     list: '、',
-    invitation: (team: string) => `${team} に招待されました`,
-    role: (role: string) => `役割: ${role}`,
-    report: (title: string) => `「${title}」に新しい通報があります`,
-    reports: (count: number) => `新しい通報が ${count} 件あります`,
+    invitation: (team) => `チーム「${team}」に招待されました`,
+    role: (role) => `役割: ${role}`,
+    report: (title) => `「${title}」に新しい通報があります`,
+    reports: (count) => `新しい通報が ${count} 件あります`,
   },
-} as const;
+};
 
 /** The kinds the Account can turn pushes on and off by: reports only go to moderators. */
 export function kindLabels(locale: Locale, moderator: boolean): KindLabel[] {
@@ -79,11 +96,17 @@ export function describeNotification(
   const t = TEXT[locale];
   const latest = items.at(-1)!;
   const href = String(latest.href);
-  const titles = items.map(({ title }) => (typeof title === 'string' && title !== '' ? title : t.untitled));
-  const counted = ([one, many]: readonly [string, string]): NotificationText =>
-    items.length === 1
-      ? { title: t.one(titles[0]!, one), href }
-      : { title: t.many(items.length, many), body: titles.join(t.list), href: '/studio/tracks' };
+  const titleOf = ({ title }: NotificationItem) => (typeof title === 'string' && title !== '' ? title : t.untitled);
+  // Several revisions of one track are one track, under its latest name; so are several events of one Release.
+  const works = new Map(items.map((item) => [String(item.distributionId ?? item.href), titleOf(item)]));
+  const counted = (sentence: Sentence): NotificationText =>
+    works.size === 1
+      ? { title: sentence(t.one(titleOf(latest)), false), href }
+      : {
+          title: sentence(t.many(works.size), true),
+          body: [...works.values()].join(t.list),
+          href: '/studio/tracks',
+        };
   switch (kind as NotificationKind) {
     case 'registration':
       return counted(t.registration[latest.result as RegistrationResult]);
@@ -97,7 +120,7 @@ export function describeNotification(
       };
     case 'report':
       return items.length === 1
-        ? { title: t.report(titles[0]!), href }
-        : { title: t.reports(items.length), body: titles.join(t.list), href };
+        ? { title: t.report(titleOf(latest)), href }
+        : { title: t.reports(items.length), body: [...new Set(items.map(titleOf))].join(t.list), href };
   }
 }

@@ -177,12 +177,12 @@ test('describeNotification links one chart to its page and several to the rival�
     href: '/charts/bmfp0%3Aa',
   });
   expect(describeNotification('overtaken', [item('bmfp0:a', 'A'), item('bmfp0:b', '')], 'ja')).toEqual({
-    title: 'Bob に 2 譜面のスコアを抜かれました',
+    title: 'Bob さんに 2 譜面のスコアを抜かれました',
     body: 'A、無題の譜面',
     href: '/players/bob',
   });
   expect(describeNotification('rival-added', [{ key: 'u', handle: 'bob', player: 'Bob' }], 'ja')).toEqual({
-    title: 'Bob があなたをライバルに追加しました',
+    title: 'Bob さんがあなたをライバルに追加しました',
     href: '/players/bob',
   });
   expect(kindLabels('en').map(({ kind }) => kind)).toEqual([...NOTIFICATION_KINDS]);
