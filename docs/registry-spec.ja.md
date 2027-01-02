@@ -1222,6 +1222,7 @@ Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（
 | reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                                                                    |
 | audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                                                                      |
 | registry_settings              | key PK, value_json, updated_at, updated_by_sub                                                                                                                                             |
+| draft_quotas                   | account_sub PK, daily_limit (nullable), updated_at, updated_by_sub                                                                                                                         |
 
 外部ソースのテーブルは持たない（§3.5）。
 

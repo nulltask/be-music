@@ -132,7 +132,7 @@ flowchart LR
 | 報告                                 | Account またはアドレスごとに毎分 5                              | `REPORT_LIMITER`                                                                 |
 | 検索と譜面の解決                     | Account またはアドレスごとに毎分 120                            | `SEARCH_LIMITER`                                                                 |
 | 新しいドラフト                       | Account ごとに毎分 30                                           | `DRAFT_LIMITER`                                                                  |
-| 新しいドラフト                       | Account ごとに 1 日 500                                         | `src/drafts/drafts.ts` の `DRAFT_QUOTA`                                          |
+| 新しいドラフト                       | Account ごとに 1 日 100、または個別の上限（§5.4）               | `src/drafts/quotas.ts` の `DRAFT_QUOTA`                                          |
 | ジョブの再試行                       | Account ごとに毎分 10                                           | `RETRY_LIMITER`                                                                  |
 | 同時に進める準備                     | 全体で 4、Publisher ごとに 2（再試行を含む）                    | `cloudflare.config.ts` の `PREPARES_IN_TOTAL`、`PREPARES_PER_PUBLISHER`          |
 | ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                       | `UPLOAD_LIMITS`、`src/scan/analyze.ts`                                           |
@@ -231,6 +231,15 @@ await recomputeFingerprints('courses');
 コースと難易度表のためだけに特定した譜面は、ファイルを Registry に残していないので、計算し直せない。変更と一緒に入るマイグレーションが、そうした譜面に古いという印を付ける。誰かがコースか難易度表の編集ページで同じファイルを選び直すまで、検索では見つからない。選び直したら、手順 2 をもう一度実行する。
 
 受付は止めなくてよい。ページごとに完結するので途中で止めてもよく、再実行すると適用済みの項目は対象外になる。デプロイより前に解析したドラフトは、公開しても古いフィンガープリントのままになる。そうしたドラフトが公開されたあとで、同じ手順をもう一度実行する。
+
+### 5.4 Account ごとに 1 日の上限を変える
+
+複数のアーティストの代理人など、一度に多くの楽曲を登録する人には、1 日の上限を個別に設定するか、無制限にできます。次のドラフトから効き、デプロイは要りません。
+
+- **管理ページ**: アカウントメニューの「運営」（`/admin`）→「登録件数の上限」→「ユーザーの上限を設定する…」→ ユーザーを選び、件数か「無制限」を指定します。一覧にあるユーザーは「変更する…」から、上限の変更や標準への復帰ができます。
+- **API**: モデレーターとして `PUT /v0/admin/draft-quotas/:accountSub` に `{"limit": 500}` を送ります。無制限は `{"limit": null}` です。`DELETE` で標準に戻ります。`GET /v0/admin/draft-quotas` は、個別の上限がある Account と、それぞれが直近 24 時間に始めたドラフトの数を返します。
+
+上限は `draft_quotas` テーブルにあり、行がない Account には `DRAFT_QUOTA` を使います。変更は監査ログに残ります（`draft-quota.set`、`draft-quota.reset`）。無制限の Account にも、毎分 30 件の新しいドラフトなど、上の表のほかの制限は効きます。
 
 ## 6. インシデント
 

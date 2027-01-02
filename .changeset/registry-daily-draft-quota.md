@@ -1,5 +1,5 @@
 ---
-'@be-music/app-registry': patch
+'@be-music/app-registry': minor
 ---
 
-Raise the daily registration limit from 100 to 500 per Account, so that someone who registers the tracks of several artists in bulk is not stopped partway with "You’ve reached the daily registration limit".
+Moderators can give a user their own daily registration limit, or none, on the Moderation page or with `/v0/admin/draft-quotas`, so that someone who registers the tracks of several artists in bulk is not stopped partway with "You’ve reached the daily registration limit". Everyone else keeps the standard limit of 100.

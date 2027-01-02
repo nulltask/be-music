@@ -20,6 +20,7 @@ import { hasControlCharacter } from '../http/body.ts';
 import { notFound, Problem, type ProblemCode } from '../http/problem.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
 import { publisherAllows, requirePublisher, type DraftAction } from './access.ts';
+import { assertDraftQuota } from './quotas.ts';
 import {
   draftRightsRecords,
   latestRightsDeclaration,
@@ -219,26 +220,6 @@ export async function draftView(c: AppContext, draft: DraftRow, publisher: Publi
 
 /** The strong ETag of a draft generation, for `If-Match`. */
 export const draftETag = (generation: number) => `"${generation}"`;
-
-/** How many drafts one Account may start in {@link DRAFT_QUOTA_WINDOW_MS} (docs/registry-operations.md section 5). */
-export const DRAFT_QUOTA = 500;
-export const DRAFT_QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Throws 429 `draft-quota` when the Account started {@link DRAFT_QUOTA} drafts in the last day. The audit trail keeps
- * every start, so a deleted draft counts as one that is still open does, until a day after it was started.
- */
-async function assertDraftQuota(c: AppContext, actor: Actor, now: number): Promise<void> {
-  const row = await c.env.DB.prepare(
-    // The action is part of the text: SQLite uses the partial index for a constant only.
-    `select count(*) as started from audit_events where actor_sub = ?1 and action = 'draft.create' and created_at > ?2`,
-  )
-    .bind(actor.sub, now - DRAFT_QUOTA_WINDOW_MS)
-    .first<{ started: number }>();
-  if ((row?.started ?? 0) >= DRAFT_QUOTA) {
-    throw new Problem(429, 'draft-quota', `An Account can start ${DRAFT_QUOTA} drafts a day; try again later.`);
-  }
-}
 
 // Only the author page resumes an existing update. The API can still create independent drafts.
 const ACTIVE_UPDATE = `select id from drafts where publisher_id = ?1 and distribution_id = ?2

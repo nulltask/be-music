@@ -954,6 +954,17 @@ export const registrySettings = sqliteTable('registry_settings', {
 });
 
 /**
+ * The Accounts a moderator gave a daily draft limit of their own (docs/registry-operations.md section 5.4). An Account
+ * without a row has the default (`DRAFT_QUOTA`); a null `daily_limit` is no limit.
+ */
+export const draftQuotas = sqliteTable('draft_quotas', {
+  accountSub: text('account_sub').primaryKey(),
+  dailyLimit: integer('daily_limit'),
+  updatedAt: integer('updated_at').notNull(),
+  updatedBySub: text('updated_by_sub').notNull(),
+});
+
+/**
  * What a web recipe made of a source (docs/registry-spec.md section 5.3): the blob of the result, or why the source
  * is delivered as it is (`kept`). A preparation looks up every source it converts in one query, so a rerun or a later
  * draft with the same bytes converts only what is left.

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { abortExpiredUploads, discardStaleStaging, STAGING_GRACE_MS } from './drafts/expiry.ts';
-import { DRAFT_QUOTA, DRAFT_QUOTA_WINDOW_MS } from './drafts/drafts.ts';
+import { DRAFT_QUOTA, DRAFT_QUOTA_WINDOW_MS } from './drafts/quotas.ts';
 import { DEFAULT_PREPARE_SLOTS } from './prepare/slots.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights-model.ts';
 import type { Env } from './env.ts';
@@ -256,6 +256,113 @@ describe('draft quota', () => {
       .bind(row!.actor_sub, DRAFT_QUOTA_WINDOW_MS)
       .run();
     expect((await newDraft('tess')).id).toBeTypeOf('string');
+  });
+});
+
+describe("an Account's own draft quota", () => {
+  const path = (sub: string) => `/v0/admin/draft-quotas/${sub}`;
+  const put = (sub: string, limit: unknown, as = 'mod') =>
+    registry.request(path(sub), { method: 'PUT', as, json: { limit } });
+  const start = async (as: string) => {
+    const publisherId = await registry.artistOf(as);
+    const response = await registry.request('/v0/drafts', {
+      method: 'POST',
+      as,
+      key: key(),
+      json: { publisherId, config: { rights: WEB_ONLY } },
+    });
+    return response.status;
+  };
+  const post = (fields: Record<string, string>, as = 'mod') => {
+    const body = new FormData();
+    for (const [name, value] of Object.entries(fields)) body.set(name, value);
+    return registry.request('/admin/draft-quotas', { method: 'POST', as, body });
+  };
+  const quotaOf = async (sub: string) =>
+    (await json(await registry.request('/v0/admin/draft-quotas', { as: 'mod' }))).items.find(
+      (item: { accountSub: string }) => item.accountSub === sub,
+    );
+
+  test('only moderators read or change it', async () => {
+    await registry.artistOf('uma');
+    for (const refused of [
+      await registry.request('/v0/admin/draft-quotas', { as: 'uma' }),
+      await registry.request('/admin/artist-suggestions?q=uma', { as: 'uma' }),
+      await put('uma', null, 'uma'),
+      await registry.request(path('uma'), { method: 'DELETE', as: 'uma' }),
+      await post({ artist: 'uma', mode: 'unlimited' }, 'uma'),
+    ]) {
+      expect(refused.status).toBe(404);
+    }
+    expect(await quotaOf('uma')).toBeUndefined();
+  });
+
+  test('limits, lifts and restores what the Account may start, audited', async () => {
+    expect(await start('vic')).toBe(201);
+    expect((await put('vic', 1)).status).toBe(200);
+    expect(await quotaOf('vic')).toMatchObject({
+      limit: 1,
+      started: 1,
+      artist: { slug: 'vic', displayName: 'VIC' },
+      updatedBySub: 'mod',
+    });
+    expect(await start('vic')).toBe(429);
+    // Another Account keeps the default.
+    expect(await start('wes')).toBe(201);
+    // No limit, past the default too.
+    await env.DB.batch(
+      Array.from({ length: DRAFT_QUOTA }, () =>
+        env.DB.prepare(
+          `insert into audit_events (id, actor_sub, action, target_id, request_id, created_at)
+           values (?1, 'vic', 'draft.create', ?1, 'test', ?2)`,
+        ).bind(crypto.randomUUID(), registry.state.clock),
+      ),
+    );
+    expect((await put('vic', null)).status).toBe(200);
+    expect(await start('vic')).toBe(201);
+    // Back to the default, which those drafts pass. Doing it again changes and records nothing.
+    for (let times = 0; times < 2; times += 1) {
+      expect((await registry.request(path('vic'), { method: 'DELETE', as: 'mod' })).status).toBe(200);
+    }
+    expect(await quotaOf('vic')).toBeUndefined();
+    expect(await start('vic')).toBe(429);
+    const audit = await env.DB.prepare(
+      `select action, detail_json from audit_events where target_id = 'vic' order by created_at`,
+    ).all<{ action: string; detail_json: string }>();
+    expect(audit.results.map((row) => [row.action, JSON.parse(row.detail_json)])).toEqual([
+      ['draft-quota.set', { limit: 1 }],
+      ['draft-quota.set', { limit: null }],
+      ['draft-quota.reset', {}],
+    ]);
+  });
+
+  test('refuses an unknown Account and a limit that is not a whole number in range', async () => {
+    expect((await put('nobody', 5)).status).toBe(404);
+    await registry.artistOf('xia');
+    for (const limit of [0, -1, 1.5, 100_001, '5', undefined]) expect((await put('xia', limit)).status).toBe(422);
+  });
+
+  test('the admin page sets it from a form', async () => {
+    await registry.artistOf('yui');
+    const suggested = await json(await registry.request('/admin/artist-suggestions?q=@yui', { as: 'mod' }));
+    expect(suggested.items).toMatchObject([{ id: 'yui', label: 'YUI · @yui' }]);
+
+    const saved = await post({ artist: '@Yui', mode: 'limit', limit: '２５０' });
+    expect(saved.headers.get('location')).toBe('/admin?notice=quota-saved');
+    expect(await quotaOf('yui')).toMatchObject({ limit: 250 });
+    await post({ account: 'yui', mode: 'unlimited', limit: '250' });
+    expect(await quotaOf('yui')).toMatchObject({ limit: null });
+
+    const wrong = await post({ account: 'yui', mode: 'limit', limit: 'many' });
+    expect(wrong.status).toBe(422);
+    expect(await wrong.text()).toContain('value="many"');
+    const unknown = await post({ artist: 'nobody', mode: 'unlimited' });
+    expect(unknown.status).toBe(404);
+    expect(await unknown.text()).toContain('value="nobody"');
+
+    const reset = await post({ account: 'yui', mode: 'default' });
+    expect(reset.headers.get('location')).toBe('/admin?notice=quota-reset');
+    expect(await quotaOf('yui')).toBeUndefined();
   });
 });
 
