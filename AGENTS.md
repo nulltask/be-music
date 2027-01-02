@@ -78,6 +78,13 @@
   - State what changed and why, concisely; lead with the symptom when the change fixes an observable one.
 - Before tidying changesets or releasing, read `.changeset/README.md`.
 
+# User-facing Release Notes
+
+- For every production release, review the changes since the previous release for Dashboard (including Accounts), Play, Registry and Scoreboard. Include changes users see through shared packages. Keep the package changesets and generated CHANGELOGs as well.
+- After `pnpm release:version`, update `packages/app-{dashboard,play,registry,scoreboard}/src/release.ts` for each affected service before opening the release PR. Prepend one entry per version using the app's new `package.json` version and the planned production date in Japan (`YYYY-MM-DD`). Verify both before merging. Preserve the January 1, 2027 Initial Release and earlier entries.
+- Give each distinct user-visible change its own item with matching English and Japanese text. Describe what changed in the past tense. For a new feature, add a short explanation of what it does or where to use it. Omit internal maintenance and dependency updates with no visible effect.
+- Check that the production footer opens the correct service's history in both languages, newest first, and that preview builds still show the revision.
+
 # Markdown Localization Rules
 
 - Keep English as the canonical `.md` document and Japanese as the `.ja.md` counterpart, except for `AGENTS.md` and `.changeset/README.md`, which remain English only.
