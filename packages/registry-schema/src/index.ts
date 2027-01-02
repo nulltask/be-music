@@ -104,6 +104,7 @@ export {
   type LibraryReason,
   type LibrarySubscription,
   type RegistryChartEntry,
+  type RegistryChartPictures,
   type RegistryChartStatsPage,
   type RegistryChartTrack,
   type RegistryCourseLink,

@@ -31,6 +31,8 @@ export interface RegistryDependencies {
   converter?: import('./convert/converter.ts').Converter;
   /** Converts videos; omitted, the bound video Container (`VIDEO_CONVERTER`) does, if any. */
   videoConverter?: import('./convert/converter.ts').VideoConverter;
+  /** Draws the pictures of the pages' link previews; omitted, the Registry's one picture stands in for each. */
+  drawLinkCard?: import('@be-music/service-link-preview').DrawLinkCard;
   /** Runs work after the response, as `waitUntil` does; a failure is only logged. */
   runInBackground: (c: AppContext, task: () => Promise<unknown>) => void;
 }

@@ -8,7 +8,8 @@ import type { PageContext } from './page.ts';
 const CARD_CACHE = 'public, no-cache';
 
 let defaultCard: Uint8Array<ArrayBuffer> | undefined;
-function defaultCardBytes(): Uint8Array<ArrayBuffer> {
+/** The site's card, for what has none of its own. */
+export function defaultCardBytes(): Uint8Array<ArrayBuffer> {
   if (defaultCard === undefined) {
     const text = atob(ICONS.ogDefault.base64);
     defaultCard = new Uint8Array(text.length);

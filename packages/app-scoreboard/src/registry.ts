@@ -2,6 +2,7 @@ import {
   askBinding,
   type ChartHash,
   type RegistryChartEntry,
+  type RegistryChartPictures,
   type RegistryChartTrack,
   type RegistryCourseLink,
 } from '@be-music/registry-schema';
@@ -38,6 +39,22 @@ export function registryChartTracks(
       ? undefined
       : async () => (await registry.chartTracks!([chartFingerprint]))[chartFingerprint] ?? [],
     [],
+  );
+}
+
+/** Reading the files takes longer than a row, and a preview keeps the picture it gets first. */
+const PICTURES_TIMEOUT_MS = 5000;
+
+/** The pictures the Registry's files give a chart, or none when it does not list the chart or cannot say. */
+export function registryChartPictures(
+  env: Pick<Env, 'REGISTRY'>,
+  chartFingerprint: string,
+): Promise<RegistryChartPictures> {
+  const registry = env.REGISTRY;
+  return askBinding<RegistryChartPictures>(
+    registry?.chartPictures === undefined ? undefined : () => registry.chartPictures!(chartFingerprint),
+    {},
+    PICTURES_TIMEOUT_MS,
   );
 }
 

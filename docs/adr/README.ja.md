@@ -118,3 +118,4 @@
 - [0079: 許可する利用方法を、リビジョンを変えずに変更できるようにする](./0079-uses-change-within-a-revision.ja.md)
 - [0080: 通知は各サービスに保存し、オフにできるのは Push だけにする](./0080-notifications-per-service.ja.md)
 - [0081: 転送では ID を変えずに持ち主を移し、転送先が承認したときだけ完了する](./0081-transfers-move-ownership.ja.md)
+- [0082: リンクプレビューの画像は Worker で描画する](./0082-link-preview-cards.ja.md)

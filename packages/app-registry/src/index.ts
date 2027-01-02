@@ -20,7 +20,10 @@ export { JobWorkflow } from './jobs/workflow.ts';
 export { BlobRelayObject } from './storage/relay-object.ts';
 export { RegistryLibrary } from './library/entrypoint.ts';
 
-const app = createApp();
+const app = createApp({
+  // The module brings the typefaces and the renderer, which only a request for a picture needs.
+  drawLinkCard: async (card) => (await import('@be-music/service-link-preview/worker')).drawLinkCard(card),
+});
 
 export default {
   fetch: app.fetch,

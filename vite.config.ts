@@ -25,6 +25,7 @@ const workspacePackages = [
   'chart-editor',
   'player-browser',
   'service-auth-client',
+  'service-link-preview',
   'service-notifications',
   'app-dashboard',
   'app-registry',
@@ -310,6 +311,7 @@ const nodeTestExcludes = [...configDefaults.exclude, ...browserTests];
 /** Packages whose tests need generated modules git does not keep, built by a global setup first. */
 const generatedTestSetups: Partial<Record<(typeof workspacePackages)[number], string>> = {
   'app-registry': 'packages/app-registry/scripts/test-global-setup.ts',
+  'service-link-preview': 'packages/service-link-preview/scripts/test-global-setup.ts',
 };
 /** Packages with a browser client next to `src/`, whose node tests run with the package's. */
 const clientTestPackages = new Set<string>(['app-registry', 'service-notifications']);
