@@ -102,6 +102,20 @@ describe('public list rows', () => {
     expect(renderHTML(packageRow('ja', pkg))).not.toContain('data-download-menu');
   });
 
+  test('a Package of several downloadable tracks offers them all at once', () => {
+    const row = (tracks: number) =>
+      renderHTML(
+        packageRow('ja', {
+          ...pkg,
+          downloads: [{ label: 'Orbit', size: '2 KiB', href: '/orbit.zip' }],
+          collected: { tracks, original: { url: '/all.zip', size: 4096 } },
+        }),
+      );
+    expect(row(2)).toContain('href="/all.zip"');
+    expect(row(2)).toContain('2曲をまとめてダウンロード');
+    expect(row(1)).not.toContain('/all.zip');
+  });
+
   test('a row on its owner’s page leaves the owner out', () => {
     expect(renderHTML(packageRow('en', pkg, undefined, owner.id))).not.toContain('href="/artists/ann"');
     expect(renderHTML(tableRow('en', table, undefined, owner.id))).not.toContain('href="/artists/ann"');

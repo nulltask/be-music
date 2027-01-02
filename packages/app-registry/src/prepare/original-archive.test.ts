@@ -5,6 +5,10 @@ import {
   crc32Update,
   originalArchiveChunks,
   originalArchiveParts,
+  archiveEnd,
+  archiveEndSize,
+  centralHeaders,
+  entriesSize,
   originalArchiveSize,
   type ArchiveEntry,
 } from './original-archive.ts';
@@ -154,5 +158,42 @@ describe('originalArchiveParts', () => {
 
   test('refuses files a 32-bit ZIP cannot hold', () => {
     expect(() => [...originalArchiveParts([{ path: 'a', size: 0xffffffff, crc32: 0 }])]).toThrow(RangeError);
+  });
+});
+
+describe('an archive past the limits of a 32-bit ZIP', () => {
+  const far = 5 * 1024 ** 3;
+
+  test('gives the offset of an entry past 4 GiB in a ZIP64 extra field', () => {
+    const entries = [{ path: 'a.bms', size: 3, crc32: 1 }];
+    const bytes = centralHeaders(entries, far);
+    expect(bytes.length).toBe(entriesSize(entries, far).central);
+    const view = new DataView(bytes.buffer);
+    expect(view.getUint32(42, true)).toBe(0xffffffff);
+    expect(view.getUint16(30, true)).toBe(12);
+    expect([view.getUint16(51, true), view.getUint16(53, true)]).toEqual([1, 8]);
+    expect(view.getBigUint64(55, true)).toBe(BigInt(far));
+    expect(centralHeaders(entries, 0).length).toBe(bytes.length - 12);
+  });
+
+  test('ends with the ZIP64 records only where the classic one cannot hold the numbers', () => {
+    expect(archiveEnd({ count: 65534, size: 10, offset: 20 }).length).toBe(22);
+    for (const directory of [
+      { count: 65535, size: 10, offset: 20 },
+      { count: 1, size: 10, offset: far },
+    ]) {
+      const bytes = archiveEnd(directory);
+      expect(bytes.length).toBe(archiveEndSize(directory));
+      const view = new DataView(bytes.buffer);
+      expect([view.getUint32(0, true), view.getUint32(56, true), view.getUint32(76, true)]).toEqual([
+        0x06064b50, 0x07064b50, 0x06054b50,
+      ]);
+      expect(view.getBigUint64(32, true)).toBe(BigInt(directory.count));
+      expect(view.getBigUint64(48, true)).toBe(BigInt(directory.offset));
+      // The locator points at the record, which follows the central directory.
+      expect(view.getBigUint64(64, true)).toBe(BigInt(directory.offset + directory.size));
+      expect(view.getUint16(76 + 10, true)).toBe(Math.min(directory.count, 0xffff));
+      expect(view.getUint32(76 + 16, true)).toBe(Math.min(directory.offset, 0xffffffff));
+    }
   });
 });
