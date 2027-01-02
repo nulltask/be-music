@@ -1,6 +1,6 @@
 import { unzipEntries } from '@be-music/shared-utils/zip';
 import { zipModifiedTimes } from '../src/drafts/modified-time.ts';
-import { isMacOSMetadata } from '../src/scan/macos-metadata.ts';
+import { isSystemMetadata } from '../src/scan/system-metadata.ts';
 
 /** Each file's path, bytes and the `ModifiedAt` time its entry records, if any. */
 export type UnpackedZIP = { files: [string, Blob, string | undefined][] } | { error: string };
@@ -11,8 +11,8 @@ export interface ZIPRequest {
   listOnly?: boolean;
 }
 
-/** Folders and the metadata macOS adds are not files of a BMS. */
-const isFile = ({ name }: { name: string }) => !name.endsWith('/') && !isMacOSMetadata(name);
+/** Folders and the metadata macOS and Windows add are not files of a BMS. */
+const isFile = ({ name }: { name: string }) => !name.endsWith('/') && !isSystemMetadata(name);
 
 async function unpack({ zip, listOnly = false }: ZIPRequest): Promise<UnpackedZIP | ListedZIP> {
   try {

@@ -15,6 +15,7 @@ const result = await build({
     join(packageDir, 'client/embed.ts'),
     join(packageDir, 'client/upload-zip-worker.ts'),
     join(packageDir, 'client/upload-hash-worker.ts'),
+    join(packageDir, 'client/upload-media-worker.ts'),
   ],
   outdir: packageDir,
   bundle: true,
@@ -23,6 +24,8 @@ const result = await build({
   platform: 'browser',
   // Workspace packages resolve to their TypeScript sources, as in the Worker's build, so `prepare` needs none built.
   conditions: ['source'],
+  // The chart packages read a folder with these under Node only, by a dynamic import no page runs.
+  external: ['node:*'],
   target: 'es2022',
   legalComments: 'none',
   write: false,
@@ -32,6 +35,7 @@ const embed = result.outputFiles.find(({ path }) => basename(path) === 'embed.js
 const embedHash = createHash('sha256').update(embed).digest('hex').slice(0, 12);
 const zipWorker = result.outputFiles.find(({ path }) => basename(path) === 'upload-zip-worker.js')!.text;
 const hashWorker = result.outputFiles.find(({ path }) => basename(path) === 'upload-hash-worker.js')!.text;
+const mediaWorker = result.outputFiles.find(({ path }) => basename(path) === 'upload-media-worker.js')!.text;
 const hash = createHash('sha256').update(js).digest('hex').slice(0, 12);
 // The picture of link previews. The Worker has no static assets, so the module carries it too.
 const picture = readFileSync(join(packageDir, 'assets/link-preview.png'));
@@ -47,6 +51,7 @@ writeFileSync(
     `export const CLIENT_JS = ${JSON.stringify(js)};`,
     `export const UPLOAD_ZIP_JS = ${JSON.stringify(zipWorker)};`,
     `export const UPLOAD_HASH_JS = ${JSON.stringify(hashWorker)};`,
+    `export const UPLOAD_MEDIA_JS = ${JSON.stringify(mediaWorker)};`,
     `export const LINK_PREVIEW_PATH = '/assets/link-preview.${pictureHash}.png';`,
     `export const LINK_PREVIEW_BASE64 = '${picture.toString('base64')}';`,
     '',

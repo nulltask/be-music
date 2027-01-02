@@ -1,6 +1,7 @@
-import { chartFormatOf, extensionOf, type ChartFormat } from './chart-format.ts';
+import { chartFormatOf, type ChartFormat } from './chart-format.ts';
 export { chartFormatOf, type ChartFormat } from './chart-format.ts';
-import { isMacOSMetadata } from './macos-metadata.ts';
+import { fileRoleOf, type ScanFileRole } from './file-role.ts';
+export { fileRoleOf, type ScanFileRole } from './file-role.ts';
 import type { addOnAssetLookup, InheritedAssets } from './add-on-assets.ts';
 import { soundFontNoteOf } from './sound-font-notes.ts';
 import {
@@ -52,8 +53,6 @@ export const MAX_CHARTS = 200;
 
 /** The chart bytes one scan reads at most, all charts together: a Worker holds them in memory while it analyzes. */
 export const MAX_SCAN_CHART_BYTES = 48 * 1024 * 1024;
-
-export type ScanFileRole = 'chart' | 'audio' | 'image' | 'video' | 'other';
 
 export interface ScanFileInput {
   path: string;
@@ -176,21 +175,6 @@ export interface ScanReport {
   inherited?: InheritedAssets;
   issues: ScanIssue[];
   summary: { files: number; bytes: number; charts: number; errors: number; warnings: number };
-}
-
-const UNSUPPORTED_CHART_EXTENSIONS = new Set(['lrs', 'lrh']);
-const AUDIO_EXTENSIONS = new Set(['wav', 'ogg', 'oga', 'mp3', 'flac', 'opus', 'm4a', 'aac']);
-const IMAGE_EXTENSIONS = new Set(['bmp', 'png', 'jpg', 'jpeg', 'gif', 'webp']);
-const VIDEO_EXTENSIONS = new Set(['mpg', 'mpeg', 'mp4', 'm4v', 'avi', 'mov', 'wmv', 'webm', 'mkv', 'm1v', 'm2v']);
-
-export function fileRoleOf(path: string): ScanFileRole {
-  if (isMacOSMetadata(path)) return 'other';
-  const extension = extensionOf(path);
-  if (chartFormatOf(path) !== undefined || UNSUPPORTED_CHART_EXTENSIONS.has(extension)) return 'chart';
-  if (AUDIO_EXTENSIONS.has(extension)) return 'audio';
-  if (IMAGE_EXTENSIONS.has(extension)) return 'image';
-  if (VIDEO_EXTENSIONS.has(extension)) return 'video';
-  return 'other';
 }
 
 /** A case-insensitive lookup over the draft's paths, as the player's collection resolves a dropped folder. */

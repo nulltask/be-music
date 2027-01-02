@@ -260,6 +260,30 @@ test('an archive beside a chart is left out, and the upload names it', async () 
   );
 });
 
+test('media no chart names is left out and named, and a text is uploaded', async () => {
+  open(packagePage('0'));
+  const Stub = class extends EventTarget {
+    postMessage() {
+      const data = { unreferenced: ['full.wav'] };
+      queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data })));
+    }
+    terminate() {}
+  };
+  vi.stubGlobal('Worker', Stub);
+  serve('', { '/v0/registrations': () => Response.json({ code: 'other', detail: 'Refused.' }, { status: 403 }) });
+  // Too large to upload, which matters to no one when it is not uploaded.
+  const full = Object.defineProperty(new File([], 'full.wav'), 'size', { value: 512 * 1024 * 1024 + 1 });
+  drop(new File(['#00111:01'], 'a.bms'), full, new File(['hi'], 'readme.txt'), new File([], 'Thumbs.db'));
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('permission'));
+  const note = document.querySelector('[data-skipped-archives]')!;
+  expect([...note.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['full.wav']);
+  expect(note.textContent).toContain('no chart uses');
+  expect(note.textContent).not.toContain('other than ZIP');
+  expect(document.querySelector('[data-upload-status] [role=progressbar]')?.getAttribute('aria-label')).toContain(
+    'of 2',
+  );
+});
+
 test('the review of a bulk upload names the archives it leaves out', async () => {
   open(packagePage('0'));
   const items = ['one', 'two'].map((name) => ({ webkitGetAsEntry: () => droppedFolder(name) }));

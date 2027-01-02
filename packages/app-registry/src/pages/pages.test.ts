@@ -1272,6 +1272,10 @@ describe('author pages', () => {
     expect(hasher.status).toBe(200);
     expect(hasher.headers.get('content-type')).toMatch(/^text\/javascript/);
     expect(await hasher.text()).toContain('postMessage');
+    const media = await registry.request('/assets/upload-media.js');
+    expect(media.status).toBe(200);
+    expect(media.headers.get('content-type')).toMatch(/^text\/javascript/);
+    expect(await media.text()).toContain('postMessage');
   });
 });
 
