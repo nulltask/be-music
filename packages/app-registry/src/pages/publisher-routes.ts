@@ -269,10 +269,12 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
 function mountInvitationPages(pages: Hono<AppEnv>): void {
   const invitationAuthor = (c: AppContext) => authorOrSignIn(c, (locale) => publisherText(locale).invitationSignIn);
   /** What the link offers now, or the page that says there is no such invitation (`undefined`). */
-  const invitationPage = async (c: AppContext, actor: Actor, token: string, status?: number) => {
+  const invitationPage = async (c: AppContext, actor: Actor, token: string | undefined, status?: number) => {
     const id = c.req.param('id') ?? '';
     const offer =
-      UUID.test(id) && TOKEN.test(token) ? await orNotFound(loadInvitationOffer(c, actor, id, token)) : undefined;
+      UUID.test(id) && (token === undefined || TOKEN.test(token))
+        ? await orNotFound(loadInvitationOffer(c, actor, id, token))
+        : undefined;
     // After a form, the page's own links must not lead to the form's path.
     const requestURL = c.req.method === 'GET' ? c.req.url : new URL(invitationPath(id, token), c.req.url).href;
     const frame = await frameFor(c, actor, { requestURL });
@@ -285,15 +287,15 @@ function mountInvitationPages(pages: Hono<AppEnv>): void {
   pages.get('/invitations/:id', async (c) => {
     const author = await invitationAuthor(c);
     if ('response' in author) return author.response;
-    return invitationPage(c, author.actor, c.req.query('token') ?? '');
+    return invitationPage(c, author.actor, c.req.query('token'));
   });
 
   pages.post('/invitations/:id/accept', async (c) => {
     const author = await invitationAuthor(c);
     if ('response' in author) return author.response;
-    const token = text(await c.req.formData(), 'token') ?? '';
+    const token = text(await c.req.formData(), 'token');
     const id = c.req.param('id');
-    if (!UUID.test(id) || !TOKEN.test(token)) return invitationPage(c, author.actor, '');
+    if (!UUID.test(id) || (token !== undefined && !TOKEN.test(token))) return invitationPage(c, author.actor, '');
     try {
       const { teamId } = await acceptInvitation(c, author.actor, id, token);
       // As with a new Team, the Team becomes who the Account acts as, and its page opens.

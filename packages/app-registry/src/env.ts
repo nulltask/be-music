@@ -49,6 +49,11 @@ export interface Env {
   /** The Accounts (OIDC `sub`, comma-separated) that moderate reports and take Releases down. */
   MODERATOR_SUBS?: string;
   /**
+   * The key pushes are signed with (`@be-music/service-notifications`, docs/services.md section 8). Unset, notifications
+   * only appear under the bell. `cloudflare.config.ts` does not declare it, as a deploy needs every secret it declares.
+   */
+  VAPID_KEY?: string;
+  /**
    * The Scoreboard's `ScoreboardCharts` entrypoint: the chart fingerprints of charts the Registry does not host, for
    * Course stages (docs/registry-spec.md section 3.7), and the chartsets and play counts the public pages show (ADR
    * 0055). Without it only the Registry's own charts are found, and the pages show neither.

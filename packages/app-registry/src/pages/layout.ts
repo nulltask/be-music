@@ -1,3 +1,4 @@
+import { NOTIFICATIONS_PATH } from '@be-music/service-notifications';
 import { adminText } from './admin-text.ts';
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
@@ -17,6 +18,7 @@ import {
   serviceHeaderTemplate,
   serviceSkipLinkTemplate,
   unsafeHTML,
+  type NotificationBell,
   type TemplateResult,
   dialogCloseTemplate,
 } from '@be-music/service-web-theme/server';
@@ -47,6 +49,8 @@ export interface PageFrame {
   moderator?: boolean;
   /** The Publisher the signed-in Account acts as, and the ones it can switch to (`publisherContextOf`). */
   context?: PublisherContext;
+  /** The header's bell, for a signed-in Account. */
+  notifications?: NotificationBell;
   buildInfo?: BuildInfo;
   /** The client script's URL, on the signed-in author's pages: it uploads and keeps forms signed in. */
   clientScript?: string;
@@ -71,7 +75,7 @@ export interface PageFrame {
  * A track page frames Be-Music Play's embed (`playOrigin`) to preview its newest Release.
  */
 export const pageCSP = (playOrigin: string, accountsOrigin: string, frameAncestors = "'none'") =>
-  `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${accountsOrigin}; connect-src 'self'; frame-src 'self' ${accountsOrigin} ${playOrigin}; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'self' ${playOrigin}`;
+  `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${accountsOrigin}; connect-src 'self'; frame-src 'self' ${accountsOrigin} ${playOrigin}; manifest-src 'self'; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'self' ${playOrigin}`;
 
 /** Where the author pages start: Studio's overview of what the Publisher the Account acts as is working on. */
 export const STUDIO_PATH = '/studio';
@@ -84,6 +88,9 @@ export const TERMS_PATH = '/terms';
 
 /** The guide for those who publish a BMS here. */
 export const GUIDE_PATH = '/guide';
+
+/** The web app manifest, with which a phone opens the Registry from its Home Screen as an app. */
+export const MANIFEST_PATH = '/manifest.webmanifest';
 
 /** The moderators' page, a 404 for anyone else. */
 export const ADMIN_PATH = '/admin';
@@ -386,7 +393,7 @@ function registryNavigation(frame: PageFrame, pathname: string, authorSection: A
     );
   const label = mine ? nav.studio : nav.explore;
   return html`<nav class="flex shrink-0 gap-1 text-sm sm:gap-3" aria-label=${nav.scope} data-registry-scope>
-      ${scope(publicPath, nav.explore, 'Compass', !mine && !guide)}
+      ${scope(publicPath, nav.explore, 'Compass', !mine && !guide && pathname !== NOTIFICATIONS_PATH)}
       ${scope(authorPath, nav.studio, 'PanelsTopLeft', mine)} ${scope(GUIDE_PATH, nav.guide, 'BookOpen', guide)}
     </nav>
     <nav class="hidden self-stretch text-sm lg:flex" aria-label=${label} data-registry-sections>
@@ -487,6 +494,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
           ${frame.bmstable === undefined ? nothing : html`<meta name="bmstable" content=${frame.bmstable} />`}
           <title>${fullTitle}</title>
           <link rel="stylesheet" href=${SERVICE_STYLESHEET_PATH} />
+          <link rel="manifest" href=${MANIFEST_PATH} crossorigin="use-credentials" />
           ${frame.embedScript === undefined ? nothing : html`<script src=${frame.embedScript} defer></script>`}
           ${frame.clientScript === undefined ? nothing : html`<script src=${frame.clientScript} defer></script>`}
         </head>
@@ -501,6 +509,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
               playHref: origins.play,
               accountHref: frame.account === undefined ? signInHref(frame.requestURL) : '/api/auth/manage',
               account: frame.account,
+              ...(frame.notifications === undefined ? {} : { notifications: frame.notifications }),
               // What an author reaches from anywhere: their registrations and publisher settings, then the Account.
               accountMenu: {
                 links: [

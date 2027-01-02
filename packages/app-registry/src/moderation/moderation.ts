@@ -11,16 +11,8 @@ import type { Env } from '../env.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { releaseManifestURL, takeDown } from '../releases/publish.ts';
 import type { ReportCategory } from '../releases/reports.ts';
-
-/** The Accounts (OIDC `sub`) that moderate this Registry, from `MODERATOR_SUBS` (comma-separated). */
-export function moderatorsOf(env: Env): ReadonlySet<string> {
-  return new Set(
-    (env.MODERATOR_SUBS ?? '')
-      .split(',')
-      .map((sub) => sub.trim())
-      .filter((sub) => sub !== ''),
-  );
-}
+import { moderationNoticeOf } from '../notifications/notices.ts';
+import { moderatorsOf } from './moderators.ts';
 
 export const isModerator = (env: Env, actor: Actor | null) =>
   actor !== null && !actor.anonymous && moderatorsOf(env).has(actor.sub);
@@ -191,7 +183,14 @@ const alreadyDecided = () => new Problem(409, 'invalid-state', 'The report was a
  * Holds the Release of an open report until the report is closed (section 10.1): nothing serves or lists it meanwhile.
  * The report stays open. Only a published Release can be held.
  */
-async function holdRelease(c: AppContext, actor: Actor, reportId: string, releaseId: string, note: string | undefined) {
+async function holdRelease(
+  c: AppContext,
+  actor: Actor,
+  reportId: string,
+  release: { id: string; draftId: string },
+  note: string | undefined,
+) {
+  const releaseId = release.id;
   const DB = c.env.DB;
   const now = c.get('deps').now();
   return runChange(DB, {
@@ -212,7 +211,10 @@ async function holdRelease(c: AppContext, actor: Actor, reportId: string, releas
       DB,
       `update releases set held_at = ?2 where id = ?1 and state = 'published' and held_at is null`,
       [releaseId, now],
-      { records: [outboxRecord(c, 'release.held', { releaseId, reportId })] },
+      {
+        records: [outboxRecord(c, 'release.held', { releaseId, reportId })],
+        notice: await moderationNoticeOf(DB, release, 'held', now),
+      },
     ),
   });
 }
@@ -237,7 +239,7 @@ export async function decideReport(
   const release = await c.get('db').query.releases.findFirst({ where: eq(releases.id, report.release_id) });
   if (release === undefined) throw notFound('The release');
   if (input.decision === 'hold') {
-    if (report.held_at === null && !(await holdRelease(c, actor, reportId, release.id, input.note))) {
+    if (report.held_at === null && !(await holdRelease(c, actor, reportId, release, input.note))) {
       throw new Problem(
         409,
         'invalid-state',
@@ -260,11 +262,12 @@ export async function decideReport(
       }),
     ],
   };
+  const notice = await moderationNoticeOf(DB, release, takedown ? 'taken-down' : 'restored', c.get('deps').now());
   const closed = await (takedown
     ? takeDown(
         c,
         release,
-        { actorSub: actor.sub, publisherId: null, action: 'moderation.takedown', reason: input.note },
+        { actorSub: actor.sub, publisherId: null, action: 'moderation.takedown', reason: input.note, notice },
         closing,
       )
     : runChange(DB, {
@@ -277,7 +280,7 @@ export async function decideReport(
            where id = ?1 and held_at is not null
              and not exists (select 1 from reports where release_id = ?1 and held_at is not null and status = 'open')`,
           [release.id],
-          { records: [outboxRecord(c, 'release.restored', { releaseId: release.id })] },
+          { records: [outboxRecord(c, 'release.restored', { releaseId: release.id })], notice },
         ),
       }));
   // Another moderator decided meanwhile, and that decision stands.
@@ -294,7 +297,14 @@ export async function moderatorTakedown(c: AppContext, actor: Actor, releaseId: 
   const release = await c.get('db').query.releases.findFirst({ where: eq(releases.id, releaseId) });
   if (release === undefined) throw notFound('The release');
   if (release.state === 'published') {
-    await takeDown(c, release, { actorSub: actor.sub, publisherId: null, action: 'moderation.takedown', reason });
+    const notice = await moderationNoticeOf(c.env.DB, release, 'taken-down', c.get('deps').now());
+    await takeDown(c, release, {
+      actorSub: actor.sub,
+      publisherId: null,
+      action: 'moderation.takedown',
+      reason,
+      notice,
+    });
   }
   return { id: releaseId, state: 'yanked' as const };
 }

@@ -6,6 +6,7 @@ import { isConverterUnavailable } from '../convert/failures.ts';
 import { ChangeRecord, NextChange, runChange } from '../db/change.ts';
 import type { Row } from '../db/rows.ts';
 import type { Env } from '../env.ts';
+import { registrationNoticeOf } from '../notifications/notices.ts';
 import { freePrepareSlot, prepareSlotsOf } from '../prepare/slots.ts';
 
 /** A job that has not finished this long after it was claimed is claimed again. */
@@ -274,6 +275,8 @@ export async function failJobAttempt(
   }
   const failure = systemAudit(runner, job, `draft.${job.kind}.fail`, { generation: job.generation, error: message });
   const held = RUNNING_DRAFT_STATE[job.kind];
+  const draft = { id: job.draft_id, generation: job.generation };
+  const notice = held === null ? undefined : await registrationNoticeOf(DB, draft, 'failed', now);
   const failed = await runChange(DB, {
     change: DB.prepare(
       `update jobs set state = 'failed', lease_until = null, retry_at = null, updated_at = ?2, progress_json = ?3
@@ -287,7 +290,7 @@ export async function failJobAttempt(
             `update drafts set state = 'FAILED', updated_at = ?3
              where id = ?1 and generation = ?2 and state = ?4`,
             [job.draft_id, job.generation, now, held],
-            { records: [failure] },
+            { records: [failure], notice },
           ),
         }),
   });

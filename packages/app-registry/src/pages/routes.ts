@@ -56,6 +56,7 @@ import { mountPackagePages } from './package-routes.ts';
 import { mountCoursePages } from './course-routes.ts';
 import { mountHomePages } from './home-routes.ts';
 import { mountStudioPages } from './studio-routes.ts';
+import { mountNotificationPages } from './notification-routes.ts';
 import { mountMyTracksPages } from './my-tracks-routes.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
@@ -228,6 +229,7 @@ const PAGE_GROUPS = [
   mountTablePages,
   mountBrowsePages,
   mountPublisherPages,
+  mountNotificationPages,
   mountReportPages,
   mountAuthorInformation,
   mountAdminPages,

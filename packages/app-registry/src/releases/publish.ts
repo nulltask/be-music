@@ -15,6 +15,8 @@ import { auditRecord } from '../audit.ts';
 import { outboxRecord, outboxStatement } from '../catalogs/events.ts';
 import { entryAllowed, MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
+import { noticeStatement, type Notice } from '@be-music/service-notifications';
+import { registrationNotice } from '../notifications/notices.ts';
 import { ChangeRecord, changeStatements, NextChange, runChange, type Change } from '../db/change.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import {
@@ -443,6 +445,23 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
       now,
       JSON.stringify({ draftId, generation, distributionId, revision, visibility, manifestDigest }),
     ),
+    // An author who publishes by hand sees the result at once.
+    ...(input.automatic
+      ? [
+          noticeStatement(
+            DB,
+            registrationNotice({
+              draftId,
+              generation,
+              title: manifest.track.title,
+              recipient: actor.sub,
+              result: 'published',
+              now,
+            }),
+            { sql: 'exists (select 1 from releases where id = ?)', params: [releaseId] },
+          ),
+        ]
+      : []),
   );
   return statements;
 }
@@ -580,7 +599,7 @@ function joinPackageStatements(c: RegistryData, actor: Actor, draftId: string, r
     visibility: `json_extract(cd.metadata_json, '$.visibility')`,
     ownerPublisherId: 'co.owner_publisher_id',
   });
-  return changeStatements({
+  return changeStatements(DB, {
     change: DB.prepare(
       `insert or ignore into package_draft_entries (package_id, position, release_id, selected_chart_ids_json)
        select cd.package_id, coalesce((select max(position) + 1 from package_draft_entries e
@@ -651,13 +670,21 @@ export async function yankRelease(
 export function takeDown(
   c: AppContext,
   row: Pick<ReleaseRow, 'id' | 'distributionId' | 'draftId' | 'revision'>,
-  input: { actorSub: string; publisherId: string | null; action: string; reason: string | undefined },
+  input: {
+    actorSub: string;
+    publisherId: string | null;
+    action: string;
+    reason: string | undefined;
+    /** Who to tell, when someone else than the Publisher takes it down. */
+    notice?: Notice | undefined;
+  },
   decision?: Pick<Change, 'change' | 'records'>,
 ): Promise<boolean> {
   const now = c.get('deps').now();
   const DB = c.env.DB;
   const sql = `update releases set state = 'yanked', yanked_at = ?2 where id = ?1 and state = 'published'`;
   const params = [row.id, now];
+  const { notice } = input;
   const records = [
     outboxRecord(c, 'release.yanked', { releaseId: row.id, distributionId: row.distributionId }),
     auditRecord(c, {
@@ -671,8 +698,8 @@ export function takeDown(
   const yanked = `exists (select 1 from releases where id = ?1 and state = 'yanked' and yanked_at = ?2)`;
   return runChange(DB, {
     ...(decision === undefined
-      ? { change: DB.prepare(sql).bind(...params), records }
-      : { ...decision, next: new NextChange(DB, sql, params, { records }) }),
+      ? { change: DB.prepare(sql).bind(...params), records, notice }
+      : { ...decision, next: new NextChange(DB, sql, params, { records, notice }) }),
     after: [
       DB.prepare(
         `update distributions set current_release_id = null where id = ?3 and current_release_id = ?1 and ${yanked}`,

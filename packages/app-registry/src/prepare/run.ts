@@ -21,6 +21,7 @@ import { progressReporter, sequencedProgress, type ProgressReporter } from '../j
 import type { ScanReport } from '../scan/analyze.ts';
 import { readScanReport } from '../scan/stored-report.ts';
 import { NextChange, runChange } from '../db/change.ts';
+import { registrationNoticeOf } from '../notifications/notices.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import { crc32OfStream, storeOriginalArchive } from './archive-run.ts';
 import { storeCompactArchive } from './compact-archive.ts';
@@ -825,6 +826,8 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
   }
   const finished = runner.now();
   const { DB } = runner.env;
+  const draft = { id: job.draft_id, generation: job.generation };
+  const notice = await registrationNoticeOf(DB, draft, 'ready', finished);
   await runChange(DB, {
     change: DB.prepare(
       `update jobs set state = 'succeeded', report_key = ?2, progress_json = ?3, lease_until = null, updated_at = ?4
@@ -839,6 +842,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
         records: [
           systemAudit(runner, job, 'draft.prepare.finish', { generation: job.generation, profiles: summary.profiles }),
         ],
+        notice,
       },
     ),
   });

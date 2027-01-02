@@ -18,6 +18,7 @@ import {
 } from '../jobs/runner.ts';
 import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
 import { NextChange, runChange } from '../db/change.ts';
+import { registrationNoticeOf } from '../notifications/notices.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import { blobKey } from '../storage/blob-key.ts';
 import type { DraftConfig } from '../drafts/drafts.ts';
@@ -154,6 +155,9 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
     const saved = JSON.parse(draft.config_json) as DraftConfig;
     const track = fillTrackInformation(saved.track, inferTrackInformation(report.charts));
     const next: DraftConfig = track === undefined ? saved : { ...saved, track };
+    const scanned = { id: job.draft_id, generation: job.generation };
+    const notice =
+      nextState === 'NEEDS_FIX' ? await registrationNoticeOf(DB, scanned, 'needs-fix', finished) : undefined;
     const moved = await runChange(DB, {
       change: DB.prepare(
         `update drafts set state = ?3, config_json = ?5, updated_at = ?4
@@ -185,6 +189,7 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
                 : { filled: Object.keys(track).filter((name) => !(name in (saved.track ?? {}))) }),
             }),
           ],
+          notice,
         },
       ),
     });
