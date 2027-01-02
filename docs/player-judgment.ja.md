@@ -537,7 +537,8 @@ FREE ZONE はロングノートではなく、`#LNMODE` の対象外です。描
   （[リプレイの入力ソース](./replay.ja.md#入力ソース)）。判定では読みません。ポーリングの間にターンテーブルの回転方向が
   逆になったときは、新しい方向を押してから元の方向を離すので、レーンは押されたままです。
 
-  USB 専用コントローラー（対応ファームウェアの GAMO2/DJDAO PHOENIXWAN など）は INFINITAS HID モードに切り替えます。
+  USB 専用コントローラー（対応ファームウェアの GAMO2/DJDAO PHOENIXWAN など）は INFINITAS HID モード、
+  またはボタン配置が同じ beatoraja モードに切り替えます。
   ブラウザーが Gamepad API に公開した `Gamepad.id` で検出します。VID/PID は INFINITAS（`1ccf:8048`、
   [arcin-infinitas](https://github.com/kinetic-flow/arcin-infinitas) も使用）と KONAMI エントリーモデル
   （`1ccf:1018`）に対応します。製品名では PHOENIXWAN（`Controller INF&BMS`）、GAMO2 FP7 EMP、KONAMI IIDX
@@ -545,6 +546,9 @@ FREE ZONE はロングノートではなく、`#LNMODE` の対象外です。描
   配置を前提としており、実機での確認は未実施です。先頭の 7 ボタンが 1〜7 鍵、X 軸は 256 段階に丸めて
   一周で値が戻るターンテーブルとして扱います。Be-Music は 2 ティックの移動で押下または方向転換とし、
   その移動が 100 ms なければ解放します。
+  コントローラーの beatoraja モードは、X 軸をデジタルで報告することがあります。回転中は軸の端、止まると中央の値です。
+  Be-Music は、1 回のサンプルで中央と端の間を移ったことからこれを見分け、軸が指す方向を押したままにします。アナログ皿を
+  オフにした beatoraja と同じ読み方です。設定する項目はありません。
   [GAMO2 のファームウェアガイド](https://www.gamo2.com/jp/firmware/)と
   [SnekBox の HID レポート定義](https://github.com/dinsfire64/snekbox_firmware/blob/main/handlers/infinitas.h)を参照してください。
 
