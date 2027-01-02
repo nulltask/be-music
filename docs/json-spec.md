@@ -506,7 +506,7 @@ Every format is read into the IR and written from it; nothing converts between B
 ```mermaid
 flowchart LR
   subgraph in["Read"]
-    bmsIn[".bms / .bme / .bml / .pms / .bmc / .bmd"]
+    bmsIn[".bms / .bme / .bml / .pms / .mbm / .bmc / .bmd"]
     bmsonIn[".bmson"]
     lrxIn[".lrs"]
     n2sIn[".n2s"]

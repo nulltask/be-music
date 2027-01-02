@@ -1,10 +1,10 @@
 import { isSystemMetadata } from './system-metadata.ts';
 
 /**
- * The chart formats the Registry reads. `bmc` and `bmd` are KaleidBeat's: BMS with its extension commands, and BMS
+ * The chart formats the Registry reads. `mbm` is MacBeat's: BMS that uses `#WAVCMD`. `bmc` and `bmd` are KaleidBeat's: BMS with its extension commands, and BMS
  * whose `#WAVxx` may define a synthesizer sound instead of naming a file, read with its object IDs in base 62.
  */
-export const CHART_FORMATS = ['bms', 'bme', 'bml', 'pms', 'bmc', 'bmd', 'bmson', 'n2s'] as const;
+export const CHART_FORMATS = ['bms', 'bme', 'bml', 'pms', 'mbm', 'bmc', 'bmd', 'bmson', 'n2s'] as const;
 export type ChartFormat = (typeof CHART_FORMATS)[number];
 
 export function extensionOf(path: string): string {

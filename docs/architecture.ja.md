@@ -8,7 +8,7 @@ Be-Music は譜面の読み込みと再生を分け、判定は決定的なコ�
 
 ```mermaid
 flowchart TD
-  files[".bms / .bme / .bml / .pms / .bmc / .bmd / .bmson / .n2s / .lrs / .json"]
+  files[".bms / .bme / .bml / .pms / .mbm / .bmc / .bmd / .bmson / .n2s / .lrs / .json"]
   source["BeMusicJSON<br/>Source"]
   flat["分岐解決済みの譜面"]
   resolved["ResolvedChart<br/>Resolved"]

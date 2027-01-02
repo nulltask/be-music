@@ -503,6 +503,7 @@ describe('analyzeDraftFiles', () => {
 describe('file helpers', () => {
   test('classify paths by extension, case-insensitively', () => {
     expect(chartFormatOf('A/B.BMSON')).toBe('bmson');
+    expect(chartFormatOf('a.MBM')).toBe('mbm');
     expect(chartFormatOf('a.BMC')).toBe('bmc');
     expect(chartFormatOf('a.bmd')).toBe('bmd');
     expect(fileRoleOf('a.bmd')).toBe('chart');

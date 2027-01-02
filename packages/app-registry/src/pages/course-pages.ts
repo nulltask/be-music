@@ -217,7 +217,7 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
             name="files"
             multiple
             required
-            accept=".bms,.bme,.bml,.pms,.bmc,.bmd,.bmson"
+            accept=".bms,.bme,.bml,.pms,.mbm,.bmc,.bmd,.bmson"
           />
           <button class="btn" type="submit">${actionIcon('Plus')} ${shared.add}</button>
         </form>`,

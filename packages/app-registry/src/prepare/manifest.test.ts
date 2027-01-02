@@ -260,6 +260,7 @@ describe('planBundles', () => {
 describe('mediaTypeOf', () => {
   test('never serves an executable type', () => {
     expect(mediaTypeOf('a.OGG')).toBe('audio/ogg');
+    expect(mediaTypeOf('a.mbm')).toBe('text/plain');
     expect(mediaTypeOf('a.bmc')).toBe('text/plain');
     expect(mediaTypeOf('a.BMD')).toBe('text/plain');
     expect(mediaTypeOf('x.svg')).toBe('application/octet-stream');

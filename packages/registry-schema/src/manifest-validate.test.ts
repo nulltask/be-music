@@ -33,7 +33,7 @@ describe('validateBMSReleaseManifest', () => {
   });
 
   it('accepts the KaleidBeat chart formats', () => {
-    for (const format of ['bmc', 'bmd'] as const) {
+    for (const format of ['mbm', 'bmc', 'bmd'] as const) {
       expect(issuesOf(edit((m) => (m.charts[0]!.format = format)))).toEqual([]);
     }
   });

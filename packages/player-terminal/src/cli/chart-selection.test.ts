@@ -141,6 +141,15 @@ describe('chart selection', () => {
     expect(totalNotes(pmsPath)).toBe(3);
   });
 
+  test('listChartFiles: finds MacBeat .mbm charts, whatever the case of the extension', async () => {
+    const chartDir = await mkdtemp(join(tmpdir(), 'be-music-chart-selection-mbm-'));
+    tempDirectories.push(chartDir);
+    await writeFile(join(chartDir, 'mod.MBM'), '#00111:01');
+    await writeFile(join(chartDir, 'readme.txt'), '');
+
+    expect(await listChartFiles(chartDir)).toEqual([join(chartDir, 'mod.MBM')]);
+  });
+
   test('buildChartSelectionEntries: counts a judged FREE ZONE once and leaves the scratch notes inside it out', async () => {
     const chartDir = await mkdtemp(join(tmpdir(), 'be-music-chart-selection-zone-'));
     tempDirectories.push(chartDir);

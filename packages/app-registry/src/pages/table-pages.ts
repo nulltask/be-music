@@ -205,7 +205,7 @@ ${tableTSV(draft.entries)}</textarea>
             name="files"
             multiple
             required
-            accept=".bms,.bme,.bml,.pms,.bmc,.bmd,.bmson"
+            accept=".bms,.bme,.bml,.pms,.mbm,.bmc,.bmd,.bmson"
           />
           <label class="grid gap-1 text-sm"
             >${t.level} <input class="input w-20" name="level" required maxlength="16" autocomplete="off"

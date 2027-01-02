@@ -424,8 +424,9 @@ type URI = string;
 // The same values as PlayModeLayoutId in @be-music/chart-model
 type Mode = '5' | '7' | '9-pms' | '9-bme' | '10' | '14' | '24' | '48' | `generic-${number}`;
 // Format of the original file. .n2s is a container around .pms (ADR 0042); .lrx is its own format (ADR 0043).
+// .mbm is MacBeat's: BMS that uses #WAVCMD (ADR 0024)
 // .bmc and .bmd are KaleidBeat's: BMS with its extension commands, and BMS with synthesizer sounds (ADR 0057)
-type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'bmc' | 'bmd' | 'bmson' | 'lrx' | 'n2s';
+type ChartFormat = 'bms' | 'bme' | 'bml' | 'pms' | 'mbm' | 'bmc' | 'bmd' | 'bmson' | 'lrx' | 'n2s';
 type FileRole = 'chart' | 'audio' | 'image' | 'video' | 'readme' | 'other';
 interface BlobDescriptor {
   sha256: SHA256;
@@ -728,7 +729,7 @@ flowchart TD
 ```
 
 - The Registry receives single files: the browser unpacks a ZIP before the upload. Check each file's path and size and the draft's totals (§9.3). The scan tells a file's kind by its extension, except that the metadata macOS and Windows write (§3.2) is kept as a file of no kind.
-- Compute the original MD5 / SHA-256 and the chart fingerprint of BMS / BME / BML / PMS / BMC / BMD / bmson / `.n2s`. LRX (`.lrs`, `.lrh`) is not scanned yet: the file is kept and reported as unsupported. Read `.bmc` as BMS and `.bmd` as the player does, with its object IDs in base 62 ([ADR 0057](./adr/0057-bmd-synthesis.md)). Detect UTF-8 / BOM, CP932 / Shift_JIS and other encodings; let the user choose when ambiguous. Validate bmson JSON as UTF-8.
+- Compute the original MD5 / SHA-256 and the chart fingerprint of BMS / BME / BML / PMS / MBM / BMC / BMD / bmson / `.n2s`. LRX (`.lrs`, `.lrh`) is not scanned yet: the file is kept and reported as unsupported. Read `.mbm` and `.bmc` as BMS and `.bmd` as the player does, with its object IDs in base 62 ([ADR 0057](./adr/0057-bmd-synthesis.md)). Detect UTF-8 / BOM, CP932 / Shift_JIS and other encodings; let the user choose when ambiguous. Validate bmson JSON as UTF-8.
 - Suggest candidates for the same track, but never merge into another author's track by title or hash alone. Candidates come from the Registry's Tracks and the Scoreboard's `chartset` (BMS Search's works). Record the chartset match as a reference only; never use it for Track ownership or permissions. An hourly sweep records each listed Track's chartset (`tracks.chartset_id`), and a draft's page shows the work its charts are filed under and the Registry's other Tracks of it ([ADR 0055](./adr/0055-registry-scoreboard-bindings.md)). When stripping a common folder prefix, check the path references.
 - Extract BPM, STOP, SCROLL, RANDOM, LN, BGA, mode and so on with the existing parser (`@be-music/chart-parser`, in the Worker or its Workflow) and `@be-music/chart-model`. State the noteCount algorithm and version. For RANDOM, check the assets each branch depends on; exceeding the search limit blocks publishing that chart rather than warning.
 - A parsed chart takes several times its file's size, so the Worker, which has 128 MB, reads charts of at most 8 MiB, 48 MiB together. The video Container analyzes the others, up to 32 MiB each, with the same code (`container/analyze-chart.ts`): its Durable Object streams the chart from R2 after a line of JSON that lists the draft's files, and returns the analysis. A larger chart is an error (`chart-too-large`). The Bemuse export, which parses its charts in the Worker, leaves out a chart over 8 MiB; the release still delivers it.
@@ -953,7 +954,7 @@ Importer: the player (`@be-music/app-play`) already reads `songs[]` of `index.js
 
 The official catalog holds a `songs` array with each song's metadata and charts expanded. Treat `path` as the song's base URL. A single-song manifest resolves relative URLs against its actual URL. Confirm the precedence of `path` and the manifest URL, and the legacy default paths, against the Bemuse commit targeted, and pin them in fixtures.
 
-Bemuse's documentation limits regular BGA, #RANK, #TOTAL and more. Publish only confirmed modes such as 5K and 7K; do not treat DP, PMS, special LN, bmson, LRX and the like as compatible until tested on the real Bemuse. KaleidBeat's `.bmc` and `.bmd` are left out: Bemuse does not index either extension, and has no synthesizer for a `.bmd`. From a mixed distribution, export only the supported charts, and show the author why the others are left out.
+Bemuse's documentation limits regular BGA, #RANK, #TOTAL and more. Publish only confirmed modes such as 5K and 7K; do not treat DP, PMS, special LN, bmson, LRX and the like as compatible until tested on the real Bemuse. MacBeat's `.mbm` and KaleidBeat's `.bmc` and `.bmd` are left out: Bemuse does not index any of these extensions, and has no synthesizer for a `.bmd`. From a mixed distribution, export only the supported charts, and show the author why the others are left out.
 
 ### 6.2 Delivery layout
 
