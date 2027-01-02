@@ -4,6 +4,7 @@ import { listMyCourses } from '../courses/courses.ts';
 import { trackOverview } from '../drafts/tracks.ts';
 import { packageOverview } from '../packages/listing.ts';
 import { listMyTables } from '../tables/tables.ts';
+import { incomingTransferCount } from '../transfers/transfers.ts';
 import { browseText } from './browse-text.ts';
 import { STUDIO_TRACKS_PATH, STUDIO_PATH } from './layout.ts';
 import { authorOrSignIn, frameFor, page } from './page-kit.ts';
@@ -21,11 +22,12 @@ export function mountStudioPages(pages: Hono<AppEnv>): void {
     const context = frame.context;
     if (context === undefined) return c.redirect(STUDIO_TRACKS_PATH, 302);
     const publisherId = context.current.id;
-    const [tracks, packages, courses, tables] = await Promise.all([
+    const [tracks, packages, courses, tables, incomingTransfers] = await Promise.all([
       trackOverview(c, author.actor, publisherId, STUDIO_ROWS),
       packageOverview(c, author.actor, publisherId, STUDIO_ROWS),
       frame.showCoursesAndTables ? listMyCourses(c, author.actor, publisherId) : [],
       frame.showCoursesAndTables ? listMyTables(c, author.actor, publisherId) : [],
+      incomingTransferCount(c, author.actor),
     ]);
     return page(
       c,
@@ -39,6 +41,7 @@ export function mountStudioPages(pages: Hono<AppEnv>): void {
         packages,
         courses,
         tables,
+        incomingTransfers,
       }),
     );
   });

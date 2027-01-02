@@ -16,6 +16,8 @@ import { GUIDE_PATH, STUDIO_TRACKS_PATH } from './layout.ts';
 import { listHref, listPagination } from './list-pagination.ts';
 import { draftMoves, myTrackRow, visibilityChanges } from './my-track-rows.ts';
 import { pageText } from './text.ts';
+import { NEW_TRANSFER_PATH, transfersLink } from './transfer-pages.ts';
+import { transferText } from './transfer-text.ts';
 
 const NEW_TRACK_DIALOG = 'new-track-dialog';
 
@@ -92,6 +94,8 @@ export interface MyTracksInput {
   /** The registration just archived, whose notice offers to restore it. */
   archivedId?: string;
   showArchive?: boolean;
+  /** How many transfers wait for the Account's answer. */
+  incomingTransfers?: number;
 }
 
 /** The search of a Publisher's tracks at `action`, which keeps whether those taken down are shown. */
@@ -176,7 +180,7 @@ function selectableList(locale: Locale, input: MyTracksInput, rows: TemplateResu
       ${outcome === undefined ? nothing : outcomeNotice(locale, input, outcome)}
       <div class="hidden flex-wrap items-center gap-2 group-has-[[name=release]:checked]/tracks:flex">
         <span class="me-auto text-sm tabular-nums max-sm:w-full" aria-live="polite" data-selected-count></span>
-        <select class="select max-sm:min-w-0 max-sm:flex-1" name="visibility" aria-label=${t.visibility} required>
+        <select class="select max-sm:w-full" name="visibility" aria-label=${t.visibility} required>
           <option value="">${t.visibility}</option>
           ${RELEASE_VISIBILITIES.map(
             (visibility) =>
@@ -184,6 +188,17 @@ function selectableList(locale: Locale, input: MyTracksInput, rows: TemplateResu
           )}
         </select>
         <button class="btn" type="submit">${actionIcon('Eye')} ${t.change}</button>
+        <button
+          class="btn"
+          data-variant="outline"
+          type="submit"
+          formmethod="get"
+          formaction=${NEW_TRANSFER_PATH}
+          formnovalidate
+          data-transfer-selected
+        >
+          ${actionIcon('Send')} ${transferText(locale).offer}
+        </button>
         <p class="text-destructive w-full text-sm" hidden data-selection-limit>${t.limit(MAX_BULK_RELEASES)}</p>
       </div>
     </div>
@@ -267,6 +282,7 @@ export function myTracksBody(locale: Locale, input: MyTracksInput): TemplateResu
             </p>`
       }
     </div>
+    ${context === undefined ? nothing : transfersLink(locale, input.incomingTransfers ?? 0)}
     ${
       input.showArchive
         ? html`<p class="text-sm">

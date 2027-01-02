@@ -2,7 +2,8 @@ import { resolveChartAudioKey } from '@be-music/chart-model';
 import { parseBMSBytes } from '@be-music/chart-parser/core';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { bemuseChartEntry, bemuseExportSupport, type BemuseChartEntry } from '@be-music/chart-writer';
-import { caseInsensitiveLookup } from '../scan/analyze.ts';
+import { caseInsensitiveLookup, playedSoundSlots } from '../scan/analyze.ts';
+import { branchAssetCharts } from '../scan/branch-headers.ts';
 
 /**
  * Why a chart is left out of the Bemuse export (docs/registry-spec.md section 6.1). The first three come from
@@ -51,7 +52,10 @@ export function bemuseSoundName(sample: string): string {
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 
-/** The sounds a chart needs Bemuse to find, or why it cannot be exported. */
+/**
+ * The sounds a chart needs Bemuse to find, or why it cannot be exported. They include the sounds that only a `#RANDOM`
+ * branch names, and a sound no object plays may be missing, as in the scan.
+ */
 function chartSounds(
   chart: BeMusicJSON,
   path: string,
@@ -59,9 +63,14 @@ function chartSounds(
 ): Map<string, { name: string; sourcePath: string }> | BemuseExclusion {
   if (chart.bms.pathWAV !== undefined) return 'path-wav';
   const sounds = new Map<string, { name: string; sourcePath: string }>();
-  for (const sample of Object.values(chart.resources.wav)) {
+  const sources = [chart, ...branchAssetCharts(chart)];
+  const playedSlots = playedSoundSlots(chart, sources);
+  for (const [slot, sample] of sources.flatMap((source) => Object.entries(source.resources.wav))) {
     const sourcePath = resolveChartAudioKey(path, sample, lookup);
-    if (sourcePath === undefined) return 'unresolved-assets';
+    if (sourcePath === undefined) {
+      if (playedSlots.has(slot)) return 'unresolved-assets';
+      continue;
+    }
     const name = bemuseSoundName(sample);
     const key = name.toLowerCase();
     const other = sounds.get(key);

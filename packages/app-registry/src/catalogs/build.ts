@@ -550,6 +550,38 @@ export async function catalogsNamingTrack(ctx: CatalogContext, trackId: string):
   return rows.results;
 }
 
+/**
+ * The catalogs a Track's transfer changes: those of both Publishers, native and Bemuse, and those that name the Track, as each
+ * of its entries names its Publisher. A Package's are both, as what it may list depends on whose the Release is.
+ */
+export async function catalogsOfTransferredTrack(
+  ctx: CatalogContext,
+  trackId: string,
+  publisherIds: readonly string[],
+): Promise<CatalogTarget[]> {
+  const publishers = await ctx.env.DB.prepare(
+    'select id, kind from publishers where id in (select value from json_each(?)) order by id',
+  )
+    .bind(JSON.stringify(publisherIds))
+    .all<Row<'publishers', 'id' | 'kind'>>();
+  const packages = await ctx.env.DB.prepare(
+    `select distinct c.id from distributions d join releases r on r.distribution_id = d.id
+       join package_entries e on e.release_id = r.id join packages c on c.current_edition_id = e.edition_id
+     where d.track_id = ? order by c.id`,
+  )
+    .bind(trackId)
+    .all<Row<'packages', 'id'>>();
+  const targets = [
+    ...publishers.results.flatMap(({ id, kind }): CatalogTarget[] => [
+      { kind, id },
+      { kind: `bemuse-${kind}`, id },
+    ]),
+    ...(await catalogsNamingTrack(ctx, trackId)),
+    ...packages.results.flatMap(({ id }) => catalogsOfPackage(id)),
+  ];
+  return [...new Map(targets.map((target) => [`${target.kind}:${target.id}`, target])).values()];
+}
+
 /** The current snapshot of a native catalog, whole, for a page to show; `undefined` when the target does not exist. */
 export async function readNativeCatalog(
   ctx: CatalogContext,
