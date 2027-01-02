@@ -146,6 +146,14 @@ describe('Difficulty table pages', () => {
     );
     expect(reader).toMatch(new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"`));
     expect(reader).toMatch(/href="\/artists\/[^"]+"\s*><span[^>]*data-entity="artist"/);
+    // Its link preview has a picture of its own, which says its name and how much is in it.
+    expect(reader).toMatch(new RegExp(`og:image" content="http://localhost/cards/difficulty-tables/${id}\\?`));
+    expect((await registry.request(`/cards/difficulty-tables/${id}?lang=en`)).status).toBe(200);
+    const { card } = registry.state.cards.at(-1)!;
+    expect(card).toMatchObject({
+      title: 'Page Table',
+      facts: expect.arrayContaining([expect.objectContaining({ value: '2' })]),
+    });
     // The table's ID leads there too; anything else is not found.
     const byId = await registry.request(`/difficulty-tables/${id}`, { redirect: 'manual' });
     expect([byId.status, byId.headers.get('location')]).toEqual([302, '/difficulty-tables/page-table']);

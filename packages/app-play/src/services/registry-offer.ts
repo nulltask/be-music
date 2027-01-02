@@ -24,10 +24,11 @@ type Fetch = typeof fetch;
 export interface OfferedEntry {
   issuer: string;
   entry: CatalogEntry;
+  /** The year it was published on the Registry. */
   publicationYear?: number;
   genre?: string;
-  /** The UTC year its chart files were last changed in, which a work made before it came to the Registry keeps. */
-  madeYear?: number;
+  /** The year its chart files last changed, which is when the work was made; unset where the Registry does not know. */
+  productionYear?: number;
 }
 
 /** Public trials stay separate from subscriptions even when several views share a row. */
@@ -144,13 +145,16 @@ export function packagesPage(body: unknown, pageURL: string): ListPage<OfferedPa
   return { items, ...pagePosition(page) };
 }
 
+const validYear = (year: unknown): number | undefined =>
+  typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999 ? year : undefined;
+
 /** A `GET /v0/discover/new` page, validated, with its URLs resolved against `pageURL`. */
 export function newestPage(body: unknown, pageURL: string): ListPage<OfferedEntry> {
   const page = body as {
     issuer?: unknown;
     publicationYears?: Record<string, unknown>;
     genres?: Record<string, unknown>;
-    filesModifiedAt?: Record<string, unknown>;
+    filesModifiedYears?: Record<string, unknown>;
     entries?: unknown;
     snapshotId?: unknown;
     nextCursor?: unknown;
@@ -160,18 +164,15 @@ export function newestPage(body: unknown, pageURL: string): ListPage<OfferedEntr
   const result = validateCatalogEntries(page.entries);
   if (!result.ok) throw new Error(`The newest releases are invalid: ${result.issues[0]?.message ?? 'invalid'}`);
   const items = result.entries.map((entry) => {
-    const year = page.publicationYears?.[entry.releaseId];
+    const publicationYear = validYear(page.publicationYears?.[entry.releaseId]);
+    const productionYear = validYear(page.filesModifiedYears?.[entry.releaseId]);
     const genre = page.genres?.[entry.releaseId];
-    const modified = page.filesModifiedAt?.[entry.releaseId];
-    const madeYear = typeof modified === 'string' ? new Date(modified).getUTCFullYear() : Number.NaN;
     return {
       issuer,
       entry: absoluteCatalogEntry(entry, pageURL),
-      ...(typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999
-        ? { publicationYear: year }
-        : {}),
+      ...(publicationYear === undefined ? {} : { publicationYear }),
+      ...(productionYear === undefined ? {} : { productionYear }),
       ...(typeof genre === 'string' && genre.trim() !== '' ? { genre } : {}),
-      ...(Number.isInteger(madeYear) ? { madeYear } : {}),
     };
   });
   return { items, ...pagePosition(page) };

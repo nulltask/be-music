@@ -24,8 +24,8 @@ const array = (items: object) => ({ type: 'array', items });
 /** What `/v0/discover/new` says of its releases beside their catalog entries, by release ID. */
 const byRelease = {
   publicationYears: { type: 'object', additionalProperties: { type: 'integer' } },
+  filesModifiedYears: { type: 'object', additionalProperties: { type: 'integer' } },
   genres: { type: 'object', additionalProperties: text },
-  filesModifiedAt: { type: 'object', additionalProperties: { type: 'string', format: 'date-time' } },
 };
 
 const releaseProperties = {

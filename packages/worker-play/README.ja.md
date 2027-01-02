@@ -6,6 +6,10 @@ Cloudflare Workers で動くプレイヤー配信用の Worker です。build �
 
 [サービスと環境](../../docs/services.ja.md) を参照してください。
 
+## リンクプレビュー
+
+Worker は、プレイヤーのページに Open Graph のタグを加えます（`src/link-preview.ts`）。リリース、コース、リプレイを ID で開くリンク（`?release=`、`?course=`、`?replay=`）には、Registry または Scoreboard が描いた画像を使います。そのほかのリンクには、プレイヤー共通の画像 `link-preview.png` を使います。この画像は `pnpm --filter @be-music/app-play run build:link-preview` で描きます。埋め込み用のページにはタグを付けません。
+
 ## ライブラリの表示設定
 
 `GET /api/library-preferences` はサインイン中のアカウントの版番号 `revision` と、配列 `folders`、`excluded` を返します。初期値は版番号 0 と空の配列です。`PUT` は現在の版番号と両方の配列を 1 MiB 以内の JSON で送ります。どちらもセッションに一致する `be-music-library-owner` ヘッダーが必要で、書き込みは同一オリジンに限ります。保存先はセッションで決まります。両方の配列を空にしたときも、保存に成功すると版番号が上がります。HTTP 409 の場合は現在の設定を再取得し、アカウントの一致を確認してから反映します。

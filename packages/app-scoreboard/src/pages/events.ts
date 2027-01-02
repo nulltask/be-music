@@ -24,6 +24,7 @@ import {
 } from './components/basics.ts';
 import { RULESET_LABELS } from './format.ts';
 import type { Messages } from './i18n/index.ts';
+import { cardImage, cardSubjects } from './link-cards.ts';
 import { Layout, PageHeader } from './layout.ts';
 import { displayRuleset, meta, notFound, PAGE_CACHE, pageMessages, signInPage, type PageContext } from './page.ts';
 
@@ -222,6 +223,7 @@ export async function eventPage(c: PageContext<'/events/:id'>) {
             { label: event.title },
           ]),
           noindex: true,
+          image: cardImage(c, `/events/${encodeURIComponent(event.id)}`, cardSubjects.event(messages, event)),
         },
         children: html`${PageHeader({
             kind: 'event',

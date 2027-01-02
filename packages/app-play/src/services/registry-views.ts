@@ -179,8 +179,8 @@ export function registryViews(input: {
     grouped(labels.byCreator, creatorFolders(charts, facts)),
     title,
     grouped(
-      labels.byYearMade,
-      yearFolders(charts, (id) => facts.get(id)?.offered.madeYear, labels.unknownYear),
+      labels.byProductionYear,
+      yearFolders(charts, (id) => facts.get(id)?.offered.productionYear, labels.unknownYear),
     ),
     grouped(
       labels.byYear,

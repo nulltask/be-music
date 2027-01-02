@@ -131,6 +131,14 @@ describe('Course pages', () => {
     );
     expect(publicPage.match(/data-try/g)).toHaveLength(1);
     expect(publicPage).toMatch(/href="\/artists\/[^"]+"\s*><span[^>]*data-entity="artist"/);
+    // Its link preview has a picture of its own, which says its name and how much is in it.
+    expect(publicPage).toMatch(new RegExp(`og:image" content="http://localhost/cards/courses/${id}\\?`));
+    expect((await registry.request(`/cards/courses/${id}?lang=en`)).status).toBe(200);
+    const { card } = registry.state.cards.at(-1)!;
+    expect(card).toMatchObject({
+      title: 'Page Dan',
+      facts: expect.arrayContaining([expect.objectContaining({ value: '1' })]),
+    });
     // The Course's ID leads to the same page.
     const byId = await registry.request(`/courses/${id}`, { redirect: 'manual' });
     expect([byId.status, byId.headers.get('location')]).toEqual([302, '/courses/page-dan']);

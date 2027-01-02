@@ -106,8 +106,8 @@ describe('registryViews', () => {
 
   test('groups by the year made, apart from the year of publication', () => {
     const views = view([
-      release('a', { madeYear: 2003, publicationYear: 2026 }),
-      release('b', { madeYear: 2024, publicationYear: 2026 }),
+      release('a', { productionYear: 2003, publicationYear: 2026 }),
+      release('b', { productionYear: 2024, publicationYear: 2026 }),
       release('c', { publicationYear: 2026 }),
     ]);
     expect(labels(views.find(({ label }) => label === 'By year made')?.folders)).toEqual(['2024', '2003', 'Unknown']);

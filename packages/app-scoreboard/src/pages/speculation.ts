@@ -29,6 +29,11 @@ export const SPECULATION_EXCLUDED_PATHS: readonly string[] = [
   '/api-reference',
   '/api/*',
   '/scores/*/card',
+  '/charts/*/card',
+  '/courses/*/card',
+  '/players/*/card',
+  '/chartsets/*/card',
+  '/events/*/card',
   '/players/*/avatar',
 ];
 

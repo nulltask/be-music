@@ -10,7 +10,6 @@ import {
 import type { AppContext } from '../context.ts';
 import { Problem } from '../http/problem.ts';
 import { searchPackages } from '../packages/packages.ts';
-import { filesModifiedAtOf } from '../releases/files-modified.ts';
 import { issuerOf } from '../prepare/run.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
 import type { Row } from '../db/rows.ts';
@@ -56,14 +55,24 @@ const newestQuerySchema = v.object({
 export interface NewestPage {
   issuer: string;
   entries: CatalogEntry[];
+  /** The UTC year each Release was published on the Registry, by Release ID. */
   publicationYears: Record<string, number>;
   /** The tracks' genres by Release ID, apart from the entries, whose format has none. A track without one is left out. */
   genres: Record<string, string>;
-  /** When each Release's chart files were last changed (section 5.1), by Release ID. One without a time is left out. */
-  filesModifiedAt: Record<string, string>;
+  /** The UTC year its chart files last changed (`releases.files_modified_at`); a Release without the time is left out. */
+  filesModifiedYears: Record<string, number>;
   snapshotId: string;
   nextCursor: string | null;
 }
+
+/** The UTC year of each row's time, by Release ID, for the rows that have one. */
+const yearsOf = <T extends Pick<ListedRow, 'release_id'>>(rows: readonly T[], timeOf: (row: T) => number | null) =>
+  Object.fromEntries(
+    rows.flatMap((row) => {
+      const time = timeOf(row);
+      return time === null ? [] : [[row.release_id, new Date(time).getUTCFullYear()]];
+    }),
+  ) as Record<string, number>;
 
 /**
  * The tracks whose current Release came out most recently, newest first, as catalog entries (`GET /v0/discover/new`).
@@ -102,16 +111,9 @@ export async function newestReleases(
     return {
       issuer: issuerOf(ctx.env.PUBLIC_ORIGIN),
       entries,
-      publicationYears: Object.fromEntries(
-        listed.map((row) => [row.release_id, new Date(row.published_at).getUTCFullYear()]),
-      ),
+      publicationYears: yearsOf(listed, (row) => row.published_at),
+      filesModifiedYears: yearsOf(listed, (row) => row.files_modified_at),
       genres: Object.fromEntries(listed.flatMap((row) => (row.genre ? [[row.release_id, row.genre]] : []))),
-      filesModifiedAt: Object.fromEntries(
-        listed.flatMap((row) => {
-          const modified = filesModifiedAtOf(row.files_modified_at);
-          return modified === null ? [] : [[row.release_id, modified]];
-        }),
-      ),
       nextCursor: rows.results.length > limit && last !== undefined ? `${last.published_at}.${last.release_id}` : null,
     };
   });

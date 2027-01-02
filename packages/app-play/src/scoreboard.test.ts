@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { computeChartFingerprint, computePlayFingerprint, drawRandomOutcomes } from '@be-music/chart-model';
 import { parseBMS, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser';
 import {
@@ -13,6 +13,8 @@ import {
   describeScoreboardResult,
   describeSkippedCourseSubmission,
   describeSkippedSubmission,
+  describeUnsentCourse,
+  describeUnsentPlay,
   fetchScoreboardRankingPage,
   fetchScoreboardRivalOrder,
   fetchScoreboardTopReplay,
@@ -23,6 +25,7 @@ import {
   type CourseScoreboardSubmission,
   type ScoreboardSubmission,
 } from './scoreboard.ts';
+import { setPlayerLang } from './player-copy.ts';
 
 const SOURCE = parseBMS(
   ['#BPM 150', '#00111:01010101', '#RANDOM 2', '#IF 1', '#00113:01', '#ENDIF', '#IF 2', '#00114:01', '#ENDIF'].join(
@@ -349,6 +352,36 @@ describe('describeScoreboardResult', () => {
     ).toBe(
       'Scoreboard lr2: #4 / 20 · EX 1234 · new best EX / lamp · judged only up to the failure under beatoraja · not simulated under dx',
     );
+  });
+});
+
+describe('a play the Scoreboard did not take', () => {
+  afterEach(() => setPlayerLang('en'));
+
+  test('says whether it is sent later', () => {
+    expect(describeUnsentPlay(undefined, true)).toBe(
+      'Scoreboard: not submitted yet (network error), kept to submit later',
+    );
+    expect(describeUnsentPlay('two-player', false)).toBe('Scoreboard: not submitted (two-player)');
+    expect(describeUnsentCourse('rate-limited', true)).toBe(
+      'Scoreboard: course not submitted yet (rate-limited), kept to submit later',
+    );
+    expect(describeUnsentCourse(undefined, false)).toBe('Scoreboard: course not submitted (network error)');
+  });
+
+  test.each(['en', 'ja'] as const)('tells a suspended player so, not the code of the answer (%s)', (lang) => {
+    setPlayerLang(lang);
+    const reason = lang === 'en' ? 'account is suspended' : 'アカウントの利用停止中';
+    const lifted = lang === 'en' ? 'suspension is lifted' : '停止が解除されたら';
+    for (const describe of [describeUnsentPlay, describeUnsentCourse]) {
+      expect(describe('account-suspended', true)).toContain(reason);
+      expect(describe('account-suspended', true)).toContain(lifted);
+      expect(describe('account-suspended', false)).toContain(reason);
+      expect(describe('account-suspended', false)).not.toContain(lifted);
+      expect(describe('account-suspended', true) + describe('account-suspended', false)).not.toContain(
+        'account-suspended',
+      );
+    }
   });
 });
 

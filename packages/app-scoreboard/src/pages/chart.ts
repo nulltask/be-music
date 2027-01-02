@@ -13,11 +13,12 @@ import { loadRivalHandles } from '../rivals.ts';
 import { Details, DistributionCard, Elsewhere, RegistryCard, Stats } from './components/cards.ts';
 import { registryChartTracks, registryOrigin, registryTrackURL } from '../registry.ts';
 import { EntityIcon } from './components/entity-icon.ts';
-import { chartsetHref, Filters, LocalTime, SectionHeading, Segmented, Toggle } from './components/basics.ts';
+import { chartHref, chartsetHref, Filters, LocalTime, SectionHeading, Segmented, Toggle } from './components/basics.ts';
 import { loadChart, loadChartAliases, loadChartsetOf, type PlayInfo } from './data.ts';
 import { externalLinks, type ChartAlias } from './external.ts';
-import { chartTitle, difficultyName, formatJudgeRank, formatLaneMode, RULESET_LABELS } from './format.ts';
+import { difficultyName, formatJudgeRank, formatLaneMode, RULESET_LABELS } from './format.ts';
 import { type Messages } from './i18n/index.ts';
+import { cardImage, cardSubjects, chartNames } from './link-cards.ts';
 import { Layout, PageHeader } from './layout.ts';
 import {
   day,
@@ -101,9 +102,8 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
   const infos = ranking.infos ?? new Map();
   const everyone = everyoneCount ?? ranking.players;
   // A chart whose plays never named it takes the name the Registry publishes it under; the plays' own name comes first.
-  const named = registryTracks[0];
-  const blank = (value: string | null | undefined) => (value?.trim() ? value : null);
-  const title = chartTitle(blank(found.title) ?? named?.chartTitle ?? named?.title ?? null, chartFingerprint);
+  const names = chartNames(found, registryTracks);
+  const { title } = names;
   const registry = registryOrigin(c.env, c.req.url);
   const registryLinks = registryTracks.map((track) => ({
     url: registryTrackURL(registry, track.trackId),
@@ -133,6 +133,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
           ]),
           // Search engines leave a chart alone until it is listed: a made-up one should not spread from here.
           noindex: !listed,
+          image: cardImage(c, chartHref(chartFingerprint)!, cardSubjects.chart(t, names, found.subtitle)),
         },
         children: html`${PageHeader({
           kind: 'chart',
@@ -141,7 +142,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
               ? html`<span class="text-muted-foreground ms-2 text-lg font-normal">${found.subtitle}</span>`
               : null
           }`,
-          children: html`${withArtist(blank(found.artist) ?? named?.artist ?? null)}${found.laneMode !== null ? `${formatLaneMode(found.laneMode)} · ` : ''}${
+          children: html`${withArtist(names.artist)}${found.laneMode !== null ? `${formatLaneMode(found.laneMode)} · ` : ''}${
             found.playLevel !== null
               ? html`<span title=${difficultyName(found.difficulty) ?? nothing}
                   >☆${found.playLevel}${difficultyName(found.difficulty) !== undefined ? ` ${difficultyName(found.difficulty)}` : ''}

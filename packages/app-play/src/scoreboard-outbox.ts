@@ -112,7 +112,8 @@ function mayPass(httpStatus: number): boolean {
  * The refusals that say what a play is, which no version of the Scoreboard takes. Any other one may be about the
  * versions of the two sides: the formats change while they are at version 0 (docs/versioning.md), and a page can be
  * older or newer than the Scoreboard. That includes a play that does not match its chart, since the page has compared
- * the two itself before it sent them, and the Scoreboard's own comparison is corrected from time to time.
+ * the two itself before it sent them, and the Scoreboard's own comparison is corrected from time to time. A suspended player's plays wait too, in case the
+ * suspension is lifted.
  */
 export const REFUSED_FOR_GOOD: ReadonlySet<string> = new Set([
   'auto-play',

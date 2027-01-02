@@ -118,3 +118,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0079: Change the permitted uses of a release within its revision](./0079-uses-change-within-a-revision.md)
 - [0080: Store notifications in each service, and let accounts turn off only their pushes](./0080-notifications-per-service.md)
 - [0081: A transfer moves ownership in place, and only when the recipient accepts](./0081-transfers-move-ownership.md)
+- [0082: The Workers draw the pictures of link previews](./0082-link-preview-cards.md)

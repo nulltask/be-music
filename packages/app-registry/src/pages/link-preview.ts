@@ -1,5 +1,6 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing } from '@be-music/service-web-theme/server';
+import { linkCardVersion, type LinkCard } from '@be-music/service-link-preview';
 import { LINK_PREVIEW_PATH } from './client.generated.ts';
 
 /** What a public page tells search engines and link previews of itself (docs/registry-spec.md section 3.1). */
@@ -15,6 +16,27 @@ export interface PublicPageMeta {
    * link is shared, and stays out of search engines.
    */
   listed: boolean;
+  /** The page's own picture; the Registry's stands in without one. */
+  card?: PageCard;
+}
+
+/** The picture of one page's link previews: what it says, and the path that serves it (card-routes.ts). */
+export interface PageCard {
+  path: string;
+  content: LinkCard;
+}
+
+/**
+ * Where a page's picture is, and the words that describe it. The address names the language the picture is in and
+ * changes with what it says, so a preview does not keep the picture of an older title.
+ */
+function previewPicture(meta: PublicPageMeta, locale: Locale): { url: string; alt: string } {
+  if (meta.card === undefined) return { url: new URL(LINK_PREVIEW_PATH, meta.origin).href, alt: 'Be-Music Registry' };
+  const { path, content } = meta.card;
+  const url = new URL(path, meta.origin);
+  url.searchParams.set('lang', locale);
+  url.searchParams.set('v', linkCardVersion(content));
+  return { url: url.href, alt: previewFacts([content.title, content.subtitle, 'Be-Music Registry']) };
 }
 
 /** About what search results and link previews show of a description before they cut it themselves. */
@@ -44,6 +66,7 @@ export function pageMetaTags(meta: PublicPageMeta | undefined, title: string, lo
   const url = new URL(meta.path, meta.origin).href;
   const languageURL = (language: Locale) => `${url}?lang=${language}`;
   const description = previewDescription(meta.description);
+  const picture = previewPicture(meta, locale);
   return html`${
       meta.listed
         ? html`<link rel="canonical" href=${new URL(requestURL).searchParams.has('lang') ? languageURL(locale) : url} />
@@ -58,9 +81,9 @@ export function pageMetaTags(meta: PublicPageMeta | undefined, title: string, lo
     <meta property="og:title" content=${title} />
     ${description === '' ? nothing : html`<meta property="og:description" content=${description} />`}
     <meta property="og:url" content=${url} />
-    <meta property="og:image" content=${new URL(LINK_PREVIEW_PATH, meta.origin).href} />
+    <meta property="og:image" content=${picture.url} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Be-Music Registry" />
+    <meta property="og:image:alt" content=${picture.alt} />
     <meta name="twitter:card" content="summary_large_image" />`;
 }

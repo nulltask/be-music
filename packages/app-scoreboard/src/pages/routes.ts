@@ -1,5 +1,6 @@
 import type { Hono } from 'hono';
 import { setCookie } from 'hono/cookie';
+import type { DrawLinkCard } from '@be-music/service-link-preview';
 import { Scalar } from '@scalar/hono-api-reference';
 import type { AppEnv } from '../app.ts';
 import { isRuleset } from '../rulesets.ts';
@@ -14,6 +15,7 @@ import { chartPage } from './chart.ts';
 import { chartsetPage } from './chartset.ts';
 import { coursePage } from './course.ts';
 import { courseRunPage } from './course-run.ts';
+import { mountLinkCards } from './link-cards.ts';
 import { mountIcons } from './icons.ts';
 import { STYLESHEET_PATH } from './layout.ts';
 import { notFound, RULESET_COOKIE_MAX_AGE } from './page.ts';
@@ -34,7 +36,7 @@ import { topPage } from './top.ts';
 import { loadViewer } from './viewer.ts';
 
 /** Server-rendered Scoreboard pages, at the root of the Scoreboard's own host (docs/scoreboard.md section 10). */
-export function mountPages(app: Hono<AppEnv>): void {
+export function mountPages(app: Hono<AppEnv>, drawLinkCard?: DrawLinkCard): void {
   // Every page knows who is looking (the header shows the account); assets skip the lookup.
   app.use('/', loadViewer);
   app.use('/*', loadViewer);
@@ -52,6 +54,7 @@ export function mountPages(app: Hono<AppEnv>): void {
   app.get('/', topPage);
   app.get('/scores/:id', scorePage);
   app.get('/scores/:id/card', scoreCardImage);
+  mountLinkCards(app, drawLinkCard);
   app.get('/creators/:kind/:id', creatorPage);
   app.get('/charts/:chartFingerprint', chartPage);
   app.get('/courses/:courseFingerprint', coursePage);
