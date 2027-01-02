@@ -27,7 +27,10 @@ type Fetch = typeof fetch;
 export interface OfferedEntry {
   issuer: string;
   entry: CatalogEntry;
+  /** The year it was published on the Registry. */
   publicationYear?: number;
+  /** The year its chart files last changed, which is when the work was made; unset where the Registry does not know. */
+  productionYear?: number;
 }
 
 /** Public trials stay separate from subscriptions even when several views share a row. */
@@ -144,11 +147,15 @@ export function packagesPage(body: unknown, pageURL: string): ListPage<OfferedPa
   return { items, ...pagePosition(page) };
 }
 
+const validYear = (year: unknown): number | undefined =>
+  typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999 ? year : undefined;
+
 /** A `GET /v0/discover/new` page, validated, with its URLs resolved against `pageURL`. */
 export function newestPage(body: unknown, pageURL: string): ListPage<OfferedEntry> {
   const page = body as {
     issuer?: unknown;
     publicationYears?: Record<string, unknown>;
+    filesModifiedYears?: Record<string, unknown>;
     entries?: unknown;
     snapshotId?: unknown;
     nextCursor?: unknown;
@@ -158,13 +165,13 @@ export function newestPage(body: unknown, pageURL: string): ListPage<OfferedEntr
   const result = validateCatalogEntries(page.entries);
   if (!result.ok) throw new Error(`The newest releases are invalid: ${result.issues[0]?.message ?? 'invalid'}`);
   const items = result.entries.map((entry) => {
-    const year = page.publicationYears?.[entry.releaseId];
+    const publicationYear = validYear(page.publicationYears?.[entry.releaseId]);
+    const productionYear = validYear(page.filesModifiedYears?.[entry.releaseId]);
     return {
       issuer,
       entry: absoluteCatalogEntry(entry, pageURL),
-      ...(typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999
-        ? { publicationYear: year }
-        : {}),
+      ...(publicationYear === undefined ? {} : { publicationYear }),
+      ...(productionYear === undefined ? {} : { productionYear }),
     };
   });
   return { items, ...pagePosition(page) };
@@ -207,6 +214,33 @@ function validRange(value: unknown): value is LevelRange {
   return Array.isArray(value) && value.length === 2 && value.every(Number.isFinite) && value[0] <= value[1];
 }
 
+/** `charts` in a folder a year, newest first, those of no known year last. */
+function yearFolder(
+  label: string,
+  charts: readonly LibraryChart[],
+  yearOf: (chart: LibraryChart) => number | undefined,
+): LibraryFolder {
+  const groups = new Map<number, LibraryChart[]>();
+  for (const chart of charts) {
+    const year = yearOf(chart) ?? 0;
+    const group = groups.get(year) ?? [];
+    group.push(chart);
+    groups.set(year, group);
+  }
+  return {
+    label,
+    charts: [],
+    ordered: true,
+    folders: [...groups]
+      .sort(([a], [b]) => b - a)
+      .map(([year, charts]) => ({
+        label: year ? String(year) : playerText().selectCategories.unknownYear,
+        charts,
+        ordered: true,
+      })),
+  };
+}
+
 function discoveryFolders(
   charts: readonly LibraryChart[],
   releases: readonly OfferedEntry[],
@@ -215,12 +249,12 @@ function discoveryFolders(
 ): LibraryFolder[] {
   const labels = playerText().selectCategories;
   const folders: LibraryFolder[] = [];
-  const years = new Map<string, number>();
+  const offers = new Map<string, OfferedEntry>();
 
-  for (const { issuer, entry, publicationYear } of releases) {
+  for (const release of releases) {
+    const { issuer, entry } = release;
     for (const chart of entry.charts ?? []) {
-      const id = registryChartRowId(issuer, entry.releaseId, chart.chartId);
-      if (publicationYear !== undefined) years.set(id, publicationYear);
+      offers.set(registryChartRowId(issuer, entry.releaseId, chart.chartId), release);
     }
   }
   if (range) {
@@ -248,22 +282,11 @@ function discoveryFolders(
     });
   }
   if (events.length) folders.push({ label: labels.events, charts: [], folders: events });
-  const groups = new Map<number, LibraryChart[]>();
-  for (const chart of charts) {
-    const year = years.get(chart.id) ?? 0;
-    const group = groups.get(year) ?? [];
-    group.push(chart);
-    groups.set(year, group);
-  }
-  if (groups.size)
-    folders.push({
-      label: labels.byYear,
-      charts: [],
-      ordered: true,
-      folders: [...groups]
-        .sort(([a], [b]) => b - a)
-        .map(([year, charts]) => ({ label: year ? String(year) : labels.unknownYear, charts, ordered: true })),
-    });
+  if (charts.length)
+    folders.push(
+      yearFolder(labels.byYear, charts, ({ id }) => offers.get(id)?.publicationYear),
+      yearFolder(labels.byProductionYear, charts, ({ id }) => offers.get(id)?.productionYear),
+    );
   return folders;
 }
 
