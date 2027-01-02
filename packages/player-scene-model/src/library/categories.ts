@@ -20,6 +20,7 @@ import { nearGoalFolder, type NearGoalLabels } from './near-goals.ts';
 
 /** The categories at the root of the built-in select screen, in the order they are listed. */
 export const LIBRARY_CATEGORIES = [
+  'explore',
   'library',
   'favorites',
   'recent',
@@ -30,7 +31,6 @@ export const LIBRARY_CATEGORIES = [
   'courses',
   'records',
   'origins',
-  'explore',
 ] as const;
 
 export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
@@ -61,7 +61,7 @@ export interface LibraryCategoryLabels extends NearGoalLabels {
   readonly packages: string;
   readonly creators: string;
   readonly sources: string;
-  /** Discover the Registry, and its public Packages and newest releases. */
+  /** What the Be-Music Registry offers to try, and its public Packages and newest releases. */
   readonly explore: string;
   readonly explorePackages: string;
   readonly exploreNewest: string;
@@ -108,7 +108,7 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   packages: 'Packages',
   creators: 'Creators',
   sources: 'Folders and servers',
-  explore: 'Discover the Registry',
+  explore: 'Be-Music Registry',
   explorePackages: 'Packages',
   exploreNewest: 'New',
   loading: 'Loading…',
@@ -223,8 +223,8 @@ export interface LibraryCategoryInput extends LibraryCategorySources {
 const JAPANESE_COLLATOR = new Intl.Collator('ja', { numeric: true });
 
 /**
- * The built-in select screen's root folders: Library, Favorites, Recent, Challenges, Rivals, Level, Difficulty tables, Courses,
- * Records, Added from and Discover the Registry, in that order. The library is every chart but the ones tried
+ * The built-in select screen's root folders: Be-Music Registry, Library, Favorites, Recent, Challenges, Rivals, Level,
+ * Difficulty tables, Courses, Records and Added from, in that order. The library is every chart but the ones tried
  * ({@link LibraryCategorySources.trialChartIds}); Level and Records group it, Challenges lists where a rival passed the
  * player and its charts just short of a goal ({@link nearGoalFolder}), Favorites and Recent list what the player marked or played (tried charts included),
  * and the rest are the host's folders as given: the Packages, the creators and the sources together in Added from. A
@@ -311,7 +311,15 @@ function bpmGroup(chart: LibraryChart): number | undefined {
   return bpm < 100 ? 0 : Math.floor(bpm / 20) * 20;
 }
 
-function libraryFolder(charts: readonly LibraryChart[], labels: LibraryCategoryLabels): LibraryFolder {
+/**
+ * The folders that group `charts` by title, by artist, by genre and by BPM, in that order, each of a folder per group.
+ * Library and the Registry's offer group their charts alike. `genreOf` tells the genre of a chart whose row lacks it.
+ */
+export function chartGroupFolders(
+  charts: readonly LibraryChart[],
+  labels: Pick<LibraryCategoryLabels, 'groups'> = DEFAULT_LIBRARY_CATEGORY_LABELS,
+  genreOf: (chart: LibraryChart) => string | undefined = (chart) => chart.genre,
+): LibraryFolder[] {
   const names = labels.groups ?? DEFAULT_LIBRARY_CATEGORY_LABELS.groups!;
   function grouped<T extends string | number>(
     label: string,
@@ -336,28 +344,32 @@ function libraryFolder(charts: readonly LibraryChart[], labels: LibraryCategoryL
   const collator = new Intl.Collator('ja', { numeric: true });
   const byName = (a: string, b: string) =>
     Number(a === names.unknown) - Number(b === names.unknown) || collator.compare(a, b);
+  return [
+    grouped(
+      names.title,
+      (chart) => titleGroup(chart.title, names.other),
+      (a, b) => initials.indexOf(a) - initials.indexOf(b),
+    ),
+    grouped<string>(names.artist, (chart) => chart.artist?.trim() || names.unknown, byName),
+    grouped<string>(names.genre, (chart) => genreOf(chart)?.trim() || names.unknown, byName),
+    grouped(
+      names.bpm,
+      bpmGroup,
+      (a, b) => a - b,
+      (start) => (start === 0 ? '<100' : start + '–' + (start + 19)),
+    ),
+  ];
+}
+
+function libraryFolder(charts: readonly LibraryChart[], labels: LibraryCategoryLabels): LibraryFolder {
+  const names = labels.groups ?? DEFAULT_LIBRARY_CATEGORY_LABELS.groups!;
   return {
     label: labels.library,
     kind: 'library',
     charts: [],
     descendantCharts: charts,
     ordered: true,
-    folders: [
-      { label: names.all, charts },
-      grouped(
-        names.title,
-        (chart) => titleGroup(chart.title, names.other),
-        (a, b) => initials.indexOf(a) - initials.indexOf(b),
-      ),
-      grouped<string>(names.artist, (chart) => chart.artist?.trim() || names.unknown, byName),
-      grouped<string>(names.genre, (chart) => chart.genre?.trim() || names.unknown, byName),
-      grouped(
-        names.bpm,
-        bpmGroup,
-        (a, b) => a - b,
-        (start) => (start === 0 ? '<100' : start + '–' + (start + 19)),
-      ),
-    ],
+    folders: [{ label: names.all, charts }, ...chartGroupFolders(charts, labels)],
   };
 }
 

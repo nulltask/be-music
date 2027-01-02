@@ -136,6 +136,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       });
     },
   });
+  define('player-scene-model.chartGroupFolders', {
+    run: () => {
+      sceneModelAPI.chartGroupFolders(BENCH_CHARTS);
+    },
+  });
   define('player-scene-model.levelFolders', {
     run: () => {
       sceneModelAPI.levelFolders(BENCH_CHARTS);
