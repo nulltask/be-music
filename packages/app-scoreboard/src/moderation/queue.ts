@@ -25,10 +25,10 @@ export interface ModeratedSubject {
   /** Hidden by its player alone, so moderators cannot open it. */
   closed: number;
   played_at: number | null;
-  played_ruleset: string | null;
+  played_ruleset: Cell<'score', 'played_ruleset'> | null;
   /** The figures under the ruleset it was played with, when the Scoreboard stores them. */
-  ex_score: number | null;
-  note_count: number | null;
+  ex_score: Cell<'score_result', 'ex_score'> | null;
+  note_count: Cell<'score_result', 'note_count'> | null;
 }
 
 export interface OpenReport extends ModeratedSubject {

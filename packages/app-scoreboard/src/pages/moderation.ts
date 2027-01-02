@@ -121,7 +121,7 @@ const Fact = (label: string, value: PageContent) =>
 
 /** An entry of a list: what it is about, `facts` of it, and what the moderator can do. */
 function Entry(
-  subject: Omit<ModeratedSubject, 'display_name'> & { display_name: string },
+  subject: ModeratedSubject,
   more: { facts?: PageContent; body?: PageContent; actions: PageContent },
   messages: Messages,
 ) {
