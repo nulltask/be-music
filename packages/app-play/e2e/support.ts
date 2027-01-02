@@ -623,7 +623,7 @@ function folderParents(state: TestHookState, label: string): readonly (readonly 
 }
 
 /** The first bar at the root of the built-in select screen's list. */
-export const BUILT_IN_ROOT_TOP = 'Library';
+export const BUILT_IN_ROOT_TOP = 'Be-Music Registry';
 
 /**
  * Launch options for specs that time key presses against the chart clock. A CI runner has no GPU: left to fall back,

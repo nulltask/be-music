@@ -34,9 +34,10 @@ test('Discover filters by configured level and lists event and year folders with
   await dialog.getByRole('spinbutton', { name: 'Maximum level', exact: true }).fill('15');
   await dialog.getByRole('button', { name: 'Apply range' }).click();
   await dialog.locator('#options-modal-close').click();
-  const open = async (...path: string[]) => player.openPath(['Discover the Registry', ...path], true);
+  const open = async (...path: string[]) => player.openPath(['Be-Music Registry', ...path], true);
   expect((await open('Your Level')).cursor?.bar?.title).toBe(SECOND.title);
   expect((await open('Registry publication year', '2026')).cursor?.bar?.title).toBe(FIRST.title);
+  expect((await open('By title', 'M')).cursor?.bar?.kind).toBe('chart');
   await open('Events', PACKAGE_NAME);
   await player.waitFor((state) => state.cursor?.bar?.title === FIRST.title, 'event package');
   expect(registry.fileReads()).toBe(0);
@@ -194,7 +195,7 @@ test(
       (state) => state.cursor?.bar?.title === FIRST.title,
       "the Package's first chart",
     );
-    expect(opened.cursor?.folderPath).toEqual(['Discover the Registry', 'Packages', PACKAGE_NAME]);
+    expect(opened.cursor?.folderPath).toEqual(['Be-Music Registry', 'Packages', PACKAGE_NAME]);
     // Listing a Package reads its catalog, not its charts.
     expect(registry.fileReads()).toBe(0);
   },

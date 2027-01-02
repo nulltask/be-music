@@ -60,7 +60,7 @@ const copy = {
   sources: 'Folders and servers',
   records: 'Records',
   courses: 'Courses',
-  explore: 'Discover the Registry',
+  explore: 'Be-Music Registry',
   explorePackages: 'Packages',
   exploreNewest: 'New',
   loading: 'Loading…',
