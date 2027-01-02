@@ -129,9 +129,16 @@ const PORTRAIT_LAYOUT: BeMusicSelectLayout = { listX: 16, listTop: 456, listBott
 /** The focused-song card on the portrait stage. */
 const PORTRAIT_CARD = { x: 12, y: 52, w: 456, h: 348 } as const;
 /** Fixed widths of a song row's fact columns (right to left: tempo, length, note count), so they align down the list. */
-const ROW_BPM_W = 76;
+const ROW_BPM_W = 73;
 const ROW_LENGTH_W = 30;
-const ROW_NOTES_W = 84;
+const ROW_NOTES_W = 73;
+/** The gap between the note count, length and tempo columns. */
+const ROW_FACT_GAP = 7;
+/** From the right edge of a fact's small unit (`BPM`, `NOTES`) to the right edge of its number: the unit and a gap. */
+const ROW_BPM_UNIT_W = 23;
+const ROW_NOTES_UNIT_W = 37;
+/** How far a unit sits below the row's middle, so that it shares the baseline of its larger number. */
+const ROW_UNIT_DROP = 0.7;
 /**
  * Where a row's level orb and title start from its left edge, landscape and portrait: clear of the clear lamp and its
  * glow along the edge.
@@ -1084,15 +1091,11 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     // On the right, the facts a player checks before picking — gimmick tags, note count, length and tempo range — in
     // fixed columns so they line up down the list. Folders show their size instead.
     const facts = chartEntry ? resolveChartRowFacts(chartEntry) : undefined;
-    const meta =
-      facts === undefined
-        ? (browseEntryCount(entry, frame.lang) ?? '')
-        : facts.bpm === '—'
-          ? facts.bpm
-          : `${facts.bpm} BPM`;
+    const meta = facts === undefined ? (browseEntryCount(entry, frame.lang) ?? '') : facts.bpm;
+    const metaUnitW = facts !== undefined && facts.bpm !== '—' ? ROW_BPM_UNIT_W : 0;
     if (entry.kind === 'folder' && entry.folder.disabled !== true) drawSelectEntryArrow(row, rowX + rowW - 13, midY);
     const factsRight = rowX + rowW - (entry.kind === 'folder' ? 27 : 14);
-    const metaNode = addSynesthesiaText(frame.layer, meta, factsRight, midY, {
+    const metaNode = addSynesthesiaText(frame.layer, meta, factsRight - metaUnitW, midY, {
       size: 9,
       fill: active ? SYN_WHITE : SYN_DIM,
       fontFamily: SYN_DISPLAY_FONT,
@@ -1100,11 +1103,12 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       anchorX: 1,
       anchorY: 0.5,
       alpha,
-      maxWidth: facts ? ROW_BPM_W : ROW_COUNT_MAX_W,
+      maxWidth: facts ? ROW_BPM_W - metaUnitW : ROW_COUNT_MAX_W,
       marquee: active,
     });
     metaNode.label = `fallback-meta[idx=${entryIndex}]`;
-    let factsLeft = factsRight - (facts ? ROW_BPM_W : meta ? Math.min(ROW_COUNT_MAX_W, metaNode.width) : 0) - 12;
+    let factsLeft =
+      factsRight - (facts ? ROW_BPM_W + ROW_FACT_GAP : (meta ? Math.min(ROW_COUNT_MAX_W, metaNode.width) : 0) + 12);
     if (facts) {
       const factStyle = (fill: number) => ({
         size: 9,
@@ -1116,12 +1120,14 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         alpha,
       });
       const ink = active ? SYN_WHITE : SYN_MIST;
+      const unitStyle = { ...factStyle(SYN_DIM), size: 7 };
+      if (metaUnitW > 0) addSynesthesiaText(frame.layer, 'BPM', factsRight, midY + ROW_UNIT_DROP, unitStyle);
       addSynesthesiaText(frame.layer, facts.length, factsLeft, midY, { ...factStyle(ink), maxWidth: ROW_LENGTH_W });
-      factsLeft -= ROW_LENGTH_W + 12;
-      addSynesthesiaText(frame.layer, 'NOTES', factsLeft, midY, { ...factStyle(SYN_DIM), size: 7 });
-      addSynesthesiaText(frame.layer, facts.notes, factsLeft - 46, midY, {
+      factsLeft -= ROW_LENGTH_W + ROW_FACT_GAP;
+      addSynesthesiaText(frame.layer, 'NOTES', factsLeft, midY + ROW_UNIT_DROP, unitStyle);
+      addSynesthesiaText(frame.layer, facts.notes, factsLeft - ROW_NOTES_UNIT_W, midY, {
         ...factStyle(ink),
-        maxWidth: ROW_NOTES_W - 48,
+        maxWidth: ROW_NOTES_W - ROW_NOTES_UNIT_W,
       });
       factsLeft -= ROW_NOTES_W + 8;
       // The DJ Rank of the best EX score, in its own column so the ranks line up down the list.
