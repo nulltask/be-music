@@ -43,6 +43,8 @@ export interface SubmissionInput {
   chartDocument?: unknown;
   /** The `Be-Music-Client` header of the request, if any. */
   submittedBy?: string;
+  /** The `User-Agent` of the request (`submittingUserAgent`), if any. */
+  userAgent?: string;
 }
 
 export interface SubmissionDeps {
@@ -174,6 +176,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
       verification,
       recordedBy: input.replay.recorder !== undefined ? { ...input.replay.recorder } : null,
       submittedBy: input.submittedBy ?? null,
+      userAgent: input.userAgent ?? null,
       serverEngine: REPLAY_ENGINE_VERSION,
       replayKey,
       unranked: unranked ?? null,

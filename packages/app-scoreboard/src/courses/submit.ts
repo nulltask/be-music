@@ -66,6 +66,8 @@ export interface CourseSubmissionInput {
   /** The charts of the stages the server rebuilds: every unreached stage, and every stage of a NONSTOP run. */
   stageCharts?: readonly StageChartInput[];
   submittedBy?: string;
+  /** The `User-Agent` of the request (`submittingUserAgent`), if any. */
+  userAgent?: string;
 }
 
 export interface CourseRulesetOutcome {
@@ -434,6 +436,7 @@ async function courseRunStatements(
       stagesPlayed,
       recordedBy: courseLog.recorder !== undefined ? { ...courseLog.recorder } : null,
       submittedBy: input.submittedBy ?? null,
+      userAgent: input.userAgent ?? null,
       serverEngine: REPLAY_ENGINE_VERSION,
       replayKey,
       unranked: unranked ?? null,

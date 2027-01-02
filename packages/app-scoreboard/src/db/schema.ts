@@ -358,6 +358,11 @@ export const score = sqliteTable(
     verification: text('verification').notNull(),
     recordedBy: text('recorded_by', { mode: 'json' }).$type<Record<string, string>>(),
     submittedBy: text('submitted_by'),
+    /**
+     * The `User-Agent` header of the submission (`submittingUserAgent`), for bug triage. Kept from the API and the pages.
+     * Null for plays sent without one or before it was recorded.
+     */
+    userAgent: text('user_agent'),
     serverEngine: text('server_engine').notNull(),
     replayKey: text('replay_key').notNull(),
     /** R2 key of the play's share card (`cards/scores/{scoreId}/{sha256}.{ext}`), drawn by the player's browser. */
@@ -594,6 +599,8 @@ export const courseScore = sqliteTable(
     stagesPlayed: integer('stages_played').notNull(),
     recordedBy: text('recorded_by', { mode: 'json' }).$type<Record<string, string>>(),
     submittedBy: text('submitted_by'),
+    /** As `score.userAgent`. */
+    userAgent: text('user_agent'),
     serverEngine: text('server_engine').notNull(),
     replayKey: text('replay_key').notNull(),
     /** R2 key of the run's share card (`cards/course-scores/{courseScoreId}/{sha256}.{ext}`), as `score.cardKey`. */

@@ -48,6 +48,8 @@ afterAll(async () => {
   await dispose();
 });
 
+const USER_AGENT = 'Mozilla/5.0 (Test)';
+
 function submit(cookie: string | undefined, body: Uint8Array<ArrayBuffer>): Promise<Response> {
   return fetchApp('/api/v0/scores', {
     method: 'POST',
@@ -55,6 +57,7 @@ function submit(cookie: string | undefined, body: Uint8Array<ArrayBuffer>): Prom
       'content-type': 'application/json',
       'content-encoding': 'gzip',
       'be-music-client': 'be-music-web/0.5.0 (engine 0.8.0; build test)',
+      'user-agent': USER_AGENT,
       ...(cookie !== undefined ? { cookie } : {}),
     },
     body,
@@ -170,6 +173,10 @@ describe('POST /api/v0/scores', () => {
     const db = openDatabase(env.DB);
     const stored0 = await db.query.score.findFirst({ where: (row, { eq }) => eq(row.id, body.scoreId) });
     expect(stored0?.durationMs).toBe(7_050);
+
+    // The browser that sent the play is kept, but the API does not tell it.
+    expect(stored0?.userAgent).toBe(USER_AGENT);
+    expect(await (await fetchApp(`/api/v0/scores/${body.scoreId}`)).text()).not.toContain(USER_AGENT);
 
     // Sending the same replay again returns the stored play instead of a second one.
     const again = await submitPlay(cookie, chart, 10);
