@@ -205,7 +205,7 @@ describe('RegistryExplore', () => {
     expect(pages).toHaveLength(3);
   });
 
-  test('groups event packages and publication years only in Discover', async () => {
+  test('groups event packages and years only in Discover', async () => {
     const { explore, pages, packages, flush, charts } = harness();
     explore.start();
     const entries = [1, 2, 3].map((n) => ({ ...entryOf(n), charts: [{ ...summary, level: n + 12 }] }));
@@ -214,6 +214,7 @@ describe('RegistryExplore', () => {
         issuer: origin,
         entries,
         publicationYears: { [releaseId(1)]: 2025, [releaseId(2)]: 2026, [releaseId(3)]: 'unknown' },
+        filesModifiedYears: { [releaseId(1)]: 2008, [releaseId(3)]: 2012 },
       },
       origin,
     );
@@ -224,6 +225,12 @@ describe('RegistryExplore', () => {
     const folder = (label: string) => groups().find((f) => f.label === label);
     expect(folder('Events')?.folders?.map((f) => f.label)).toEqual(['Pack 1']);
     expect(folder('Registry publication year')?.folders?.map((f) => f.label)).toEqual(['2026', '2025', 'Unknown']);
+    // A work made years before it came to the Registry is found by the year it was made, too.
+    expect(folder('Year made')?.folders?.map((f) => [f.label, f.charts.map((c) => c.playLevel)])).toEqual([
+      ['2012', [15]],
+      ['2008', [13]],
+      ['Unknown', [14]],
+    ]);
     expect(folder('Your Level')?.folders?.map((f) => f.label)).toEqual(['13', '14', '15']);
     expect(explore.setLevelRange([13.5, 15])).toBe(true);
     expect(folder('Your Level')?.charts.map((c) => c.playLevel)).toEqual([14, 15]);

@@ -23,8 +23,8 @@ afterAll(async () => {
 
 const json = async (response: Response) => (await response.json()) as Record<string, any>;
 
-async function published(as: string, title: string, visibility = 'public') {
-  const draft = await steps.readyDraft(as, { rights: WEB_ONLY, config: { track: { title, artist: as } } });
+async function published(as: string, title: string, visibility = 'public', dates: Record<string, string> = {}) {
+  const draft = await steps.readyDraft(as, { rights: WEB_ONLY, config: { track: { title, artist: as } }, dates });
   const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
     method: 'POST',
     as,
@@ -39,7 +39,7 @@ async function published(as: string, title: string, visibility = 'public') {
 
 describe('discover', () => {
   test('lists the newest public releases as catalog entries, page by page', async () => {
-    const first = await published('disc-ann', 'Disc First');
+    const first = await published('disc-ann', 'Disc First', 'public', { 'song/a.bms': '2008-05-01T21:30:12+09:00' });
     await published('disc-ann', 'Disc Hidden', 'unlisted');
     const second = await published('disc-ben', 'Disc Second');
 
@@ -54,6 +54,8 @@ describe('discover', () => {
     expect(page.entries[0].charts.length).toBeGreaterThan(0);
     expect(Object.keys(page.publicationYears)).toEqual([second.id]);
     expect(page.publicationYears[second.id]).toBe(new Date(Number(page.nextCursor.split('.')[0])).getUTCFullYear());
+    // Its chart files carry no time, so nothing says when it was made.
+    expect(page.filesModifiedYears).toEqual({});
     expect(page.nextCursor).toEqual(expect.any(String));
 
     expect(page.snapshotId).toMatch(/^[0-9a-f]{32}$/);
@@ -61,6 +63,7 @@ describe('discover', () => {
     expect((await registry.request(continuation + '&snapshotId=stale')).status).toBe(409);
     const rest = await json(await registry.request(continuation + `&snapshotId=${page.snapshotId}`));
     expect(rest.snapshotId).toBe(page.snapshotId);
+    expect(rest.filesModifiedYears).toEqual({ [first.id]: 2008 });
     expect(await json(await registry.request(continuation))).toEqual(rest);
     const titles = rest.entries.map((entry: { title: string }) => entry.title);
     expect(titles).toContain('Disc First');
